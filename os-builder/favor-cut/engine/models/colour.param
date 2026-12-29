@@ -1,0 +1,430 @@
+7767517
+428 528
+Input                    in0                      0 1 in0
+MemoryData               w                        0 1 1 0=100 1=2
+MemoryData               p2                       0 1 2 0=256 1=4096
+MemoryData               p1                       0 1 3 0=256 1=1024
+MemoryData               p0                       0 1 4 0=256 1=256
+MemoryData               qe                       0 1 5 0=256 1=100
+Split                    splitncnn_0              1 17 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22
+MemoryData               qf                       0 1 23 0=256 1=100
+MemoryData               std                      0 1 24 0=1 1=1 2=3
+MemoryData               mean                     0 1 25 0=1 1=1 2=3
+BinaryOp                 sub_0                    2 1 in0 25 26 0=1
+BinaryOp                 div_1                    2 1 26 24 27 0=3
+Split                    splitncnn_0              1 2 27 28 29
+Convolution              conv_70                  1 1 29 30 0=96 1=4 11=4 12=1 13=4 14=0 2=1 3=4 4=0 5=1 6=4608
+Permute                  permute_203              1 1 30 31 0=3
+LayerNorm                ln_121                   1 1 31 32 0=96 1=1.000000e-6 2=1
+Permute                  permute_204              1 1 32 33 0=4
+Split                    splitncnn_1              1 2 33 34 35
+ConvolutionDepthWise     convdw_268               1 1 35 36 0=96 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=4704 7=96
+Permute                  permute_205              1 1 36 37 0=3
+LayerNorm                ln_122                   1 1 37 38 0=96 1=1.000000e-6 2=1
+Permute                  permute_206              1 1 38 39 0=4
+Convolution              conv_71                  1 1 39 40 0=384 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=36864
+GELU                     gelu_28                  1 1 40 41
+Convolution              conv_72                  1 1 41 42 0=96 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=36864
+BinaryOp                 add_2                    2 1 34 42 43 0=0
+Split                    splitncnn_2              1 2 43 44 45
+ConvolutionDepthWise     convdw_269               1 1 45 46 0=96 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=4704 7=96
+Permute                  permute_207              1 1 46 47 0=3
+LayerNorm                ln_123                   1 1 47 48 0=96 1=1.000000e-6 2=1
+Permute                  permute_208              1 1 48 49 0=4
+Convolution              conv_73                  1 1 49 50 0=384 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=36864
+GELU                     gelu_29                  1 1 50 51
+Convolution              conv_74                  1 1 51 52 0=96 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=36864
+BinaryOp                 add_3                    2 1 44 52 53 0=0
+Split                    splitncnn_3              1 2 53 54 55
+ConvolutionDepthWise     convdw_270               1 1 55 56 0=96 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=4704 7=96
+Permute                  permute_209              1 1 56 57 0=3
+LayerNorm                ln_124                   1 1 57 58 0=96 1=1.000000e-6 2=1
+Permute                  permute_210              1 1 58 59 0=4
+Convolution              conv_75                  1 1 59 60 0=384 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=36864
+GELU                     gelu_30                  1 1 60 61
+Convolution              conv_76                  1 1 61 62 0=96 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=36864
+BinaryOp                 add_4                    2 1 54 62 63 0=0
+Permute                  permute_211              1 1 63 64 0=3
+Split                    splitncnn_4              1 2 64 65 66
+LayerNorm                ln_125                   1 1 66 67 0=96 1=1.000000e-6 2=1
+Permute                  permute_212              1 1 67 68 0=4
+LayerNorm                ln_126                   1 1 65 69 0=96 1=1.000000e-6 2=1
+Permute                  permute_213              1 1 69 70 0=4
+Convolution              conv_77                  1 1 70 71 0=192 1=2 11=2 12=1 13=2 14=0 2=1 3=2 4=0 5=1 6=73728
+Split                    splitncnn_5              1 2 71 72 73
+ConvolutionDepthWise     convdw_271               1 1 73 74 0=192 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=9408 7=192
+Permute                  permute_214              1 1 74 75 0=3
+LayerNorm                ln_127                   1 1 75 76 0=192 1=1.000000e-6 2=1
+Permute                  permute_215              1 1 76 77 0=4
+Convolution              conv_78                  1 1 77 78 0=768 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=147456
+GELU                     gelu_31                  1 1 78 79
+Convolution              conv_79                  1 1 79 80 0=192 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=147456
+BinaryOp                 add_5                    2 1 72 80 81 0=0
+Split                    splitncnn_6              1 2 81 82 83
+ConvolutionDepthWise     convdw_272               1 1 83 84 0=192 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=9408 7=192
+Permute                  permute_216              1 1 84 85 0=3
+LayerNorm                ln_128                   1 1 85 86 0=192 1=1.000000e-6 2=1
+Permute                  permute_217              1 1 86 87 0=4
+Convolution              conv_80                  1 1 87 88 0=768 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=147456
+GELU                     gelu_32                  1 1 88 89
+Convolution              conv_81                  1 1 89 90 0=192 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=147456
+BinaryOp                 add_6                    2 1 82 90 91 0=0
+Split                    splitncnn_7              1 2 91 92 93
+ConvolutionDepthWise     convdw_273               1 1 93 94 0=192 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=9408 7=192
+Permute                  permute_218              1 1 94 95 0=3
+LayerNorm                ln_129                   1 1 95 96 0=192 1=1.000000e-6 2=1
+Permute                  permute_219              1 1 96 97 0=4
+Convolution              conv_82                  1 1 97 98 0=768 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=147456
+GELU                     gelu_33                  1 1 98 99
+Convolution              conv_83                  1 1 99 100 0=192 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=147456
+BinaryOp                 add_7                    2 1 92 100 101 0=0
+Permute                  permute_220              1 1 101 102 0=3
+Split                    splitncnn_8              1 2 102 103 104
+LayerNorm                ln_130                   1 1 104 105 0=192 1=1.000000e-6 2=1
+Permute                  permute_221              1 1 105 106 0=4
+LayerNorm                ln_131                   1 1 103 107 0=192 1=1.000000e-6 2=1
+Permute                  permute_222              1 1 107 108 0=4
+Convolution              conv_84                  1 1 108 109 0=384 1=2 11=2 12=1 13=2 14=0 2=1 3=2 4=0 5=1 6=294912
+Split                    splitncnn_9              1 2 109 110 111
+ConvolutionDepthWise     convdw_274               1 1 111 112 0=384 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=18816 7=384
+Permute                  permute_223              1 1 112 113 0=3
+LayerNorm                ln_132                   1 1 113 114 0=384 1=1.000000e-6 2=1
+Permute                  permute_224              1 1 114 115 0=4
+Convolution              conv_85                  1 1 115 116 0=1536 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+GELU                     gelu_34                  1 1 116 117
+Convolution              conv_86                  1 1 117 118 0=384 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+BinaryOp                 add_8                    2 1 110 118 119 0=0
+Split                    splitncnn_10             1 2 119 120 121
+ConvolutionDepthWise     convdw_275               1 1 121 122 0=384 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=18816 7=384
+Permute                  permute_225              1 1 122 123 0=3
+LayerNorm                ln_133                   1 1 123 124 0=384 1=1.000000e-6 2=1
+Permute                  permute_226              1 1 124 125 0=4
+Convolution              conv_87                  1 1 125 126 0=1536 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+GELU                     gelu_35                  1 1 126 127
+Convolution              conv_88                  1 1 127 128 0=384 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+BinaryOp                 add_9                    2 1 120 128 129 0=0
+Split                    splitncnn_11             1 2 129 130 131
+ConvolutionDepthWise     convdw_276               1 1 131 132 0=384 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=18816 7=384
+Permute                  permute_227              1 1 132 133 0=3
+LayerNorm                ln_134                   1 1 133 134 0=384 1=1.000000e-6 2=1
+Permute                  permute_228              1 1 134 135 0=4
+Convolution              conv_89                  1 1 135 136 0=1536 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+GELU                     gelu_36                  1 1 136 137
+Convolution              conv_90                  1 1 137 138 0=384 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+BinaryOp                 add_10                   2 1 130 138 139 0=0
+Split                    splitncnn_12             1 2 139 140 141
+ConvolutionDepthWise     convdw_277               1 1 141 142 0=384 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=18816 7=384
+Permute                  permute_229              1 1 142 143 0=3
+LayerNorm                ln_135                   1 1 143 144 0=384 1=1.000000e-6 2=1
+Permute                  permute_230              1 1 144 145 0=4
+Convolution              conv_91                  1 1 145 146 0=1536 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+GELU                     gelu_37                  1 1 146 147
+Convolution              conv_92                  1 1 147 148 0=384 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+BinaryOp                 add_11                   2 1 140 148 149 0=0
+Split                    splitncnn_13             1 2 149 150 151
+ConvolutionDepthWise     convdw_278               1 1 151 152 0=384 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=18816 7=384
+Permute                  permute_231              1 1 152 153 0=3
+LayerNorm                ln_136                   1 1 153 154 0=384 1=1.000000e-6 2=1
+Permute                  permute_232              1 1 154 155 0=4
+Convolution              conv_93                  1 1 155 156 0=1536 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+GELU                     gelu_38                  1 1 156 157
+Convolution              conv_94                  1 1 157 158 0=384 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+BinaryOp                 add_12                   2 1 150 158 159 0=0
+Split                    splitncnn_14             1 2 159 160 161
+ConvolutionDepthWise     convdw_279               1 1 161 162 0=384 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=18816 7=384
+Permute                  permute_233              1 1 162 163 0=3
+LayerNorm                ln_137                   1 1 163 164 0=384 1=1.000000e-6 2=1
+Permute                  permute_234              1 1 164 165 0=4
+Convolution              conv_95                  1 1 165 166 0=1536 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+GELU                     gelu_39                  1 1 166 167
+Convolution              conv_96                  1 1 167 168 0=384 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+BinaryOp                 add_13                   2 1 160 168 169 0=0
+Split                    splitncnn_15             1 2 169 170 171
+ConvolutionDepthWise     convdw_280               1 1 171 172 0=384 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=18816 7=384
+Permute                  permute_235              1 1 172 173 0=3
+LayerNorm                ln_138                   1 1 173 174 0=384 1=1.000000e-6 2=1
+Permute                  permute_236              1 1 174 175 0=4
+Convolution              conv_97                  1 1 175 176 0=1536 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+GELU                     gelu_40                  1 1 176 177
+Convolution              conv_98                  1 1 177 178 0=384 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+BinaryOp                 add_14                   2 1 170 178 179 0=0
+Split                    splitncnn_16             1 2 179 180 181
+ConvolutionDepthWise     convdw_281               1 1 181 182 0=384 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=18816 7=384
+Permute                  permute_237              1 1 182 183 0=3
+LayerNorm                ln_139                   1 1 183 184 0=384 1=1.000000e-6 2=1
+Permute                  permute_238              1 1 184 185 0=4
+Convolution              conv_99                  1 1 185 186 0=1536 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+GELU                     gelu_41                  1 1 186 187
+Convolution              conv_100                 1 1 187 188 0=384 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+BinaryOp                 add_15                   2 1 180 188 189 0=0
+Split                    splitncnn_17             1 2 189 190 191
+ConvolutionDepthWise     convdw_282               1 1 191 192 0=384 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=18816 7=384
+Permute                  permute_239              1 1 192 193 0=3
+LayerNorm                ln_140                   1 1 193 194 0=384 1=1.000000e-6 2=1
+Permute                  permute_240              1 1 194 195 0=4
+Convolution              conv_101                 1 1 195 196 0=1536 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+GELU                     gelu_42                  1 1 196 197
+Convolution              conv_102                 1 1 197 198 0=384 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=589824
+BinaryOp                 add_16                   2 1 190 198 199 0=0
+Permute                  permute_241              1 1 199 200 0=3
+Split                    splitncnn_18             1 2 200 201 202
+LayerNorm                ln_141                   1 1 202 203 0=384 1=1.000000e-6 2=1
+Permute                  permute_242              1 1 203 204 0=4
+LayerNorm                ln_142                   1 1 201 205 0=384 1=1.000000e-6 2=1
+Permute                  permute_243              1 1 205 206 0=4
+Convolution              conv_103                 1 1 206 207 0=768 1=2 11=2 12=1 13=2 14=0 2=1 3=2 4=0 5=1 6=1179648
+Split                    splitncnn_19             1 2 207 208 209
+ConvolutionDepthWise     convdw_283               1 1 209 210 0=768 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=37632 7=768
+Permute                  permute_244              1 1 210 211 0=3
+LayerNorm                ln_143                   1 1 211 212 0=768 1=1.000000e-6 2=1
+Permute                  permute_245              1 1 212 213 0=4
+Convolution              conv_104                 1 1 213 214 0=3072 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=2359296
+GELU                     gelu_43                  1 1 214 215
+Convolution              conv_105                 1 1 215 216 0=768 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=2359296
+BinaryOp                 add_17                   2 1 208 216 217 0=0
+Split                    splitncnn_20             1 2 217 218 219
+ConvolutionDepthWise     convdw_284               1 1 219 220 0=768 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=37632 7=768
+Permute                  permute_246              1 1 220 221 0=3
+LayerNorm                ln_144                   1 1 221 222 0=768 1=1.000000e-6 2=1
+Permute                  permute_247              1 1 222 223 0=4
+Convolution              conv_106                 1 1 223 224 0=3072 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=2359296
+GELU                     gelu_44                  1 1 224 225
+Convolution              conv_107                 1 1 225 226 0=768 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=2359296
+BinaryOp                 add_18                   2 1 218 226 227 0=0
+Split                    splitncnn_21             1 2 227 228 229
+ConvolutionDepthWise     convdw_285               1 1 229 230 0=768 1=7 11=7 12=1 13=1 14=3 2=1 3=1 4=3 5=1 6=37632 7=768
+Permute                  permute_248              1 1 230 231 0=3
+LayerNorm                ln_145                   1 1 231 232 0=768 1=1.000000e-6 2=1
+Permute                  permute_249              1 1 232 233 0=4
+Convolution              conv_108                 1 1 233 234 0=3072 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=2359296
+GELU                     gelu_45                  1 1 234 235
+Convolution              conv_109                 1 1 235 236 0=768 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=2359296
+BinaryOp                 add_19                   2 1 228 236 237 0=0
+Permute                  permute_250              1 1 237 238 0=3
+LayerNorm                ln_146                   1 1 238 239 0=768 1=1.000000e-6 2=1
+Permute                  permute_251              1 1 239 240 0=4
+Convolution              convrelu_0               1 1 240 241 0=2048 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=1572864 9=1
+PixelShuffle             pixel_shuffle_50         1 1 241 242 0=2 1=0
+Padding                  pad_46                   1 1 242 243 0=1 1=0 2=1 3=0 4=1 5=0 6=0
+Pooling                  avgpool2d_24             1 1 243 244 0=1 1=2 11=2 12=1 13=0 2=1 3=0 5=1 6=1
+BatchNorm                bn_64                    1 1 204 245 0=384 1=1.000000e-5
+Concat                   cat_0                    2 1 244 245 246 0=0
+ReLU                     relu_55                  1 1 246 247
+Convolution              convrelu_1               1 1 247 248 0=512 1=3 11=3 12=1 13=1 14=1 2=1 3=1 4=1 5=0 6=4128768 9=1
+BatchNorm                bn_65                    1 1 248 249 0=512 1=1.000000e-5
+Split                    splitncnn_22             1 2 249 250 251
+Convolution              convrelu_2               1 1 251 252 0=2048 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=1048576 9=1
+PixelShuffle             pixel_shuffle_51         1 1 252 253 0=2 1=0
+Padding                  pad_47                   1 1 253 254 0=1 1=0 2=1 3=0 4=1 5=0 6=0
+Pooling                  avgpool2d_25             1 1 254 255 0=1 1=2 11=2 12=1 13=0 2=1 3=0 5=1 6=1
+BatchNorm                bn_66                    1 1 106 256 0=192 1=1.000000e-5
+Concat                   cat_1                    2 1 255 256 257 0=0
+ReLU                     relu_58                  1 1 257 258
+Convolution              convrelu_3               1 1 258 259 0=512 1=3 11=3 12=1 13=1 14=1 2=1 3=1 4=1 5=0 6=3244032 9=1
+BatchNorm                bn_67                    1 1 259 260 0=512 1=1.000000e-5
+Split                    splitncnn_23             1 2 260 261 262
+Convolution              convrelu_4               1 1 262 263 0=1024 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=524288 9=1
+PixelShuffle             pixel_shuffle_52         1 1 263 264 0=2 1=0
+Padding                  pad_48                   1 1 264 265 0=1 1=0 2=1 3=0 4=1 5=0 6=0
+Pooling                  avgpool2d_26             1 1 265 266 0=1 1=2 11=2 12=1 13=0 2=1 3=0 5=1 6=1
+BatchNorm                bn_68                    1 1 68 267 0=96 1=1.000000e-5
+Concat                   cat_2                    2 1 266 267 268 0=0
+ReLU                     relu_61                  1 1 268 269
+Convolution              convrelu_5               1 1 269 270 0=256 1=3 11=3 12=1 13=1 14=1 2=1 3=1 4=1 5=0 6=811008 9=1
+BatchNorm                bn_69                    1 1 270 271 0=256 1=1.000000e-5
+Split                    splitncnn_24             1 2 271 272 273
+Convolution              conv_116                 1 1 250 274 0=256 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=131072
+Reshape                  reshape_255              1 1 274 275 0=256 1=256
+Permute                  permute_252              1 1 275 276 0=1
+Split                    splitncnn_25             1 4 276 277 278 279 280
+Convolution              conv_117                 1 1 261 281 0=256 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=131072
+Reshape                  reshape_256              1 1 281 282 0=1024 1=256
+Permute                  permute_253              1 1 282 283 0=1
+Split                    splitncnn_26             1 4 283 284 285 286 287
+Convolution              conv_118                 1 1 273 288 0=256 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=65536
+Reshape                  reshape_257              1 1 288 289 0=4096 1=256
+Permute                  permute_254              1 1 289 290 0=1
+Split                    splitncnn_27             1 4 290 291 292 293 294
+BinaryOp                 add_20                   2 1 277 4 295 0=0
+Split                    splitncnn_28             1 3 295 296 297 298
+MemoryData               pnnx_fold_1424           0 1 299 0=32 1=100 2=8
+Gemm                     gemm_0                   1 1 296 300 10=4 2=0 3=1 4=0 5=1 6=1 7=256 8=256 9=256
+Reshape                  reshape_258              1 1 300 301 0=32 1=8 2=256
+Permute                  transpose_265            1 1 301 302 0=2
+Gemm                     gemm_1                   1 1 278 303 10=4 2=0 3=1 4=0 5=1 6=1 7=256 8=256 9=256
+Reshape                  reshape_259              1 1 303 304 0=32 1=8 2=256
+Permute                  transpose_266            1 1 304 305 0=2
+SDPA                     sdpa_286                 3 1 299 302 305 306 5=0
+Permute                  transpose_267            1 1 306 307 0=2
+Reshape                  reshape_260              1 1 307 308 0=256 1=100
+Gemm                     gemm_2                   1 1 308 309 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=256 9=256
+BinaryOp                 add_21                   2 1 23 309 310 0=0
+LayerNorm                ln_147                   1 1 310 311 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_29             1 3 311 312 313 314
+BinaryOp                 add_22                   2 1 312 6 315 0=0
+Split                    splitncnn_30             1 2 315 316 317
+MultiHeadAttention       attention_175            3 1 316 317 314 318 0=256 1=8 2=65536 3=256 4=256
+BinaryOp                 add_23                   2 1 313 318 319 0=0
+LayerNorm                ln_148                   1 1 319 320 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_31             1 2 320 321 322
+Gemm                     gemm_3                   1 1 322 323 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=2048 9=256
+ReLU                     relu_192                 1 1 323 324
+Gemm                     gemm_4                   1 1 324 325 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=256 9=2048
+BinaryOp                 add_24                   2 1 321 325 326 0=0
+LayerNorm                ln_149                   1 1 326 327 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_32             1 2 327 328 329
+BinaryOp                 add_25                   2 1 328 7 330 0=0
+BinaryOp                 add_26                   2 1 284 3 331 0=0
+Split                    splitncnn_33             1 3 331 332 333 334
+MultiHeadAttention       attention_176            3 1 330 334 287 335 0=256 1=8 2=65536 3=256 4=256
+BinaryOp                 add_27                   2 1 329 335 336 0=0
+LayerNorm                ln_150                   1 1 336 337 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_34             1 3 337 338 339 340
+BinaryOp                 add_28                   2 1 338 8 341 0=0
+Split                    splitncnn_35             1 2 341 342 343
+MultiHeadAttention       attention_177            3 1 342 343 340 344 0=256 1=8 2=65536 3=256 4=256
+BinaryOp                 add_29                   2 1 339 344 345 0=0
+LayerNorm                ln_151                   1 1 345 346 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_36             1 2 346 347 348
+Gemm                     gemm_5                   1 1 348 349 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=2048 9=256
+ReLU                     relu_193                 1 1 349 350
+Gemm                     gemm_6                   1 1 350 351 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=256 9=2048
+BinaryOp                 add_30                   2 1 347 351 352 0=0
+LayerNorm                ln_152                   1 1 352 353 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_37             1 2 353 354 355
+BinaryOp                 add_31                   2 1 354 9 356 0=0
+BinaryOp                 add_32                   2 1 291 2 357 0=0
+Split                    splitncnn_38             1 3 357 358 359 360
+MultiHeadAttention       attention_178            3 1 356 360 294 361 0=256 1=8 2=65536 3=256 4=256
+BinaryOp                 add_33                   2 1 355 361 362 0=0
+LayerNorm                ln_153                   1 1 362 363 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_39             1 3 363 364 365 366
+BinaryOp                 add_34                   2 1 364 10 367 0=0
+Split                    splitncnn_40             1 2 367 368 369
+MultiHeadAttention       attention_179            3 1 368 369 366 370 0=256 1=8 2=65536 3=256 4=256
+BinaryOp                 add_35                   2 1 365 370 371 0=0
+LayerNorm                ln_154                   1 1 371 372 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_41             1 2 372 373 374
+Gemm                     gemm_7                   1 1 374 375 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=2048 9=256
+ReLU                     relu_194                 1 1 375 376
+Gemm                     gemm_8                   1 1 376 377 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=256 9=2048
+BinaryOp                 add_36                   2 1 373 377 378 0=0
+LayerNorm                ln_155                   1 1 378 379 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_42             1 2 379 380 381
+BinaryOp                 add_37                   2 1 380 11 382 0=0
+MultiHeadAttention       attention_180            3 1 382 298 280 383 0=256 1=8 2=65536 3=256 4=256
+BinaryOp                 add_38                   2 1 381 383 384 0=0
+LayerNorm                ln_156                   1 1 384 385 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_43             1 3 385 386 387 388
+BinaryOp                 add_39                   2 1 386 12 389 0=0
+Split                    splitncnn_44             1 2 389 390 391
+MultiHeadAttention       attention_181            3 1 390 391 388 392 0=256 1=8 2=65536 3=256 4=256
+BinaryOp                 add_40                   2 1 387 392 393 0=0
+LayerNorm                ln_157                   1 1 393 394 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_45             1 2 394 395 396
+Gemm                     gemm_9                   1 1 396 397 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=2048 9=256
+ReLU                     relu_195                 1 1 397 398
+Gemm                     gemm_10                  1 1 398 399 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=256 9=2048
+BinaryOp                 add_41                   2 1 395 399 400 0=0
+LayerNorm                ln_158                   1 1 400 401 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_46             1 2 401 402 403
+BinaryOp                 add_42                   2 1 402 13 404 0=0
+MultiHeadAttention       attention_182            3 1 404 333 286 405 0=256 1=8 2=65536 3=256 4=256
+BinaryOp                 add_43                   2 1 403 405 406 0=0
+LayerNorm                ln_159                   1 1 406 407 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_47             1 3 407 408 409 410
+BinaryOp                 add_44                   2 1 408 14 411 0=0
+Split                    splitncnn_48             1 2 411 412 413
+MultiHeadAttention       attention_183            3 1 412 413 410 414 0=256 1=8 2=65536 3=256 4=256
+BinaryOp                 add_45                   2 1 409 414 415 0=0
+LayerNorm                ln_160                   1 1 415 416 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_49             1 2 416 417 418
+Gemm                     gemm_11                  1 1 418 419 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=2048 9=256
+ReLU                     relu_196                 1 1 419 420
+Gemm                     gemm_12                  1 1 420 421 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=256 9=2048
+BinaryOp                 add_46                   2 1 417 421 422 0=0
+LayerNorm                ln_161                   1 1 422 423 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_50             1 2 423 424 425
+BinaryOp                 add_47                   2 1 424 15 426 0=0
+MultiHeadAttention       attention_184            3 1 426 359 293 427 0=256 1=8 2=65536 3=256 4=256
+BinaryOp                 add_48                   2 1 425 427 428 0=0
+LayerNorm                ln_162                   1 1 428 429 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_51             1 3 429 430 431 432
+BinaryOp                 add_49                   2 1 430 16 433 0=0
+Split                    splitncnn_52             1 2 433 434 435
+MultiHeadAttention       attention_185            3 1 434 435 432 436 0=256 1=8 2=65536 3=256 4=256
+BinaryOp                 add_50                   2 1 431 436 437 0=0
+LayerNorm                ln_163                   1 1 437 438 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_53             1 2 438 439 440
+Gemm                     gemm_13                  1 1 440 441 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=2048 9=256
+ReLU                     relu_197                 1 1 441 442
+Gemm                     gemm_14                  1 1 442 443 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=256 9=2048
+BinaryOp                 add_51                   2 1 439 443 444 0=0
+LayerNorm                ln_164                   1 1 444 445 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_54             1 2 445 446 447
+BinaryOp                 add_52                   2 1 446 17 448 0=0
+MultiHeadAttention       attention_186            3 1 448 297 279 449 0=256 1=8 2=65536 3=256 4=256
+BinaryOp                 add_53                   2 1 447 449 450 0=0
+LayerNorm                ln_165                   1 1 450 451 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_55             1 3 451 452 453 454
+BinaryOp                 add_54                   2 1 452 18 455 0=0
+Split                    splitncnn_56             1 2 455 456 457
+MultiHeadAttention       attention_187            3 1 456 457 454 458 0=256 1=8 2=65536 3=256 4=256
+BinaryOp                 add_55                   2 1 453 458 459 0=0
+LayerNorm                ln_166                   1 1 459 460 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_57             1 2 460 461 462
+Gemm                     gemm_15                  1 1 462 463 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=2048 9=256
+ReLU                     relu_198                 1 1 463 464
+Gemm                     gemm_16                  1 1 464 465 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=256 9=2048
+BinaryOp                 add_56                   2 1 461 465 466 0=0
+LayerNorm                ln_167                   1 1 466 467 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_58             1 2 467 468 469
+BinaryOp                 add_57                   2 1 468 19 470 0=0
+MultiHeadAttention       attention_188            3 1 470 332 285 471 0=256 1=8 2=65536 3=256 4=256
+BinaryOp                 add_58                   2 1 469 471 472 0=0
+LayerNorm                ln_168                   1 1 472 473 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_59             1 3 473 474 475 476
+BinaryOp                 add_59                   2 1 474 20 477 0=0
+Split                    splitncnn_60             1 2 477 478 479
+MultiHeadAttention       attention_189            3 1 478 479 476 480 0=256 1=8 2=65536 3=256 4=256
+BinaryOp                 add_60                   2 1 475 480 481 0=0
+LayerNorm                ln_169                   1 1 481 482 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_61             1 2 482 483 484
+Gemm                     gemm_17                  1 1 484 485 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=2048 9=256
+ReLU                     relu_199                 1 1 485 486
+Gemm                     gemm_18                  1 1 486 487 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=256 9=2048
+BinaryOp                 add_61                   2 1 483 487 488 0=0
+LayerNorm                ln_170                   1 1 488 489 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_62             1 2 489 490 491
+BinaryOp                 add_62                   2 1 490 21 492 0=0
+MultiHeadAttention       attention_190            3 1 492 358 292 493 0=256 1=8 2=65536 3=256 4=256
+BinaryOp                 add_63                   2 1 491 493 494 0=0
+LayerNorm                ln_171                   1 1 494 495 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_63             1 3 495 496 497 498
+BinaryOp                 add_64                   2 1 496 22 499 0=0
+Split                    splitncnn_64             1 2 499 500 501
+MultiHeadAttention       attention_191            3 1 500 501 498 502 0=256 1=8 2=65536 3=256 4=256
+BinaryOp                 add_65                   2 1 497 502 503 0=0
+LayerNorm                ln_172                   1 1 503 504 0=256 1=1.000000e-5 2=1
+Split                    splitncnn_65             1 2 504 505 506
+Gemm                     gemm_19                  1 1 506 507 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=2048 9=256
+ReLU                     relu_200                 1 1 507 508
+Gemm                     gemm_20                  1 1 508 509 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=256 9=2048
+BinaryOp                 add_66                   2 1 505 509 510 0=0
+LayerNorm                ln_173                   1 1 510 511 0=256 1=1.000000e-5 2=1
+LayerNorm                ln_174                   1 1 511 512 0=256 1=1.000000e-5 2=1
+Gemm                     gemm_21                  1 1 512 513 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=256 9=256
+ReLU                     relu_201                 1 1 513 514
+Gemm                     gemm_22                  1 1 514 515 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=256 9=256
+ReLU                     relu_202                 1 1 515 516
+Gemm                     gemm_23                  1 1 516 517 10=4 2=0 3=1 4=0 5=1 6=1 7=100 8=256 9=256
+MatMul                   matmul_263               2 1 1 517 518
+Convolution              convrelu_6               1 1 272 519 0=4096 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=1048576 9=1
+Reshape                  reshape_261              1 1 519 520 0=65536 1=256
+MatMul                   matmul_264               2 1 518 520 521
+Reshape                  reshape_262              1 1 521 522 0=64 1=64 2=32
+PixelShuffle             pixel_shuffle_53         1 1 522 523 0=4 1=0
+Padding                  pad_49                   1 1 523 524 0=1 1=0 2=1 3=0 4=1 5=0 6=0
+Pooling                  avgpool2d_27             1 1 524 525 0=1 1=2 11=2 12=1 13=0 2=1 3=0 5=1 6=1
+Convolution              conv_120                 1 1 28 526 0=2 1=1 11=1 12=1 13=1 14=0 2=1 3=1 4=0 5=1 6=6
+BinaryOp                 add_67                   2 1 525 526 out0 0=0

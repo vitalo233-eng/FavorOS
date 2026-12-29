@@ -202,6 +202,12 @@ fn main() {
             cmd_open_uri(&paths, uri, token.as_deref())
         }
         "list" => cmd_list(&paths, json_out),
+        "about" => {
+            let Some(pkg) = args.get(1) else {
+                die("usage: favor-droid about <package>");
+            };
+            cmd_about(&paths, pkg)
+        }
         "sync-desktop" => cmd_sync_desktop(&paths),
         "config" => cmd_config(&paths, &args[1..], json_out),
         "app-config" => cmd_app_config(&paths, &args[1..]),
@@ -685,6 +691,106 @@ fn cmd_list(paths: &UserPaths, json_out: bool) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Size, version and permissions of a program for its page in Settings. Android is not started for it.
+fn cmd_about(paths: &UserPaths, package: &str) -> Result<(), String> {
+    access::check_package(package)?;
+    let ucfg = UserAndroidConfig::load(&paths.user_config);
+    let app = ucfg.apps.get(package);
+    let running = RuntimeState::load(paths).state == LifecycleState::Running;
+    let granted = running
+        .then(|| container::exec_in_container(paths, &["/system/bin/dumpsys", "package", package]).ok())
+        .flatten()
+        .map(|t| granted_groups(&t));
+    // Without Android only the answers given on this side are known: "nothing granted" would be a guess.
+    let permissions = granted.or_else(|| {
+        let p = &app?.permissions;
+        let have: Vec<&str> = [("camera", &p.camera), ("microphone", &p.microphone), ("location", &p.location)]
+            .into_iter()
+            .filter(|(_, d)| d.as_str() == "allow")
+            .map(|(n, _)| n)
+            .collect();
+        (!have.is_empty()).then_some(have)
+    });
+    let answer = serde_json::json!({
+        "size": program_size(&paths.data_dir, package),
+        "version": app.map(|a| a.version.as_str()).unwrap_or(""),
+        "permissions": permissions,
+    });
+    println!("{answer}");
+    Ok(())
+}
+
+/// The program with its data, as `StorageStats` counts them.
+fn program_size(data: &Path, package: &str) -> u64 {
+    let of = |p: &Path| fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
+    // `/data/app/~~x/PACKAGE-y`
+    let mut left: Vec<PathBuf> = of(&data.join("app"))
+        .iter()
+        .flat_map(|d| of(d))
+        .filter(|d| d.file_name().and_then(|n| n.to_str()).and_then(|n| n.split_once('-')).is_some_and(|(n, _)| n == package))
+        .collect();
+    left.extend(["data", "user_de/0", "media/0/Android/data", "media/0/Android/obb"].map(|d| data.join(d).join(package)));
+    let mut sum = 0;
+    while let Some(p) = left.pop() {
+        let Ok(m) = fs::symlink_metadata(&p) else { continue };
+        sum += std::os::unix::fs::MetadataExt::blocks(&m) * 512;
+        if m.is_dir() {
+            left.extend(of(&p));
+        }
+    }
+    sum
+}
+
+/// Groups of permissions a person gave, from `dumpsys package`.
+fn granted_groups(dump: &str) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    for l in dump.lines().skip_while(|l| l.trim() != "runtime permissions:") {
+        let Some((name, rest)) = l.trim().strip_prefix("android.permission.").and_then(|l| l.split_once(": ")) else { continue };
+        if !rest.starts_with("granted=true") {
+            continue;
+        }
+        let group = match name {
+            "CAMERA" => "camera",
+            "RECORD_AUDIO" => "microphone",
+            "ACCESS_FINE_LOCATION" | "ACCESS_COARSE_LOCATION" | "ACCESS_BACKGROUND_LOCATION" => "location",
+            "READ_CONTACTS" | "WRITE_CONTACTS" | "GET_ACCOUNTS" => "contacts",
+            "READ_CALENDAR" | "WRITE_CALENDAR" => "calendar",
+            "READ_PHONE_STATE" | "READ_PHONE_NUMBERS" | "CALL_PHONE" | "ANSWER_PHONE_CALLS" | "READ_CALL_LOG" | "WRITE_CALL_LOG" => "phone",
+            "SEND_SMS" | "RECEIVE_SMS" | "READ_SMS" => "sms",
+            "READ_EXTERNAL_STORAGE" | "WRITE_EXTERNAL_STORAGE" => "files",
+            "READ_MEDIA_IMAGES" | "READ_MEDIA_VIDEO" | "READ_MEDIA_VISUAL_USER_SELECTED" => "photos",
+            "READ_MEDIA_AUDIO" => "music",
+            "BLUETOOTH_SCAN" | "BLUETOOTH_CONNECT" | "BLUETOOTH_ADVERTISE" | "NEARBY_WIFI_DEVICES" => "nearby",
+            _ => continue,
+        };
+        if !out.contains(&group) {
+            out.push(group);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod about_tests {
+    #[test]
+    fn groups_a_person_gave() {
+        let dump = "    install permissions:\n      android.permission.CAMERA: granted=true\n    User 0:\n      runtime permissions:\n        android.permission.RECORD_AUDIO: granted=true, flags=[ USER_SET ]\n        android.permission.CAMERA: granted=false\n        android.permission.READ_CALL_LOG: granted=true\n        android.permission.CALL_PHONE: granted=true\n";
+        assert_eq!(super::granted_groups(dump), ["microphone", "phone"]);
+    }
+
+    #[test]
+    fn a_program_is_measured_with_its_data() {
+        let d = std::env::temp_dir().join(format!("favor-about-{}", std::process::id()));
+        for (p, n) in [("app/~~a==/org.x.y-b==", 200_000), ("app/~~c==/org.x.yy-d==", 900_000), ("data/org.x.y", 100_000)] {
+            std::fs::create_dir_all(d.join(p)).unwrap();
+            std::fs::write(d.join(p).join("f"), vec![1u8; n]).unwrap();
+        }
+        let size = super::program_size(&d, "org.x.y");
+        assert!((300_000..400_000).contains(&size), "{size}");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 }
 
 fn cmd_sync_desktop(paths: &UserPaths) -> Result<(), String> {

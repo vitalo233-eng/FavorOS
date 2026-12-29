@@ -129,6 +129,45 @@ msgstr "Gol: orașul fusului orar. Locul este trimis la open-meteo.com."
 msgid "Temperature"
 msgstr "Temperatură"
 
+msgid "Back"
+msgstr "Înapoi"
+
+msgid "Open"
+msgstr "Deschide"
+
+msgid "Remove"
+msgstr "Elimină"
+
+msgid "Close"
+msgstr "Închide"
+
+msgid "Cancel"
+msgstr "Anulează"
+
+msgid "Could not remove {}"
+msgstr "{} nu a putut fi eliminat"
+
+msgid "App permissions"
+msgstr "Permisiuni"
+
+msgid "No permissions granted"
+msgstr "Nicio permisiune acordată"
+
+msgid "Compatibility"
+msgstr "Compatibilitate"
+
+msgid "Move"
+msgstr "Mută"
+
+msgid "Storage"
+msgstr "Stocare"
+
+msgid "Calculating…"
+msgstr "Se calculează…"
+
+msgid "Version {}"
+msgstr "Versiunea {}"
+
 msgid "Goes in now"
 msgstr "Se încarcă acum"
 
@@ -194,9 +233,6 @@ msgstr "Se caută două secunde…"
 
 msgid "The computer is resting"
 msgstr "Computerul se odihnește"
-
-msgid "Back"
-msgstr "Înapoi"
 
 msgid "Live captions"
 msgstr "Subtitrări în direct"
@@ -335,9 +371,6 @@ msgstr "Uniți cel puțin 4 puncte"
 
 msgid "From 4 to 16 digits"
 msgstr "Între 4 și 16 cifre"
-
-msgid "Cancel"
-msgstr "Anulează"
 
 msgid "Next"
 msgstr "Înainte"
@@ -545,6 +578,15 @@ msgstr "Ce arată dockurile celorlalte monitoare după programe"
 
 msgid "Drag to change the order, turn off what you do not need"
 msgstr "Trageți pentru a schimba ordinea, dezactivați ce nu vă trebuie"
+
+msgid "Programs in the player"
+msgstr "Programe în player"
+
+msgid "Turn off those whose music and video the player should not show"
+msgstr "Dezactivați-le pe cele a căror muzică și ale căror videoclipuri nu trebuie afișate în player"
+
+msgid "Programs appear here once they have played something"
+msgstr "Programele apar aici după ce au redat ceva"
 
 msgid "Face"
 msgstr "Față"
@@ -1011,15 +1053,6 @@ msgstr "Fișiere temporare"
 msgid "Free"
 msgstr "Liber"
 
-msgid "Close"
-msgstr "Închide"
-
-msgid "Move"
-msgstr "Mută"
-
-msgid "Storage"
-msgstr "Stocare"
-
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Ce ocupă spațiul, ce se poate elimina și unde ajung lucrurile noi"
 
@@ -1040,9 +1073,6 @@ msgstr "Ce se poate elimina"
 
 msgid "Nothing is removed until you look through the list and agree."
 msgstr "Nimic nu este eliminat până nu vedeți lista și nu sunteți de acord."
-
-msgid "Calculating…"
-msgstr "Se calculează…"
 
 msgid "Nothing here yet"
 msgstr "Nimic aici încă"
@@ -1155,6 +1185,36 @@ msgstr "Etichete și istoric"
 msgid "Write a tag, look at what was read"
 msgstr "Scrie o etichetă, vezi ce s-a citit"
 
+msgid "Notification history"
+msgstr "Istoricul notificărilor"
+
+msgid "Show recent and snoozed notifications"
+msgstr "Afișează notificările recente și pe cele amânate"
+
+msgid "Use notification history"
+msgstr "Folosește istoricul notificărilor"
+
+msgid "No recent notifications"
+msgstr "Nu ai notificări recente"
+
+msgid "Notification history turned off"
+msgstr "Istoricul notificărilor a fost dezactivat"
+
+msgid "Your recent and snoozed notifications will appear here"
+msgstr "Notificările recente și amânate se vor afișa aici"
+
+msgid "Turn on notification history to see recent notifications and snoozed notifications"
+msgstr "Activează istoricul notificărilor pentru a vedea notificările recente și notificările amânate"
+
+msgid "Snoozed"
+msgstr "Amânate"
+
+msgid "Recently dismissed"
+msgstr "Închise recent"
+
+msgid "Last 24 hours"
+msgstr "Ultimele 24 ore"
+
 msgid "Privacy"
 msgstr "Confidențialitate"
 
@@ -1196,9 +1256,6 @@ msgstr "Parole"
 
 msgid "Passwords, one-time codes, keys and notes under one master password"
 msgstr "Parole, coduri de unică folosință, chei și notițe sub o singură parolă principală"
-
-msgid "Open"
-msgstr "Deschide"
 
 msgid "Time Capsule"
 msgstr "Time Capsule"
@@ -2154,15 +2211,6 @@ msgstr "Aici se elimină aplicațiile din Flathub, distribuții Linux și Window
 msgid "Search apps"
 msgstr "Căutați aplicații"
 
-msgid "Could not remove {}"
-msgstr "{} nu a putut fi eliminat"
-
-msgid "Remove"
-msgstr "Elimină"
-
-msgid "Compatibility"
-msgstr "Compatibilitate"
-
 msgid "Default apps"
 msgstr "Aplicații implicite"
 
@@ -2424,6 +2472,9 @@ msgstr "Doar programul și câte"
 msgid "Everything with its text"
 msgstr "Tot, cu textul său"
 
+msgid "Allow notification snoozing"
+msgstr "Permite amânarea notificărilor"
+
 msgid "App notifications"
 msgstr "Notificări aplicații"
 
@@ -2546,6 +2597,24 @@ msgstr "Afișează tastatura când se atinge un câmp de text"
 
 msgid "Comes up under the finger and leaves by itself; the window rises so that the text stays in sight"
 msgstr "Apare sub deget și pleacă singură; fereastra urcă pentru ca textul să rămână în vedere"
+
+msgid "Show correction suggestions"
+msgstr "Afișați sugestii de corectare"
+
+msgid "Display suggested words while typing"
+msgstr "Afișează sugestii de cuvinte în timpul introducerii textului"
+
+msgid "Auto-correction"
+msgstr "Autocorectare"
+
+msgid "Spacebar and punctuation automatically correct mistyped words"
+msgstr "Corectare automată cuvinte prin bară spațiu/semne punctuație"
+
+msgid "Enable gesture typing"
+msgstr "Activați tastarea gestuală"
+
+msgid "Input a word by sliding through the letters"
+msgstr "Introduceți un cuvânt glisând ușor între litere"
 
 msgid "Screen reader"
 msgstr "Cititor de ecran"
@@ -2955,11 +3024,74 @@ msgstr "Linie pe marginea de jos"
 msgid "Shows where gestures begin"
 msgstr "Arată de unde încep gesturile"
 
+msgid "One-handed mode"
+msgstr "Modul cu o mână"
+
+msgid "Swipe down near the bottom edge of the screen"
+msgstr "Glisează în jos în apropierea marginii de jos a ecranului"
+
+msgid "Swipe down to"
+msgstr "Glisează în jos pentru următoarele acțiuni:"
+
+msgid "The top of the screen will move into reach of your thumb."
+msgstr "Partea de sus a ecranului se va deplasa, astfel încât să o poți accesa cu degetul mare."
+
+msgid "Notifications and settings will appear."
+msgstr "Vor apărea notificările și setările."
+
+msgid "Pull screen into reach"
+msgstr "Trage ecranul pentru a-l putea accesa"
+
+msgid "App pinning"
+msgstr "Fixarea aplicației"
+
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Astfel rămâne afișată până anulezi fixarea. Glisează în sus și ține apăsat pentru a anula fixarea."
+
+msgid "Lock device when unpinning"
+msgstr "Blochează dispozitivul la anularea fixării"
+
+msgid "Quickly open camera"
+msgstr "Deschide rapid camera foto"
+
+msgid "To quickly open camera, press the power button twice. Works from any screen."
+msgstr "Pentru a deschide rapid camera foto, apasă de două ori butonul de pornire. Funcționează de pe orice ecran."
+
+msgid "Prevent ringing"
+msgstr "Dezactivezi soneria"
+
+msgid "Press Power & Volume Up together to"
+msgstr "Apasă simultan butonul de pornire și pe cel de volum pentru"
+
+msgid "Vibrate"
+msgstr "Vibrații"
+
+msgid "Silent"
+msgstr "Blochează"
+
 msgid "Gestures"
 msgstr "Gesturi"
 
 msgid "Shows them one after another to try them out"
 msgstr "Le arată una după alta pentru a le încerca"
+
+msgid "Left shortcut"
+msgstr "Comanda rapidă stânga"
+
+msgid "Flashlight"
+msgstr "Lanternă"
+
+msgid "Video camera"
+msgstr "Cameră video"
+
+msgid "Right shortcut"
+msgstr "Comanda rapidă dreapta"
+
+msgid "Show media on lock screen"
+msgstr "Afișează conținutul media pe ecranul de blocare"
+
+msgid "To quickly resume playback, media player stays open on lock screen"
+msgstr "Pentru a relua rapid redarea, playerul media rămâne deschis pe ecranul de blocare"
 
 msgid "Desktop"
 msgstr "Desktop"
@@ -3834,9 +3966,6 @@ msgstr "FavorOS {} nu a pornit de trei ori la rând, așa că versiunea anterioa
 msgid "Roll back"
 msgstr "Revino"
 
-msgid "Version {}"
-msgstr "Versiunea {}"
-
 msgid "About"
 msgstr "Despre"
 
@@ -4572,6 +4701,12 @@ msgstr "Implicit: trece către aplicațiile de desen sau clic mijloc"
 msgid "Upper pen button preset"
 msgstr "Presetare pentru butonul de sus al stylusului"
 
+msgid "Pen with a Bluetooth button"
+msgstr "Stilou cu buton Bluetooth"
+
+msgid "Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music"
+msgstr "Mai întâi asociați stiloul. O apăsare este butonul de jos, două sunt cel de sus. Departe de ecran controlează diapozitivele, camera și muzica"
+
 msgid "Programs without pen support"
 msgstr "Programe fără suport pentru stylus"
 
@@ -4761,6 +4896,39 @@ msgstr "Este conectat un iPhone sau iPad. Nu are un astfel de mod și aici nu po
 msgid "No Webcam in the list? That phone cannot do it: some makers leave it out. The microphone of the phone is not used. Without a cable this does not work yet."
 msgstr "Nu există „Webcam” în listă? Atunci telefonul nu poate: unii producători o omit. Microfonul telefonului nu este folosit. Fără cablu, deocamdată nu funcționează."
 
+msgid "Extra dim"
+msgstr "Luminozitate redusă suplimentar"
+
+msgid "Dim screen beyond the minimum brightness"
+msgstr "Întunecă ecranul sub luminozitatea minimă"
+
+msgid "Intensity"
+msgstr "Intensitate"
+
+msgid "Colour inversion"
+msgstr "Inversarea culorilor"
+
+msgid "Color inversion turns light screens dark. It also turns dark screens light."
+msgstr "Inversarea culorilor întunecă ecranele luminoase. În plus, deschide ecranele întunecate."
+
+msgid "Colour correction"
+msgstr "Corecția culorii"
+
+msgid "Red-green, green weak"
+msgstr "Roșu-verde, verde pal"
+
+msgid "Red-green, red weak"
+msgstr "Roșu-verde, roșu pal"
+
+msgid "Blue-yellow"
+msgstr "Albastru-galben"
+
+msgid "Grayscale"
+msgstr "Tonuri de gri"
+
+msgid "Mode"
+msgstr "Mod"
+
 msgid "Taps and picking up"
 msgstr "Atingeri și ridicare"
 
@@ -4773,11 +4941,11 @@ msgstr "Funcționează și în repaus"
 msgid "Double tap to wake"
 msgstr "Atinge de două ori pentru a aprinde ecranul"
 
-msgid "Double tap on the desktop"
-msgstr "Atingere dublă pe desktop"
+msgid "Double tap to turn off screen"
+msgstr "Atinge de două ori pentru a închide ecranul"
 
-msgid "With a finger on an empty place. The screen locks too."
-msgstr "Cu degetul pe un loc gol. Ecranul se și blochează."
+msgid "Double tap an empty space on the home or lock screen to turn off the screen."
+msgstr "Atinge de două ori un spațiu gol de pe ecranul de pornire sau de blocare pentru a închide ecranul."
 
 msgid "Widgets"
 msgstr "Widgeturi"

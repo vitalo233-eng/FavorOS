@@ -10,6 +10,17 @@
 extern "C" {
 mlt_filter filter_favor_upscale_init(mlt_profile, mlt_service_type, const char *, char *);
 mlt_filter filter_favor_motion_init(mlt_profile, mlt_service_type, const char *, char *);
+mlt_filter filter_favor_person_init(mlt_profile, mlt_service_type, const char *, char *);
+mlt_filter filter_favor_depth_init(mlt_profile, mlt_service_type, const char *, char *);
+mlt_filter filter_favor_colour_init(mlt_profile, mlt_service_type, const char *, char *);
+mlt_filter filter_favor_light_init(mlt_profile, mlt_service_type, const char *, char *);
+mlt_filter filter_favor_faces_init(mlt_profile, mlt_service_type, const char *, char *);
+mlt_filter filter_favor_skin_init(mlt_profile, mlt_service_type, const char *, char *);
+mlt_filter filter_favor_grade_init(mlt_profile, mlt_service_type, const char *, char *);
+mlt_filter filter_favor_sound_init(mlt_profile, mlt_service_type, const char *, char *);
+mlt_filter filter_favor_voice_init(mlt_profile, mlt_service_type, const char *, char *);
+mlt_transition transition_favor_smooth_init(mlt_profile, mlt_service_type, const char *, char *);
+mlt_transition transition_favor_way_init(mlt_profile, mlt_service_type, const char *, char *);
 
 static mlt_properties metadata(mlt_service_type, const char *, void *data)
 {
@@ -23,6 +34,28 @@ __attribute__((visibility("default"))) MLT_REPOSITORY
     favor::setModels(std::string(mlt_environment("MLT_DATA")) + "/favor");
     MLT_REGISTER(mlt_service_filter_type, "favor_upscale", filter_favor_upscale_init);
     MLT_REGISTER(mlt_service_filter_type, "favor_motion", filter_favor_motion_init);
+    MLT_REGISTER(mlt_service_filter_type, "favor_person", filter_favor_person_init);
+    MLT_REGISTER_METADATA(mlt_service_filter_type, "favor_person", metadata, const_cast<char *>("filter_person.yml"));
+    MLT_REGISTER(mlt_service_filter_type, "favor_depth", filter_favor_depth_init);
+    MLT_REGISTER(mlt_service_filter_type, "favor_colour", filter_favor_colour_init);
+    MLT_REGISTER(mlt_service_filter_type, "favor_light", filter_favor_light_init);
+    MLT_REGISTER_METADATA(mlt_service_filter_type, "favor_depth", metadata, const_cast<char *>("filter_depth.yml"));
+    MLT_REGISTER_METADATA(mlt_service_filter_type, "favor_colour", metadata, const_cast<char *>("filter_colour.yml"));
+    MLT_REGISTER_METADATA(mlt_service_filter_type, "favor_light", metadata, const_cast<char *>("filter_light.yml"));
+    MLT_REGISTER(mlt_service_filter_type, "favor_faces", filter_favor_faces_init);
+    MLT_REGISTER_METADATA(mlt_service_filter_type, "favor_faces", metadata, const_cast<char *>("filter_faces.yml"));
+    MLT_REGISTER(mlt_service_filter_type, "favor_skin", filter_favor_skin_init);
+    MLT_REGISTER_METADATA(mlt_service_filter_type, "favor_skin", metadata, const_cast<char *>("filter_skin.yml"));
+    MLT_REGISTER(mlt_service_filter_type, "favor_grade", filter_favor_grade_init);
+    MLT_REGISTER(mlt_service_filter_type, "favor_sound", filter_favor_sound_init);
+    MLT_REGISTER(mlt_service_filter_type, "favor_voice", filter_favor_voice_init);
+    MLT_REGISTER(mlt_service_transition_type, "favor_smooth", transition_favor_smooth_init);
+    MLT_REGISTER(mlt_service_transition_type, "favor_way", transition_favor_way_init);
+    MLT_REGISTER_METADATA(mlt_service_transition_type, "favor_smooth", metadata, const_cast<char *>("transition_smooth.yml"));
+    MLT_REGISTER_METADATA(mlt_service_transition_type, "favor_way", metadata, const_cast<char *>("transition_way.yml"));
+    MLT_REGISTER_METADATA(mlt_service_filter_type, "favor_sound", metadata, const_cast<char *>("filter_sound.yml"));
+    MLT_REGISTER_METADATA(mlt_service_filter_type, "favor_voice", metadata, const_cast<char *>("filter_voice.yml"));
+    MLT_REGISTER_METADATA(mlt_service_filter_type, "favor_grade", metadata, const_cast<char *>("filter_grade.yml"));
     MLT_REGISTER_METADATA(mlt_service_filter_type, "favor_upscale", metadata, const_cast<char *>("filter_upscale.yml"));
     MLT_REGISTER_METADATA(mlt_service_filter_type, "favor_motion", metadata, const_cast<char *>("filter_motion.yml"));
 }

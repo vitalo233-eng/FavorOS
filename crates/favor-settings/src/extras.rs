@@ -58,22 +58,24 @@ fn notification_apps() -> Vec<(String, String)> {
     v
 }
 
+pub fn program_icon(name: &str, id: &str, menu: &[crate::installed::Entry]) -> Option<slint::Image> {
+    let e = menu.iter().find(|e| !id.is_empty() && e.id.eq_ignore_ascii_case(id));
+    let e = e.or_else(|| menu.iter().find(|e| e.name.eq_ignore_ascii_case(name)))?;
+    crate::installed::load_icon(&crate::installed::find_icon(&e.icon)?)
+}
+
 fn notify_rows(s: &Settings, apps: &[(String, String)], menu: &[crate::installed::Entry]) -> Vec<NotifyAppRow> {
-    let icon = |name: &str, id: &str| {
-        let e = menu.iter().find(|e| !id.is_empty() && e.id.eq_ignore_ascii_case(id));
-        let e = e.or_else(|| menu.iter().find(|e| e.name.eq_ignore_ascii_case(name)))?;
-        crate::installed::load_icon(&crate::installed::find_icon(&e.icon)?)
-    };
     apps.iter()
         .map(|(name, id)| {
             let r = s.notifications.rule(name);
             NotifyAppRow {
                 name: name.as_str().into(),
-                icon: icon(name, id).unwrap_or_default(),
+                icon: program_icon(name, id, menu).unwrap_or_default(),
                 banners: r.banners,
                 sound: r.sound,
                 lock_screen: r.lock_screen,
                 important: r.important,
+                shown: !r.off,
             }
         })
         .collect()
@@ -110,6 +112,7 @@ pub fn demo_data(ui: &SettingsWindow) {
         sound,
         lock_screen: true,
         important,
+        shown: true,
     };
     let rows = vec![row("Discord", true, false, false), row("Telegram", true, true, true), row("Thunderbird", false, true, false)];
     ui.set_notify_apps(ModelRc::new(VecModel::from(rows)));
@@ -131,6 +134,9 @@ pub fn load(ui: &SettingsWindow, s: &Settings) {
     ui.set_a11y_sticky(a.sticky_keys);
     ui.set_a11y_osk(a.screen_keyboard);
     ui.set_a11y_osk_auto(a.screen_keyboard_auto);
+    ui.set_a11y_osk_words(a.keyboard_suggestions);
+    ui.set_a11y_osk_correct(a.keyboard_correction);
+    ui.set_a11y_osk_glide(a.keyboard_glide);
     ui.set_a11y_reader(a.screen_reader);
     ui.set_a11y_reader_available(["/usr/bin/espeak-ng", "/usr/bin/espeak"].iter().any(|p| std::path::Path::new(p).exists()));
 }
@@ -151,6 +157,9 @@ pub fn store(ui: &SettingsWindow, s: &mut Settings) {
     a.sticky_keys = ui.get_a11y_sticky();
     a.screen_keyboard = ui.get_a11y_osk();
     a.screen_keyboard_auto = ui.get_a11y_osk_auto();
+    a.keyboard_suggestions = ui.get_a11y_osk_words();
+    a.keyboard_correction = ui.get_a11y_osk_correct();
+    a.keyboard_glide = ui.get_a11y_osk_glide();
     a.screen_reader = ui.get_a11y_reader();
 }
 
@@ -165,6 +174,11 @@ struct Shown {
 
 thread_local! {
     static SHOWN: RefCell<Option<Rc<Shown>>> = const { RefCell::new(None) };
+}
+
+/// The language the page of programs is read in.
+pub fn language() -> String {
+    SHOWN.with(|s| s.borrow().as_ref().map_or(String::new(), |s| s.lang.clone()))
 }
 
 pub fn shown(ui: &SettingsWindow, page: i32) {
@@ -207,6 +221,8 @@ pub fn wire(ui: &SettingsWindow, settings: Rc<RefCell<Settings>>, root: PathBuf)
     let shown = Shown { settings: settings.clone(), lang: lang.clone(), rows: rows.clone(), ids: ids.clone(), read: RefCell::default() };
     SHOWN.with(|s| *s.borrow_mut() = Some(Rc::new(shown)));
     ui.set_notify_lock_screen(settings.borrow().notifications.lock_screen as i32);
+    ui.set_notify_snooze(settings.borrow().notifications.snooze);
+    let settings_history = settings.borrow().notifications.history;
     let change = move |f: &dyn Fn(&mut favor_config::Notifications)| {
         let mut s = settings.borrow_mut();
         f(&mut s.notifications);
@@ -221,9 +237,24 @@ pub fn wire(ui: &SettingsWindow, settings: Rc<RefCell<Settings>>, root: PathBuf)
             change(&|n| n.lock_screen = [Off, Names, Full][i.clamp(0, 2) as usize]);
         });
     }
+    {
+        let change = change.clone();
+        ui.on_notify_snooze_toggled(move |on| change(&|n| n.snooze = on));
+    }
+    ui.global::<crate::NotesLogUi>().set_on(settings_history);
+    {
+        let (change, weak) = (change.clone(), ui.as_weak());
+        ui.global::<crate::NotesLogUi>().on_toggled(move |on| {
+            change(&|n| n.history = on);
+            if let Some(ui) = weak.upgrade() {
+                crate::notes_log::changed(&ui, on);
+            }
+        });
+    }
     ui.on_notify_app_changed(move |i, row| {
         let (banners, sound, lock_screen, important) = (row.banners, row.sound, row.lock_screen, row.important);
-        change(&|n| n.set_rule(&row.name, favor_config::NotifyRule { banners, sound, lock_screen, important }));
+        let off = !row.shown;
+        change(&|n| n.set_rule(&row.name, favor_config::NotifyRule { banners, sound, lock_screen, important, off }));
         // The row stays the same element: what is open stays open.
         slint::Model::set_row_data(&*rows, i as usize, row);
     });

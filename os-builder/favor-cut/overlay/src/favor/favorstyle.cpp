@@ -621,6 +621,9 @@ QSize FavorStyle::sizeFromContents(ContentsType ct, const QStyleOption *o, const
 
 int FavorStyle::pixelMetric(PixelMetric m, const QStyleOption *o, const QWidget *w) const
 {
+    if (m == PM_SmallIconSize && w && w->property("favorSigns").isValid()) {
+        return w->property("favorSigns").toInt();
+    }
     switch (m) {
     case PM_ScrollBarExtent:
         return 11;

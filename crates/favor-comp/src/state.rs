@@ -144,7 +144,7 @@ use crate::{
     remote::RemoteState,
     render::ShaderCache,
     rotation_transition::RotationTransition,
-    screenshot::{ActiveRecording, CaptureResult, RecordTarget, RecordingState, ScreenshotQueue},
+    screenshot::{ActiveRecording, CaptureResult, SavedShot, RecordTarget, RecordingState, ScreenshotQueue},
     shell::WindowElement,
     theme_transition::{ThemeTransition, SUN_REVEAL_CENTER},
     wm::WmState,
@@ -195,6 +195,8 @@ pub struct FavorState<BackendData: Backend + 'static> {
     /// Where a device that only knows places (a remote desktop, a virtual machine) was last.
     pub(crate) absolute_at: Option<Point<f64, Logical>>,
     pub tour: crate::tour::Tour,
+    pub one_hand: crate::one_hand::OneHand,
+    pub pinned: crate::pinned::Pinned,
     pub rotation_transition: RotationTransition,
     pub shader_cache: ShaderCache,
     pub builtin_shell: BuiltinShell,
@@ -205,6 +207,8 @@ pub struct FavorState<BackendData: Backend + 'static> {
     pub screenshots: ScreenshotQueue,
     pub recording: RecordingState,
     pub remote: RemoteState,
+    /// Touch mode: the volume button that is down.
+    pub(crate) volume_key: Option<crate::side_keys::VolumeKey>,
     config_reload_timer: Option<RegistrationToken>,
     spawned_children: Vec<Child>,
     autostart_ran: bool,
@@ -683,13 +687,16 @@ impl<BackendData: Backend> SelectionHandler for FavorState<BackendData> {
             let mimes = source.as_ref().map(|s| s.mime_types()).unwrap_or_default();
             // Copy every client selection into the history (Super+V).
             if source.is_some() {
-                if let Some((mime, kind)) = crate::clip_history::pick_mime(&mimes) {
-                    if let Some(fd) = crate::clip_history::capture(self.clip_history.clone(), kind) {
+                // Only after this call it is the selection of the seat: now the one before would be read.
+                let (mimes, seat) = (mimes.clone(), seat.clone());
+                self.handle.insert_idle(move |state| {
+                    if let Some((mime, fd)) = state.clip_copied(&mimes, false) {
                         if let Err(err) = smithay::wayland::selection::data_device::request_data_device_client_selection(&seat, mime, fd) {
                             tracing::debug!(?err, "Cannot read the selection for clipboard history");
                         }
+                        let _ = state.display_handle.flush_clients();
                     }
-                }
+                });
             }
             self.builtin_shell.set_clipboard_mimes(mimes);
         }
@@ -1312,6 +1319,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             light: Default::default(),
             absolute_at: None,
             tour: Default::default(),
+            one_hand: Default::default(),
+            pinned: Default::default(),
             rotation_transition: RotationTransition::default(),
             shader_cache: ShaderCache::default(),
             builtin_shell,
@@ -1322,6 +1331,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             screenshots: ScreenshotQueue::default(),
             recording: RecordingState::default(),
             remote: RemoteState::disabled(),
+            volume_key: None,
             config_reload_timer: None,
             spawned_children: Vec::new(),
             autostart_ran: false,
@@ -1393,7 +1403,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             reader_on: false,
             clip_history: {
                 let (run, pinned) = crate::clip_history::ClipHistory::default_dirs();
-                Arc::new(std::sync::Mutex::new(crate::clip_history::ClipHistory::new(run, pinned)))
+                let history = Arc::new(std::sync::Mutex::new(crate::clip_history::ClipHistory::new(run, pinned)));
+                favor_shell::platform::set_clipboard_source(crate::clip_history::newest_text(history.clone()));
+                history
             },
             super_tap_pending: None,
             tablet_aspects: HashMap::new(),
@@ -1434,10 +1446,21 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     pub fn effective_cursor_status(&self) -> CursorImageStatus {
+        match self.own_cursor_status() {
+            // The administrator's arrow is told by its colour, which a picture of a program has not.
+            CursorImageStatus::Surface(_) if self.remote.hands.as_ref().is_some_and(|h| h.remote) => CursorImageStatus::default_named(),
+            status => status,
+        }
+    }
+
+    fn own_cursor_status(&self) -> CursorImageStatus {
         if self.is_calibrating_pen() && self.tablet_rt.stylus_cursor_active {
             // The user aims with the tip, not with a pointer that is still off.
             CursorImageStatus::Hidden
         } else if self.tablet_rt.tip_is_finger || (self.finger.active && !self.tablet_rt.stylus_cursor_active) {
+            CursorImageStatus::Hidden
+        } else if self.builtin_shell.long_shot.is_some() {
+            // It stands on the window only to turn its wheel.
             CursorImageStatus::Hidden
         } else if let Some(icon) = self.wm.cursor_override {
             CursorImageStatus::Named(icon)
@@ -1830,12 +1853,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// True while any full-refresh-rate animation (WM, shell, wallpaper crossfade/lock morph,
     /// or circular theme reveal) is actively running.
     pub fn has_active_animations(&self) -> bool {
-        self.moving().any(|(_, moves)| moves)
+        self.wm.spots.fade() || self.moving().any(|(_, moves)| moves)
     }
 
     /// Who asks for frames, one after another (`favor-ctl stats` names them).
     pub fn moving(&self) -> impl Iterator<Item = (&'static str, bool)> + '_ {
-        const PARTS: usize = 12;
+        const PARTS: usize = 13;
         (0..PARTS).map(|i| match i {
             0 => ("windows", self.wm.has_active_animations()),
             1 => ("shell", self.builtin_shell.has_active_animations()),
@@ -1847,6 +1870,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             7 => ("tour", self.tour.is_active()),
             8 => ("keyboard", self.osk.is_active()),
             9 => ("rotation", self.rotation_transition.is_active()),
+            11 => ("one-hand", self.one_hand.is_active()),
             10 => ("intro", crate::release_intro::is_active()),
             _ => ("first-light", crate::first_light::is_active()),
         })
@@ -2046,6 +2070,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.tick_tablet_split(now);
         self.tick_finger(now);
         self.tick_tour(now);
+        self.tick_one_hand(now);
         self.tick_osk(now);
         self.tick_turn();
         // The wallpaper's own changes are no reason for it to stand still.
@@ -2971,6 +2996,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// Files copied or cut in Files, owned by the compositor so every MIME type a program may
     /// ask for is there (`wl-copy` can offer only one).
     pub fn copy_files_to_clipboard(&mut self, cut: bool, uris: Vec<String>) {
+        self.clip_files_copied(&uris);
         let payload = CompositorClipboard {
             files: Some(Arc::new(FileClipboard { cut, uris })),
             ..Default::default()
@@ -3141,6 +3167,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// Queue a standalone screenshot of `window_id` with rounded corners & shadow on a transparent
     /// background, saved to the localized screenshots directory.
     pub fn trigger_screenshot_window(&mut self, window_id: u64) {
+        self.screenshot_window_from(window_id, None);
+    }
+
+    /// `from`: where the person sees the window, if not in its own place.
+    pub(crate) fn screenshot_window_from(&mut self, window_id: u64, from: Option<Rectangle<i32, Logical>>) {
         let Some(win) = self.wm.window_by_id(window_id) else {
             self.trigger_screenshot_full();
             return;
@@ -3171,7 +3202,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             None,
             Some(window_id),
             false,
-            Some(rel_rect),
+            Some(from.unwrap_or(rel_rect)),
         ) {
             Ok(()) => {
                 info!(path = %path.display(), window_id, "Queued standalone window screenshot");
@@ -3260,6 +3291,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         include_pointer: bool,
         custom_path: Option<PathBuf>,
     ) -> Result<PathBuf, String> {
+        self.start_screen_recording_with(target, include_pointer, custom_path, Default::default())
+    }
+
+    pub(crate) fn start_screen_recording_with(
+        &mut self,
+        target: RecordTarget,
+        include_pointer: bool,
+        custom_path: Option<PathBuf>,
+        sound: crate::screenshot::RecordSound,
+    ) -> Result<PathBuf, String> {
         if self.recording.is_active() {
             let _ = self.stop_screen_recording();
         }
@@ -3309,7 +3350,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let fps = self.wm.settings.screenshot.clamped_record_fps();
         let path = custom_path
             .unwrap_or_else(|| favor_record::default_recording_path(&self.wm.settings.locale.language));
-        let cfg = favor_record::RecordConfig::new(path.clone(), width, height, fps);
+        let mut cfg = favor_record::RecordConfig::new(path.clone(), width, height, fps);
+        (cfg.microphone, cfg.device_audio) = (sound.microphone, sound.device);
         let recorder = favor_record::ScreenRecorder::start(cfg)?;
 
         let started_at = Instant::now();
@@ -3317,6 +3359,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             recorder,
             target,
             include_pointer,
+            sound,
             fps,
             started_at,
             last_capture: None,
@@ -3357,6 +3400,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if let Some(tok) = active.elapsed_timer.take() {
             self.handle.remove(tok);
         }
+        self.show_touches(false);
+        self.selfie_wanted(false);
         self.sync_recording_shell_ui();
         self.mark_dirty();
 
@@ -3491,6 +3536,51 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         output_name: &str,
         results: &[CaptureResult],
     ) {
+        let results = self.long_shot_takes(results);
+        let (taken, failed): (Vec<_>, Vec<_>) = results.iter().cloned().partition(|(_, r)| r.is_ok());
+        if !failed.is_empty() {
+            let failed: Vec<SavedShot> = failed.into_iter().map(|(p, r)| (p, r.map(|s| s.picture))).collect();
+            self.screenshots_saved(output_name, &failed);
+        }
+        if taken.is_empty() {
+            return;
+        }
+        // Shown at once; the file of a large screen takes many frames to write.
+        let paths: Vec<PathBuf> = taken.iter().map(|(p, _)| p.clone()).collect();
+        let now = self.screenshots.asker.is_none();
+        for (path, from) in self.screenshots.note_taken(output_name, &paths, now) {
+            if now {
+                let picture = taken.iter().find(|(p, _)| *p == path).and_then(|(_, s)| s.as_ref().ok()?.picture.clone());
+                self.show_taken(path, picture, output_name, from);
+            }
+        }
+        let (tx, rx) = smithay::reexports::calloop::channel::channel::<Vec<SavedShot>>();
+        let name = output_name.to_string();
+        let _ = self.handle.insert_source(rx, move |event, _, state| {
+            if let smithay::reexports::calloop::channel::Event::Msg(saved) = event {
+                state.screenshots_saved(&name, &saved);
+                state.mark_dirty();
+            }
+        });
+        std::thread::spawn(move || {
+            let save = |(path, shot): CaptureResult| {
+                let saved = shot.and_then(|s| s.save(&path));
+                (path, saved)
+            };
+            let _ = tx.send(taken.into_iter().map(save).collect());
+        });
+    }
+
+    /// The person sees that a screenshot was taken.
+    fn show_taken(&mut self, path: PathBuf, picture: Option<crate::screenshot::Picture>, output_name: &str, from: Option<Rectangle<i32, Logical>>) {
+        favor_config::sound::play(favor_config::sound::event::SCREENSHOT);
+        match picture.filter(|_| self.shot_card_wanted()) {
+            Some(p) => self.show_shot_card(path, p, output_name, from),
+            None => self.trigger_screenshot_flash(output_name, from),
+        }
+    }
+
+    fn screenshots_saved(&mut self, output_name: &str, results: &[SavedShot]) {
         let completed = self.screenshots.record_output_results(output_name, results);
         for (client_id, response) in completed {
             ipc::send_response(self, client_id, &response);
@@ -3504,12 +3594,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         for cap in user_done {
             match cap.result {
                 Ok(()) => {
-                    favor_config::sound::play(favor_config::sound::event::SCREENSHOT);
-                    self.trigger_screenshot_flash(&cap.output_name, cap.flash_rect);
+                    let card = cap.picture.is_some() && self.shot_card_wanted();
+                    if !cap.shown {
+                        self.show_taken(cap.path.clone(), cap.picture, &cap.output_name, cap.flash_rect);
+                    }
                     if self.wm.settings.screenshot.copy_to_clipboard {
                         self.copy_png_file_to_clipboard(&cap.path);
                     }
-                    self.push_screenshot_saved_notification(&cap.path);
+                    self.push_screenshot_saved_notification(&cap.path, &cap.output_name, !card);
                 }
                 Err(err) => {
                     warn!(path = %cap.path.display(), %err, "User screenshot failed");
@@ -4130,6 +4222,13 @@ pub trait Backend {
     fn rest_refresh(&mut self, _outputs: &[String], _low: bool) {}
     /// Multiplies the output colour channels (night light); DRM backends set CRTC gamma.
     fn set_color_gains(&mut self, _gains: [f32; 3]) {}
+    /// Colours are mixed by this matrix before the gains; `inverted`: the curves run from light to
+    /// dark. Kept for the next [`Self::set_color_gains`].
+    fn set_colour_matrix(&mut self, _matrix: favor_config::vision::Matrix, _inverted: bool) {}
+    /// Every screen can do that.
+    fn mixes_colours(&self) -> bool {
+        false
+    }
     fn compose_output_transform(
         &self,
         logical: smithay::utils::Transform,

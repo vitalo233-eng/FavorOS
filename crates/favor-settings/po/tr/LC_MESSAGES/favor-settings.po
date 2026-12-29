@@ -129,6 +129,45 @@ msgstr "Boş: saat diliminizin şehri. Yer open-meteo.com adresine gönderilir."
 msgid "Temperature"
 msgstr "Sıcaklık"
 
+msgid "Back"
+msgstr "Geri"
+
+msgid "Open"
+msgstr "Aç"
+
+msgid "Remove"
+msgstr "Kaldır"
+
+msgid "Close"
+msgstr "Kapat"
+
+msgid "Cancel"
+msgstr "İptal"
+
+msgid "Could not remove {}"
+msgstr "{} kaldırılamadı"
+
+msgid "App permissions"
+msgstr "İzinler"
+
+msgid "No permissions granted"
+msgstr "Hiçbir izin verilmedi"
+
+msgid "Compatibility"
+msgstr "Uyumluluk"
+
+msgid "Move"
+msgstr "Taşı"
+
+msgid "Storage"
+msgstr "Depolama"
+
+msgid "Calculating…"
+msgstr "Hesaplanıyor…"
+
+msgid "Version {}"
+msgstr "Sürüm {}"
+
 msgid "Goes in now"
 msgstr "Şimdi devreye giriyor"
 
@@ -194,9 +233,6 @@ msgstr "İki saniye boyunca bakılıyor…"
 
 msgid "The computer is resting"
 msgstr "Bilgisayar dinleniyor"
-
-msgid "Back"
-msgstr "Geri"
 
 msgid "Live captions"
 msgstr "Canlı altyazılar"
@@ -335,9 +371,6 @@ msgstr "En az 4 noktayı birleştirin"
 
 msgid "From 4 to 16 digits"
 msgstr "4 ile 16 arası rakam"
-
-msgid "Cancel"
-msgstr "İptal"
 
 msgid "Next"
 msgstr "İleri"
@@ -545,6 +578,15 @@ msgstr "Diğer monitörlerin rıhtımlarının programlardan sonra gösterdikler
 
 msgid "Drag to change the order, turn off what you do not need"
 msgstr "Sırayı değiştirmek için sürükleyin, gerekmeyeni kapatın"
+
+msgid "Programs in the player"
+msgstr "Oynatıcıdaki programlar"
+
+msgid "Turn off those whose music and video the player should not show"
+msgstr "Oynatıcının müziğini ve videosunu göstermemesi gerekenleri kapatın"
+
+msgid "Programs appear here once they have played something"
+msgstr "Programlar bir şey çaldıktan sonra burada görünür"
 
 msgid "Face"
 msgstr "Yüz"
@@ -1011,15 +1053,6 @@ msgstr "Geçici dosyalar"
 msgid "Free"
 msgstr "Boş"
 
-msgid "Close"
-msgstr "Kapat"
-
-msgid "Move"
-msgstr "Taşı"
-
-msgid "Storage"
-msgstr "Depolama"
-
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Alanı ne kaplıyor, neler silinebilir ve yeni öğeler nerede tutulur"
 
@@ -1040,9 +1073,6 @@ msgstr "Neler silinebilir"
 
 msgid "Nothing is removed until you look through the list and agree."
 msgstr "Siz listeye bakıp onaylayana kadar hiçbir şey silinmez."
-
-msgid "Calculating…"
-msgstr "Hesaplanıyor…"
 
 msgid "Nothing here yet"
 msgstr "Burada henüz bir şey yok"
@@ -1155,6 +1185,36 @@ msgstr "Etiketler ve geçmiş"
 msgid "Write a tag, look at what was read"
 msgstr "Etikete yazın, okunanlara bakın"
 
+msgid "Notification history"
+msgstr "Bildirim geçmişi"
+
+msgid "Show recent and snoozed notifications"
+msgstr "Son ve ertelenen bildirimleri göster"
+
+msgid "Use notification history"
+msgstr "Bildirim geçmişini kullan"
+
+msgid "No recent notifications"
+msgstr "Yakın zamanda alınmış bildirim yok"
+
+msgid "Notification history turned off"
+msgstr "Bildirim geçmişi kapalı"
+
+msgid "Your recent and snoozed notifications will appear here"
+msgstr "Yakın zamanda alınmış olan ve ertelenmiş bildirimleriniz burada gösterilir"
+
+msgid "Turn on notification history to see recent notifications and snoozed notifications"
+msgstr "Son bildirimleri ve ertelenen bildirimleri görmek için bildirim geçmişini açın"
+
+msgid "Snoozed"
+msgstr "Ertelendi"
+
+msgid "Recently dismissed"
+msgstr "Yakın zamanda kapatıldı"
+
+msgid "Last 24 hours"
+msgstr "Son 24 saat"
+
 msgid "Privacy"
 msgstr "Gizlilik"
 
@@ -1196,9 +1256,6 @@ msgstr "Parolalar"
 
 msgid "Passwords, one-time codes, keys and notes under one master password"
 msgstr "Parolalar, tek kullanımlık kodlar, anahtarlar ve notlar tek bir ana parola altında"
-
-msgid "Open"
-msgstr "Aç"
 
 msgid "Time Capsule"
 msgstr "Time Capsule"
@@ -2154,15 +2211,6 @@ msgstr "Flathub, Linux dağıtımları ve Windows uygulamaları buradan kaldır�
 msgid "Search apps"
 msgstr "Uygulama ara"
 
-msgid "Could not remove {}"
-msgstr "{} kaldırılamadı"
-
-msgid "Remove"
-msgstr "Kaldır"
-
-msgid "Compatibility"
-msgstr "Uyumluluk"
-
 msgid "Default apps"
 msgstr "Varsayılan uygulamalar"
 
@@ -2424,6 +2472,9 @@ msgstr "Yalnızca program ve sayı"
 msgid "Everything with its text"
 msgstr "Her şey metniyle"
 
+msgid "Allow notification snoozing"
+msgstr "Bildirimin ertelenmesine izin ver"
+
 msgid "App notifications"
 msgstr "Uygulama bildirimleri"
 
@@ -2546,6 +2597,24 @@ msgstr "Bir metin alanına dokunulduğunda klavyeyi göster"
 
 msgid "Comes up under the finger and leaves by itself; the window rises so that the text stays in sight"
 msgstr "Parmağın altında belirir ve kendiliğinden kaybolur; metin görünür kalsın diye pencere yukarı kayar"
+
+msgid "Show correction suggestions"
+msgstr "Düzeltme önerilerini göster"
+
+msgid "Display suggested words while typing"
+msgstr "Yazarken, önerilen kelimeleri görüntüle"
+
+msgid "Auto-correction"
+msgstr "Otomatik düzelt"
+
+msgid "Spacebar and punctuation automatically correct mistyped words"
+msgstr "Boşluk tuşu ve noktalama işaretleri yanlış yazılan kelimeleri otomatikman düzeltir"
+
+msgid "Enable gesture typing"
+msgstr "Hareketle yazmayı etkinleştir"
+
+msgid "Input a word by sliding through the letters"
+msgstr "Kelime girmek için parmağınızı harflerin üzerinde kaydırın"
 
 msgid "Screen reader"
 msgstr "Ekran okuyucu"
@@ -2955,11 +3024,74 @@ msgstr "Alt kenarda çizgi"
 msgid "Shows where gestures begin"
 msgstr "Hareketlerin nereden başlayacağını gösterir"
 
+msgid "One-handed mode"
+msgstr "Tek el modu"
+
+msgid "Swipe down near the bottom edge of the screen"
+msgstr "Ekranın alt kenarına yakın bir noktada aşağı kaydırın"
+
+msgid "Swipe down to"
+msgstr "Ekranı aşağı kaydırınca"
+
+msgid "The top of the screen will move into reach of your thumb."
+msgstr "Ekranın üst kısmı, başparmağınızın erişebileceği yere taşınır."
+
+msgid "Notifications and settings will appear."
+msgstr "Bildirimler ve ayarlar görünür."
+
+msgid "Pull screen into reach"
+msgstr "Ekranı erişilebilecek yere çek"
+
+msgid "App pinning"
+msgstr "Uygulama sabitleme"
+
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Bu, sabitleme kaldırılana kadar öğenin görünmesini sağlar. Sabitlemeyi kaldırmak için yukarı kaydırıp basılı tutun."
+
+msgid "Lock device when unpinning"
+msgstr "Sabitlemeyi kaldırırken cihazı kilitle"
+
+msgid "Quickly open camera"
+msgstr "Kamerayı hızlı aç"
+
+msgid "To quickly open camera, press the power button twice. Works from any screen."
+msgstr "Kamerayı çabuk açmak için güç düğmesine iki kez dokunun. Tüm ekranlarda çalışır."
+
+msgid "Prevent ringing"
+msgstr "Zilin çalmasını engelle"
+
+msgid "Press Power & Volume Up together to"
+msgstr "Güç ve Sesi Artırma düğmelerine birlikte basıldığında:"
+
+msgid "Vibrate"
+msgstr "Titreşim"
+
+msgid "Silent"
+msgstr "Sesi kapat"
+
 msgid "Gestures"
 msgstr "Hareketler"
 
 msgid "Shows them one after another to try them out"
 msgstr "Denemek için bunları art arda gösterir"
+
+msgid "Left shortcut"
+msgstr "Sol kısayol"
+
+msgid "Flashlight"
+msgstr "El feneri"
+
+msgid "Video camera"
+msgstr "Video kamera"
+
+msgid "Right shortcut"
+msgstr "Sağ kısayol"
+
+msgid "Show media on lock screen"
+msgstr "Medyaları kilit ekranında göster"
+
+msgid "To quickly resume playback, media player stays open on lock screen"
+msgstr "Medya oynatıcı, oynatmayı hızlıca devam ettirmek için kilit ekranında açık kalır"
 
 msgid "Desktop"
 msgstr "Masaüstü"
@@ -3834,9 +3966,6 @@ msgstr "FavorOS {} art arda üç kez başlamadı, bu yüzden önceki sürüm ken
 msgid "Roll back"
 msgstr "Geri al"
 
-msgid "Version {}"
-msgstr "Sürüm {}"
-
 msgid "About"
 msgstr "Hakkında"
 
@@ -4572,6 +4701,12 @@ msgstr "Varsayılan olarak çizim uygulamalarına iletilir veya orta tıklama gi
 msgid "Upper pen button preset"
 msgstr "Üst kalem düğmesi ön ayarı"
 
+msgid "Pen with a Bluetooth button"
+msgstr "Bluetooth düğmeli kalem"
+
+msgid "Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music"
+msgstr "Önce kalemi eşleştirin. Bir basış alt düğme, iki basış üst düğmedir. Ekrandan uzakta slaytları, kamerayı ve müziği kontrol eder"
+
 msgid "Programs without pen support"
 msgstr "Kalem desteği olmayan programlar"
 
@@ -4761,6 +4896,39 @@ msgstr "Bir iPhone veya iPad bağlı. Böyle bir kipi yok, burada kamera olamaz.
 msgid "No Webcam in the list? That phone cannot do it: some makers leave it out. The microphone of the phone is not used. Without a cable this does not work yet."
 msgstr "Listede «Web Kamerası» yok mu? O zaman telefon bunu yapamıyor: bazı üreticiler kaldırıyor. Telefonun mikrofonu kullanılmaz. Kablosuz bu henüz çalışmıyor."
 
+msgid "Extra dim"
+msgstr "Ekstra loş"
+
+msgid "Dim screen beyond the minimum brightness"
+msgstr "Ekranı minimum parlaklıktan daha loş yapın"
+
+msgid "Intensity"
+msgstr "Yoğunluk"
+
+msgid "Colour inversion"
+msgstr "Rengi ters çevirme"
+
+msgid "Color inversion turns light screens dark. It also turns dark screens light."
+msgstr "Rengi ters çevirme özelliği açık renkli ekranları koyulaştırır. Koyu ekranların da rengini açar."
+
+msgid "Colour correction"
+msgstr "Renk düzeltme"
+
+msgid "Red-green, green weak"
+msgstr "Kırmızı-yeşil, yeşil zayıf"
+
+msgid "Red-green, red weak"
+msgstr "Kırmızı-yeşil, kırmızı zayıf"
+
+msgid "Blue-yellow"
+msgstr "Mavi-sarı"
+
+msgid "Grayscale"
+msgstr "Gri tonlama"
+
+msgid "Mode"
+msgstr "Mod"
+
 msgid "Taps and picking up"
 msgstr "Dokunma ve ele alma"
 
@@ -4773,11 +4941,11 @@ msgstr "Uyku modunda da çalışır"
 msgid "Double tap to wake"
 msgstr "Ekranı açmak için iki kez dokun"
 
-msgid "Double tap on the desktop"
-msgstr "Masaüstüne çift dokunma"
+msgid "Double tap to turn off screen"
+msgstr "Ekranı kapatmak için iki kez dokunun"
 
-msgid "With a finger on an empty place. The screen locks too."
-msgstr "Parmakla boş bir yere. Ekran da kilitlenir."
+msgid "Double tap an empty space on the home or lock screen to turn off the screen."
+msgstr "Ekranı kapatmak için ana ekranda veya kilit ekranında boş bir alana iki kez dokunun."
 
 msgid "Widgets"
 msgstr "Pencere öğeleri"

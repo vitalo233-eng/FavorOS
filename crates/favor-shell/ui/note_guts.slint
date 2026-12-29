@@ -1,0 +1,271 @@
+// What a notification opens to when it is held: how loud its program may be, or how long the
+// notification sleeps. Ported from the Android Open Source Project (Apache License 2.0), SystemUI:
+// `NotificationInfo`, `NotificationSnooze`, `ChannelEditorListView` and their layouts.
+import { Theme, Icons, Toggle } from "@favor";
+import { Notice, NoticePicture } from "common.slint";
+
+component GutsButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> filled;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    height: 40px;
+    min-width: 56px;
+    horizontal-stretch: 0;
+    max-width: self.preferred-width;
+    preferred-width: label.preferred-width + 28px;
+    border-radius: 20px;
+    border-width: root.filled ? 0px : 1px;
+    border-color: Theme.border-strong;
+    background: root.filled ? (ta.pressed ? Theme.accent.darker(0.12) : Theme.accent) : ta.pressed ? Theme.surface-press : transparent;
+    animate background { duration: Theme.fast; }
+    label := Text {
+        x: 6px;
+        width: parent.width - 12px;
+        text: root.text;
+        horizontal-alignment: center;
+        overflow: elide;
+        font-size: Theme.font-s;
+        font-weight: 600;
+        color: root.filled ? Theme.text-on-accent : Theme.text;
+    }
+    ta := TouchArea { y: -4px; height: parent.height + 8px; clicked => { root.clicked(); } }
+}
+
+// `notification_guts_priority_button`: the chosen one says what it means.
+component LoudChoice inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> about;
+    in property <bool> chosen;
+    callback clicked();
+    accessible-role: radio-button;
+    accessible-label: root.title;
+    accessible-checked: root.chosen;
+    accessible-action-default => { root.clicked(); }
+    height: words.preferred-height;
+    animate height { duration: Theme.animations ? 350ms : 0ms; easing: cubic-bezier(0.4, 0.0, 0.2, 1.0); }
+    border-radius: 16px;
+    clip: true;
+    border-width: root.chosen ? 2px : 1px;
+    border-color: root.chosen ? Theme.accent : Theme.border-strong;
+    background: root.chosen ? Theme.accent-soft : ta.pressed ? Theme.surface-press : transparent;
+    animate background, border-color { duration: Theme.normal; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+    words := HorizontalLayout {
+        width: parent.width;
+        height: self.preferred-height;
+        y: 0px;
+        padding: 12px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            Image { source: root.icon; width: 24px; height: 24px; colorize: root.chosen ? Theme.accent : Theme.text-dim; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.title; font-size: Theme.font-s; font-weight: 600; color: Theme.text; overflow: elide; }
+            if root.chosen: Text {
+                property <float> t: 0;
+                init => { self.t = 1; }
+                animate t { delay: Theme.animations ? 150ms : 0ms; duration: Theme.animations ? 200ms : 0ms; easing: cubic-bezier(0.4, 0.0, 0.2, 1.0); }
+                opacity: self.t;
+                text: root.about;
+                font-size: Theme.font-xs;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+export component NoteGuts inherits Rectangle {
+    in property <Notice> notice;
+    // 1 = how loud the program may be, 2 = how long the note sleeps, 3 = whether it may speak at all.
+    in property <int> kind;
+    // The list of times is open.
+    in-out property <bool> expanded;
+    // The chosen time in minutes (`config_notification_snooze_time_default`).
+    in-out property <int> minutes: 60;
+    // Whether the program may make itself heard, as chosen but not yet applied.
+    in-out property <bool> loud;
+    out property <length> body-height: root.kind == 2 ? sleep.preferred-height : root.kind == 3 ? may.preferred-height : info.preferred-height;
+    callback turn-off();
+    callback close();
+    callback undo();
+    callback dismiss();
+    callback chosen(int);
+    callback rule(bool);
+    callback off();
+    callback more();
+    property <bool> keep: true;
+    changed kind => { root.keep = true; }
+
+    pure function said(m: int) -> string {
+        return m == 15 ? @tr("15 minutes") : m == 30 ? @tr("30 minutes") : m == 120 ? @tr("2 hours") : @tr("1 hour");
+    }
+
+    // The card below is not pressed through it.
+    TouchArea { }
+
+    info := VerticalLayout {
+        visible: root.kind == 1;
+        y: 0px;
+        width: parent.width;
+        height: self.preferred-height;
+        padding: 16px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 12px;
+            NoticePicture { y: (parent.height - self.height) / 2; size: 36px; notice: root.notice; }
+            Text { text: root.notice.app; horizontal-stretch: 1; font-size: Theme.font-m; font-weight: 600; color: Theme.text; overflow: elide; vertical-alignment: center; }
+            Rectangle {
+                width: 44px;
+                height: 44px;
+                border-radius: 22px;
+                background: gear.pressed ? Theme.surface-press : transparent;
+                accessible-role: button;
+                accessible-label: @tr("Settings");
+                accessible-action-default => { root.more(); }
+                Image { source: Icons.settings; width: 24px; height: 24px; colorize: Theme.accent; }
+                gear := TouchArea { enabled: root.kind == 1; clicked => { root.more(); } }
+            }
+        }
+        if root.notice.fixed: Text {
+            text: @tr("These notifications can't be modified.");
+            font-size: Theme.font-s;
+            color: Theme.text-dim;
+            wrap: word-wrap;
+        }
+        if !root.notice.fixed: LoudChoice {
+            icon: Icons.bell;
+            title: @tr("Default");
+            about: @tr("May ring or vibrate based on device settings");
+            chosen: root.loud;
+            clicked => { root.loud = true; }
+        }
+        if !root.notice.fixed: LoudChoice {
+            icon: Icons.bell-off;
+            title: @tr("Silent");
+            about: @tr("No sound or vibration");
+            chosen: !root.loud;
+            clicked => { root.loud = false; }
+        }
+        HorizontalLayout {
+            padding-top: 8px;
+            spacing: 8px;
+            GutsButton { text: @tr("Dismiss"); clicked => { root.dismiss(); } }
+            if !root.notice.fixed: GutsButton { text: @tr("Turn off"); clicked => { root.turn-off(); } }
+            Rectangle { horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; }
+            GutsButton {
+                filled: true;
+                text: root.loud == root.notice.loud || root.notice.fixed ? @tr("Done") : @tr("Apply");
+                clicked => {
+                    if root.loud != root.notice.loud && !root.notice.fixed { root.rule(root.loud); }
+                    root.close();
+                }
+            }
+        }
+    }
+
+    may := VerticalLayout {
+        visible: root.kind == 3;
+        y: 0px;
+        width: parent.width;
+        height: self.preferred-height;
+        padding: 16px;
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 12px;
+            NoticePicture { y: (parent.height - self.height) / 2; size: 36px; notice: root.notice; }
+            Text { text: @tr("All {} notifications", root.notice.app); horizontal-stretch: 1; font-size: Theme.font-m; font-weight: 600; color: Theme.text; wrap: word-wrap; vertical-alignment: center; }
+            VerticalLayout { alignment: center; Toggle { enabled: root.kind == 3; checked <=> root.keep; } }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle { horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; }
+            GutsButton {
+                filled: true;
+                text: root.keep ? @tr("Done") : @tr("Apply");
+                clicked => {
+                    if !root.keep { root.off(); }
+                    root.close();
+                }
+            }
+        }
+    }
+
+    sleep := VerticalLayout {
+        visible: root.kind == 2;
+        y: 0px;
+        width: parent.width;
+        height: self.preferred-height;
+        // `snooze_snackbar_min_height`
+        Rectangle {
+            height: 60px;
+            TouchArea { enabled: root.kind == 2; clicked => { root.expanded = !root.expanded; } }
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 8px;
+                spacing: 4px;
+                Text { text: @tr("Snoozed for {}", root.said(root.minutes)); font-size: Theme.font-s; font-weight: 600; color: Theme.text; overflow: elide; vertical-alignment: center; }
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: Icons.chevron-down;
+                        width: 20px;
+                        height: 20px;
+                        colorize: Theme.text;
+                        transform-rotation: root.expanded ? 180deg : 0deg;
+                        animate transform-rotation { duration: Theme.animations ? 150ms : 0ms; }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; }
+                Rectangle {
+                    width: max(56px, back.preferred-width + 24px);
+                    accessible-role: button;
+                    accessible-label: @tr("Undo");
+                    accessible-action-default => { root.undo(); }
+                    back := Text { text: @tr("Undo"); font-size: Theme.font-s; font-weight: 700; color: Theme.accent; opacity: undo-ta.pressed ? 0.6 : 1.0; }
+                    undo-ta := TouchArea { enabled: root.kind == 2; clicked => { root.undo(); } }
+                }
+            }
+        }
+        if root.expanded: Rectangle {
+            height: times.preferred-height;
+            property <float> t: 0;
+            init => { self.t = 1; }
+            animate t { duration: Theme.animations ? 150ms : 0ms; }
+            opacity: self.t;
+            Rectangle { y: 0px; height: 1px; background: Theme.border-strong; }
+            times := VerticalLayout {
+                y: 0px;
+                width: parent.width;
+                height: self.preferred-height;
+                padding-top: 1px;
+                padding-bottom: 8px;
+                for m in [15, 30, 60, 120]: Rectangle {
+                    property <bool> there: m != root.minutes;
+                    visible: self.there;
+                    height: self.there ? 48px : 0px;
+                    background: time-ta.pressed ? Theme.surface-press : transparent;
+                    Text { x: 16px; width: parent.width - 32px; text: root.said(m); font-size: Theme.font-s; color: Theme.text; vertical-alignment: center; horizontal-alignment: left; }
+                    time-ta := TouchArea {
+                        enabled: parent.there && root.kind == 2;
+                        clicked => {
+                            root.minutes = m;
+                            root.expanded = false;
+                            root.chosen(m);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

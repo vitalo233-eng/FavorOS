@@ -20,10 +20,12 @@ use smithay::{
 
 use crate::feel::Feel;
 use crate::{
+    back_arrow::{Arrow, ArrowSample, Leave},
     anim::{smoothstep, Spring1D, SpringParams, WindowAnim, WindowVisualTransform},
     builtin_shell::ShellLayerId,
     focus::PointerFocusTarget,
     gestures::OverviewStage,
+    home_flight::Flight,
     nav_gestures::{
         gate_scale, is_small, lift_after_dock, BackState, End, NavGesture, Step, Target, Zone, BACK_INSET, BACK_STRETCH, BOTTOM_INSET, DOCK_FROM, FLING,
         SHADE_TRIGGER,
@@ -77,7 +79,7 @@ enum Phase {
     Finger,
     Settle,
     /// The window flies into its icon.
-    Home { t: Spring1D, from: Vec<(u64, WindowVisualTransform, Rectangle<f64, Logical>)> },
+    Home(Vec<(u64, Flight)>),
     /// The overview takes the windows from where they are.
     Recents,
 }
@@ -142,21 +144,6 @@ fn mix(a: Rectangle<f64, Logical>, b: Rectangle<f64, Logical>, t: f64) -> Rectan
     )
 }
 
-/// The arrow of "back" at the edge.
-#[derive(Debug)]
-struct Arrow {
-    left: bool,
-    screen: Rectangle<i32, Logical>,
-    y: f64,
-    margin: Spring1D,
-    width: Spring1D,
-    /// 0: comes out, 1: letting go means "back".
-    armed: Spring1D,
-    alpha: Spring1D,
-    pop: Spring1D,
-    leaving: bool,
-}
-
 /// What "back" would close, shown on its way out while the finger draws the arrow. Only what is
 /// certain is shown: a program that gets the key decides itself.
 #[derive(Debug)]
@@ -182,15 +169,6 @@ pub const ARROW_DOTS: usize = 11;
 /// A program has this long to close its dialog.
 const CLOSE_TIME: Duration = Duration::from_millis(600);
 
-/// What is drawn of the arrow, in pixels of its monitor.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ArrowSample {
-    pub center: (f64, f64),
-    pub half: (f32, f32),
-    pub armed: f32,
-    pub alpha: f32,
-}
-
 /// What the renderer needs to know.
 #[derive(Debug, Default)]
 pub struct NavDraw {
@@ -199,12 +177,17 @@ pub struct NavDraw {
     pub hint: Option<(String, f32, f32)>,
     /// Windows are being carried: a fullscreen one is drawn like the others.
     pub carries: bool,
+    /// The icon that flies home with its window: screen, place, how much is seen.
+    pub icon: Option<(Rectangle<i32, Logical>, Rectangle<f64, Logical>, f32)>,
     pub ids: Option<(Id, Id)>,
     /// Plates under the bar and the dock over a fullscreen window.
     pub plates: Option<(Id, Id)>,
     /// The parts of the arrow where no graphics card draws it.
     pub dots: Vec<Id>,
 }
+
+/// How far below the first finger the second one may come down.
+const TWO_NEAR: f64 = 60.0;
 
 #[derive(Debug)]
 struct Held {
@@ -220,6 +203,10 @@ struct Held {
     shade: Option<(f64, f64)>,
     /// Letting go here already does something, and the finger was told so.
     told: bool,
+    /// Two fingers from the upper edge: the quick settings wherever they are (`dualShadeActions`).
+    two: bool,
+    /// It began over a pinned program.
+    pinned: bool,
 }
 
 /// What the finger moves instead of a window.
@@ -231,6 +218,8 @@ enum Pull {
     Recents { from: f64, way: f64 },
     /// The sheet is open: it scrolls from here, or goes down. `head`: held above its programs.
     Sheet { scroll: f64, head: bool, skip: f64 },
+    /// The thumb of the bar beside the programs; `y`: where the finger took it on the monitor.
+    Fast { y: f64 },
     /// The row of cards, from here.
     Cards { from: f64, skip: f64 },
 }
@@ -331,12 +320,20 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             Zone::Top
         } else if under == Some(ShellLayerId::Dock) && self.dock_at_bottom() {
             Zone::Dock
+        } else if self.nav_overview_zone() == Some(Zone::Sheet)
+            && !self.osk_covers(pos)
+            && self.builtin_shell.overview().is_some_and(|o| o.on_fast_thumb(x as f32, y as f32))
+        {
+            // As `setSystemGestureExclusionRects`: the thumb goes before "back".
+            Zone::Sheet
         } else if (x < BACK_INSET || x >= w - BACK_INSET) && !self.edge_belongs_to_program(pos) {
             if x < BACK_INSET {
                 Zone::Left
             } else {
                 Zone::Right
             }
+        } else if under == Some(ShellLayerId::Banner) && !self.builtin_shell.banner_guts_open() {
+            Zone::Banner
         } else if self.shade_rolls_up(under) {
             Zone::Shade
         } else if under == Some(ShellLayerId::Overview) {
@@ -348,6 +345,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         } else {
             return None;
         };
+        // Only "back" and the way out of a pinned program.
+        if self.pinned.is_on() && !matches!(zone, Zone::Left | Zone::Right | Zone::Bottom) {
+            return None;
+        }
         Some((zone, output.name(), geo))
     }
 
@@ -433,15 +434,24 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if matches!(zone, Zone::Dock | Zone::Bottom) && source != Source::Pad && self.is_on_long_dock(pos) {
             gesture = gesture.over_long_dock();
         }
+        if zone == Zone::Desktop && !self.finger_can_close() {
+            gesture = gesture.with_shade();
+        }
+        let pinned = self.pinned.is_on();
+        if pinned && zone == Zone::Bottom {
+            gesture = NavGesture::new(zone, pos.x, pos.y, time).with_long_pause();
+        }
         self.tablet_nav.held = Some(Held {
             source,
             output,
             gesture,
-            arms: fullscreen && self.tablet_nav.awake.is_none() && self.tablet_nav.row.is_none(),
+            arms: !pinned && fullscreen && self.tablet_nav.awake.is_none() && self.tablet_nav.row.is_none(),
             gate,
             pull: None,
             shade: None,
             told: false,
+            two: false,
+            pinned: pinned && !matches!(zone, Zone::Left | Zone::Right),
         });
         true
     }
@@ -463,9 +473,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if self.nav_divider_at(Source::Finger(slot), pos, time) {
             return true;
         }
-        if let Some(held) = self.tablet_nav.held.as_ref() {
+        if let Some(held) = self.tablet_nav.held.as_mut() {
             if held.gesture.taken() {
                 return true;
+            }
+            if held.gesture.zone == Zone::Top && (pos.y - held.gesture.start().1).abs() < TWO_NEAR {
+                held.two = true;
+                return false;
             }
             // A second finger: it is a pinch or a scroll of the program.
             self.tablet_nav.held = None;
@@ -572,6 +586,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     pub(crate) fn nav_cancel(&mut self) {
+        if self.tablet_nav.held.take_if(|h| h.pinned).is_some() {
+            return;
+        }
         if let Some(split) = self.tablet_mode.split.as_mut() {
             split.cancel();
         }
@@ -583,13 +600,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             Some(Pull::Apps { .. } | Pull::Recents { .. }) => self.finish_overview_gesture(OverviewStage::Desktop, 0.0, 0.0),
             Some(Pull::Sheet { .. }) => self.finish_overview_gesture(OverviewStage::AppGrid, 0.0, 0.0),
             Some(Pull::Cards { .. }) => self.nav_cards_rest(),
+            Some(Pull::Fast { .. }) => self.nav_fast_ends(),
             None => {}
         }
         if held.is_some() {
             self.nav_settle(0, (0.0, 0.0));
             self.nav_end_preview(false);
             if let Some(a) = self.tablet_nav.arrow.as_mut() {
-                a.leave(false);
+                a.leave(Leave::Cancelled);
             }
         }
     }
@@ -603,7 +621,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if !pressed && self.tablet_divider_up(Source::Mouse, time) {
             return true;
         }
-        if !pressed && self.mouse_rest_ends() {
+        if !pressed && self.mouse_rest_ends(time, true) {
+            // Let go before it was clear what is meant.
+            self.nav_forget_wait();
             return true;
         }
         if pressed && !self.pointer.is_grabbed() && self.nav_divider_at(Source::Mouse, pos, time) {
@@ -638,6 +658,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Returns true when the movement belongs to a gesture: only the arrow of the mouse moves.
     pub(crate) fn nav_mouse_motion(&mut self, pos: Point<f64, Logical>, time: u32) -> bool {
+        if self.bubble_motion(Source::Mouse, pos, time) || (!self.pointer.is_grabbed() && self.bubble_covers(pos)) {
+            let pointer = self.pointer.clone();
+            let serial = SCOUNTER.next_serial();
+            pointer.motion(self, None, &smithay::input::pointer::MotionEvent { location: pos, serial, time });
+            pointer.frame(self);
+            self.mark_dirty();
+            return true;
+        }
         let divider = self.tablet_divider_motion(Source::Mouse, pos, time);
         self.mouse_rest_moves(pos, time);
         match self.nav_motion(Source::Mouse, pos, time) {
@@ -680,6 +708,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let start = self.tablet_nav.held.take().map(|h| Point::from(h.gesture.start())).unwrap_or(pos);
         self.tablet_nav.order = None;
         self.mouse_rest_given();
+        if self.mouse_passes() {
+            return;
+        }
         let pointer = self.pointer.clone();
         let under = self.surface_under(start);
         let serial = SCOUNTER.next_serial();
@@ -688,16 +719,20 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.tablet_nav.replay = true;
         self.pointer_button_input(BTN_LEFT, ButtonState::Pressed, time);
         self.tablet_nav.replay = false;
+        self.mouse_press_is_over(time);
     }
 
     /// The finger is a gesture from now on.
     fn nav_taken(&mut self) {
-        self.mouse_rest_ends();
+        self.mouse_rest_ends(0, false);
         let Some(held) = self.tablet_nav.held.as_ref() else { return };
-        let (zone, arms, output) = (held.gesture.zone, held.arms, held.output.clone());
-        let start = held.gesture.start();
+        let (zone, arms, output, two) = (held.gesture.zone, held.arms, held.output.clone(), held.two);
+        let (start, down) = (held.gesture.start(), held.gesture.pulls_shade());
         let held_moved = held.gesture.moved();
         let Some((_, geo)) = self.nav_output(&output) else { return };
+        if self.pinned.is_on() && !matches!(zone, Zone::Left | Zone::Right) {
+            return;
+        }
         if arms {
             self.tablet_nav.awake = Some(ARMED);
             return;
@@ -707,6 +742,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.tablet_nav.arrow = Some(Arrow::new(zone == Zone::Left, geo, start.1 - f64::from(geo.loc.y)));
                 self.nav_begin_preview(zone == Zone::Left);
             }
+            // Notifications on the left, quick settings on the right.
+            Zone::Desktop if down => self.nav_take_shade(start.0 >= f64::from(geo.loc.x) + f64::from(geo.size.w) / 2.0),
             // An open panel goes first, like the shade of Android.
             Zone::Bottom | Zone::Desktop | Zone::Dock | Zone::Shade if self.nav_shade_open().is_some() && self.tablet_nav.row.is_none() => {
                 let control = self.nav_shade_open().unwrap_or(true);
@@ -719,10 +756,21 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 }
             }
             Zone::Shade => {}
+            // Down it becomes the list it stands in, up it follows the finger.
+            Zone::Banner => {
+                if held_moved.1 > 0.0 {
+                    self.put_banners_away(false);
+                    self.nav_take_shade(false);
+                }
+            }
             Zone::Desktop | Zone::Dock => self.nav_pull_apps(start.1, geo),
             Zone::Sheet => {
                 let dy = held_moved.1;
-                if let Some(ov) = self.builtin_shell.overview() {
+                let (x, y) = (start.0 - f64::from(geo.loc.x), start.1 - f64::from(geo.loc.y));
+                if let Some(ov) = self.builtin_shell.overview_mut().filter(|o| o.on_fast_thumb(x as f32, y as f32)) {
+                    ov.fast_begin(y as f32);
+                    self.nav_pulls(Pull::Fast { y });
+                } else if let Some(ov) = self.builtin_shell.overview() {
                     let head = start.1 - f64::from(geo.loc.y) < f64::from(ov.sheet_head());
                     let pull = Pull::Sheet { scroll: f64::from(ov.grid_scroll()), head, skip: dy };
                     self.nav_pulls(pull);
@@ -735,7 +783,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 }
             }
             // Notifications on the left, quick settings on the right.
-            Zone::Top => self.nav_take_shade(start.0 >= f64::from(geo.loc.x) + f64::from(geo.size.w) / 2.0),
+            Zone::Top => self.nav_take_shade(two || start.0 >= f64::from(geo.loc.x) + f64::from(geo.size.w) / 2.0),
         }
         self.nav_follow();
     }
@@ -775,6 +823,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// The open programs come from the desktop. With none open there is only the way to all.
     fn nav_pull_recents(&mut self, y: f64, geo: Rectangle<i32, Logical>) {
         if !self.nav_has_cards() {
+            // On another page of the desktop it leads to the first one.
+            if self.builtin_shell.desktop().is_some_and(|d| d.page() != 0) {
+                return;
+            }
             return self.nav_pull_apps(y, geo);
         }
         self.nav_opens_overview();
@@ -788,8 +840,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.wm.workspaces.count() > 1 || self.wm.overview_windows_on_workspace(self.wm.workspaces.active()).next().is_some()
     }
 
+    pub(crate) fn close_desktop_folder(&mut self) {
+        if let Some(desk) = self.builtin_shell.desktop_mut().filter(|d| d.has_open()) {
+            desk.close_open();
+            self.mark_dirty();
+        }
+    }
+
     /// Something of the overview opens: nothing else is waited for.
     pub(crate) fn nav_opens_overview(&mut self) {
+        self.close_desktop_folder();
         let nav = &mut self.tablet_nav;
         (nav.glide, nav.cards, nav.next) = (None, None, None);
     }
@@ -804,7 +864,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     pub fn nav_wants_dock(&self) -> bool {
         self.tablet_mode.is_on()
             && (self.tablet_nav.dock.is_some()
-                || self.tablet_nav.row.as_ref().is_some_and(|r| matches!(r.phase, Phase::Home { .. } | Phase::Recents)))
+                || self.tablet_nav.row.as_ref().is_some_and(|r| matches!(r.phase, Phase::Home(_) | Phase::Recents)))
     }
 
     fn nav_dock_is_away(&self) -> bool {
@@ -937,8 +997,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     self.nav_cards_to(to, v.0 * 1000.0);
                 }
             }
+            Pull::Fast { .. } => self.nav_fast_ends(),
             Pull::Apps { .. } | Pull::Recents { .. } => {}
         }
+    }
+
+    fn nav_fast_ends(&mut self) {
+        if let Some(ov) = self.builtin_shell.overview_mut() {
+            ov.fast_end();
+        }
+        self.mark_dirty();
     }
 
     /// The sheet or the cards under the finger.
@@ -956,6 +1024,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 // Only from the upper end of the programs, as on Android.
                 let down = if head || scroll < 1.0 { dy.max(0.0) } else { 0.0 };
                 self.update_overview_gesture(1.0 - down / h, 1.0);
+            }
+            Pull::Fast { y } => {
+                let Some(ov) = self.builtin_shell.overview_mut() else { return };
+                if ov.fast_to((y + dy) as f32) {
+                    self.feel(crate::feel::Feel::Key);
+                }
+                self.mark_dirty();
             }
             Pull::Cards { from, skip } => {
                 let Some(ov) = self.builtin_shell.overview_mut() else { return };
@@ -1015,7 +1090,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// The row is still on its way: the finger takes it from where it is.
     fn nav_catch_row(&mut self) -> bool {
         let caught = self.tablet_nav.row.as_ref().and_then(|r| match r.phase {
-            Phase::Home { .. } => {
+            Phase::Home(_) => {
                 let id = *r.ids.get(r.current)?;
                 // The size it has now against its own.
                 let w = self.wm.window_by_id(id)?;
@@ -1030,7 +1105,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         match row.phase {
             // The overview has the windows.
             Phase::Recents => return false,
-            Phase::Home { .. } => {
+            Phase::Home(_) => {
                 // The height at which the row has the size the window has now.
                 if let Some((k, t)) = caught {
                     let s = k.clamp(0.40, 1.0);
@@ -1117,9 +1192,15 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Everything stands where the finger is.
     fn nav_follow(&mut self) {
-        let Some(held) = self.tablet_nav.held.as_ref().filter(|h| !h.arms) else { return };
+        let Some(held) = self.tablet_nav.held.as_ref().filter(|h| !h.arms && !(h.pinned && !self.pinned.is_on())) else { return };
         let (dx, dy) = held.gesture.moved();
         let (inward, back, paused) = (held.gesture.inward(), held.gesture.back_state(), held.gesture.paused());
+        if self.pinned.is_on() && !matches!(held.gesture.zone, Zone::Left | Zone::Right) {
+            if paused {
+                self.pin_let_go();
+            }
+            return;
+        }
         let decided = match held.gesture.zone {
             Zone::Left | Zone::Right => back == BackState::Active,
             Zone::Bottom => paused,
@@ -1137,18 +1218,25 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if let Some((base, way)) = held.shade {
             return self.popover_pull_to(base + dy / way);
         }
+        if held.gesture.zone == Zone::Banner {
+            if let Some(bn) = self.builtin_shell.banner() {
+                bn.lift_to(dy.min(0.0) as f32);
+            }
+            return self.mark_dirty();
+        }
         if let Some(pull) = held.pull {
             return self.nav_pull_follow(pull, (dx, dy));
         }
         let gate = held.gate;
+        let again = held.gesture.since_cancel();
         // First the dock, then the window; on a phone the window at once and no dock over it.
         let small = self.nav_output(&held.output).is_some_and(|(_, g)| is_small(g.size.w, g.size.h));
         if !small && held.gesture.zone == Zone::Bottom && -dy > DOCK_FROM * gate.unwrap_or(1.0) && self.tablet_nav.row.is_some() {
             self.nav_dock_comes();
         }
         let lift = gate.map_or(-dy, |scale| lift_after_dock(-dy, scale));
-        if let Some(a) = self.tablet_nav.arrow.as_mut().filter(|a| !a.leaving) {
-            a.follow(inward, back);
+        if let Some(a) = self.tablet_nav.arrow.as_mut().filter(|a| !a.is_leaving()) {
+            a.follow(inward, dy, again, back);
             let far = if back == BackState::Inactive { 0.0 } else { 1.0 - (1.0 - (inward / BACK_STRETCH).min(1.0)).powi(3) };
             if let Some(p) = self.tablet_nav.preview.as_mut() {
                 p.at.set_target(far, true);
@@ -1177,11 +1265,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let (pages, newer, older) = self.tablet_nav.row.as_ref().map_or((0.0, 0, 0), |r| {
             (r.pos.value() - r.current as f64, r.current as i32, (r.ids.len() - 1 - r.current) as i32)
         });
+        let flung = held.gesture.back_was_flung(time);
         let end = held.gesture.end(time, pages, newer, older);
         if end == End::None {
             return false;
         }
-        if held.arms {
+        // The swipe that unpinned, or came too short for it.
+        if held.arms || held.pinned {
             self.mark_dirty();
             return true;
         }
@@ -1211,6 +1301,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             End::Bottom(Target::Switch(_)) => self.tour_saw(TourStep::Switch),
             _ => {}
         }
+        // Home at home.
+        let at_home = match held.pull {
+            None => !self.builtin_shell.is_overview_visible(),
+            pull => matches!(pull, Some(Pull::Recents { .. })),
+        };
+        if end == End::Bottom(Target::Home) && self.tablet_nav.row.is_none() && at_home {
+            if let Some(desk) = self.builtin_shell.desktop_mut() {
+                desk.to_first_page();
+            }
+        }
         match end {
             End::None => {}
             End::Back(go) => {
@@ -1218,10 +1318,22 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     self.tour_saw(TourStep::Back);
                 }
                 if let Some(a) = self.tablet_nav.arrow.as_mut() {
-                    a.leave(go);
+                    a.leave(match (go, flung) {
+                        (false, _) => Leave::Cancelled,
+                        (true, true) => Leave::Flung,
+                        (true, false) => Leave::Committed,
+                    });
                 }
                 if !self.nav_end_preview(go) && go {
                     self.nav_back();
+                }
+            }
+            End::Banner(away) => {
+                if let Some(bn) = self.builtin_shell.banner() {
+                    bn.lift_end(away);
+                }
+                if away {
+                    self.put_banners_away(true);
                 }
             }
             End::Shade(_) => {}
@@ -1258,6 +1370,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     self.close_overview(false);
                 }
             }
+            End::Bottom(Target::Home) if self.nav_home_to_pip() => {}
             End::Bottom(Target::Home) => self.nav_fly_home(v),
             End::Bottom(Target::Recents) => {
                 if let Some(row) = self.tablet_nav.row.as_mut() {
@@ -1318,6 +1431,31 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         true
     }
 
+    /// A film that plays over the whole screen goes on as a small picture when the person goes home
+    /// (`createWindowAnimationToPip` of Launcher3). The program asks for that on Android
+    /// (`setAutoEnterEnabled`); here the player it announces tells. One picture at a time.
+    fn nav_home_to_pip(&mut self) -> bool {
+        let Some(id) = self.tablet_nav.row.as_ref().and_then(|r| r.ids.get(r.current).copied()) else { return false };
+        let plays = self.builtin_shell.player.as_ref().filter(|p| p.playing).is_some_and(|p| {
+            self.wm.window_by_id(id).is_some_and(|w| p.is_of(&w.window.app_id_and_title().0, self.wm_window_pid(&w.window)))
+        });
+        if !plays
+            || self.wm_fullscreen_output(id).is_none()
+            || self.tablet_partner(id).is_some()
+            || !self.wm_pip_allowed(id)
+            || self.wm.windows.iter().any(|w| w.pip.is_some() && !w.minimized)
+        {
+            return false;
+        }
+        self.tablet_nav.row = None;
+        self.tablet_nav.dock = None;
+        self.wm_make_pip(id);
+        self.nav_all_away(None);
+        self.nav_release_windows();
+        self.sync_dock_visibility();
+        true
+    }
+
     fn nav_fly_home(&mut self, v: (f64, f64)) {
         let animate = self.wm.animations_enabled();
         let Some(row) = self.tablet_nav.row.as_ref() else { return };
@@ -1327,31 +1465,44 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         };
         let screen = row.screen;
         let _ = w;
-        // Both programs of a pair, each into its own icon.
-        let from: Vec<_> = [Some(id), self.tablet_partner(id)]
+        // The programs of a pair go to one place in the middle over the dock, without icons
+        // (`mIsSwipeForSplit`, `HomeAnimationFactory.getWindowTargetRect`).
+        let partner = self.tablet_partner(id);
+        let middle = partner.map(|_| {
+            let side = f64::from(self.wm.settings.dock.icon_size.clamp(32, 72));
+            let bar = self.dock_at_bottom().then(|| self.builtin_shell.dock().map(|d| f64::from(d.glass_rect().h) + 8.0)).flatten().unwrap_or(96.0);
+            let s = screen.to_f64();
+            Rectangle::new((s.loc.x + (s.size.w - side) / 2.0, s.loc.y + s.size.h - bar - side / 2.0).into(), (side, side).into())
+        });
+        let mut from: Vec<_> = [Some(id), partner]
             .into_iter()
             .flatten()
             .filter_map(|id| {
                 let w = self.wm.window_by_id(id)?;
                 let (app, _) = w.window.app_id_and_title();
-                Some((id, w.visual_transform(), self.dock_icon_rect_for_window(id, &app, screen).0))
+                let home = || self.builtin_shell.home_icon(id, &app).filter(|_| screen == self.builtin_shell.last_output_geo).map(|h| h.0);
+                let to = middle.or_else(home).unwrap_or_else(|| self.dock_icon_rect_for_window(id, &app, screen).0);
+                let mut flight = Flight::new(w.visual_transform(), to, v);
+                flight.in_pair = middle.is_some();
+                Some((id, flight))
             })
             .collect();
-        let Some((_, first, icon)) = from.first().copied() else { return };
+        if from.is_empty() {
+            return;
+        }
         if !animate {
             self.nav_all_away(None);
             self.tablet_nav.row = None;
             return;
         }
-        let way = (icon.loc.x + icon.size.w / 2.0 - first.rect.loc.x - first.rect.size.w / 2.0)
-            .hypot(icon.loc.y + icon.size.h / 2.0 - first.rect.loc.y - first.rect.size.h / 2.0)
-            .max(200.0);
-        let mut t = Spring1D::new(0.0, 1.0, unit(300.0));
-        t.set_target_with_velocity(1.0, v.0.hypot(v.1) * 1000.0 / way, true);
+        if let Some((id, flight)) = from.first_mut().filter(|_| partner.is_none()) {
+            let app = self.wm.window_by_id(*id).map(|w| w.window.app_id_and_title().0).unwrap_or_default();
+            flight.with_icon = self.builtin_shell.fly_icon(*id, &app);
+        }
         if let Some(row) = self.tablet_nav.row.as_mut() {
             row.caught = None;
             row.side.set_target(0.0, true);
-            row.phase = Phase::Home { t, from };
+            row.phase = Phase::Home(from);
         }
         self.tablet_nav.dock = None;
         self.sync_dock_visibility();
@@ -1364,7 +1515,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             .wm
             .windows
             .iter()
-            .filter(|w| w.workspace == ws && !w.minimized && w.window.alive() && self.wm.owner_of(w.id).is_none())
+            .filter(|w| w.workspace == ws && !w.minimized && w.pip.is_none() && w.window.alive() && self.wm.owner_of(w.id).is_none())
             .map(|w| w.id)
             .collect();
         let was = std::mem::replace(&mut self.wm.settings.appearance.animations, false);
@@ -1442,9 +1593,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     to.rect = mix(from.rect, to.rect, t.value());
                     to.alpha = from.alpha + (1.0 - from.alpha) * t.value() as f32;
                 }
-                if let Phase::Home { t, from } = &row.phase {
-                    if let Some((_, from, icon)) = from.iter().find(|(id, ..)| *id == w.id) {
-                        to = fly(from, *icon, t.value());
+                if let Phase::Home(flights) = &row.phase {
+                    if let Some((_, flight)) = flights.iter().find(|(id, _)| *id == w.id) {
+                        to = flight.sample();
                     }
                 }
             }
@@ -1516,6 +1667,26 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
         let hint = self.tablet_nav.hint.map_or(0.0, |h| h.value());
         let lift = self.tablet_nav.row.as_ref().filter(|r| matches!(r.phase, Phase::Finger)).map_or(0.0, |r| r.up.value().min(0.12) / 0.12);
+        self.wm.nav_draw.icon = self.tablet_nav.row.as_ref().and_then(|row| {
+            let Phase::Home(flights) = &row.phase else { return None };
+            let (_, flight) = flights.first().filter(|(_, f)| f.with_icon)?;
+            let (place, seen) = flight.icon();
+            Some((row.screen, place, seen))
+        });
+        let lands = self.wm.nav_draw.icon.is_some().then(|| self.tablet_nav.row.as_ref()).flatten().and_then(|row| {
+            let Phase::Home(flights) = &row.phase else { return None };
+            let w = self.wm.window_by_id(flights.first()?.0)?;
+            (row.screen == self.builtin_shell.last_output_geo).then(|| (w.id, w.window.app_id_and_title().0))
+        });
+        let home = lands.as_ref().and_then(|(id, app)| self.builtin_shell.home_icon(*id, app));
+        // The icon of the desktop is where it lands, not the one of the dock.
+        let lands = lands.filter(|_| home.is_none());
+        if let Some(desktop) = self.builtin_shell.desktop_mut() {
+            desktop.set_flying(home.as_ref().and_then(|(_, path)| path.as_deref()));
+        }
+        if let Some(dock) = self.builtin_shell.dock_mut() {
+            dock.set_flying(lands.as_ref().map(|(id, app)| (*id, app.as_str())));
+        }
         let name = hint_wanted.or_else(|| self.wm.nav_draw.hint.as_ref().map(|h| h.0.clone()));
         let draw = &mut self.wm.nav_draw;
         draw.ids.get_or_insert_with(|| (Id::new(), Id::new()));
@@ -1590,9 +1761,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let done = match &mut row.phase {
             Phase::Finger => false,
             Phase::Settle => row.pos.is_settled() && row.up.is_settled(),
-            Phase::Home { t, .. } => {
-                t.advance(dt);
-                t.value() > 0.985
+            Phase::Home(flights) => {
+                flights.iter_mut().for_each(|(_, f)| f.advance(dt));
+                flights.iter().all(|(_, f)| f.is_over())
             }
             Phase::Recents => {
                 if self.builtin_shell.is_overview_open() {
@@ -1612,7 +1783,15 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
         let Some(row) = self.tablet_nav.row.take() else { return };
         match row.phase {
-            Phase::Home { .. } => self.nav_all_away(current),
+            // No icon nods for a pair.
+            Phase::Home(flights) => {
+                let one = flights.len() == 1;
+                let on_desktop = current.is_some_and(|id| {
+                    let app = self.wm.window_by_id(id).map(|w| w.window.app_id_and_title().0).unwrap_or_default();
+                    self.builtin_shell.home_icon(id, &app).is_some()
+                });
+                self.nav_all_away(current.filter(|_| one && !on_desktop));
+            }
             Phase::Settle => self.tablet_nav.order = Some((row.ids, row.current)),
             Phase::Finger | Phase::Recents => {}
         }
@@ -1707,6 +1886,15 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if self.osk_can_close() {
             return Back::Keyboard;
         }
+        if self.builtin_shell.is_record_panel_open() {
+            return Back::Record;
+        }
+        if self.builtin_shell.is_sound_sheet_open() {
+            return Back::Sound;
+        }
+        if self.builtin_shell.is_shot_card_shown() {
+            return Back::Shot;
+        }
         if self.builtin_shell.is_context_menu_open() {
             return Back::Menu;
         }
@@ -1723,27 +1911,43 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return Back::Overview;
         }
         let Some(w) = self.wm.active_window_id.and_then(|id| self.wm.window_by_id(id)).filter(|w| !w.minimized) else {
-            return Back::Nothing;
+            return if self.builtin_shell.desktop().is_some_and(|d| d.has_open()) { Back::Folder } else { Back::Nothing };
         };
         // A dialog of a program is closed; everything else knows the key.
         if self.wm.owner_of(w.id).is_some() || w.is_modal { Back::Dialog(w.id) } else { Back::Key }
+    }
+
+    #[doc(hidden)]
+    pub fn nav_back_for_tests(&mut self) {
+        self.nav_back();
     }
 
     /// "Back": the first thing that can be closed or gone back from.
     pub(crate) fn nav_back(&mut self) {
         match self.back_target() {
             Back::Keyboard => self.osk_call(Some(false)),
+            Back::Record => {
+                self.leave_record_panel();
+            }
+            Back::Sound => {
+                self.leave_sound_sheet();
+            }
+            Back::Shot => {
+                self.leave_shot_card();
+            }
             Back::Menu => {
                 self.close_context_menu();
             }
             Back::Panel(true) => self.close_control_center(),
             Back::Panel(false) => self.close_calendar_popover(),
             Back::Switcher => self.cancel_window_switcher(),
+            Back::Overview if self.tablet_unstage() => {}
             Back::Overview => self.close_overview(true),
             Back::Dialog(id) => {
                 let _ = self.wm_close_window(id);
             }
             Back::Key => self.inject_chord(KEY_BACK, &[]),
+            Back::Folder => self.close_desktop_folder(),
             Back::Nothing => {}
         }
     }
@@ -1752,7 +1956,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 /// What "back" would do now.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Back {
+    /// The folder open on the desktop.
+    Folder,
     Keyboard,
+    Record,
+    Sound,
+    Shot,
     Menu,
     Panel(bool),
     Switcher,
@@ -1773,87 +1982,6 @@ pub(crate) fn card_roundness(scale: f64) -> f32 {
 
 fn hidden(rect: Rectangle<f64, Logical>) -> WindowVisualTransform {
     WindowVisualTransform { rect, alpha: 0.0, roundness: 0.0, shadow_alpha: 0.0 }
-}
-
-/// The window on its way into the icon: it keeps its shape, dives under it at the end.
-fn fly(from: &WindowVisualTransform, icon: Rectangle<f64, Logical>, t: f64) -> WindowVisualTransform {
-    let t = t.clamp(0.0, 1.0);
-    let w = from.rect.size.w + (icon.size.w - from.rect.size.w) * t;
-    let h = w * from.rect.size.h / from.rect.size.w.max(1.0);
-    let c = |r: &Rectangle<f64, Logical>| (r.loc.x + r.size.w / 2.0, r.loc.y + r.size.h / 2.0);
-    let (a, b) = (c(&from.rect), c(&icon));
-    // Sideways a little earlier than down: the way bends towards the icon.
-    let tx = 1.0 - (1.0 - t).powf(1.35);
-    let alpha = (1.0 - smoothstep(0.62, 0.97, t)) as f32 * from.alpha;
-    WindowVisualTransform {
-        rect: Rectangle::new(
-            Point::from((a.0 + (b.0 - a.0) * tx - w / 2.0, a.1 + (b.1 - a.1) * t - h / 2.0)),
-            Size::from((w.max(1.0), h.max(1.0))),
-        ),
-        alpha,
-        // It turns round on the way, as the icon is.
-        roundness: from.roundness.max(1.0) * (1.0 + 2.5 * t as f32),
-        shadow_alpha: alpha,
-    }
-}
-
-impl Arrow {
-    fn new(left: bool, screen: Rectangle<i32, Logical>, y: f64) -> Self {
-        // Above the finger, where it is seen; never at the very top or bottom.
-        let y = (y - 48.0).clamp(64.0, (f64::from(screen.size.h) - 96.0).max(64.0));
-        let s = |v: f64| Spring1D::settled(v, SpringParams { stiffness: 700.0, damping: 44.0, epsilon_pos: 0.05, epsilon_vel: 0.5 });
-        let one = |v: f64| Spring1D::settled(v, unit(600.0));
-        Self { left, screen, y, margin: s(-30.0), width: s(12.0), armed: one(0.0), alpha: one(0.0), pop: one(1.0), leaving: false }
-    }
-
-    fn follow(&mut self, inward: f64, state: BackState) {
-        let stretch = 1.0 - (1.0 - (inward / BACK_STRETCH).min(1.0)).powi(3);
-        let (margin, width, armed, alpha) = match state {
-            BackState::Entry => {
-                let p = (inward / 16.0).min(1.0);
-                (-26.0 + 30.0 * p, 12.0 + 32.0 * p, 0.0, p)
-            }
-            BackState::Active => (14.0 + 12.0 * stretch, 48.0 + 34.0 * stretch, 1.0, 1.0),
-            BackState::Inactive => (4.0, 40.0, 0.0, 0.75),
-        };
-        self.margin.set_target(margin, true);
-        self.width.set_target(width, true);
-        self.armed.set_target(armed, true);
-        self.alpha.set_target(alpha, true);
-    }
-
-    fn leave(&mut self, done: bool) {
-        self.leaving = true;
-        self.alpha.set_target(0.0, true);
-        if done {
-            self.pop.set_target(1.35, true);
-        } else {
-            self.margin.set_target(-60.0, true);
-            self.width.set_target(12.0, true);
-            self.armed.set_target(0.0, true);
-        }
-    }
-
-    /// Returns false once it is gone.
-    fn advance(&mut self, dt: Duration) -> bool {
-        for s in [&mut self.margin, &mut self.width, &mut self.armed, &mut self.alpha, &mut self.pop] {
-            s.advance(dt);
-        }
-        !(self.leaving && self.alpha.value() < 0.01)
-    }
-
-    fn sample(&self) -> ArrowSample {
-        let pop = self.pop.value();
-        let (w, h) = (self.width.value().max(4.0) * pop, (46.0 + 2.0 * self.armed.value()) * pop);
-        let from_edge = self.margin.value() + self.width.value() / 2.0;
-        let x = if self.left { from_edge } else { f64::from(self.screen.size.w) - from_edge };
-        ArrowSample {
-            center: (x, self.y),
-            half: ((w / 2.0) as f32, (h / 2.0) as f32),
-            armed: self.armed.value().clamp(0.0, 1.0) as f32,
-            alpha: self.alpha.value().clamp(0.0, 1.0) as f32,
-        }
-    }
 }
 
 #[cfg(test)]
@@ -1903,34 +2031,6 @@ mod tests {
         assert!((gap - GAP * w.scale()).abs() < 1e-6, "{gap}");
     }
 
-    #[test]
-    fn the_flight_home_begins_where_the_window_is_and_ends_in_the_icon() {
-        let from = WindowVisualTransform {
-            rect: Rectangle::new((300.0, 200.0).into(), (640.0, 400.0).into()),
-            alpha: 1.0,
-            roundness: 1.0,
-            shadow_alpha: 1.0,
-        };
-        let icon = Rectangle::new((900.0, 730.0).into(), (56.0, 56.0).into());
-        assert_eq!(fly(&from, icon, 0.0).rect, from.rect);
-        let end = fly(&from, icon, 1.0);
-        assert!((end.rect.size.w - 56.0).abs() < 1e-6 && end.alpha == 0.0);
-        assert!((end.rect.loc.x + end.rect.size.w / 2.0 - 928.0).abs() < 1e-6);
-    }
-
-    #[test]
-    fn the_arrow_comes_out_and_goes() {
-        let mut a = Arrow::new(true, Rectangle::from_size((1280, 800).into()), 400.0);
-        a.follow(60.0, BackState::Active);
-        for _ in 0..40 {
-            assert!(a.advance(Duration::from_millis(16)));
-        }
-        let s = a.sample();
-        assert!(s.center.0 > 30.0 && s.armed > 0.99 && s.alpha > 0.99, "{s:?}");
-        a.leave(true);
-        assert!((0..40).any(|_| !a.advance(Duration::from_millis(16))));
-    }
-
     /// Needs a GPU, like `tablet_mode::tests::wave_frames`. Writes the arrow on its way.
     #[test]
     #[ignore]
@@ -1954,27 +2054,21 @@ mod tests {
         let all = [Rectangle::from_size(size)];
         frame.clear(Color32F::new(0.30, 0.36, 0.46, 1.0), &all).unwrap();
         for (row, dark) in [(0, true), (1, false)] {
-            let mut a = Arrow::new(true, Rectangle::from_size((1280, 800).into()), 108.0);
-            let steps = [(6.0, BackState::Entry), (12.0, BackState::Entry), (40.0, BackState::Active), (220.0, BackState::Active), (30.0, BackState::Inactive)];
+            let mut a = Arrow::new(true, Rectangle::from_size((1280, 800).into()), 124.0);
+            let steps = [(6.0, BackState::Entry), (12.0, BackState::Entry), (40.0, BackState::Active), (340.0, BackState::Active), (30.0, BackState::Inactive)];
             for col in 0..6 {
                 if let Some((inward, state)) = steps.get(col as usize) {
-                    a.follow(*inward, *state);
+                    a.follow(*inward, 0.0, 12.0, *state);
                 } else {
-                    a.follow(80.0, BackState::Active);
-                    (0..12).for_each(|_| drop(a.advance(Duration::from_millis(16))));
-                    a.leave(true);
+                    a.follow(80.0, 0.0, 0.0, BackState::Active);
+                    (0..20).for_each(|_| drop(a.advance(Duration::from_millis(16))));
+                    a.leave(Leave::Committed);
                 }
-                for _ in 0..(if col == 5 { 4 } else { 14 }) {
+                for _ in 0..(if col == 5 { 7 } else { 40 }) {
                     a.advance(Duration::from_millis(16));
                 }
                 let s = a.sample();
-                let (plate, line) = if s.armed > 0.5 {
-                    ([0.29, 0.56, 1.0, 0.94], [1.0f32; 3])
-                } else if dark {
-                    ([0.16, 0.17, 0.20, 0.94], [0.92, 0.93, 0.96])
-                } else {
-                    ([0.97f32, 0.97, 0.99, 0.94], [0.20, 0.21, 0.25])
-                };
+                let (plate, line) = crate::render::back_arrow_colours([0.29, 0.56, 1.0], dark);
                 let dst = Rectangle::new((190 * col, 120 * row).into(), (190, 120).into());
                 frame
                     .render_pixel_shader_to(
@@ -1987,9 +2081,12 @@ mod tests {
                         &[
                             Uniform::new("u_center", [s.center.0 as f32, 60.0]),
                             Uniform::new("u_half", [s.half.0, s.half.1]),
-                            Uniform::new("u_plate", plate),
+                            Uniform::new("u_plate", [plate[0], plate[1], plate[2], 1.0]),
                             Uniform::new("u_line", line),
-                            Uniform::new("u_arrow", [7.0 + s.armed, 7.0 + s.armed]),
+                            Uniform::new("u_arrow", [s.arrow.0, s.arrow.1]),
+                            Uniform::new("u_corners", [s.corners.0, s.corners.1]),
+                            Uniform::new("u_side", 1.0f32),
+                            Uniform::new("u_ink", s.line),
                             Uniform::new("u_alpha", s.alpha),
                         ],
                     )

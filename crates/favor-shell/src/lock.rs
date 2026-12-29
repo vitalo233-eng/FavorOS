@@ -7,13 +7,15 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::{mpsc, Arc};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, OnceLock};
 use std::time::Duration;
 
 use slint::platform::software_renderer::{PremultipliedRgbaColor, RepaintBufferType};
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, Image, LogicalPosition, Rgb8Pixel, Rgba8Pixel, SharedPixelBuffer, SharedString};
 use smithay::backend::egl::{EGLContext, EGLDisplay};
+use favor_config::LockShortcut;
 use favor_config::Settings;
 pub use favor_install::auth::hash_password;
 
@@ -28,6 +30,18 @@ use crate::platform::{
 };
 use crate::topbar::SoftwareFrame;
 use crate::ui::{Icons, LockNote, LockScreenWindow, LockUser, ShellState, Theme};
+
+static CAMERA: OnceLock<bool> = OnceLock::new();
+
+/// Somebody signs in at a distance: what this device has is not theirs.
+fn is_remote() -> bool {
+    std::env::var_os("FAVOR_REMOTE_GREETER").is_some()
+}
+
+/// For pictures of the lock screen.
+pub fn pretend_camera() {
+    let _ = CAMERA.set(true);
+}
 
 /// Maximum consecutive failed password attempts before a 30-second lockout pause.
 pub const MAX_FAILED_ATTEMPTS: u32 = 5;
@@ -107,6 +121,20 @@ impl Check {
 const SHAKE_DURATION: Duration = Duration::from_millis(380);
 const SHAKE_AMPLITUDE_PX: f32 = 14.0;
 
+/// What opens once somebody is let in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Wish {
+    Camera,
+    VideoCamera,
+    /// The program that plays, by its bus name.
+    Player(String),
+    /// A notification was tapped, or held for its card.
+    Note { id: u32, held: bool },
+}
+
+/// A song that stands this long leaves the locked screen (`PAUSED_MEDIA_TIMEOUT` of SystemUI).
+const PAUSED_FOR: Duration = Duration::from_secs(600);
+
 /// Actions emitted by `LockScreenLayer` to the compositor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LockAction {
@@ -114,6 +142,12 @@ pub enum LockAction {
     Unlocked,
     /// User clicked the bottom-right power icon on the lock screen.
     OpenPowerMenu,
+    /// Two taps on an empty place in touch mode.
+    TappedTwice,
+    /// A shortcut in a corner; the camera waits as a [`Wish`].
+    Shortcut(LockShortcut),
+    /// The player: as [`crate::dock::DockAction::Player`]; "raise" comes once somebody is let in.
+    Player { name: String, command: String },
     /// Another person signed in: the session restarts as them (`None` = the installer's account).
     SwitchUser(Option<String>),
 }
@@ -400,6 +434,18 @@ pub struct LockScreenLayer {
     pending_submit: Rc<RefCell<Option<String>>>,
     pending_wake: Rc<Cell<bool>>,
     pending_pick: Rc<Cell<i32>>,
+    /// The camera or the player was asked for: it opens once somebody is let in.
+    wish: Rc<RefCell<Option<Wish>>>,
+    /// The notes behind the rows.
+    note_ids: Rc<RefCell<Vec<u32>>>,
+    /// Locked down: until the password neither a finger nor a face lets in.
+    locked_down: bool,
+    player: Option<crate::tray::Player>,
+    player_wanted: bool,
+    /// Since when the song stands.
+    paused: Option<std::time::SystemTime>,
+    /// A shortcut answered a finger.
+    felt: Rc<Cell<bool>>,
     accounts: Vec<LockAccount>,
     current: usize,
     selected: usize,
@@ -480,6 +526,7 @@ impl LockScreenLayer {
         favor_root: &Path,
         settings: &Settings,
     ) -> Result<Self, String> {
+        adapter.keep_clipboard_out();
         let component = with_prepared_adapter(adapter.clone(), LockScreenWindow::new)
             .map_err(|e| format!("LockScreenWindow::new failed: {e}"))?;
 
@@ -490,6 +537,26 @@ impl LockScreenLayer {
         {
             let slot = pending_pick.clone();
             component.on_pick_user(move |i| slot.set(i));
+        }
+        let note_ids: Rc<RefCell<Vec<u32>>> = Rc::default();
+        let (wish, felt) = (Rc::new(RefCell::new(None)), Rc::new(Cell::new(false)));
+        {
+            let (camera, player, felt) = (wish.clone(), wish.clone(), felt.clone());
+            let (q, commands) = (actions.clone(), actions.clone());
+            component.on_camera(move |film| *camera.borrow_mut() = Some(if film { Wish::VideoCamera } else { Wish::Camera }));
+            component.on_felt(move || felt.set(true));
+            let (note, ids) = (wish.clone(), note_ids.clone());
+            component.on_note_wanted(move |i, held| {
+                *note.borrow_mut() = usize::try_from(i).ok().and_then(|i| ids.borrow().get(i).copied()).map(|id| Wish::Note { id, held });
+            });
+            component.on_corner(move |what| q.borrow_mut().push(LockAction::Shortcut(LockShortcut::at(what))));
+            crate::tray::on_player_command(&component.global::<ShellState>(), component.as_weak(), move |name, command| {
+                if command == "raise" {
+                    *player.borrow_mut() = Some(Wish::Player(name));
+                } else {
+                    commands.borrow_mut().push(LockAction::Player { name, command });
+                }
+            });
         }
 
         {
@@ -503,6 +570,10 @@ impl LockScreenLayer {
             component.on_wake(move || {
                 flag.set(true);
             });
+        }
+        {
+            let q = actions.clone();
+            component.on_tapped_twice(move || q.borrow_mut().push(LockAction::TappedTwice));
         }
         {
             let q = actions.clone();
@@ -534,6 +605,13 @@ impl LockScreenLayer {
             pending_submit,
             pending_wake,
             pending_pick,
+            wish,
+            note_ids,
+            locked_down: false,
+            player: None,
+            player_wanted: true,
+            paused: None,
+            felt,
             accounts: Vec::new(),
             current: 0,
             selected: 0,
@@ -601,7 +679,10 @@ impl LockScreenLayer {
     pub fn set_lit(&mut self, lit: bool, now: Duration) {
         if !lit && self.component.get_password().is_empty() && !self.checking {
             self.component.set_unlock_stage(0.0);
+            self.wish.take();
         }
+        self.component.set_lit(lit);
+        self.refresh_player();
         let wanted = self.component.get_unlock_stage() > 0.5;
         self.face.set_lit(&self.component, lit, wanted, now, self.auth_wakeup.clone());
         self.adapter.request_redraw_now();
@@ -610,7 +691,7 @@ impl LockScreenLayer {
     /// The way in is open and somebody touched the screen or a key: a look, but not while the
     /// password is typed.
     fn look_for_face(&mut self, now: Duration) {
-        if self.open && self.component.get_unlock_stage() > 0.5 && self.component.get_password().is_empty() && !self.checking {
+        if self.open && !self.locked_down && self.component.get_unlock_stage() > 0.5 && self.component.get_password().is_empty() && !self.checking {
             self.face.look(&self.component, now, self.auth_wakeup.clone());
         }
     }
@@ -623,10 +704,30 @@ impl LockScreenLayer {
 
     /// Listens to the reader for the picked person: only someone with a password has fingers.
     fn follow_bio(&mut self) {
-        let who = (self.open && self.needs_password && self.component.get_chosen()).then(|| self.selected_login()).flatten();
+        let who = (self.open && self.needs_password && !self.locked_down && self.component.get_chosen()).then(|| self.selected_login()).flatten();
         self.code.follow(&self.component, &self.root, who.as_deref());
         self.face.follow(&self.component, &self.root, who.clone());
         self.bio.follow(&self.component, &self.root, who, self.auth_wakeup.clone());
+    }
+
+    /// "Lockdown" of the power menu (`STRONG_AUTH_REQUIRED_AFTER_USER_LOCKDOWN`): until somebody is
+    /// let in by the password, the PIN or the pattern. Without one there is nothing to ask for.
+    pub fn lock_down(&mut self) {
+        if !self.open || !self.needs_password {
+            return;
+        }
+        self.locked_down = true;
+        self.component.set_locked_down(true);
+        // Whoever listens now stops at once.
+        self.bio.stop(&self.component);
+        self.face.stop(&self.component);
+        self.follow_bio();
+        self.refresh_player();
+    }
+
+    /// Nothing of the person's is shown either: no notes, no song.
+    pub fn is_locked_down(&self) -> bool {
+        self.locked_down
     }
 
     pub fn is_open(&self) -> bool {
@@ -663,13 +764,72 @@ impl LockScreenLayer {
 
     /// A finger has reached a key of the PIN or a dot of the pattern.
     pub fn take_felt(&self) -> bool {
-        self.code.take_felt()
+        self.code.take_felt() | self.felt.replace(false)
     }
 
     /// Back to the clock, as after a movement down.
     pub fn fold(&mut self) {
+        self.wish.take();
         self.component.set_unlock_stage(0.0);
         self.adapter.request_redraw_now();
+    }
+
+    /// The camera is wanted, by the power button: the way in opens for it, as from its corner.
+    pub fn ask_for_camera(&mut self) {
+        *self.wish.borrow_mut() = Some(Wish::Camera);
+        self.component.invoke_open_up();
+        self.adapter.request_redraw_now();
+    }
+
+    /// What is to open now that somebody is let in. Said once.
+    pub fn take_wish(&self) -> Option<Wish> {
+        self.wish.take()
+    }
+
+    /// The program that plays now; none closes the player.
+    pub fn set_player(&mut self, player: Option<&crate::tray::Player>) {
+        self.player = player.filter(|_| !is_remote()).cloned();
+        self.paused = match &self.player {
+            Some(p) if !p.playing => self.paused.or(Some(std::time::SystemTime::now())),
+            _ => None,
+        };
+        self.refresh_player();
+    }
+
+    /// Shows the player as it is by now; it moves only while somebody can see it.
+    fn refresh_player(&mut self) {
+        let st = self.component.global::<ShellState>();
+        crate::tray::show_player(&st, self.player.as_ref());
+        self.component.set_has_player(self.shows_player());
+        st.set_player_seen(self.open && self.component.get_lit() && self.component.get_has_player() && self.component.global::<Theme>().get_touch());
+        if self.open {
+            self.adapter.request_redraw_now();
+        }
+    }
+
+    fn shows_player(&self) -> bool {
+        let old = self.paused.is_some_and(|t| t.elapsed().is_ok_and(|d| d > PAUSED_FOR));
+        self.player_wanted && self.player.is_some() && !old && !self.locked_down
+    }
+
+    /// There is a camera for the shortcut. Asking takes a moment: another thread does, once.
+    fn look_for_camera(&mut self) {
+        static ASKED: AtomicBool = AtomicBool::new(false);
+        if is_remote() {
+            return;
+        }
+        let has = CAMERA.get().copied();
+        if let Some(has) = has.filter(|h| *h != self.component.get_has_camera()) {
+            self.component.set_has_camera(has);
+            self.adapter.request_redraw_now();
+        }
+        let Some(wakeup) = self.auth_wakeup.clone().filter(|_| has.is_none()) else { return };
+        if !ASKED.swap(true, Ordering::Relaxed) {
+            std::thread::spawn(move || {
+                let _ = CAMERA.set(favor_bio::face::has_camera());
+                wakeup();
+            });
+        }
     }
 
     /// Used with a finger, and the height the keyboard on the screen takes.
@@ -744,6 +904,11 @@ impl LockScreenLayer {
     pub fn apply_settings(&mut self, settings: &Settings, favor_root: &Path) {
         favor_ui::apply_language(&settings.locale.language);
         self.animations_enabled = settings.appearance.animations;
+        let corner = |s: LockShortcut| if is_remote() { 0 } else { s.index() };
+        self.component.set_left_corner(corner(settings.desktop.lock_left));
+        self.component.set_right_corner(corner(settings.desktop.lock_right));
+        self.player_wanted = settings.desktop.lock_player;
+        self.component.set_taps_twice(settings.desktop.tablet_mode && settings.wake.desktop_tap != favor_config::wake::DesktopTap::Nothing);
 
         let _ = crate::apply_theme_to_global(
             &self.component.global::<Theme>(),
@@ -764,6 +929,7 @@ impl LockScreenLayer {
             self.selected = current;
         }
         self.show_selected();
+        self.refresh_player();
         self.follow_bio();
         self.update_clock(settings);
         if self.open {
@@ -822,6 +988,17 @@ impl LockScreenLayer {
         let st = self.component.global::<ShellState>();
         let mut changed = apply_system_status_to_shell_state(&st, status);
         let bat = status.battery.map(|b| i32::from(b.min(100))).unwrap_or(-1);
+        let torch = status.torch.is_some() && !is_remote();
+        if self.component.get_has_torch() != torch {
+            self.component.set_has_torch(torch);
+            changed = true;
+        }
+        let silent = status.ring == favor_config::Ring::Silent;
+        if (self.component.get_dnd(), self.component.get_silent()) != (status.dnd, silent) {
+            self.component.set_dnd(status.dnd);
+            self.component.set_silent(silent);
+            changed = true;
+        }
         if self.component.get_battery() != bat {
             self.component.set_battery(bat);
             changed = true;
@@ -856,6 +1033,9 @@ impl LockScreenLayer {
             c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
         };
         let mut changed = false;
+        if self.component.get_has_player() && !self.shows_player() {
+            self.refresh_player();
+        }
         if self.component.get_clock().as_str() != time_str {
             let (glyphs, suffix) = clock_glyphs(&time_str);
             self.glyphs.set_glyphs(&glyphs);
@@ -876,10 +1056,14 @@ impl LockScreenLayer {
     /// How many programs' notes fit between the clock and the person.
     fn notes_room(&self) -> usize {
         let h = self.output_h as f32 / crate::elements();
-        let clock = (h * 0.19).clamp(88.0, 196.0);
+        let w = self.output_w as f32 / crate::elements();
+        let touch = self.component.global::<Theme>().get_touch();
+        // With a note on the screen the clock is small (`clock-small`), but not beside the person.
+        let aside = h < 520.0 && w > h * 1.4;
+        let clock = if touch && !aside { 86.0 } else { (h * 0.19).clamp(88.0, 196.0) };
         let room = h - 196.0 - (h * 0.12).max(96.0) - (h * 0.07 + 30.0 + clock * 1.16);
-        let row = if self.component.global::<Theme>().get_touch() { 72.0 } else { 62.0 };
-        ((room / row) as usize).min(5)
+        let player = if touch && self.component.get_has_player() { if room < 176.0 { 136.0 } else { 184.0 } } else { 0.0 };
+        (((room - player) / if touch { 72.0 } else { 62.0 }) as usize).min(5)
     }
 
     /// The notes that came while the screen is locked, oldest first; `full` shows their text.
@@ -899,6 +1083,7 @@ impl LockScreenLayer {
         let mut cache = HashMap::new();
         let icons = self.component.global::<Icons>();
         self.component.set_notes_more(if rows.is_empty() { 0 } else { (all - rows.len()) as i32 });
+        *self.note_ids.borrow_mut() = rows.iter().map(|r| r.1.id).collect();
         let keys: Vec<String> = rows.iter().map(|r| r.0.clone()).collect();
         for i in (0..self.note_keys.len()).rev().filter(|&i| !keys.contains(&self.note_keys[i])).collect::<Vec<_>>() {
             self.note_keys.remove(i);
@@ -942,6 +1127,9 @@ impl LockScreenLayer {
     /// Activates the lock screen, refreshing password config, clock, and lockout display.
     pub fn open(&mut self, favor_root: &Path, settings: &Settings, now: Duration) {
         self.open = true;
+        self.wish.take();
+        self.component.set_lit(true);
+        self.refresh_player();
         self.by_finger = false;
         self.checking = false;
         self.auth_seq = self.auth_seq.wrapping_add(1);
@@ -976,6 +1164,8 @@ impl LockScreenLayer {
     pub fn close(&mut self) {
         if self.open {
             self.open = false;
+            self.locked_down = false;
+            self.component.set_locked_down(false);
             self.bio.stop(&self.component);
             self.face.stop(&self.component);
             self.checking = false;
@@ -1097,7 +1287,17 @@ impl LockScreenLayer {
         if !self.open {
             return false;
         }
-        let mut changed = false;
+        let mut changed = !self.actions.borrow().is_empty();
+        self.look_for_camera();
+        // The way in was closed again: the camera is not wanted any more.
+        if self.component.get_unlock_stage() < 0.5 && !self.pending_wake.get() && self.actions.borrow().is_empty() {
+            self.wish.take();
+        }
+        // A shortcut was held long enough: the way in opens without the finger being lifted.
+        if self.pending_wake.get() {
+            self.drain_internal_callbacks(now);
+            changed = true;
+        }
 
         // 1. Poll background password check result.
         let mut completed: Option<bool> = None;
@@ -1133,7 +1333,7 @@ impl LockScreenLayer {
             self.bio.stop(&self.component);
             self.follow_bio();
         }
-        if (let_in || known) && self.needs_password {
+        if (let_in || known) && self.needs_password && !self.locked_down {
             self.by_finger = let_in;
             self.throttle.record_success();
             let a = self.unlocked_action();
@@ -1370,7 +1570,7 @@ impl LockScreenLayer {
     }
 
     pub fn needs_redraw(&self) -> bool {
-        self.open && (self.adapter.needs_redraw() || self.shake_start.is_some() || self.bio.is_letting_in() || self.face.is_letting_in())
+        self.open && (self.adapter.needs_redraw() || self.pending_wake.get() || !self.actions.borrow().is_empty() || self.shake_start.is_some() || self.bio.is_letting_in() || self.face.is_letting_in())
     }
 
     pub fn has_active_animations(&self) -> bool {
@@ -1728,6 +1928,44 @@ mod tests {
     }
 
     #[test]
+    fn locked_down_only_the_password_lets_in() {
+        use favor_bio::Event;
+        let dir = std::env::temp_dir().join(format!("favor-lock-down-test-{}", std::process::id()));
+        let settings = Settings::default();
+        let at = Duration::from_millis;
+        let (mut layer, tx) = with_finger(&dir, 1280, 720, &settings);
+        layer.lock_down();
+        assert!(tx.send(Event::Right).is_err(), "nobody listens to the reader");
+        // Whatever a reader still says; locked once more it is the same.
+        for again in [false, true] {
+            if again {
+                layer.open(&dir, &settings, at(50));
+            }
+            let tx = layer.bio.pretend();
+            tx.send(Event::Right).unwrap();
+            for t in [100, 500, 900] {
+                layer.tick(at(t));
+            }
+            assert!(layer.is_locked_down() && layer.take_actions().is_empty());
+        }
+        layer.submit_password("Pass2026!".into(), at(1000));
+        let mut done = Vec::new();
+        for i in 0..500 {
+            std::thread::sleep(at(10));
+            layer.tick(at(1000 + i * 10));
+            done.extend(layer.take_actions());
+            if !done.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(done, [LockAction::Unlocked]);
+        layer.close();
+        layer.open(&dir, &settings, at(9000));
+        assert!(!layer.is_locked_down());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn the_password_after_too_many_wrong_fingers() {
         let dir = std::env::temp_dir().join(format!("favor-lock-first-test-{}", std::process::id()));
         let settings = Settings::default();
@@ -1909,6 +2147,268 @@ mod tests {
         layer.open(&dir, &settings, at);
         assert_eq!(LockCode::way(&layer.component), LockWay::Pattern);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// One tap opens the way in, two put the screen to rest, if that is chosen in Settings.
+    #[test]
+    fn two_taps_put_it_to_rest() {
+        let dir = std::env::temp_dir().join(format!("favor-lock-taps-test-{}", std::process::id()));
+        let mut settings = Settings::default();
+        settings.appearance.animations = false;
+        settings.desktop.tablet_mode = true;
+        for wanted in [false, true] {
+            settings.wake.desktop_tap = if wanted { favor_config::wake::DesktopTap::Screen } else { Default::default() };
+            let (mut layer, _) = with_finger(&dir, 400, 860, &settings);
+            layer.open(&dir, &settings, Duration::ZERO);
+            layer.force_redraw();
+            let _ = layer.render_software_if_needed();
+            let tap = |layer: &mut LockScreenLayer| {
+                layer.on_pointer_motion(200.0, 300.0);
+                layer.on_pointer_button(0x110, true, Duration::ZERO);
+                layer.on_pointer_button(0x110, false, Duration::ZERO);
+                layer.tick(Duration::ZERO);
+            };
+            let wait = |layer: &mut LockScreenLayer, ms| {
+                std::thread::sleep(Duration::from_millis(ms));
+                slint::platform::update_timers_and_animations();
+                layer.tick(Duration::ZERO);
+            };
+            tap(&mut layer);
+            assert_eq!(layer.unlock_stage() > 0.5, !wanted);
+            if !wanted {
+                continue;
+            }
+            wait(&mut layer, 80);
+            tap(&mut layer);
+            assert_eq!(layer.take_actions(), [LockAction::TappedTwice]);
+            wait(&mut layer, 400);
+            assert!(layer.unlock_stage() < 0.5, "the first tap is spent");
+            tap(&mut layer);
+            wait(&mut layer, 400);
+            assert!(layer.unlock_stage() > 0.5 && layer.take_actions().is_empty());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The clock is small beside notes or a song in touch mode, and large again after them.
+    #[test]
+    fn the_clock_makes_room_for_notes() {
+        let dir = std::env::temp_dir().join(format!("favor-lock-clock-test-{}", std::process::id()));
+        let note = NotifyNote { id: 7, app: "Mail".into(), summary: "Hello".into(), ..Default::default() };
+        for touch in [true, false] {
+            let mut settings = Settings::default();
+            settings.desktop.tablet_mode = touch;
+            for (w, h) in [(432, 960), (1280, 800), (960, 432)] {
+                let (mut layer, _) = with_finger(&dir, w, h, &settings);
+                layer.open(&dir, &settings, Duration::ZERO);
+                let settle = |layer: &mut LockScreenLayer| {
+                    for _ in 0..60 {
+                        slint::platform::update_timers_and_animations();
+                        let _ = layer.render_software_if_needed();
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    layer.clock_place().1
+                };
+                let large = settle(&mut layer);
+                layer.set_notes(&[&note], true, true, &dir);
+                let small = settle(&mut layer);
+                if touch && h > 500 {
+                    assert!(large > small && (small - 86.0).abs() < 0.5, "{w}x{h}: {large} {small}");
+                } else {
+                    assert_eq!(large, small, "{w}x{h}, touch {touch}");
+                }
+                layer.set_notes(&[], true, true, &dir);
+                assert_eq!(settle(&mut layer), large, "{w}x{h}, touch {touch}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A note asks who it is and then opens; held, its card does. A movement up from it is only that.
+    #[test]
+    fn a_note_waits_for_its_person() {
+        let dir = std::env::temp_dir().join(format!("favor-lock-note-test-{}", std::process::id()));
+        let mut settings = Settings::default();
+        settings.appearance.animations = false;
+        settings.desktop.tablet_mode = true;
+        let note = |id: u32, app: &str| NotifyNote { id, app: app.into(), summary: "Hello".into(), ..Default::default() };
+        let (a, b, c) = (note(7, "Mail"), note(8, "Chat"), note(9, "Chat"));
+        let (mut layer, _) = with_finger(&dir, 400, 860, &settings);
+        layer.open(&dir, &settings, Duration::ZERO);
+        layer.set_notes(&[&a, &b, &c], true, true, &dir);
+        layer.force_redraw();
+        let _ = layer.render_software_if_needed();
+        let press = |layer: &mut LockScreenLayer, y: f32, ms: u64, up: f32| {
+            layer.fold();
+            layer.on_pointer_motion(200.0, y);
+            layer.on_pointer_button(0x110, true, Duration::ZERO);
+            if ms > 0 {
+                for _ in 0..ms / 10 {
+                    slint::platform::update_timers_and_animations();
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                slint::platform::update_timers_and_animations();
+            }
+            for i in 1..=10 {
+                if up > 0.0 {
+                    layer.on_pointer_motion(200.0, y - up * i as f32 / 10.0);
+                }
+            }
+            layer.on_pointer_button(0x110, false, Duration::ZERO);
+            layer.tick(Duration::ZERO);
+            layer.take_wish()
+        };
+        // Where the rows are: the newest program first.
+        let mut seen: Vec<(f32, u32)> = Vec::new();
+        for y in (150..700).step_by(10) {
+            if let Some(Wish::Note { id, held }) = press(&mut layer, y as f32, 0, 0.0) {
+                assert!(!held && layer.unlock_stage() > 0.5);
+                seen.push((y as f32, id));
+            }
+        }
+        let ids: Vec<u32> = seen.iter().map(|s| s.1).collect();
+        assert!(ids.starts_with(&[9]) && ids.ends_with(&[7]) && !ids.contains(&8), "{ids:?}");
+        let at = seen[2].0;
+        assert_eq!(press(&mut layer, at, 700, 0.0), Some(Wish::Note { id: 9, held: true }));
+        assert!(layer.unlock_stage() > 0.5);
+        assert_eq!(press(&mut layer, at, 0, 120.0), None);
+        assert!(layer.unlock_stage() > 0.5);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The lamp and the camera in the corners: a finger holds them, a tap only says so.
+    #[test]
+    fn the_shortcuts_are_held() {
+        let dir = std::env::temp_dir().join(format!("favor-lock-corner-test-{}", std::process::id()));
+        let mut settings = Settings::default();
+        settings.appearance.animations = false;
+        settings.desktop.tablet_mode = true;
+        for (w, h) in [(400, 860), (860, 400), (1280, 800)] {
+            let (mut layer, _) = with_finger(&dir, w, h, &settings);
+            layer.component.set_has_torch(true);
+            layer.component.set_has_camera(true);
+            layer.set_touch(true, 0.0);
+            layer.open(&dir, &settings, Duration::ZERO);
+            layer.force_redraw();
+            let _ = layer.render_software_if_needed();
+            let y = layer.component.get_corner_y() + 24.0;
+            let press = |layer: &mut LockScreenLayer, x: f32, ms: u64| {
+                layer.on_pointer_motion(x, y);
+                layer.on_pointer_button(0x110, true, Duration::ZERO);
+                std::thread::sleep(Duration::from_millis(ms));
+                slint::platform::update_timers_and_animations();
+                layer.tick(Duration::ZERO);
+                let done = layer.take_actions();
+                layer.on_pointer_button(0x110, false, Duration::ZERO);
+                done
+            };
+            assert_eq!(press(&mut layer, 40.0, 30), [], "{w}x{h}");
+            assert!(layer.take_felt() && layer.unlock_stage() < 0.5, "{w}x{h}");
+            assert_eq!(press(&mut layer, 40.0, 430), [LockAction::Shortcut(LockShortcut::Flashlight)], "{w}x{h}");
+            assert!(layer.unlock_stage() < 0.5 && layer.take_wish().is_none());
+            // The camera asks who it is first.
+            assert_eq!(press(&mut layer, w as f32 - 40.0, 430), [], "{w}x{h}");
+            assert!(layer.unlock_stage() > 0.5 && *layer.wish.borrow() == Some(Wish::Camera), "{w}x{h}");
+            layer.fold();
+            assert!(layer.take_wish().is_none());
+            // Others were chosen in Settings, and none.
+            settings.desktop.lock_left = LockShortcut::Mute;
+            settings.desktop.lock_right = LockShortcut::DoNotDisturb;
+            layer.apply_settings(&settings, &dir);
+            assert_eq!(press(&mut layer, 40.0, 430), [LockAction::Shortcut(LockShortcut::Mute)], "{w}x{h}");
+            assert_eq!(press(&mut layer, w as f32 - 40.0, 430), [LockAction::Shortcut(LockShortcut::DoNotDisturb)], "{w}x{h}");
+            settings.desktop.lock_left = LockShortcut::None;
+            layer.apply_settings(&settings, &dir);
+            assert_eq!(press(&mut layer, 40.0, 430), [], "{w}x{h}");
+            // A press beside everything opens the way in.
+            assert!(layer.unlock_stage() > 0.5, "{w}x{h}");
+            layer.fold();
+            // The camera for a film asks as well, and says what for.
+            settings.desktop.lock_right = LockShortcut::VideoCamera;
+            layer.apply_settings(&settings, &dir);
+            assert_eq!(press(&mut layer, w as f32 - 40.0, 430), [], "{w}x{h}");
+            assert!(layer.unlock_stage() > 0.5 && *layer.wish.borrow() == Some(Wish::VideoCamera), "{w}x{h}");
+            layer.fold();
+            settings.desktop.lock_left = LockShortcut::Flashlight;
+            settings.desktop.lock_right = LockShortcut::Camera;
+            let _ = fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// The player on the locked screen: its buttons work at once, the program waits for the way in.
+    #[test]
+    fn the_player_answers_on_the_locked_screen() {
+        let dir = std::env::temp_dir().join(format!("favor-lock-player-test-{}", std::process::id()));
+        let mut settings = Settings::default();
+        settings.appearance.animations = false;
+        settings.desktop.tablet_mode = true;
+        for (w, h) in [(400u32, 860u32), (860, 400), (1280, 800)] {
+            let (mut layer, _) = with_finger(&dir, w, h, &settings);
+            let song = crate::tray::Player::sample();
+            layer.set_player(Some(&song));
+            layer.open(&dir, &settings, Duration::ZERO);
+            layer.force_redraw();
+            let _ = layer.render_software_if_needed();
+            // Every place of the screen, until the button of the card is found.
+            let mut told = Vec::new();
+            let x0 = if h < 520 { w as f32 * 0.27 } else { w as f32 / 2.0 };
+            let tap = |layer: &mut LockScreenLayer, x: f32, y: f32| {
+                layer.on_pointer_motion(x, y);
+                layer.on_pointer_button(0x110, true, Duration::ZERO);
+                layer.on_pointer_button(0x110, false, Duration::ZERO);
+                layer.tick(Duration::ZERO);
+                layer.take_actions()
+            };
+            let mut at = 0.0;
+            for y in (150..h as i32 - 50).step_by(12) {
+                for dx in [100.0, 120.0, 140.0, 160.0] {
+                    layer.fold();
+                    let done = tap(&mut layer, x0 + dx, y as f32);
+                    if done.contains(&LockAction::Player { name: song.name.clone(), command: "toggle".into() }) {
+                        at = y as f32;
+                        told = done;
+                        break;
+                    }
+                }
+                if !told.is_empty() {
+                    break;
+                }
+            }
+            assert_eq!(told.len(), 1, "{w}x{h}: the button that stops the song");
+            // The card itself asks who it is first.
+            layer.fold();
+            let _ = tap(&mut layer, x0 - 100.0, at - 16.0);
+            assert!(layer.unlock_stage() > 0.5, "{w}x{h}");
+            assert_eq!(layer.take_wish(), Some(Wish::Player(song.name.clone())), "{w}x{h}");
+            // A movement up that begins on it opens the way in and nothing else.
+            layer.fold();
+            layer.on_pointer_motion(x0 - 100.0, at);
+            layer.on_pointer_button(0x110, true, Duration::ZERO);
+            for i in 1..12 {
+                layer.on_pointer_motion(x0 - 100.0, at - 10.0 * i as f32);
+            }
+            layer.on_pointer_button(0x110, false, Duration::ZERO);
+            layer.tick(Duration::ZERO);
+            assert!(layer.unlock_stage() > 0.5 && layer.take_wish().is_none(), "{w}x{h}");
+            // A song that stands for long goes.
+            layer.fold();
+            layer.set_player(Some(&crate::tray::Player { playing: false, ..song.clone() }));
+            assert!(layer.component.get_has_player());
+            layer.paused = layer.paused.map(|t| t - PAUSED_FOR - Duration::from_secs(1));
+            layer.update_clock(&settings);
+            assert!(!layer.component.get_has_player());
+            layer.set_player(Some(&song));
+            assert!(layer.component.get_has_player());
+            settings.desktop.lock_player = false;
+            layer.apply_settings(&settings, &dir);
+            assert!(!layer.component.get_has_player());
+            settings.desktop.lock_player = true;
+            layer.apply_settings(&settings, &dir);
+            assert!(layer.component.get_has_player());
+            layer.set_player(None);
+            assert!(!layer.component.get_has_player());
+            let _ = fs::remove_dir_all(&dir);
+        }
     }
 
     /// A finger on the keys and over the dots themselves.

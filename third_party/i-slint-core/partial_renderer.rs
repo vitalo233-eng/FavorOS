@@ -107,6 +107,8 @@ pub enum CachedItemBoundingBoxAndTransform {
     ClipItem {
         /// The item's geometry relative to its parent.
         geometry: LogicalRect,
+        /// FavorOS: a list stretched past its end.
+        stretch: Option<Box<ItemTransform>>,
         sibling_index: u16,
     },
 }
@@ -128,8 +130,12 @@ impl CachedItemBoundingBoxAndTransform {
                 ItemTransform::translation(offset.x as f32, offset.y as f32)
             }
             CachedItemBoundingBoxAndTransform::ItemWithTransform { transform, .. } => **transform,
-            CachedItemBoundingBoxAndTransform::ClipItem { geometry, .. } => {
-                ItemTransform::translation(geometry.origin.x as f32, geometry.origin.y as f32)
+            CachedItemBoundingBoxAndTransform::ClipItem { geometry, stretch, .. } => {
+                let offset = euclid::vec2(geometry.origin.x as f32, geometry.origin.y as f32);
+                match stretch {
+                    Some(stretch) => stretch.then_translate(offset),
+                    None => ItemTransform::translation(offset.x, offset.y),
+                }
             }
         }
     }
@@ -154,7 +160,10 @@ impl CachedItemBoundingBoxAndTransform {
                 ItemWithTransform { bounding_rect: a, transform: ta, .. },
                 ItemWithTransform { bounding_rect: b, transform: tb, .. },
             ) => a == b && ta == tb,
-            (ClipItem { geometry: a, .. }, ClipItem { geometry: b, .. }) => a == b,
+            (
+                ClipItem { geometry: a, stretch: sa, .. },
+                ClipItem { geometry: b, stretch: sb, .. },
+            ) => a == b && sa == sb,
             _ => false,
         }
     }
@@ -167,7 +176,12 @@ impl CachedItemBoundingBoxAndTransform {
         let geometry = item_rc.geometry();
 
         if item_rc.borrow().as_ref().clips_children() {
-            return Self::ClipItem { geometry, sibling_index };
+            let stretch = (T::SUPPORTS_TRANSFORMATIONS
+                && window_adapter.renderer().supports_transformations())
+            .then(|| item_rc.children_transform())
+            .flatten()
+            .map(Into::into);
+            return Self::ClipItem { geometry, stretch, sibling_index };
         }
 
         // Evaluate the bounding rect untracked, as properties that affect the bounding rect are already tracked

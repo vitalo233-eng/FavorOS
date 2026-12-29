@@ -1,0 +1,115 @@
+A second built-in device tree, for another make of the panel
+
+FavorOS.
+
+---
+diff --git a/arch/arm64/Kconfig b/arch/arm64/Kconfig
+index 78791db10..1d6500c65 100644
+--- a/arch/arm64/Kconfig
++++ b/arch/arm64/Kconfig
+@@ -2562,6 +2562,20 @@ config ARM64_BUILTIN_FDT_NAME
+ 	depends on ARM64_BUILTIN_FDT
+ 	default "qcom/kaanapali-lenovo-baldur.dtb"
+ 
++config ARM64_BUILTIN_FDT_OTHER_NAME
++	string "Second built-in devicetree, for another make of the same board"
++	depends on ARM64_BUILTIN_FDT
++	default ""
++	help
++	  Used instead of the first one when the command line of the bootloader
++	  contains ARM64_BUILTIN_FDT_OTHER_WORD, for instance the name of the
++	  panel it found. Empty: there is only one.
++
++config ARM64_BUILTIN_FDT_OTHER_WORD
++	string "The word of the bootloader that asks for the second devicetree"
++	depends on ARM64_BUILTIN_FDT
++	default ""
++
+ config BOOT_MARKS
+ 	bool "Paint boot progress marks into the bootloader's framebuffer"
+ 	help
+diff --git a/arch/arm64/kernel/Makefile b/arch/arm64/kernel/Makefile
+index 64bc22f4c..e260b2820 100644
+--- a/arch/arm64/kernel/Makefile
++++ b/arch/arm64/kernel/Makefile
+@@ -76,6 +76,10 @@ obj-$(CONFIG_ARM64_BUILTIN_FDT)	+= builtin_fdt.o
+ obj-$(CONFIG_BOOT_MARKS)		+= boot_marks.o
+ AFLAGS_builtin_fdt.o	:= -I$(objtree)/arch/arm64/boot/dts
+ $(obj)/builtin_fdt.o: $(objtree)/arch/arm64/boot/dts/$(patsubst "%",%,$(CONFIG_ARM64_BUILTIN_FDT_NAME)) FORCE
++ifneq ($(patsubst "%",%,$(CONFIG_ARM64_BUILTIN_FDT_OTHER_NAME)),)
++AFLAGS_builtin_fdt.o	+= -DBUILTIN_FDT_OTHER
++$(obj)/builtin_fdt.o: $(objtree)/arch/arm64/boot/dts/$(patsubst "%",%,$(CONFIG_ARM64_BUILTIN_FDT_OTHER_NAME))
++endif
+ obj-$(CONFIG_ARM64_MTE)			+= mte.o
+ obj-y					+= vdso-wrap.o
+ obj-$(CONFIG_COMPAT_VDSO)		+= vdso32-wrap.o
+diff --git a/arch/arm64/kernel/builtin_fdt.S b/arch/arm64/kernel/builtin_fdt.S
+index e72677579..2a6b5383b 100644
+--- a/arch/arm64/kernel/builtin_fdt.S
++++ b/arch/arm64/kernel/builtin_fdt.S
+@@ -21,3 +21,15 @@ __builtin_fdt:
+ 	.align 3
+ 	.globl __builtin_fdt_end
+ __builtin_fdt_end:
++
++	/* Another make of the same board, see CONFIG_ARM64_BUILTIN_FDT_OTHER_NAME. */
++	.align 3
++	.globl __builtin_fdt_other
++__builtin_fdt_other:
++#ifdef BUILTIN_FDT_OTHER
++	.incbin CONFIG_ARM64_BUILTIN_FDT_OTHER_NAME
++	.space 65536
++#endif
++	.align 3
++	.globl __builtin_fdt_other_end
++__builtin_fdt_other_end:
+diff --git a/arch/arm64/kernel/setup.c b/arch/arm64/kernel/setup.c
+index 993fec843..2f2bb79c5 100644
+--- a/arch/arm64/kernel/setup.c
++++ b/arch/arm64/kernel/setup.c
+@@ -171,6 +171,23 @@ static void __init smp_build_mpidr_hash(void)
+ 
+ #ifdef CONFIG_ARM64_BUILTIN_FDT
+ extern char __builtin_fdt[], __builtin_fdt_end[];
++extern char __builtin_fdt_other[], __builtin_fdt_other_end[];
++
++/* Whether the bootloader names the second make of the board in its command line. */
++static bool __init builtin_fdt_wants_other(const void *boot_fdt)
++{
++	const char *word = CONFIG_ARM64_BUILTIN_FDT_OTHER_WORD;
++	const char *args;
++	int off, len;
++
++	if (__builtin_fdt_other_end - __builtin_fdt_other <= 8 || !*word ||
++	    !boot_fdt || fdt_check_header(boot_fdt))
++		return false;
++
++	off = fdt_path_offset(boot_fdt, "/chosen");
++	args = off < 0 ? NULL : fdt_getprop(boot_fdt, off, "bootargs", &len);
++	return args && len > 0 && strnstr(args, word, len);
++}
+ 
+ /*
+  * Copy /memory from the bootloader's tree: the bootloader computes it around
+@@ -178,8 +195,10 @@ extern char __builtin_fdt[], __builtin_fdt_end[];
+  */
+ static void * __init builtin_fdt_with_memory(void *boot_fdt)
+ {
+-	void *fdt = __builtin_fdt;
+-	size_t room = __builtin_fdt_end - __builtin_fdt;
++	bool other = builtin_fdt_wants_other(boot_fdt);
++	void *fdt = other ? __builtin_fdt_other : __builtin_fdt;
++	size_t room = other ? __builtin_fdt_other_end - __builtin_fdt_other :
++			      __builtin_fdt_end - __builtin_fdt;
+ 	const void *reg;
+ 	int soff, doff, len;
+ 
+@@ -251,7 +270,7 @@ static void __init setup_machine_fdt(phys_addr_t dt_phys)
+ 
+ 		if (own) {
+ 			dt_virt = own;
+-			dt_phys = __pa_symbol(__builtin_fdt);
++			dt_phys = __pa_symbol(own);
+ 			builtin = true;
+ 		} else {
+ 			pr_warn("builtin FDT is unusable, falling back to the bootloader's\n");

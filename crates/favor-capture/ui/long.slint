@@ -1,0 +1,198 @@
+// A long screenshot: its ends and sides are pulled to what should stay. Ported from the Android
+// Open Source Project (Apache License 2.0), SystemUI `LongScreenshotActivity`, `CropView` and
+// `MagnifierView`: sizes, places and movements.
+import { Theme, Icons, Button, ButtonKind, IconButton } from "@favor";
+
+export component LongWindow inherits Window {
+    in property <image> picture;
+    in property <image> lens;
+    in property <int> pic-w: 1;
+    in property <int> pic-h: 1;
+    in property <bool> loaded;
+    in property <bool> busy;
+    in property <string> note;
+    // What stays, 0 to 1.
+    in-out property <float> top: 0;
+    in-out property <float> bottom: 1;
+    in-out property <float> left: 0;
+    in-out property <float> right: 1;
+    callback act(string);
+    // The lens looks at a line: how far down, and whether it is the lower one.
+    callback look(float, bool);
+
+    title: @tr("Capture more");
+    background: Theme.window-solid;
+    min-width: 320px;
+    min-height: 360px;
+    preferred-width: 720px;
+    preferred-height: 900px;
+
+    // 1 = the top, 2 = the bottom, 3 = the left, 4 = the right side is under the finger.
+    property <int> hand;
+    property <float> was;
+    property <float> entered: root.loaded ? 1 : 0;
+    animate entered { duration: Theme.animations ? 750ms : 0ms; easing: cubic-bezier(0.4, 0.0, 0.2, 1.0); }
+    property <color> line: Theme.accent;
+    property <color> cover: Theme.window-solid;
+
+    save := Button {
+        x: 8px;
+        y: 4px;
+        width: self.preferred-width;
+        height: 48px;
+        text: @tr("Save");
+        kind: ButtonKind.primary;
+        enabled: root.loaded && !root.busy;
+        clicked => { root.act("save"); }
+    }
+    Button {
+        x: save.x + save.width + 6px;
+        y: 4px;
+        width: self.preferred-width;
+        height: 48px;
+        text: @tr("Cancel");
+        clicked => { root.act("cancel"); }
+    }
+    share := IconButton {
+        x: root.width - self.width - 8px;
+        y: 4px + (48px - self.height) / 2;
+        icon: Icons.share;
+        accessible-role: button;
+        accessible-label: @tr("Share");
+        opacity: root.loaded && !root.busy ? 1 : 0.38;
+        clicked => { if root.loaded && !root.busy { root.act("share"); } }
+    }
+
+    place := Rectangle {
+        y: 52px;
+        height: root.height - 52px;
+        // The picture with 48 at its sides, 8 above and 42 below.
+        property <length> room-w: self.width - 96px;
+        property <length> room-h: self.height - 50px;
+        property <float> k: min(self.room-w / 1px / root.pic-w, self.room-h / 1px / root.pic-h);
+        property <length> w: max(1px, root.pic-w * self.k * 1px);
+        property <length> h: max(1px, root.pic-h * self.k * 1px);
+        property <length> px: (self.width - self.w) / 2;
+        property <length> py: 8px + (self.room-h - self.h) / 2;
+        property <length> t: self.py + root.top * self.h;
+        property <length> b: self.py + root.bottom * self.h;
+        property <length> l: self.px + root.left * self.w;
+        property <length> r: self.px + root.right * self.w;
+        visible: root.loaded;
+
+        Image {
+            x: place.px;
+            y: place.py;
+            width: place.w;
+            height: place.h;
+            source: root.picture;
+            image-fit: fill;
+        }
+        // What goes is paler; at first it is not there at all.
+        Rectangle { x: place.px; y: place.py; width: place.w; height: place.t - place.py; background: root.cover.with-alpha(1 - root.entered * 0.5); }
+        Rectangle { x: place.px; y: place.b; width: place.w; height: place.py + place.h - place.b; background: root.cover.with-alpha(1 - root.entered * 0.5); }
+        Rectangle { x: place.px; y: place.t; width: place.l - place.px; height: place.b - place.t; background: root.cover.with-alpha(0.5); }
+        Rectangle { x: place.r; y: place.t; width: place.px + place.w - place.r; height: place.b - place.t; background: root.cover.with-alpha(0.5); }
+
+        Rectangle {
+            opacity: root.entered;
+            Rectangle { x: place.l; y: place.t - 1.5px; width: place.r - place.l; height: 3px; border-radius: 1.5px; background: root.line; }
+            Rectangle { x: place.l; y: place.b - 1.5px; width: place.r - place.l; height: 3px; border-radius: 1.5px; background: root.line; }
+            Rectangle { x: place.l - 1.5px; y: place.t; width: 3px; height: place.b - place.t; border-radius: 1.5px; background: root.line; }
+            Rectangle { x: place.r - 1.5px; y: place.t; width: 3px; height: place.b - place.t; border-radius: 1.5px; background: root.line; }
+            // Half circles to take hold of, on the outside.
+            Rectangle { x: (place.l + place.r) / 2 - 8px; y: place.t - 8px; width: 16px; height: 8px; border-top-left-radius: 8px; border-top-right-radius: 8px; background: root.line; }
+            Rectangle { x: (place.l + place.r) / 2 - 8px; y: place.b; width: 16px; height: 8px; border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; background: root.line; }
+            Rectangle { x: place.l - 8px; y: (place.t + place.b) / 2 - 8px; width: 8px; height: 16px; border-top-left-radius: 8px; border-bottom-left-radius: 8px; background: root.line; }
+            Rectangle { x: place.r; y: (place.t + place.b) / 2 - 8px; width: 8px; height: 16px; border-top-right-radius: 8px; border-bottom-right-radius: 8px; background: root.line; }
+        }
+
+        touch := TouchArea {
+            enabled: root.loaded && !root.busy;
+            property <float> dx: (self.mouse-x - self.pressed-x) / place.w;
+            property <float> dy: (self.mouse-y - self.pressed-y) / place.h;
+            property <float> gap-x: min(1, 24px / place.w);
+            property <float> gap-y: min(1, 24px / place.h);
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    root.hand = abs((self.mouse-y - place.t) / 1px) < 24 ? 1
+                        : abs((self.mouse-y - place.b) / 1px) < 24 ? 2
+                        : self.mouse-y < place.t || self.mouse-y > place.b ? 0
+                        : abs((self.mouse-x - place.l) / 1px) < 24 ? 3
+                        : abs((self.mouse-x - place.r) / 1px) < 24 ? 4 : 0;
+                    root.was = root.hand == 1 ? root.top : root.hand == 2 ? root.bottom : root.hand == 3 ? root.left : root.right;
+                    glass.right-side = self.mouse-x < root.width / 2;
+                    if root.hand == 1 || root.hand == 2 { root.look(root.was, root.hand == 2); }
+                } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                    root.hand = 0;
+                }
+            }
+            moved => {
+                if root.hand == 1 {
+                    root.top = clamp(root.was + self.dy, 0, max(0, root.bottom - self.gap-y));
+                    root.look(root.top, false);
+                } else if root.hand == 2 {
+                    root.bottom = clamp(root.was + self.dy, min(1, root.top + self.gap-y), 1);
+                    root.look(root.bottom, true);
+                } else if root.hand == 3 {
+                    root.left = clamp(root.was + self.dx, 0, max(0, root.right - self.gap-x));
+                } else if root.hand == 4 {
+                    root.right = clamp(root.was + self.dx, min(1, root.left + self.gap-x), 1);
+                }
+                // It keeps to the other side of the finger, but does not jump about in the middle.
+                if abs((self.mouse-x - root.width / 2) / 1px) > root.width / 10px {
+                    glass.right-side = self.mouse-x < root.width / 2;
+                }
+            }
+        }
+
+        glass := Rectangle {
+            property <bool> on: root.hand == 1 || root.hand == 2;
+            property <bool> right-side;
+            property <float> size: self.on ? 1 : 0.2;
+            property <length> middle: (root.width - 200px) / 2;
+            property <length> at: !self.on ? self.middle : self.right-side ? root.width - 200px : 0px;
+            property <length> line-y: root.hand == 2 ? place.b : place.t;
+            animate size, at, opacity { duration: Theme.animations ? 300ms : 0ms; easing: ease-in-out; }
+            x: self.at + (200px - self.width) / 2;
+            y: self.line-y - self.height / 2;
+            width: 200px * self.size;
+            height: self.width;
+            border-radius: self.width / 2;
+            opacity: self.on ? 1 : 0;
+            visible: self.opacity > 0.01;
+            drop-shadow-blur: 8px;
+            drop-shadow-offset-y: 2px;
+            drop-shadow-color: #00000066;
+            background: root.cover;
+            Image { width: 100%; height: 100%; source: root.lens; image-fit: fill; }
+        }
+    }
+
+    Rectangle {
+        x: root.width - 72px;
+        y: root.height - 72px;
+        width: 56px;
+        height: 56px;
+        border-radius: 16px;
+        visible: root.loaded;
+        background: ta.pressed ? Theme.accent.mix(black, 0.86) : Theme.accent;
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: #00000059;
+        accessible-role: button;
+        accessible-label: @tr("Edit");
+        Image { width: 24px; height: 24px; source: Icons.edit; colorize: Theme.text-on-accent; }
+        ta := TouchArea { enabled: root.loaded && !root.busy; mouse-cursor: pointer; clicked => { root.act("edit"); } }
+    }
+
+    if root.note != "": Text {
+        x: 24px;
+        y: root.height - 40px;
+        width: root.width - 120px;
+        text: root.note;
+        color: Theme.danger;
+        font-size: Theme.font-s;
+        overflow: elide;
+    }
+}

@@ -95,6 +95,9 @@
 7 days	7일
 <not installed>	<설치되지 않음>
 === PE analysis: {} ===	=== PE 분석: {} ===
+Programs appear here once they have played something	무언가를 재생한 프로그램이 여기에 표시됩니다
+Programs in the player	플레이어의 프로그램
+Turn off those whose music and video the player should not show	음악과 동영상을 플레이어에 표시하지 않을 프로그램을 끄세요
 [Preview] Checking {} selected disks and clearing old metadata...	[미리 보기] 선택한 디스크 {}개를 확인하고 이전 메타데이터를 지우는 중...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[미리 보기] FavorOS 0.5 및 프로필 C:\\Users\\{} 배포 중 (암호: {}, 자동 로그인: {})
 [Preview] mdadm {}	[미리 보기] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	충전기 분리됨
 Charging	충전 중
 charging	충전 중
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	제조사가 정한 지점에서 충전이 일찍 멈춥니다. 배터리가 더 오래 갑니다.
+Chat	채팅
 Check	검사
 Check again	다시 확인
 Check and connect missing system libraries to run natively on the host.	누락된 시스템 라이브러리를 확인하고 연결하여 호스트에서 네이티브로 실행합니다.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	wpa_supplicant 오류: {}
 Wrap	자동 줄 바꿈
 Write	쓰기
 write	쓰기
+Write a message…	메시지를 입력하세요…
 Write a message… Ctrl+Enter sends it	메시지 쓰기… Ctrl+Enter로 보내기
 Write a reply	답장 쓰기
 Write a tag	태그 쓰기
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	모두 유지
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	“{}” 이동이 중단되었고 그 뒤로 폴더가 바뀌었습니다. 삭제된 것은 없으며 사본은 여기에 있습니다: {}. 마치려면: 설정 → 저장 공간
 From another computer or an earlier system	다른 컴퓨터 또는 이전 시스템에서 온 것
+Choose another app to use split screen	화면 분할을 사용하려면 다른 앱을 선택하세요
+App info	앱 정보
+Ring	벨소리
+Vibrate	진동
+Uninstall	제거
+Item removed	항목 삭제됨
+Touch & hold shortcut	바로가기를 길게 터치하세요.
+Left shortcut	왼쪽 바로가기
+Right shortcut	오른쪽 바로가기
+Show media on lock screen	잠금 화면에 미디어 표시
+To quickly resume playback, media player stays open on lock screen	재생을 빠르게 재개할 수 있도록 잠금 화면에 미디어 플레이어 계속 표시
+Silent	음소거
+Calls and notifications will ring ({})	전화 및 알림이 오면 벨소리가 울립니다({}).
+Calls and notifications will be muted	전화 및 알림 소리가 음소거됩니다.
+Calls and notifications will vibrate	전화 및 알림이 오면 진동이 사용됩니다.
+Video camera	비디오 카메라
+Edit tiles	타일 수정
+Select tiles to rearrange and resize	타일을 선택하여 재정렬하고 크기를 조절합니다
+Tap to position tile	탭하여 타일 위치 지정
+Reset all tiles?	모든 타일을 재설정하시겠습니까?
+All Quick Settings tiles will reset to the device’s original settings	모든 빠른 설정 타일이 기기의 원래 설정으로 재설정됩니다.
+Connectivity	연결
+App permissions	권한
+No permissions granted	부여된 권한 없음
+Show correction suggestions	수정 제안 표시
+Display suggested words while typing	글자를 입력하는 동안 추천 단어 표시
+Auto-correction	자동 수정
+Spacebar and punctuation automatically correct mistyped words	스페이스바와 문장부호 키를 사용하면 오타가 자동으로 교정됩니다.
+Enable gesture typing	제스처 타이핑 사용
+Input a word by sliding through the letters	문자를 슬라이드하여 단어 입력
+Digital clock	디지털 시계
+Analog clock	아날로그 시계
+Touch & hold to move a widget.	길게 터치하여 위젯을 이동하세요.
+Nothing is playing	재생 중인 항목 없음
+App is pinned	앱 고정됨
+This keeps it in view until you unpin. Swipe up & hold to unpin.	고정 해제할 때까지 계속 표시됩니다. 고정 해제하려면 위로 스와이프한 다음 탭한 상태를 유지하세요.
+Personal data may be accessible (such as contacts and email content).	개인 정보가 표시될 수 있습니다(연락처, 이메일 내용 등).
+Pinned app may open other apps.	고정된 앱을 통해 다른 앱이 열릴 수 있습니다.
+To unpin this app, swipe up & hold	이 앱을 고정 해제하려면 위로 스와이프하고 유지하세요
+Got it	확인
+No thanks	거부
+App pinned	앱 고정됨
+App unpinned	앱 고정 해제됨
+Pin	고정
+App pinning	앱 고정
+Lock device when unpinning	고정 해제 시 기기 잠금
+Capture more	더 캡처하기
+Clipboard Editor	클립보드 편집기
+Recent app use	최근 앱 사용
+See recent access	최근 액세스 보기
+Close this app	이 앱 종료
+{} closed	{} 종료됨
+In use by {}	{}에서 사용 중
+Recently used by {}	최근 {}에서 사용됨
+Pen with a Bluetooth button	Bluetooth 버튼이 있는 펜
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	먼저 펜을 페어링하세요. 한 번 누르면 아래쪽 버튼, 두 번 누르면 위쪽 버튼입니다. 화면에서 떨어져 있으면 슬라이드, 카메라, 음악을 제어합니다
+One-handed mode	한 손 사용 모드
+Swipe down to	아래로 스와이프하여 실행할 작업
+Pull screen into reach	엄지가 닿는 영역으로 화면 크기 조정
+The top of the screen will move into reach of your thumb.	화면 상단이 엄지가 닿을 수 있는 영역으로 이동합니다.
+Notifications and settings will appear.	알림 및 설정이 표시됩니다.
+Swipe down near the bottom edge of the screen	화면의 하단 가장자리 근처에서 아래로 스와이프합니다
+Using one-handed mode	한 손 모드 사용하기
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	화면 하단에서 위로 스와이프하거나 앱 상단을 탭하여 종료합니다.
+1.5	1.5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	64비트 Windows에서도 이런 프로그램은 실행되지 않습니다. 개발자에게서 더 새로운 버전을 찾아보세요.
+A 16-bit program for old versions of Windows	이전 버전의 Windows용 16비트 프로그램
+A program for DOS	DOS용 프로그램
+Access	접근 권한
+Allow this program to change the system?	이 프로그램이 시스템을 변경하도록 허용할까요?
+Always allow	항상 허용
+and {0} more	외 {0}개
+Another installer ran at the same time, so it is not certain what belongs to which.	동시에 다른 설치 프로그램이 실행되어 무엇이 어느 쪽 것인지 확실하지 않습니다.
+Asking the programs…	프로그램에 묻는 중…
+Built for a {0} processor	{0} 프로세서용으로 만들어짐
+Download it again from the developer's site.	개발자 사이트에서 다시 다운로드하세요.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	일반 컴퓨터용 버전을 다운로드하세요. 이름에 x64, x86-64 또는 x86이 들어 있는 경우가 많습니다.
+Entries: {0}	항목: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	Windows 관리자 권한을 요청합니다. FavorOS의 관리자 권한은 받지 않습니다.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	Windows 커널용 드라이버가 함께 들어 있습니다. Linux는 이런 드라이버를 불러오지 않으므로 프로그램이 작동하지 않을 수 있습니다.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	스스로 시작되지 않습니다. 장치 드라이버는 옆에 있는 .inf 파일로 설치합니다.
+Nothing for these files	이 파일에 해당하는 항목이 없습니다
+Nothing is left of it.	남은 것이 없습니다.
+Nothing was changed.	아무것도 변경되지 않았습니다.
+Online play is not available	온라인 플레이를 사용할 수 없음
+Online play is not available, and FavorOS cannot change that. Single player may work.	온라인 플레이를 사용할 수 없으며 FavorOS가 이를 바꿀 수 없습니다. 싱글 플레이는 작동할 수 있습니다.
+Only what the installer added and nobody changed since is removed.	설치 프로그램이 추가했고 그 후 아무도 변경하지 않은 것만 제거됩니다.
+Program folders on C:\\, the shared registry and Windows services	C:\\의 프로그램 폴더, 공용 레지스트리 및 Windows 서비스
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	이런 프로그램은 DOS 에뮬레이터(예: Favor Store의 DOSBox)에서 작동합니다.
+Reason	이유
+Registry	레지스트리
+Registry copy	레지스트리 사본
+Shortcuts	바로 가기
+Some files or entries are still in place. The files already removed are in the Trash.	일부 파일이나 항목이 그대로 남아 있습니다. 이미 제거된 파일은 휴지통에 있습니다.
+Start anyway	그래도 시작
+Start the program it belongs to.	이것이 속한 프로그램을 시작하세요.
+Start without this window	이 창 없이 시작
+Stays	남는 항목
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	게임 개발자가 Easy Anti-Cheat에서 Linux 지원을 켜지 않았습니다
+The file is damaged or is not a Windows program	파일이 손상되었거나 Windows 프로그램이 아닙니다
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	파일은 휴지통으로 이동하고 레지스트리 항목은 파일에 저장되므로 둘 다 복원할 수 있습니다.
+The installation cannot be undone	설치를 취소할 수 없음
+The installation is not fully undone	설치가 완전히 취소되지 않음
+The installation is undone	설치가 취소됨
+The program closed with an error	프로그램이 오류로 종료됨
+The program is running. Close it and try again.	프로그램이 실행 중입니다. 닫고 다시 시도하세요.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	Linux용이 없으므로 게임이 시작되지 않거나 온라인에 연결되지 않을 가능성이 큽니다. FavorOS가 이를 바꿀 수 없습니다.
+This is a library, not a program	이것은 프로그램이 아니라 라이브러리입니다
+This is a Windows driver, not a program	이것은 프로그램이 아니라 Windows 드라이버입니다
+This program cannot run	이 프로그램은 실행할 수 없음
+Undo installation	설치 취소
+Undo the installation of this program?	이 프로그램의 설치를 취소할까요?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	프로그램 파일은 Windows Installer가 삭제하며 휴지통에서 복원할 수 없습니다.
+{0} uses its folder too.	{0}도 이 폴더를 사용합니다.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0}이(가) 시스템을 변경하려고 하며 허용이 필요합니다. 바탕 화면에서 여세요.
+{0} works only in the kernel of Windows	{0}은(는) Windows 커널에서만 작동합니다
+The {0} module for Linux is not on this computer	이 컴퓨터에 Linux용 {0} 모듈이 없습니다
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	무료입니다. Steam 라이브러리에서 도구를 표시하고 “{0}”을(를) 설치하세요. 온라인 플레이는 게임 개발사가 Linux를 허용한 경우에만 작동합니다.
+Dismiss	닫기
+Turn off	사용 중지
+May ring or vibrate based on device settings	기기 설정에 따라 벨소리나 진동이 울릴 수 있음
+No sound or vibration	소리 또는 진동 없음
+These notifications can't be modified.	이 알림은 수정할 수 없습니다.
+All {} notifications	모든 {} 알림
+Snoozed for {}	{} 동안 일시 중지됨
+Allow notification snoozing	다시 알림 허용
+Snooze	다시 울림
+15 minutes	15분
+30 minutes	30분
+Quickly open camera	빠르게 카메라 열기
+To quickly open camera, press the power button twice. Works from any screen.	카메라를 빨리 열려면 전원 버튼을 두 번 누릅니다. 어느 화면에서나 작동합니다.
+Clear all silent notifications	무음 알림 모두 삭제
+Double tap to turn off screen	두 번 탭하여 화면 끄기
+Double tap an empty space on the home or lock screen to turn off the screen.	홈 화면 또는 잠금 화면의 빈 공간을 두 번 탭하여 화면을 끕니다.
+Prevent ringing	벨 울림 방지
+Press Power & Volume Up together to	전원 및 볼륨 업 버튼을 함께 눌러 다음으로 변경
+Extra dim	더 어둡게
+Dim screen beyond the minimum brightness	화면을 최소 밝기보다 더 어둡게 하기
+Colour inversion	색상 반전
+Color inversion turns light screens dark. It also turns dark screens light.	색상 반전은 밝은 색상을 어두운 색상으로, 어두운 색상을 밝은 색상으로 바꿉니다.
+Colour correction	색상 보정
+Red-green, green weak	적녹색약, 녹색약
+Red-green, red weak	적녹색약, 적색약
+Blue-yellow	청황색약
+Grayscale	그레이 스케일
+Intensity	강도
+Notification history	알림 기록
+Show recent and snoozed notifications	최근 알림 및 일시 중지된 알림 표시
+Use notification history	알림 기록 사용
+Notification history turned off	알림 기록 사용 중지됨
+Turn on notification history to see recent notifications and snoozed notifications	최근 알림 및 일시 중지된 알림을 확인하려면 알림 기록을 사용 설정하세요.
+No recent notifications	최근 알림 없음
+Your recent and snoozed notifications will appear here	최근 알림 및 일시 중지된 알림이 여기에 표시됩니다.
+Snoozed	일시 중지된 알림
+Recently dismissed	최근 닫은 알림
+Last 24 hours	지난 24시간
+Lockdown	잠금
+PIN is required after lockdown	기기가 잠겨 PIN을 입력해야 합니다.
+Password is required after lockdown	기기가 잠겨 비밀번호를 입력해야 합니다.
+Pattern is required after lockdown	기기가 잠겨 패턴을 입력해야 합니다.
+Entire screen	전체 화면
+Single app	단일 앱
+App to record	녹화할 앱
+Single app (Open an app to choose)	단일 앱(앱을 열어 선택)
+Record device audio	기기 오디오 녹음
+Record microphone	마이크 녹음
+Can't change audio settings while recording	녹음 중에는 오디오 설정을 변경할 수 없습니다.
+Show touches	터치한 항목 표시
+Choose an app to record	녹화할 앱 선택
+Screen recording settings	화면 녹화 설정
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	전체 화면을 녹화하면 화면에 표시되는 모든 항목이 녹화됩니다. 그러므로 비밀번호, 결제 세부정보, 메시지, 사진, 오디오 및 동영상 등이 노출되지 않도록 주의하세요.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	앱을 녹화하면 앱에 표시되거나 앱에서 재생되는 모든 항목이 녹화됩니다. 그러므로 비밀번호, 결제 세부정보, 메시지, 사진, 오디오 및 동영상 등이 노출되지 않도록 주의하세요.
+Turn on Battery Saver?	절전 모드를 사용 설정하시겠습니까?
+Pause	일시중지
+Video saved	동영상 저장됨
+Video deleted	동영상 삭제됨
+Delete this recording?	이 녹화 파일을 삭제하시겠습니까?
+Playing {} on	{} 재생 위치:
+Media will play on	미디어 재생 위치
+Other device	기타 기기
+Media volume	미디어 볼륨
+Flashlight strength	손전등 밝기
+Open app as a bubble	앱을 대화창으로 열기
+Move to fullscreen	전체 화면으로 이동
+Always show the dock	독 항상 표시
+Show selfie camera	셀피 카메라 표시
+Pinch, drag, and tap selfie to adjust	조정하려면 셀피를 손가락으로 모으고 드래그한 후 탭하세요

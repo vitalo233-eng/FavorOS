@@ -54,7 +54,7 @@ use crate::{
     },
     blur::{
         acrylic_action, acrylic_region, acrylic_src_rect, mica_src_rect, rect_contains_rect,
-        should_use_acrylic, window_wants_glass, AcrylicCheck, AcrylicFpsGuard, GlassUnderlay,
+        should_use_acrylic, window_wants_glass, MAX_ACRYLIC_WINDOWS, AcrylicCheck, AcrylicFpsGuard, GlassUnderlay,
         MicaAction, MicaFrame, MicaTargets, MicaUnderlayElement, MICA_TEX_SHADER,
     },
     builtin_shell::{BuiltinShell, ShellGlesTextureElement},
@@ -66,7 +66,7 @@ use crate::{
         session_lock::{SessionLock, LOCK_FALLBACK_COLOR},
     },
     screenshot::{
-        capture_output_to_targets, crop_rgba, logical_rect_to_physical_crop, save_rgba_png,
+        capture_output_to_targets, crop_rgba, logical_rect_to_physical_crop, Shot,
         CaptureResult, CaptureTarget, RecordCapturePlan, RecordTarget, RecordingState,
         ScreenshotRenderer,
     },
@@ -400,7 +400,8 @@ void main() {
 }
 "#;
 
-/// The arrow of "back" at the edge: a drop of glass that stretches after the finger.
+/// The arrow of "back" at the edge (`back_arrow`): a plate with its own corners towards the edge and
+/// away from it.
 const BACK_ARROW_SHADER: &str = r#"
 precision highp float;
 varying vec2 v_coords;
@@ -411,6 +412,9 @@ uniform vec2 u_half;
 uniform vec4 u_plate;
 uniform vec3 u_line;
 uniform vec2 u_arrow;
+uniform vec2 u_corners;
+uniform float u_side;
+uniform float u_ink;
 uniform float u_alpha;
 #if defined(DEBUG_FLAGS)
 uniform float tint;
@@ -424,16 +428,19 @@ float segment(vec2 p, vec2 a, vec2 b) {
 
 void main() {
     vec2 p = v_coords * size - u_center;
-    float r = min(u_half.x, u_half.y);
+    p.x *= u_side;
+    float r = min(p.x < 0.0 ? u_corners.x : u_corners.y, min(u_half.x, u_half.y));
     vec2 q = abs(p) - u_half + r;
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
     float plate = 1.0 - smoothstep(-0.7, 0.7, d);
-    float shade = exp(-max(d, 0.0) * 0.16) * 0.22 * (1.0 - plate);
-    float rim = (1.0 - smoothstep(0.0, 1.4, abs(d + 0.9))) * 0.30;
+    plate *= smoothstep(0.0, 2.0, min(u_half.x, u_half.y));
+    float shade = exp(-max(d, 0.0) * 0.16) * 0.14 * (1.0 - plate) * smoothstep(0.0, 8.0, u_half.x);
+    // It points to the left on both sides.
+    vec2 a0 = vec2(p.x * u_side, p.y);
     vec2 tip = vec2(-u_arrow.x * 0.5, 0.0);
-    float stroke = min(segment(p, tip, vec2(u_arrow.x * 0.5, u_arrow.y)), segment(p, tip, vec2(u_arrow.x * 0.5, -u_arrow.y)));
-    float line = 1.0 - smoothstep(1.0, 2.2, stroke);
-    vec3 rgb = mix(u_plate.rgb, vec3(1.0), rim) * u_plate.a * plate;
+    float stroke = min(segment(a0, tip, vec2(u_arrow.x * 0.5, u_arrow.y)), segment(a0, tip, vec2(u_arrow.x * 0.5, -u_arrow.y)));
+    float line = (1.0 - smoothstep(1.4, 2.6, stroke)) * u_ink;
+    vec3 rgb = u_plate.rgb * u_plate.a * plate;
     float a = u_plate.a * plate + shade;
     rgb = mix(rgb, u_line, line * plate);
     a = mix(a, 1.0, line * plate);
@@ -730,6 +737,8 @@ pub struct GlesShaders {
     pub tablet_wave: GlesPixelProgram,
     pub finger_light: GlesPixelProgram,
     pub finger_push: GlesTexProgram,
+    pub pen_wave: GlesPixelProgram,
+    pub pen_bend: GlesTexProgram,
     pub back_arrow: GlesPixelProgram,
     pub launch_fx: GlesPixelProgram,
     /// Full-screen release intro scene ([`crate::release_intro`]).
@@ -816,6 +825,23 @@ impl GlesShaders {
             crate::finger_light::PUSH_SHADER,
             &[UniformName::new("u_origin", UniformType::_2f), one("u_wide"), one("u_radius"), one("u_way")],
         )?;
+        let two = |n| UniformName::new(n, UniformType::_2f);
+        let pen_wave = renderer.compile_custom_pixel_shader(
+            crate::pen_wave::SHADER,
+            &[
+                two("u_origin"),
+                two("u_card"),
+                UniformName::new("u_color", UniformType::_3f),
+                UniformName::new("u_second", UniformType::_3f),
+                one("u_radius"),
+                one("u_way"),
+                one("u_gather"),
+            ],
+        )?;
+        let pen_bend = renderer.compile_custom_texture_shader(
+            crate::pen_wave::BEND_SHADER,
+            &[two("u_origin"), UniformName::new("u_rect", UniformType::_4f), one("u_radius"), one("u_strength")],
+        )?;
         let back_arrow = renderer.compile_custom_pixel_shader(
             BACK_ARROW_SHADER,
             &[
@@ -824,6 +850,9 @@ impl GlesShaders {
                 UniformName::new("u_plate", UniformType::_4f),
                 UniformName::new("u_line", UniformType::_3f),
                 UniformName::new("u_arrow", UniformType::_2f),
+                UniformName::new("u_corners", UniformType::_2f),
+                UniformName::new("u_side", UniformType::_1f),
+                UniformName::new("u_ink", UniformType::_1f),
                 UniformName::new("u_alpha", UniformType::_1f),
             ],
         )?;
@@ -928,6 +957,8 @@ impl GlesShaders {
             tablet_wave,
             finger_light,
             finger_push,
+            pen_wave,
+            pen_bend,
             back_arrow,
             launch_fx,
             release_intro,
@@ -1071,6 +1102,10 @@ pub struct ShaderCache {
     overview_min_badge: Option<(bool, u32, MemoryRenderBuffer)>,
     /// The signs on the buttons of a small picture: which one, its pixels.
     pip_glyphs: HashMap<(crate::wm::pip::PipPart, i32), MemoryRenderBuffer>,
+    /// The shade behind the circle that closes a picture, dark at the bottom.
+    pip_shade: Option<MemoryRenderBuffer>,
+    /// Pictures of programs in circles: which one, open, accent, dark, pixels.
+    bubble_faces: HashMap<(u64, bool, Option<bool>, u32, bool, u32), MemoryRenderBuffer>,
     wheel_mark: Option<(([bool; 4], u32, i32), MemoryRenderBuffer)>,
     /// Cached software buffer upload of `BuiltinShell::cached_minimized_thumb` for Overview fallback.
     overview_min_thumbs: HashMap<u64, (u32, u32, usize, MemoryRenderBuffer)>,
@@ -1730,8 +1765,8 @@ impl<R: FavorRenderer, E: RenderElement<R>> RenderElement<R> for RoundedSurfaceE
                 vec![
                     Uniform::new("u_frag_mat", frag_mat),
                     Uniform::new("u_frag_off", frag_off),
-                    Uniform::new("u_clip_min", self.clip_min),
-                    Uniform::new("u_clip_max", self.clip_max),
+                    Uniform::new("u_clip_min", moved(self.clip_min)),
+                    Uniform::new("u_clip_max", moved(self.clip_max)),
                     Uniform::new("u_radii", self.radii),
                 ],
             );
@@ -1741,8 +1776,9 @@ impl<R: FavorRenderer, E: RenderElement<R>> RenderElement<R> for RoundedSurfaceE
             }
             res
         } else if self.soft {
+            let from = moved(self.clip_min);
             let clip = Rectangle::new(
-                Point::from((f64::from(self.clip_min[0]), f64::from(self.clip_min[1]))),
+                Point::from((f64::from(from[0]), f64::from(from[1]))),
                 Size::from((
                     f64::from(self.clip_max[0] - self.clip_min[0]),
                     f64::from(self.clip_max[1] - self.clip_min[1]),
@@ -1930,6 +1966,24 @@ where
     fn underlying_storage(&self, _renderer: &mut R) -> Option<UnderlyingStorage<'_>> {
         None
     }
+}
+
+thread_local! {
+    static MOVED: std::cell::Cell<(i32, i32)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+/// Draws an element elsewhere than it was made for: round corners know their place on the screen
+/// and have to come along.
+pub(crate) fn drawn_moved<T>(by: Point<i32, Physical>, draw: impl FnOnce() -> T) -> T {
+    let before = MOVED.replace((by.x, by.y));
+    let res = draw();
+    MOVED.set(before);
+    res
+}
+
+fn moved(at: [f32; 2]) -> [f32; 2] {
+    let (x, y) = MOVED.get();
+    [at[0] + x as f32, at[1] + y as f32]
 }
 
 /// Invert `GlesFrame::projection()` composed with viewport NDC mapping so fragment shaders
@@ -4158,6 +4212,115 @@ fn push_pip_controls<R>(
     elements.extend(rounded_fill_element(shaders, shader_cache, id, commit, area, shade, [0.0; 4], WINDOW_CORNER_RADIUS, a));
 }
 
+/// The circle at the bottom that closes a picture dragged into it, over a shade
+/// (`DismissView`, `DismissCircleView` of Android). Pushed after the window, so under it.
+fn push_pip_circle<R>(
+    elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
+    renderer: &mut R,
+    shaders: Option<&GlesShaders>,
+    shader_cache: &mut ShaderCache,
+    win: &crate::wm::WmWindow,
+    output_geo: Rectangle<i32, Logical>,
+    scale: Scale<f64>,
+) where
+    R: FavorRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    let Some(pip) = win.pip.as_ref().filter(|p| p.ids.len() >= 5) else { return };
+    push_closing_circle(elements, renderer, shaders, shader_cache, (pip.circle.value(), pip.near.value(), pip.circle_at), pip.ids[3].clone(), output_geo, scale);
+}
+
+/// `shown`, how much smaller it is and its middle.
+fn push_closing_circle<R>(
+    elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
+    renderer: &mut R,
+    shaders: Option<&GlesShaders>,
+    shader_cache: &mut ShaderCache,
+    (shown, near, middle): (f64, f64, Point<f64, Logical>),
+    id: Id,
+    output_geo: Rectangle<i32, Logical>,
+    scale: Scale<f64>,
+) where
+    R: FavorRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    use crate::wm::pip::{touch::{CIRCLE, CIRCLE_SMALL}, PipPart};
+    const SHADE: i32 = 548;
+    let shown = shown.clamp(0.0, 1.2);
+    if shown <= 0.004 || !output_geo.to_f64().contains(middle) {
+        return;
+    }
+    // It comes up from below the edge.
+    let low = f64::from(output_geo.loc.y + output_geo.size.h) - middle.y + CIRCLE;
+    let c = middle - output_geo.loc.to_f64() + Point::from((0.0, low * (1.0 - shown)));
+    let d = CIRCLE + (CIRCLE_SMALL - CIRCLE) * near.clamp(0.0, 1.1);
+    let area = |d: f64| Rectangle::<f64, Logical>::new(Point::from((c.x - d / 2.0, c.y - d / 2.0)), Size::from((d, d))).to_i32_round::<i32>();
+    // The cross takes 24 of the 96, the glyph draws it over 7 of its 24.
+    let glyph = area(d * 0.85);
+    let px = (CIRCLE * 0.85 * scale.x).round().max(8.0) as i32;
+    let buf = shader_cache.pip_glyphs.entry((PipPart::Close, px)).or_insert_with(|| MemoryRenderBuffer::from_slice(&pip_glyph(true, px), Fourcc::Abgr8888, (px, px), 1, Transform::Normal, None));
+    let whole = |w: i32, h: i32| Some(Rectangle::from_size(Size::from((f64::from(w), f64::from(h)))));
+    if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(renderer, glyph.loc.to_f64().to_physical(scale), buf, None, whole(px, px), Some(glyph.size), Kind::Unspecified) {
+        elements.push(OutputRenderElements::Memory(e));
+    }
+    let disc = area(d);
+    let radius = disc.size.w as f32 / 2.0;
+    let commit = shader_cache.commit_for(&id, hash_f32s(&[radius]));
+    elements.extend(rounded_fill_element(shaders, shader_cache, id, commit, disc, premul([0.05, 0.06, 0.09, 0.72]), premul([1.0, 1.0, 1.0, 0.35]), radius, 1.0));
+    let shade = shader_cache.pip_shade.get_or_insert_with(|| {
+        let rgba: Vec<u8> = (0..256u32).flat_map(|y| [[0, 0, 0, (y * 179 / 255) as u8]; 4]).flatten().collect();
+        MemoryRenderBuffer::from_slice(&rgba, Fourcc::Abgr8888, (4, 256), 1, Transform::Normal, None)
+    });
+    let h = SHADE.min(output_geo.size.h);
+    let at = Point::<f64, Logical>::from((0.0, f64::from(output_geo.size.h - h)));
+    if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(renderer, at.to_physical(scale), shade, Some(shown.min(1.0) as f32), whole(4, 256), Some(Size::from((output_geo.size.w, h))), Kind::Unspecified) {
+        elements.push(OutputRenderElements::Memory(e));
+    }
+}
+
+/// Programs in circles above the windows, those in front first, and the circle that closes them.
+fn push_bubbles<R>(
+    elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
+    renderer: &mut R,
+    shaders: Option<&GlesShaders>,
+    shader_cache: &mut ShaderCache,
+    wm: &WmState,
+    output: &Output,
+    output_geo: Rectangle<i32, Logical>,
+    scale: Scale<f64>,
+) where
+    R: FavorRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    let bubbles = &wm.bubbles;
+    let closing = &wm.bubble_closing;
+    if bubbles.output != output.name() || (bubbles.list.is_empty() && closing.shown.is_settled() && wm.bubble_hint_at.is_none()) {
+        return;
+    }
+    let px = (crate::wm::BUBBLE_FACE * scale.x).round().max(16.0) as u32;
+    let (accent, dark) = (wm.settings.appearance.accent.glow_rgb(), wm.settings.appearance.dark);
+    shader_cache.bubble_faces.retain(|(key, ..), _| *key == 0 || bubbles.list.iter().any(|b| b.key == *key));
+    // An empty shining one where a carried icon would become a circle.
+    let hint = wm.bubble_hint_at.map(|at| (0, None, true, None, crate::wm::face_at(at), 0.85));
+    let real = bubbles.list.iter().map(|b| {
+        let lit = bubbles.open == Some(b.id);
+        (b.key, b.icon.as_ref(), lit, (b.note && !lit).then_some(bubbles.left), b.face_rect(), b.shown.value().clamp(0.0, 1.0) as f32)
+    });
+    for (key, icon, lit, dot, r, alpha) in hint.into_iter().chain(real) {
+        let buf = shader_cache.bubble_faces.entry((key, lit, dot, accent, dark, px)).or_insert_with(|| {
+            let rgba = crate::wm::bubble_face(icon, accent, dark, lit, dot, px);
+            MemoryRenderBuffer::from_slice(&rgba, Fourcc::Abgr8888, (px as i32, px as i32), 1, Transform::Normal, None)
+        });
+        let at = (r.loc - output_geo.loc.to_f64()).to_physical(scale);
+        let src = Some(Rectangle::from_size(Size::from((f64::from(px), f64::from(px)))));
+        if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(renderer, at, buf, Some(alpha), src, Some(r.size.to_i32_round()), Kind::Unspecified) {
+            elements.push(OutputRenderElements::Memory(e));
+        }
+    }
+    let ids = wm.bubble_closing.id.clone();
+    push_closing_circle(elements, renderer, shaders, shader_cache, (closing.shown.value(), closing.near.value(), closing.at), ids, output_geo, scale);
+}
+
 /// The mark of scrolling with the wheel held: a dark disc with an arrow to each side, those of the
 /// way it goes in the accent colour.
 fn push_wheel_mark<R>(
@@ -4337,6 +4500,16 @@ fn push_snap_preview_element<R>(
     }
 }
 
+/// The plate and the arrow on it.
+pub(crate) fn back_arrow_colours(accent: [f32; 3], dark: bool) -> ([f32; 3], [f32; 3]) {
+    let mix = |a: [f32; 3], b: [f32; 3], t: f32| [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t);
+    if dark {
+        (mix([0.17, 0.18, 0.21], accent, 0.34), mix([1.0; 3], accent, 0.14))
+    } else {
+        (mix([0.95, 0.95, 0.97], accent, 0.34), mix([0.08, 0.09, 0.12], accent, 0.18))
+    }
+}
+
 /// The arrow of "back" and the line at the bottom edge (`tablet_nav`).
 fn push_nav<R>(
     elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
@@ -4400,11 +4573,10 @@ fn push_nav<R>(
     if let Some((_, a)) = wm.nav_draw.arrow.as_ref().filter(|(n, _)| *n == output.name()) {
         let accent = wm.settings.appearance.accent.rgb();
         let accent = [16, 8, 0].map(|shift| ((accent >> shift) & 0xFF) as f32 / 255.0);
-        let (rest, ink) = if dark { ([0.16, 0.17, 0.20], [0.92, 0.93, 0.96]) } else { ([0.97, 0.97, 0.99], [0.20, 0.21, 0.25]) };
-        let mix = |a: [f32; 3], b: [f32; 3], t: f32| [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t);
-        let plate = mix(rest, accent, a.armed);
-        let line = mix(ink, [1.0; 3], a.armed);
-        let left = a.center.0 < f64::from(output_geo.size.w) / 2.0;
+        // The secondary container of the theme: the accent, quiet.
+        let (rest, ink) = back_arrow_colours(accent, dark);
+        let (plate, line) = (rest, ink);
+        let left = a.left;
         let Some(shaders) = shaders else {
             // The same drop, the arrow of dots.
             let mut put = |id: &Id, c: (f64, f64), half: (f64, f64), colour: [f32; 4]| {
@@ -4419,10 +4591,11 @@ fn push_nav<R>(
             let Some((plate_id, dots)) = wm.nav_draw.dots.split_first() else { return };
             for (i, id) in dots.iter().enumerate() {
                 let t = i as f64 / (dots.len() - 1).max(1) as f64 * 2.0 - 1.0;
-                let at = (a.center.0 + t.abs() * 7.0 - 3.5, a.center.1 + t * 7.0);
-                put(id, at, (1.5, 1.5), [line[0], line[1], line[2], a.alpha]);
+                let (length, rise) = (f64::from(a.arrow.0), f64::from(a.arrow.1));
+                let at = (a.center.0 + (t.abs() - 0.5) * length, a.center.1 + t * rise);
+                put(id, at, (1.5, 1.5), [line[0], line[1], line[2], a.alpha.min(a.line)]);
             }
-            put(plate_id, a.center, (f64::from(a.half.0), f64::from(a.half.1)), [plate[0], plate[1], plate[2], 0.94 * a.alpha]);
+            put(plate_id, a.center, (f64::from(a.half.0), f64::from(a.half.1)), [plate[0], plate[1], plate[2], a.alpha]);
             push_nav_hint(elements, output, output_geo, wm, None, shader_cache, hint_id);
             return;
         };
@@ -4430,10 +4603,9 @@ fn push_nav<R>(
         let x = if left { 0 } else { output_geo.size.w - w };
         let y = (a.center.1 - f64::from(h) / 2.0).round() as i32;
         let center = [(a.center.0 - f64::from(x)) as f32, (a.center.1 - f64::from(y)) as f32];
-        let arrow = [7.0 + a.armed, 7.0 + a.armed];
         let commit = shader_cache.commit_for(
             arrow_id,
-            hash_f32s(&[center[0], center[1], a.half.0, a.half.1, a.armed, a.alpha, x as f32, y as f32]),
+            hash_f32s(&[center[0], center[1], a.half.0, a.half.1, a.corners.0, a.corners.1, a.arrow.0, a.arrow.1, a.line, a.alpha, x as f32, y as f32]),
         );
         elements.push(OutputRenderElements::Shader(FavorPixelShaderElement::new(
             shaders.back_arrow.clone(),
@@ -4445,9 +4617,12 @@ fn push_nav<R>(
             vec![
                 Uniform::new("u_center", center),
                 Uniform::new("u_half", [a.half.0, a.half.1]),
-                Uniform::new("u_plate", [plate[0], plate[1], plate[2], 0.94]),
+                Uniform::new("u_plate", [plate[0], plate[1], plate[2], 1.0]),
                 Uniform::new("u_line", line),
-                Uniform::new("u_arrow", arrow),
+                Uniform::new("u_arrow", [a.arrow.0, a.arrow.1]),
+                Uniform::new("u_corners", [a.corners.0, a.corners.1]),
+                Uniform::new("u_side", if a.left { 1.0f32 } else { -1.0 }),
+                Uniform::new("u_ink", a.line),
                 Uniform::new("u_alpha", a.alpha),
             ],
         )));
@@ -4557,6 +4732,35 @@ where
     )))
 }
 
+/// The wave from a pen: the layers of the shell bend, its light lies over everything.
+fn pen_wave_elements<R>(
+    elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
+    builtin_shell: &BuiltinShell,
+    output: &Output,
+    renderer: &mut R,
+    shader_cache: &mut ShaderCache,
+) where
+    R: FavorRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    let Some(mode) = output.current_mode() else { return };
+    let phys = output.current_transform().transform_size(mode.size);
+    let size = phys.to_f64().to_logical(output.current_scale().fractional_scale()).to_i32_round::<i32>();
+    let Some((id, s)) = builtin_shell.pen_wave_on(output, size) else { return };
+    let Some(shaders) = renderer.gles_shaders(shader_cache) else { return };
+    if s.way > 0.0 {
+        for e in elements.iter_mut() {
+            if let OutputRenderElements::ShellTexture(e) = e {
+                e.bend(&shaders.pen_bend, &s, f64::from(size.h));
+            }
+        }
+    }
+    let color = builtin_shell.current_accent_rgb().map(|c| f32::from(c) / 255.0);
+    let commit = shader_cache.commit_for(id, hash_f32s(&[s.radius, s.way, s.gather, s.origin[0], s.origin[1]]));
+    let light = FavorPixelShaderElement::new_with_phys_size(shaders.pen_wave, id.clone(), commit, Rectangle::from_size(size), phys, false, 1.0, s.light(color));
+    elements.insert(0, OutputRenderElements::Shader(light));
+}
+
 fn push_hot_corner_fx_element<R>(
     elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
     output: &Output,
@@ -4632,7 +4836,6 @@ fn hash_f32s(values: &[f32]) -> u64 {
 
 struct AcrylicEval {
     underlay: Option<GlassUnderlay>,
-    active_work: bool,
     render_time: Duration,
 }
 
@@ -4670,11 +4873,12 @@ fn window_is_acrylic_candidate(
     slide_dx: f64,
     scale: Scale<f64>,
     maximized: bool,
+    in_touch_mode: bool,
     anim_render: &WindowAnimRender<'_>,
     glass_level: u8,
     has_gles: bool,
 ) -> bool {
-    if !has_gles || glass_level == 0 || maximized {
+    if !has_gles || glass_level == 0 || (maximized && in_touch_mode) {
         return false;
     }
     if transform.alpha * windows_fade() <= 0.004 {
@@ -4704,6 +4908,96 @@ fn window_is_acrylic_candidate(
     window_wants_glass(&app_id, window.wants_ssd(), glass_level, true)
 }
 
+/// Over a full-screen program nothing is blurred: a plain plate under a see-through panel, so that
+/// its words can be read.
+fn glass_plate<R>(
+    shaders: Option<&GlesShaders>,
+    shader_cache: &mut ShaderCache,
+    settings: &favor_config::Settings,
+    key: u64,
+    area: Rectangle<f64, Logical>,
+    radius: f32,
+    fade: f32,
+) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+where
+    R: FavorRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    if fade <= 0.004 || favor_shell::panel_glass(settings) == 0 {
+        return None;
+    }
+    let plate: [f32; 3] = if settings.appearance.dark { [0.07, 0.08, 0.11] } else { [0.93, 0.94, 0.97] };
+    let area = area.to_i32_round();
+    let id = shader_cache.glass_id(key ^ (1 << 62));
+    let hash = hash_f32s(&[area.loc.x as f32, area.loc.y as f32, area.size.w as f32, area.size.h as f32, plate[0], fade]);
+    let commit = shader_cache.commit_for(&id, hash);
+    rounded_fill_element(shaders, shader_cache, id, commit, area, premul([plate[0], plate[1], plate[2], 0.85]), [0.0; 4], radius, fade)
+}
+
+/// Lays the blurred wallpaper under the panel pushed last, and remembers it: what is really under
+/// it takes its place once the windows are known.
+#[allow(clippy::too_many_arguments)]
+fn push_frost<R>(
+    elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
+    frosts: &mut Vec<ShellFrost>,
+    shader_cache: &mut ShaderCache,
+    glass: Option<&GlassUnderlay>,
+    output_geo: Rectangle<i32, Logical>,
+    key: u64,
+    area: Rectangle<f64, Logical>,
+    radius: f32,
+    strength: f32,
+    fade: f32,
+) where
+    R: FavorRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    let at = elements.len();
+    push_frost_at(at, elements, frosts, shader_cache, glass, output_geo, key, area, radius, strength, fade);
+}
+
+/// The same at the place `at`: before what was pushed after it, which has no frost of its own.
+#[allow(clippy::too_many_arguments)]
+fn push_frost_at<R>(
+    at: usize,
+    elements: &mut Vec<OutputRenderElements<R, WindowRenderElement<R>>>,
+    frosts: &mut Vec<ShellFrost>,
+    shader_cache: &mut ShaderCache,
+    glass: Option<&GlassUnderlay>,
+    output_geo: Rectangle<i32, Logical>,
+    key: u64,
+    area: Rectangle<f64, Logical>,
+    radius: f32,
+    strength: f32,
+    fade: f32,
+) where
+    R: FavorRenderer,
+    R::TextureId: Clone + Send + Texture + 'static,
+{
+    let Some(g) = glass.filter(|_| fade > 0.004) else { return };
+    let src = mica_src_rect(area, output_geo.size.to_f64(), g.frame.texture.size());
+    let id = shader_cache.glass_id(key);
+    let alpha = strength * fade;
+    let hash = hash_f32s(&[src.loc.x as f32, src.loc.y as f32, src.size.w as f32, src.size.h as f32, alpha])
+        ^ g.frame.generation.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    let commit = shader_cache.commit_for(&id, hash);
+    frosts.push(ShellFrost { at, key, area, radius, fade, over_windows: key >= u64::MAX - 5 && radius < 24.0 });
+    let frost = MicaUnderlayElement::new(g.frame.texture.clone(), g.program.clone(), id, commit, area, src, radius, alpha);
+    elements.insert(at, OutputRenderElements::Mica(frost));
+    g.used.set(true);
+}
+
+/// The blurred wallpaper laid under a panel of the shell at `at` in the list of elements.
+struct ShellFrost {
+    at: usize,
+    key: u64,
+    area: Rectangle<f64, Logical>,
+    radius: f32,
+    fade: f32,
+    /// The top bar and the dock: they are always there.
+    over_windows: bool,
+}
+
 /// Builds or reuses the cached downscaled Acrylic backdrop for one floating/snapped glass window
 /// from `layers_bottom_to_top` (index 0 = wallpaper, indices 1.. = desktop/layers/lower windows).
 #[allow(clippy::too_many_arguments)]
@@ -4719,7 +5013,7 @@ fn prepare_window_acrylic<R>(
     glass_level: u8,
     window_id: u64,
     vis_rect: Rectangle<f64, Logical>,
-    layers_bottom_to_top: &[Vec<OutputRenderElements<R, WindowRenderElement<R>>>],
+    layers_bottom_to_top: &[&[OutputRenderElements<R, WindowRenderElement<R>>]],
     wallpaper_animating: bool,
 ) -> AcrylicEval
 where
@@ -4730,7 +5024,6 @@ where
     let Some(region) = acrylic_region(win_phys, output_phys_size) else {
         return AcrylicEval {
             underlay: None,
-            active_work: false,
             render_time: Duration::ZERO,
         };
     };
@@ -4738,12 +5031,11 @@ where
     let Some(vis_clamped) = win_phys.intersection(out_rect) else {
         return AcrylicEval {
             underlay: None,
-            active_work: false,
             render_time: Duration::ZERO,
         };
     };
 
-    let wp_layer = layers_bottom_to_top.first().map(Vec::as_slice).unwrap_or(&[]);
+    let wp_layer = layers_bottom_to_top.first().copied().unwrap_or(&[]);
     let non_wp_layers = layers_bottom_to_top.get(1..).unwrap_or(&[]);
     let cache_key = (output_name.to_string(), window_id);
 
@@ -4774,7 +5066,7 @@ where
         .collect();
 
     let mut commit_updates: Vec<(usize, CommitCounter)> = Vec::new();
-    let (check, active_work) = if let Some(cached) = shader_cache
+    let check = if let Some(cached) = shader_cache
         .acrylic
         .get(&cache_key)
         .filter(|e| e.targets.context_id == *gles_ctx)
@@ -4809,7 +5101,7 @@ where
         let wallpaper_changed = wp_stamps != cached.wp_stamps;
         let rect_changed = cached.win_phys != win_phys;
         let rect_outside_cache = !rect_contains_rect(cached.capture_phys, vis_clamped);
-        let check = AcrylicCheck {
+        AcrylicCheck {
             has_cache: true,
             since_build: cached.built_at.elapsed(),
             below_damaged,
@@ -4817,21 +5109,17 @@ where
             rect_outside_cache,
             wallpaper_changed,
             wallpaper_animating,
-        };
-        (check, below_damaged || rect_changed)
+        }
     } else {
-        (
-            AcrylicCheck {
-                has_cache: false,
-                since_build: Duration::MAX,
-                below_damaged: true,
-                rect_changed: true,
-                rect_outside_cache: true,
-                wallpaper_changed: true,
-                wallpaper_animating,
-            },
-            false,
-        )
+        AcrylicCheck {
+            has_cache: false,
+            since_build: Duration::MAX,
+            below_damaged: true,
+            rect_changed: true,
+            rect_outside_cache: true,
+            wallpaper_changed: true,
+            wallpaper_animating,
+        }
     };
 
     if acrylic_action(check) == MicaAction::Keep {
@@ -4860,7 +5148,6 @@ where
                     level: glass_level,
                     used: std::cell::Cell::new(false),
                 }),
-                active_work,
                 render_time: Duration::ZERO,
             };
         }
@@ -4877,7 +5164,6 @@ where
             let Some(gles) = renderer.as_gles_renderer_mut() else {
                 return AcrylicEval {
                     underlay: None,
-                    active_work,
                     render_time: rebuild_start.elapsed(),
                 };
             };
@@ -4895,7 +5181,6 @@ where
                     warn!("Failed to allocate Acrylic blur textures: {err}");
                     return AcrylicEval {
                         underlay: None,
-                        active_work,
                         render_time: rebuild_start.elapsed(),
                     };
                 }
@@ -4935,7 +5220,6 @@ where
     if !blurred {
         return AcrylicEval {
             underlay: None,
-            active_work,
             render_time: rebuild_start.elapsed(),
         };
     }
@@ -4984,7 +5268,6 @@ where
             level: glass_level,
             used: std::cell::Cell::new(false),
         }),
-        active_work,
         render_time: rebuild_start.elapsed(),
     }
 }
@@ -5123,8 +5406,23 @@ where
             elements.insert(0, e);
         }
     }
+    pen_wave_elements(&mut elements, builtin_shell, output, renderer, shader_cache);
     if let Some(light) = finger_light_element(builtin_shell, output, primary_output_name, renderer, shader_cache) {
         elements.insert(0, light);
+    }
+    // Touches that a recording shows (`pointer_spot_touch`), over everything.
+    if let Some(geo) = space.output_geometry(output).filter(|_| !wm.spots.list.is_empty()) {
+        let shaders = renderer.gles_shaders(shader_cache);
+        let now = Instant::now();
+        for s in wm.spots.list.iter().filter(|s| geo.to_f64().contains(s.at)) {
+            let (at, a) = (s.at - geo.loc.to_f64(), s.alpha(now));
+            let area = Rectangle::new(((at.x - 9.0).round() as i32, (at.y - 9.0).round() as i32).into(), (18, 18).into());
+            let commit = shader_cache.commit_for(&s.id, hash_f32s(&[area.loc.x as f32, area.loc.y as f32, a]));
+            let (fill, border) = ([1.0, 1.0, 1.0, 0.6 * a], [0.68, 0.78, 0.91, a]);
+            if let Some(e) = rounded_fill_element(shaders.as_ref(), shader_cache, s.id.clone(), commit, area, premul(fill), premul(border), 9.0, 1.0) {
+                elements.insert(0, e);
+            }
+        }
     }
     // Idle fade-out before the displays go off: black over everything, on top. On the way to the
     // resting clock the black lies under the clock.
@@ -5305,6 +5603,7 @@ where
             elements.push(pm_elem);
         }
         elements.extend(call_elements(builtin_shell, output, primary_output_name, renderer));
+        elements.extend(builtin_shell.render_privacy_dot(output, primary_output_name, renderer));
         // Render the on-screen keyboard (`favor-osk`) above the LockScreen on touch devices.
         elements.extend(collect_osk_elements(renderer, output, scale));
         if let Some(lock_elem) =
@@ -5352,6 +5651,7 @@ where
         if let Some(e) = builtin_shell.render_pen_calibration_element(output, renderer) {
             elements.push(e);
         }
+        elements.extend(builtin_shell.render_privacy_dot(output, primary_output_name, renderer));
         if include_screenshot_ui {
             if builtin_shell.is_hot_corner_fx_visible(
                 output,
@@ -5373,26 +5673,45 @@ where
             if let Some(flash_elem) = builtin_shell.render_screenshot_flash_element(output, scale) {
                 elements.push(flash_elem);
             }
+            elements.extend(builtin_shell.render_shot_card_elements(output, primary_output_name, renderer));
+            elements.extend(crate::long_shot::long_shot_elements(builtin_shell.long_shot.as_ref(), output, wm.animations_enabled(), renderer));
             if let Some(shot_elem) =
                 builtin_shell.render_screenshot_element(output, primary_output_name, renderer)
             {
                 elements.push(shot_elem);
             }
         }
+        // An ordinary part of the screen, seen on a screenshot as well.
+        elements.extend(builtin_shell.render_clip_card_elements(output, primary_output_name, renderer));
+        elements.extend(builtin_shell.render_record_panel_elements(output, primary_output_name, renderer));
+        elements.extend(builtin_shell.render_sound_sheet_elements(output, primary_output_name, renderer));
+        elements.extend(builtin_shell.render_pen_card_elements(output, primary_output_name, renderer));
         let peek_shaders = renderer.gles_shaders(shader_cache);
         if include_screenshot_ui {
             push_nav(&mut elements, output, output_geo, wm, peek_shaders.as_ref(), shader_cache);
         }
         // Volume/brightness OSD and notification banners still appear over fullscreen apps.
+        if let Some(e) = builtin_shell.render_hint(output, primary_output_name, renderer) {
+            elements.push(e);
+            if let Some((key, area, radius, fade)) = builtin_shell.hint_glass() {
+                elements.extend(glass_plate(peek_shaders.as_ref(), shader_cache, &wm.settings, key, area, radius, fade));
+            }
+        }
         if let Some(osd_elem) =
             builtin_shell.render_osd_element(output, primary_output_name, renderer)
         {
             elements.push(osd_elem);
+            if let Some((key, area, radius, fade)) = builtin_shell.osd_glass() {
+                elements.extend(glass_plate(peek_shaders.as_ref(), shader_cache, &wm.settings, key, area, radius, fade));
+            }
         }
         if let Some(banner_elem) =
             builtin_shell.render_banner_element(output, primary_output_name, renderer)
         {
             elements.push(banner_elem);
+            for (key, area, radius, fade) in builtin_shell.banner_glass() {
+                elements.extend(glass_plate(peek_shaders.as_ref(), shader_cache, &wm.settings, key, area, radius, fade));
+            }
         }
         // Tablet mode: the first swipe from an edge brings the bar and the dock out for a moment.
         if builtin_shell.is_peeking(output, primary_output_name) {
@@ -5440,6 +5759,9 @@ where
                 elements.extend(popup_elems.into_iter().map(OutputRenderElements::Surface));
             }
         }
+        if wm.settings.desktop.tablet_mode {
+            push_bubbles(&mut elements, renderer, peek_shaders.as_ref(), shader_cache, wm, output, output_geo, scale);
+        }
         // Windows kept above the others: a small picture, a messenger, a note.
         let layer = wm.layer_of(window.id());
         let theme = DecorationTheme::from_appearance(&wm.settings.appearance);
@@ -5483,6 +5805,7 @@ where
                 },
                 None,
             );
+            push_pip_circle(&mut elements, renderer, peek_shaders.as_ref(), shader_cache, win, output_geo, scale);
         }
         elements.extend(
             window_render_elements
@@ -5522,9 +5845,24 @@ where
         .map(OutputRenderElements::from)
         .collect::<Vec<_>>();
 
+    // Frost under the shell glass (popovers, top bar, dock): the blurred wallpaper (Mica) at a
+    // strength set by Settings → Window transparency. Once the windows are known, what really
+    // lies under each of them takes its place (`ShellFrost`).
+    let frost_alpha = glass.as_ref().map_or(0.0, |g| if g.level >= 2 { 0.8 } else { 0.5 });
+    let mut frosts: Vec<ShellFrost> = Vec::new();
+    let frost_ok = glass.as_ref().is_some_and(|g| {
+        renderer
+            .as_gles_renderer_mut()
+            .is_some_and(|r| r.context_id() == g.frame.context_id)
+    });
+    let frost_glass = glass.clone().filter(|_| frost_ok);
+
     // Files dragged out of Files: their ghost rides just under the pointer.
     if include_screenshot_ui {
         if let Some(e) = builtin_shell.render_drag_ghost_element(output, output_geo, renderer) {
+            elements.push(e);
+        }
+        if let Some(e) = wm.nav_draw.icon.as_ref().and_then(|i| builtin_shell.render_flying_icon(output, output_geo, i, renderer)) {
             elements.push(e);
         }
         if let Some(e) = builtin_shell.render_tour_element(output, primary_output_name, renderer) {
@@ -5566,12 +5904,25 @@ where
         if let Some(flash_elem) = builtin_shell.render_screenshot_flash_element(output, scale) {
             elements.push(flash_elem);
         }
+        elements.extend(builtin_shell.render_shot_card_elements(output, primary_output_name, renderer));
+        elements.extend(crate::long_shot::long_shot_elements(builtin_shell.long_shot.as_ref(), output, wm.animations_enabled(), renderer));
         if let Some(shot_elem) =
             builtin_shell.render_screenshot_element(output, primary_output_name, renderer)
         {
             elements.push(shot_elem);
         }
     }
+    elements.extend(builtin_shell.render_clip_card_elements(output, primary_output_name, renderer));
+    elements.extend(builtin_shell.render_record_panel_elements(output, primary_output_name, renderer));
+    let sheet = builtin_shell.render_sound_sheet_elements(output, primary_output_name, renderer);
+    // Under the sheet, over the dimming it brings.
+    let lies_on = elements.len() + 1;
+    let there = !sheet.is_empty();
+    elements.extend(sheet);
+    if let Some((area, fade)) = builtin_shell.sound_sheet_glass().filter(|_| there) {
+        push_frost_at(lies_on, &mut elements, &mut frosts, shader_cache, frost_glass.as_ref(), output_geo, u64::MAX - 20, area, 24.0, 1.0, fade);
+    }
+        elements.extend(builtin_shell.render_pen_card_elements(output, primary_output_name, renderer));
 
     let overview_active_here = builtin_shell.is_overview_visible_on(output, primary_output_name);
     // Another monitor during the overview: its own windows arranged on it.
@@ -5646,11 +5997,25 @@ where
         builtin_shell.render_switcher_element(output, primary_output_name, renderer)
     {
         elements.push(sw_elem);
+        if let Some((key, area, radius, fade)) = builtin_shell.switcher_glass() {
+            push_frost(&mut elements, &mut frosts, shader_cache, frost_glass.as_ref(), output_geo, key, area, radius, 1.0, fade);
+        }
     }
 
     // Built-in OSD (volume/brightness indicator above dock, non-interactive).
     if !builtin_shell.is_call_visible() {
-        elements.extend(builtin_shell.render_osd_element(output, primary_output_name, renderer));
+        if let Some(e) = builtin_shell.render_hint(output, primary_output_name, renderer) {
+            elements.push(e);
+            if let Some((key, area, radius, fade)) = builtin_shell.hint_glass() {
+                push_frost(&mut elements, &mut frosts, shader_cache, frost_glass.as_ref(), output_geo, key, area, radius, 1.0, fade);
+            }
+        }
+        if let Some(osd) = builtin_shell.render_osd_element(output, primary_output_name, renderer) {
+            elements.push(osd);
+            if let Some((key, area, radius, fade)) = builtin_shell.osd_glass() {
+                push_frost(&mut elements, &mut frosts, shader_cache, frost_glass.as_ref(), output_geo, key, area, radius, 1.0, fade);
+            }
+        }
     }
 
     // Built-in circular Radial Pie Menu for graphics tablets (around stylus tip).
@@ -5665,6 +6030,9 @@ where
         builtin_shell.render_banner_element(output, primary_output_name, renderer)
     {
         elements.push(banner_elem);
+        for (key, area, radius, fade) in builtin_shell.banner_glass() {
+            push_frost(&mut elements, &mut frosts, shader_cache, frost_glass.as_ref(), output_geo, key, area, radius, 1.0, fade);
+        }
     }
 
     // Built-in Slint shell ContextMenu (when open) above TopBar and Dock.
@@ -5672,6 +6040,9 @@ where
         builtin_shell.render_context_menu_element(output, primary_output_name, renderer)
     {
         elements.push(menu_elem);
+        for (key, area, radius, fade) in builtin_shell.menu_glass() {
+            push_frost(&mut elements, &mut frosts, shader_cache, frost_glass.as_ref(), output_geo, key, area, radius, 1.0, fade);
+        }
     }
 
     // «Компакт» menu of programs: a card above the dock, over the windows.
@@ -5690,14 +6061,6 @@ where
     {
         elements.push(cal_elem);
     }
-    // Frost under the shell glass (popovers, top bar, dock): the blurred wallpaper (Mica) at a
-    // strength set by Settings → Window transparency, so the scene below shows through softened.
-    let frost_alpha = glass.as_ref().map_or(0.0, |g| if g.level >= 2 { 0.8 } else { 0.5 });
-    let frost_ok = glass.as_ref().is_some_and(|g| {
-        renderer
-            .as_gles_renderer_mut()
-            .is_some_and(|r| r.context_id() == g.frame.context_id)
-    });
     let mut panel_tint = Vec::new();
     // The panel takes the color of a window pressed against it (a bit darker, a bit wider):
     // the window's top edge stretched under the panel glass.
@@ -5764,6 +6127,10 @@ where
         } else {
             ([0.973f32, 0.980, 1.0], [1.0f32, 1.0, 1.0, 0.6])
         };
+        // Toned by the accent as `Theme.glass-dark` and `Theme.glass-light` are.
+        let accent = theme.accent_rgb;
+        let own = if dark { 0.86 } else { 0.90 };
+        let base: [f32; 3] = std::array::from_fn(|i| base[i] * own + f32::from(accent[i]) / 255.0 * (1.0 - own));
         let fill = [base[0] * a, base[1] * a, base[2] * a, a];
         let border = [border[0] * border[3], border[1] * border[3], border[2] * border[3], border[3]];
         let mut glass_under = Vec::new();
@@ -5824,37 +6191,15 @@ where
         morph_under = glass_under;
     }
 
-    let mut push_frost = |elements: &mut Vec<_>, key: u64, area: Rectangle<f64, Logical>, radius: f32, strength: f32, fade: f32| {
-        let Some(g) = glass.as_ref().filter(|_| frost_ok) else { return };
-        let src = mica_src_rect(area, g.output_size, g.frame.texture.size());
-        let id = shader_cache.glass_id(key);
-        let alpha = strength * fade;
-        let hash = hash_f32s(&[src.loc.x as f32, src.loc.y as f32, src.size.w as f32, src.size.h as f32, alpha])
-            ^ g.frame.generation.wrapping_mul(0x9E37_79B9_7F4A_7C15);
-        let commit = shader_cache.commit_for(&id, hash);
-        elements.push(OutputRenderElements::Mica(MicaUnderlayElement::new(
-            g.frame.texture.clone(),
-            g.program.clone(),
-            id,
-            commit,
-            area,
-            src,
-            radius,
-            alpha,
-        )));
-        g.used.set(true);
-    };
     for (key, area, fade) in builtin_shell.popover_glass_rects(output, primary_output_name) {
-        // What lies under a panel is full of icons and text: only the blurred wallpaper comes
-        // through, never they.
-        push_frost(&mut elements, key, area, 24.0, 1.0, fade);
+        push_frost(&mut elements, &mut frosts, shader_cache, frost_glass.as_ref(), output_geo, key, area, 24.0, 1.0, fade);
     }
 
     // The dock glass changing form and the frost of the top bar sliding away (the flying
     // copies are already above).
     elements.append(&mut morph_under);
     if let Some((area, fade)) = builtin_shell.morph_bar_frost(output, primary_output_name) {
-        push_frost(&mut elements, u64::MAX - 5, area, 0.0, frost_alpha, fade);
+        push_frost(&mut elements, &mut frosts, shader_cache, frost_glass.as_ref(), output_geo, u64::MAX - 5, area, 0.0, frost_alpha, fade);
     }
 
     // Built-in Slint shell TopBar above normal windows (stays visible during Overview).
@@ -5865,7 +6210,7 @@ where
     }
     elements.append(&mut panel_tint);
     if let Some(area) = builtin_shell.top_bar_glass_rect(output, primary_output_name) {
-        push_frost(&mut elements, u64::MAX - 3, area, 0.0, frost_alpha, 1.0);
+        push_frost(&mut elements, &mut frosts, shader_cache, frost_glass.as_ref(), output_geo, u64::MAX - 3, area, 0.0, frost_alpha, 1.0);
     }
 
     // Built-in Slint shell DockPreview popover above Dock and normal windows.
@@ -5873,6 +6218,9 @@ where
         builtin_shell.render_dock_preview_element(output, primary_output_name, renderer)
     {
         elements.push(dp_elem);
+        if let Some((key, area, radius, fade)) = builtin_shell.dock_preview_glass() {
+            push_frost(&mut elements, &mut frosts, shader_cache, frost_glass.as_ref(), output_geo, key, area, radius, 1.0, fade);
+        }
     }
 
     // Built-in Slint shell Dock above normal windows (stays visible during Overview).
@@ -5882,7 +6230,7 @@ where
         elements.push(dock_elem);
     }
     if let Some(area) = builtin_shell.dock_glass_rect(output, primary_output_name) {
-        push_frost(&mut elements, u64::MAX - 4, area, 22.0, frost_alpha, 1.0);
+        push_frost(&mut elements, &mut frosts, shader_cache, frost_glass.as_ref(), output_geo, u64::MAX - 4, area, 22.0, frost_alpha, 1.0);
     }
 
     // Layer-shell Top surfaces.
@@ -6240,7 +6588,7 @@ where
             elements.push(desktop_elem);
         }
 
-        if glass.as_ref().is_some_and(|g| g.used.get()) {
+        if [&glass, &frost_glass].into_iter().flatten().any(|g| g.used.get()) {
             background.note_glass_demand(&output.name());
         }
 
@@ -6411,7 +6759,8 @@ where
                     snapshot: win_snap.as_ref(),
                     snapshot_only: false,
                 };
-                let acrylic_candidate = window_is_acrylic_candidate(
+                // The windows on top come first: beyond the limit the lowest ones do without.
+                let acrylic_candidate = acrylic_candidates < MAX_ACRYLIC_WINDOWS && window_is_acrylic_candidate(
                     &win.window,
                     &transform,
                     output_geo,
@@ -6419,6 +6768,7 @@ where
                     slide_dx,
                     scale,
                     maximized,
+                    wm.settings.desktop.tablet_mode,
                     &anim_check,
                     glass_level,
                     has_gles,
@@ -6475,25 +6825,20 @@ where
                 0.0,
                 scale,
                 maximized,
+                wm.settings.desktop.tablet_mode,
                 &WindowAnimRender::default(),
                 glass_level,
                 has_gles,
             );
-            if acrylic_candidate {
-                acrylic_candidates += 1;
-            }
             Some((win, transform, maximized, acrylic_candidate))
         });
 
         let allow_acrylic = should_use_acrylic(
             has_gles,
             glass_level,
-            false,
-            acrylic_candidates,
             shader_cache.acrylic_fps_guard.is_fallback_active(),
         );
         let mut used_acrylic_ids: Vec<u64> = Vec::new();
-        let mut any_acrylic_active_work = false;
         let mut acrylic_render_time = Duration::ZERO;
 
         // If the snap-zone preview does not match any visible window, it sits below all windows
@@ -6556,10 +6901,9 @@ where
                             glass_level,
                             planned.win.window.id(),
                             vis_rect,
-                            &layers_bottom_to_top,
+                            &layers_bottom_to_top.iter().map(Vec::as_slice).collect::<Vec<_>>(),
                             wallpaper_animating,
                         );
-                        any_acrylic_active_work |= eval.active_work;
                         acrylic_render_time += eval.render_time;
                         if eval.underlay.is_some() {
                             used_acrylic_ids.push(planned.win.window.id());
@@ -6628,6 +6972,7 @@ where
                     anim_render,
                     acrylic_underlay.as_ref().or(glass.as_ref()),
                 );
+                push_pip_circle(&mut win_elems, renderer, shaders.as_ref(), shader_cache, planned.win, output_geo, scale);
                 if !win_elems.is_empty() {
                     layers_bottom_to_top.push(win_elems);
                 }
@@ -6668,6 +7013,12 @@ where
             }
         }
 
+        let mut bubble_elems = Vec::new();
+        push_bubbles(&mut bubble_elems, renderer, shaders.as_ref(), shader_cache, wm, output, output_geo, scale);
+        if !bubble_elems.is_empty() {
+            layers_bottom_to_top.push(bubble_elems);
+        }
+
         // Aero Peek window (above all other windows, blurs everything underneath it).
         let mut peek_elems = Vec::new();
         if let Some((win, transform, maximized, acrylic_candidate)) = planned_peek {
@@ -6686,10 +7037,9 @@ where
                         glass_level,
                         win.window.id(),
                         vis_rect,
-                        &layers_bottom_to_top,
+                        &layers_bottom_to_top.iter().map(Vec::as_slice).collect::<Vec<_>>(),
                         wallpaper_animating,
                     );
-                    any_acrylic_active_work |= eval.active_work;
                     acrylic_render_time += eval.render_time;
                     if eval.underlay.is_some() {
                         used_acrylic_ids.push(win.window.id());
@@ -6721,29 +7071,6 @@ where
             );
         }
 
-        // Release Acrylic GPU textures for windows no longer using Acrylic on this output.
-        shader_cache
-            .acrylic
-            .retain(|(out, wid), _| out != &output_name || used_acrylic_ids.contains(wid));
-
-        // Update the session FPS guardrail on display frames (not duplicate screenshot passes).
-        if include_screenshot_ui && !used_acrylic_ids.is_empty() {
-            let refresh_mhz = output
-                .current_mode()
-                .map(|m| m.refresh.max(0) as u32)
-                .unwrap_or(60_000);
-            let high_rate = wm.has_active_animations() || any_acrylic_active_work;
-            if shader_cache.acrylic_fps_guard.record_frame(
-                Instant::now(),
-                high_rate,
-                acrylic_render_time,
-                refresh_mhz,
-            ) {
-                warn!("Acrylic blur-behind stayed below 50 fps for 2 s; falling back to Mica for the rest of the session");
-                shader_cache.acrylic.clear();
-            }
-        }
-
         // Assemble final elements in exact Smithay front-to-back order.
         elements.extend(peek_elems);
 
@@ -6758,11 +7085,88 @@ where
         // Snap layouts panel above all windows (incl. the dragged one).
         push_snap_layouts_element(&mut elements, wm, output_geo, shaders.as_ref(), shader_cache);
 
+        let wallpaper_len = layers_bottom_to_top.first().map_or(0, Vec::len);
+        let desktop_len = layers_bottom_to_top.get(1).map_or(0, Vec::len);
         for layer in layers_bottom_to_top.into_iter().rev() {
             elements.extend(layer);
         }
 
-        if glass.as_ref().is_some_and(|g| g.used.get()) {
+        // The panels show what is under them, blurred: from the lowest one up, as a panel may lie
+        // over another.
+        if let (true, Some(sh), Some(ctx)) = (allow_acrylic, shaders.as_ref(), gles_ctx.as_ref()) {
+            for f in frosts.iter().rev() {
+                let (_, below) = elements.split_at(f.at + 1);
+                let (scene, wallpaper) = below.split_at(below.len() - wallpaper_len);
+                let on_output = vis_rect_to_phys(f.area, scale);
+                // The bar and the dock over the bare desktop: the shared blur of the wallpaper is
+                // the same picture and costs nothing.
+                let windows = &scene[..scene.len() - desktop_len];
+                if f.over_windows && !windows.iter().any(|e| e.geometry(scale).overlaps(on_output)) {
+                    continue;
+                }
+                let eval = prepare_window_acrylic(
+                    renderer,
+                    sh,
+                    shader_cache,
+                    ctx,
+                    &output_name,
+                    output_geo,
+                    output_phys_size,
+                    scale,
+                    glass_level,
+                    f.key,
+                    f.area,
+                    &[wallpaper, scene],
+                    wallpaper_animating,
+                );
+                acrylic_render_time += eval.render_time;
+                let Some(g) = eval.underlay else { continue };
+                let Some(src) = g.acrylic_src else { continue };
+                used_acrylic_ids.push(f.key);
+                let id = shader_cache.glass_id(f.key);
+                let hash = hash_f32s(&[src.loc.x as f32, src.loc.y as f32, src.size.w as f32, src.size.h as f32, f.fade])
+                    ^ g.frame.generation.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                    ^ 0xA5A5_5A5A_F00D_CAFE;
+                let commit = shader_cache.commit_for(&id, hash);
+                elements[f.at] = OutputRenderElements::Mica(MicaUnderlayElement::new(
+                    g.frame.texture,
+                    g.program,
+                    id,
+                    commit,
+                    f.area,
+                    src,
+                    f.radius,
+                    f.fade,
+                ));
+            }
+        }
+
+        // Release Acrylic GPU textures for windows no longer using Acrylic on this output.
+        shader_cache
+            .acrylic
+            .retain(|(out, wid), _| out != &output_name || used_acrylic_ids.contains(wid));
+
+        // Update the session FPS guardrail on display frames (not duplicate screenshot passes).
+        if include_screenshot_ui && !used_acrylic_ids.is_empty() {
+            let refresh_mhz = output
+                .current_mode()
+                .map(|m| m.refresh.max(0) as u32)
+                .unwrap_or(60_000);
+            // Only while the shell itself moves is every frame wanted: a film of 24 frames a second
+            // under the glass is no sign of a weak computer.
+            let high_rate = wm.has_active_animations();
+            if shader_cache.acrylic_fps_guard.record_frame(
+                Instant::now(),
+                high_rate,
+                acrylic_render_time,
+                refresh_mhz,
+            ) {
+                warn!("Acrylic blur-behind stayed below 50 fps for 2 s; Mica stands in for a minute");
+                shader_cache.acrylic.clear();
+            }
+        }
+
+        if [&glass, &frost_glass].into_iter().flatten().any(|g| g.used.get()) {
             background.note_glass_demand(&output_name);
         }
     }
@@ -6791,7 +7195,7 @@ where
     R: FavorRenderer,
     R::TextureId: Clone + Send + Texture + 'static,
 {
-    let (elements, clear_color) = output_elements(
+    let (mut elements, clear_color) = output_elements(
         output,
         space,
         wm,
@@ -6804,7 +7208,12 @@ where
         renderer,
         show_window_preview,
     );
-    damage_tracker.render_output(renderer, framebuffer, age, &elements, clear_color)
+    let hint = builtin_shell.render_one_hand(output, primary_output_name, renderer);
+    let (above, down) = (usize::from(hint.is_some()), builtin_shell.one_hand_px(output, primary_output_name));
+    if let Some(e) = hint {
+        elements.insert(0, e);
+    }
+    damage_tracker.render_output(renderer, framebuffer, age, &crate::one_hand::lowered(&elements, above, down), clear_color)
 }
 
 /// Build standalone render elements for capturing a single toplevel window at `(0, 0)`.
@@ -7071,7 +7480,7 @@ where
         if let Some(wid) = target.window_id {
             if let Some(win) = wm.window_by_id(wid) {
                 let res = capture_window_rgba(renderer, &win.window, scale, theme, shader_cache)
-                    .and_then(|(w, h, rgba)| save_rgba_png(&target.path, w, h, &rgba));
+                    .map(|(w, h, rgba)| Shot::new(w, h, rgba));
                 results.push((target.path.clone(), res));
             } else if target.crop.is_some() {
                 if target.include_pointer {

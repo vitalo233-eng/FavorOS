@@ -151,6 +151,20 @@ impl Wake {
     }
 }
 
+/// The display may need drivers that are being loaded right now: so long it is waited for.
+const COMES: Duration = Duration::from_secs(15);
+
+/// Tries until it works or the time is over; then the last error.
+fn soon<T>(limit: Duration, mut get: impl FnMut() -> Result<T, String>) -> Result<T, String> {
+    let until = Instant::now() + limit;
+    loop {
+        match get() {
+            Err(_) if Instant::now() < until => std::thread::sleep(Duration::from_millis(50)),
+            done => return done,
+        }
+    }
+}
+
 /// The text console would draw over the picture.
 fn console_off() {
     if let Ok(t) = OpenOptions::new().read(true).write(true).open("/dev/tty0") {
@@ -164,7 +178,7 @@ impl Screen {
     /// Before the first component is made.
     pub fn new() -> Result<(Self, Wake), String> {
         use std::os::fd::FromRawFd;
-        let fb = Fb::open()?;
+        let fb = soon(COMES, Fb::open)?;
         console_off();
         let window = MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer);
         slint::platform::set_platform(Box::new(Drawn(window.clone(), Instant::now()))).map_err(|e| format!("{e:?}"))?;
@@ -297,6 +311,14 @@ impl Screen {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_screen_that_comes_late_is_waited_for() {
+        let mut tries = 0;
+        let late = soon(Duration::from_secs(5), || { tries += 1; if tries < 4 { Err("not yet".to_string()) } else { Ok(tries) } });
+        assert_eq!(late, Ok(4));
+        assert_eq!(soon(Duration::from_millis(60), || Err::<(), _>("none".to_string())), Err("none".into()));
+    }
 
     #[test]
     fn a_turned_picture_covers_the_screen() {

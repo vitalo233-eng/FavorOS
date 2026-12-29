@@ -45,6 +45,15 @@ msgstr "隱藏鍵盤"
 msgid "End"
 msgstr "結束"
 
+msgid "Share"
+msgstr "分享"
+
+msgid "Edit"
+msgstr "編輯"
+
+msgid "Clipboard"
+msgstr "剪貼簿"
+
 msgid "Write a reply"
 msgstr "撰寫回覆"
 
@@ -56,6 +65,15 @@ msgstr "取消"
 
 msgid "Connect"
 msgstr "連線"
+
+msgid "Flashlight strength"
+msgstr "手電筒亮度"
+
+msgid "Turn off"
+msgstr "關閉通知功能"
+
+msgid "Done"
+msgstr "完成"
 
 msgid "Wired"
 msgstr "有線網路"
@@ -116,6 +134,18 @@ msgstr "熱點"
 
 msgid "Mobile data"
 msgstr "行動數據"
+
+msgid "Extra dim"
+msgstr "超暗模式"
+
+msgid "Colour inversion"
+msgstr "色彩反轉"
+
+msgid "Colour correction"
+msgstr "色彩校正"
+
+msgid "One-handed mode"
+msgstr "單手模式"
 
 msgid "VPN"
 msgstr "VPN"
@@ -201,6 +231,15 @@ msgstr "筆電喇叭"
 msgid "Concert hall"
 msgstr "音樂廳"
 
+msgid "Connectivity"
+msgstr "連線"
+
+msgid "Utilities"
+msgstr "公用程式"
+
+msgid "Display"
+msgstr "顯示器"
+
 msgid "Available networks"
 msgstr "可用的網路"
 
@@ -249,6 +288,21 @@ msgstr "不在選單中"
 msgid "Drag here what you do not need"
 msgstr "把不需要的拖曳到這裡"
 
+msgid "Reset"
+msgstr "重設"
+
+msgid "Select tiles to rearrange and resize"
+msgstr "選取要重新排列及調整大小的設定方塊"
+
+msgid "Remove"
+msgstr "移除"
+
+msgid "Edit tiles"
+msgstr "編輯設定方塊"
+
+msgid "Tap to position tile"
+msgstr "輕觸即可調整設定方塊的位置"
+
 msgid "Output device"
 msgstr "輸出裝置"
 
@@ -288,8 +342,11 @@ msgstr "剩餘約 {} 分鐘"
 msgid "As it was"
 msgstr "還原原狀"
 
-msgid "Done"
-msgstr "完成"
+msgid "Reset all tiles?"
+msgstr "要重設所有設定方塊嗎？"
+
+msgid "All Quick Settings tiles will reset to the device’s original settings"
+msgstr "所有快速設定方塊都會恢復裝置的原始設定"
 
 msgid "No notifications"
 msgstr "沒有通知"
@@ -297,11 +354,26 @@ msgstr "沒有通知"
 msgid "Show less"
 msgstr "顯示較少"
 
+msgid "Snooze"
+msgstr "貪睡"
+
 msgid "Notifications"
 msgstr "通知"
 
+msgid "Notification history"
+msgstr "通知記錄"
+
+msgid "Settings"
+msgstr "設定"
+
 msgid "Clear"
 msgstr "清除"
+
+msgid "Silent"
+msgstr "靜音"
+
+msgid "Clear all silent notifications"
+msgstr "清除所有靜音通知"
 
 msgid "Good morning, {}"
 msgstr "早安，{}"
@@ -317,6 +389,42 @@ msgstr "晚安，{}"
 
 msgid "Delete permanently"
 msgstr "永久刪除"
+
+msgid "Digital clock"
+msgstr "數位時鐘"
+
+msgid "Analog clock"
+msgstr "類比時鐘"
+
+msgid "Calendar"
+msgstr "行事曆"
+
+msgid "Batteries"
+msgstr "電池"
+
+msgid "Notes"
+msgstr "筆記"
+
+msgid "Nothing is playing"
+msgstr "目前沒有播放任何內容"
+
+msgid "Widgets"
+msgstr "小工具"
+
+msgid "Touch & hold to move a widget."
+msgstr "按住即可移動小工具。"
+
+msgid "Add"
+msgstr "新增"
+
+msgid "Uninstall"
+msgstr "解除安裝"
+
+msgid "Item removed"
+msgstr "已移除項目"
+
+msgid "Undo"
+msgstr "復原"
 
 msgid "Network name"
 msgstr "網路名稱"
@@ -335,12 +443,6 @@ msgstr "更多程式：{}"
 
 msgid "Other users"
 msgstr "其他使用者"
-
-msgid "Swipe up to unlock"
-msgstr "向上滑動以解鎖"
-
-msgid "Click to unlock"
-msgstr "點選以解鎖"
 
 msgid "Checking…"
 msgstr "正在檢查…"
@@ -363,11 +465,29 @@ msgstr "圖形錯誤，請再試一次。"
 msgid "Wrong password. Try again."
 msgstr "密碼錯誤，請再試一次。"
 
+msgid "Touch & hold shortcut"
+msgstr "按住快速鍵"
+
+msgid "Swipe up to unlock"
+msgstr "向上滑動以解鎖"
+
+msgid "Click to unlock"
+msgstr "點選以解鎖"
+
 msgid "Swipe up to sign in"
 msgstr "向上滑動以登入"
 
 msgid "Click to sign in"
 msgstr "點選以登入"
+
+msgid "PIN is required after lockdown"
+msgstr "裝置鎖定後，必須輸入 PIN 碼才能解鎖"
+
+msgid "Pattern is required after lockdown"
+msgstr "裝置鎖定後，必須畫出解鎖圖案才能解鎖"
+
+msgid "Password is required after lockdown"
+msgstr "裝置鎖定後，必須輸入密碼才能解鎖"
 
 msgid "PIN"
 msgstr "PIN 碼"
@@ -432,8 +552,47 @@ msgstr "請睜開眼睛"
 msgid "After a restart, the password is needed once"
 msgstr "重新啟動後需要輸入一次密碼"
 
-msgid "Settings"
-msgstr "設定"
+msgid "15 minutes"
+msgstr "15 分鐘"
+
+msgid "30 minutes"
+msgstr "30 分鐘"
+
+msgid "2 hours"
+msgstr "2 小時"
+
+msgid "1 hour"
+msgstr "1 小時"
+
+msgid "These notifications can't be modified."
+msgstr "無法修改這些通知。"
+
+msgid "Default"
+msgstr "預設"
+
+msgid "May ring or vibrate based on device settings"
+msgstr "根據裝置的設定響鈴或震動"
+
+msgid "No sound or vibration"
+msgstr "不震動或發出聲音"
+
+msgid "Dismiss"
+msgstr "取消"
+
+msgid "Apply"
+msgstr "套用"
+
+msgid "All {} notifications"
+msgstr "「{}」的所有通知"
+
+msgid "Snoozed for {}"
+msgstr "已延後 {}"
+
+msgid "Using one-handed mode"
+msgstr "使用單手模式"
+
+msgid "To exit, swipe up from the bottom of the screen or tap anywhere above the app"
+msgstr "如要退出，請從螢幕底部向上滑動，或輕觸應用程式上方的任何位置"
 
 msgid "Type to search apps and files"
 msgstr "輸入以搜尋應用程式與檔案"
@@ -452,6 +611,9 @@ msgstr "此桌面上沒有視窗"
 
 msgid "Nothing found"
 msgstr "找不到任何項目"
+
+msgid "Choose another app to use split screen"
+msgstr "選擇要在分割畫面中使用的另一個應用程式"
 
 msgid "Close all"
 msgstr "全部關閉"
@@ -498,8 +660,14 @@ msgstr "儲存"
 msgid "Again"
 msgstr "重來"
 
-msgid "What do you want to do?"
-msgstr "您想要做什麼？"
+msgid "Not now"
+msgstr "稍後再說"
+
+msgid "Try again"
+msgstr "再試一次"
+
+msgid "Lockdown"
+msgstr "鎖定"
 
 msgid "Lock"
 msgstr "鎖定"
@@ -519,8 +687,92 @@ msgstr "重新啟動"
 msgid "Shut down"
 msgstr "關機"
 
+msgid "What do you want to do?"
+msgstr "您想要做什麼？"
+
 msgid "Press Esc to cancel"
 msgstr "按 Esc 取消"
+
+msgid "In use now"
+msgstr "使用中"
+
+msgid "Camera"
+msgstr "相機"
+
+msgid "Screen"
+msgstr "螢幕"
+
+msgid "{} closed"
+msgstr "「{}」已關閉"
+
+msgid "In use by {}"
+msgstr "「{}」正在使用"
+
+msgid "Recently used by {}"
+msgstr "「{}」最近用過這項權限"
+
+msgid "Close this app"
+msgstr "關閉這個應用程式"
+
+msgid "Privacy"
+msgstr "隱私權"
+
+msgid "Recent app use"
+msgstr "最近使用的應用程式"
+
+msgid "See recent access"
+msgstr "查看近期存取記錄"
+
+msgid "Pinch, drag, and tap selfie to adjust"
+msgstr "雙指撥動、拖曳及輕觸自拍畫面，即可調整位置"
+
+msgid "Close"
+msgstr "關閉"
+
+msgid "Screen recording settings"
+msgstr "螢幕錄影設定"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Start"
+msgstr "開始"
+
+msgid "Single app"
+msgstr "單一應用程式"
+
+msgid "Entire screen"
+msgstr "整個畫面"
+
+msgid "App to record"
+msgstr "要錄製畫面的應用程式"
+
+msgid "Record device audio"
+msgstr "錄製裝置音訊"
+
+msgid "Record microphone"
+msgstr "錄製麥克風音訊"
+
+msgid "Show selfie camera"
+msgstr "顯示自拍鏡頭"
+
+msgid "Show touches"
+msgstr "顯示觸控操作過程"
+
+msgid "When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "當你錄製應用程式畫面時，系統會錄下該應用程式顯示或播放的所有內容。因此，請謹慎處理密碼、付款資料、訊息、相片和影音內容等資訊。"
+
+msgid "When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "錄製整個畫面時，系統會錄下畫面上的所有內容。因此，請謹慎處理密碼、付款資料、訊息、相片和影音內容等資訊。"
+
+msgid "Single app (Open an app to choose)"
+msgstr "單一應用程式 (開啟應用程式即可選擇)"
+
+msgid "Back"
+msgstr "返回"
+
+msgid "Choose an app to record"
+msgstr "選擇要錄製的應用程式"
 
 msgid "No open windows"
 msgstr "沒有開啟的視窗"
@@ -528,17 +780,23 @@ msgstr "沒有開啟的視窗"
 msgid "Selection"
 msgstr "選取區域"
 
-msgid "Screen"
-msgstr "螢幕"
-
 msgid "Window"
 msgstr "視窗"
 
 msgid "Show pointer"
 msgstr "顯示指標"
 
+msgid "Copy"
+msgstr "複製"
+
 msgid "Open"
 msgstr "開啟"
+
+msgid "Delete"
+msgstr "刪除"
+
+msgid "Capture more"
+msgstr "擴大螢幕截圖範圍"
 
 msgid "Run"
 msgstr "執行"
@@ -585,9 +843,6 @@ msgstr "開啟方式"
 msgid "Cut"
 msgstr "剪下"
 
-msgid "Copy"
-msgstr "複製"
-
 msgid "Duplicate"
 msgstr "製作複本"
 
@@ -611,6 +866,12 @@ msgstr "移至資源回收筒"
 
 msgid "Properties"
 msgstr "內容"
+
+msgid "App info"
+msgstr "應用程式資訊"
+
+msgid "Split the screen"
+msgstr "分割螢幕"
 
 msgid "Create"
 msgstr "建立"
@@ -732,8 +993,11 @@ msgstr "防火牆"
 msgid "New window"
 msgstr "新視窗"
 
-msgid "Split the screen"
-msgstr "分割螢幕"
+msgid "Always show the dock"
+msgstr "一律顯示 Dock"
+
+msgid "Dock and top bar"
+msgstr "Dock 與頂端列"
 
 msgid "Pin to dock"
 msgstr "釘選到 Dock"
@@ -777,11 +1041,38 @@ msgstr "取消資料夾群組"
 msgid "Sort alphabetically"
 msgstr "依字母排序"
 
+msgid "Calls and notifications will ring ({})"
+msgstr "有來電和通知時會響鈴 ({})"
+
+msgid "Calls and notifications will be muted"
+msgstr "有來電和通知時會靜音"
+
+msgid "Calls and notifications will vibrate"
+msgstr "有來電和通知時會震動"
+
 msgid "Restart now"
 msgstr "立即重新啟動"
 
 msgid "Later"
 msgstr "稍後"
+
+msgid "Playing {} on"
+msgstr "正在播放「{}」的裝置："
+
+msgid "Media will play on"
+msgstr "媒體輸出裝置"
+
+msgid "Other device"
+msgstr "其他裝置"
+
+msgid "Media volume"
+msgstr "媒體音量"
+
+msgid "Volume"
+msgstr "音量"
+
+msgid "App is pinned"
+msgstr "應用程式已固定"
 
 msgid "Swipe up from the bottom edge"
 msgstr "從下緣向上滑動"
@@ -807,6 +1098,9 @@ msgstr "將手指按在 Dock 的圖示上"
 msgid "That is all"
 msgstr "就這些"
 
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "這會讓應用程式一直顯示在螢幕畫面上，直到你取消固定為止。向上滑動並按住即可取消固定。"
+
 msgid "All programs come up after the finger. Over a program, a short swipe from the edge brings the dock."
 msgstr "所有程式會跟著手指升起。在程式上方，從邊緣短滑即可叫出 Dock。"
 
@@ -831,5 +1125,26 @@ msgstr "會開啟它的選單。繼續移動，圖示會跟著走。"
 msgid "The mouse does the same: press the left button and drag. Settings show the gestures again."
 msgstr "滑鼠也一樣：按住左鍵並拖曳。在設定中可再次查看這些手勢。"
 
+msgid "Personal data may be accessible (such as contacts and email content)."
+msgstr "該應用程式或許可存取個人資料 (例如聯絡人和電子郵件內容)。"
+
+msgid "Pinned app may open other apps."
+msgstr "已設為固定的應用程式仍可開啟其他應用程式。"
+
+msgid "No thanks"
+msgstr "不用了，謝謝"
+
+msgid "Got it"
+msgstr "知道了"
+
 msgid "Skip"
 msgstr "略過"
+
+msgid "Ring"
+msgstr "鈴聲"
+
+msgid "Mute"
+msgstr "靜音"
+
+msgid "Vibrate"
+msgstr "震動"

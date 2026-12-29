@@ -1,0 +1,1717 @@
+Windows, focus and drawing of Proton
+
+Taken from Wine of Valve (github.com/ValveSoftware/wine, experimental_11.0, LGPL-2.1-or-later) and adapted;
+commits marked FavorOS are our own. Applied for all programs, without conditions by name.
+
+  Esme Povirk: setupapi: Compare dll files before overwriting them.
+  Rémi Bernon: winex11.drv: Ignore ClipCursor if desktop window is foreground.
+  Rémi Bernon: winex11.drv: Wait for pointer grab on FocusIn/WM_TAKE_FOCUS events.
+  Rémi Bernon: winex11: Flush GDI display after client window requests.
+  Rémi Bernon: win32u: Mind monitor pixel density when looking for intersecting area.
+  Connor McAdams: HACK: user32: Handle OBJID_QUERYCLASSNAMEIDX for user32 edit control.
+  Connor McAdams: HACK: uiautomationcore: Use IAccessible2::get_windowHandle method to get HWND when possible.
+  Esme Povirk: win32u: Send EVENT_SYSTEM_FOREGROUND in another case.
+  Esme Povirk: user32: Handle WM_GETOBJECT in buttons.
+  Esme Povirk: user32: Respond to OBJID_QUERYCLASSNAMEIDX in combo boxes.
+  Paul Gofman: wined3d: Post WM_ACTIVATEAPP upon receiving WM_SIZE in device_process_message().
+  Paul Gofman: wined3d: Ignore multiple app activation messages in device_process_message().
+  Connor McAdams: win32u: Send EVENT_OBJECT_FOCUS in even more cases. (not for a window that loses the focus)
+  Paul Gofman: wined3d: Set window state from the calling thread.
+  Paul Gofman: user32: Send WM_NCPAINT as notify message in send_ncpaint().
+  Paul Gofman: user32: Flush driver display in ReleaseDC() for other process window.
+  Paul Gofman: winex11.drv: Generate EDID if one is not available from xrandr.
+  Conor McCarthy: winex11: Clone the monitor region passed to X11DRV_SetDeviceClipping().
+  Conor McCarthy: winex11: Clone the monitor region passed to xrenderdrv_SetDeviceClipping().
+  Paul Gofman: win32u: Send message with timeout in send_erase().
+  Bernhard Kölbl: win32u: Explicitly check for font family bits.
+  Zhiyi Zhang: winex11.drv: Properly check if the desktop window is fullscreen on multi-monitor systems.
+  Rémi Bernon: ddraw: Remove topmost from the previous window when releasing exclusive cooperative level.
+  Paul Gofman: user32/tests: Add tests for NULL invalidated rect with window resize.
+  Paul Gofman: winex11.drv: Fix x11drv_egl_surface_swap() swap for the case of absent current context.
+  Paul Gofman: win32u: Flush display in NtUserEndPaint() if window does not have surface.
+  Rémi Bernon: winex11: Serialize _NET_WM_FULLSCREEN_MONITORS changes by expecting a ConfigureNotify.
+  Paul Gofman: opengl32: Sync framebuffer FBO in wrap_wglSwapBuffers().
+  Rémi Bernon: fixup! winex11: Delay setting foreground on a minimized window.
+  Paul Gofman: fixup! win32u, winex11.drv: Avoid onscreen GL rendering for ULW windows.
+  FavorOS: Revert "fixup! win32u, winex11.drv: Avoid onscreen GL rendering for ULW windows."
+  FavorOS: Revert "winex11: Serialize _NET_WM_FULLSCREEN_MONITORS changes by expecting a ConfigureNotify."
+  Paul Gofman: server: Update fill window invalidate rect with window resize.
+  Rémi Bernon: winex11: Delay setting foreground on a minimized window.
+  Esme Povirk: win32u: Implement cross-thread SetScrollInfo.
+  Shaun Ren: winex11.drv: Respect activation settings for fullscreen windows.
+  FavorOS: win32u: Adapt the picked window changes.
+  FavorOS: server: Forget the fill window flags together with the update region.
+  FavorOS: server: Initialize the fill window flags of a new window.
+
+diff --git a/dlls/ddraw/ddraw.c b/dlls/ddraw/ddraw.c
+index 8814c32447d..b7ed9cbe87b 100644
+--- a/dlls/ddraw/ddraw.c
++++ b/dlls/ddraw/ddraw.c
+@@ -968,7 +968,7 @@ static HRESULT ddraw_set_cooperative_level(struct ddraw *ddraw, HWND window,
+            topmost bit unless the DDSCL_NOWINDOWCHANGES flag is set in
+            this call that sets it to normal, not in the old coop level. */
+         if (!(cooplevel & DDSCL_NOWINDOWCHANGES))
+-            SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
++            SetWindowPos(ddraw->dest_window, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+ 
+         if (restore_mode_on_normal && FAILED(ddraw7_RestoreDisplayMode(&ddraw->IDirectDraw7_iface)))
+             ERR("RestoreDisplayMode failed\n");
+diff --git a/dlls/opengl32/unix_wgl.c b/dlls/opengl32/unix_wgl.c
+index 142eefb8f97..97c12aafdb4 100644
+--- a/dlls/opengl32/unix_wgl.c
++++ b/dlls/opengl32/unix_wgl.c
+@@ -698,6 +698,12 @@ BOOL wrap_wglSwapBuffers( TEB *teb, HDC hdc )
+         /* default implementation: implicitly flush the context */
+         flush_context( teb, funcs->p_glFlush );
+     }
++    else
++    {
++        /* Drawable could've changed in p_wglSwapBuffers(). */
++        pop_default_fbo( teb );
++        pop_default_fbo_buffers( teb );
++    }
+ 
+     pop_default_fbo_buffers( teb );
+     return ret;
+diff --git a/dlls/setupapi/fakedll.c b/dlls/setupapi/fakedll.c
+index f117db6f718..eedb27a0bab 100644
+--- a/dlls/setupapi/fakedll.c
++++ b/dlls/setupapi/fakedll.c
+@@ -430,7 +430,7 @@ static const WCHAR *enum_load_path( unsigned int idx )
+ }
+ 
+ /* try to load a pre-compiled fake dll */
+-static void *load_fake_dll( const WCHAR *name, SIZE_T *size )
++static void *load_fake_dll( const WCHAR *name, SIZE_T *size, WCHAR **out_filename )
+ {
+     const WCHAR *build_dir = _wgetenv( L"WINEBUILDDIR" );
+     const WCHAR *path;
+@@ -478,11 +478,94 @@ static void *load_fake_dll( const WCHAR *name, SIZE_T *size )
+     }
+ 
+ done:
++    if (res == 1)
++    {
++        *out_filename = malloc( (wcslen( ptr ) + 1) * sizeof(WCHAR) );
++        wcscpy( *out_filename, ptr );
++        free( file );
++        return data;
++    }
+     free( file );
+-    if (res == 1) return data;
+     return NULL;
+ }
+ 
++/* Check if the 2 files are already the same */
++static BOOL fake_dll_matches( const WCHAR *source, const WCHAR *dest )
++{
++    WIN32_FILE_ATTRIBUTE_DATA data1, data2;
++    HANDLE h;
++    char *buf;
++    DWORD size, bytesread;
++    BOOL result;
++
++    if (!GetFileAttributesExW( source, GetFileExInfoStandard, &data1 ))
++        return FALSE;
++
++    if (!GetFileAttributesExW( dest, GetFileExInfoStandard, &data2 ))
++        return FALSE;
++
++    if ((data2.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) == FILE_ATTRIBUTE_REPARSE_POINT)
++        /* If it's a symlink, assume it was put there by the proton script and is therefore correct */
++        return TRUE;
++
++    if (data1.nFileSizeHigh != 0 ||
++        data2.nFileSizeHigh != 0 ||
++        data1.nFileSizeLow != data2.nFileSizeLow)
++    {
++        return FALSE;
++    }
++
++    size = data1.nFileSizeLow;
++
++    /* If size and mtime matches, don't bother comparing contents */
++    if ((data1.ftLastWriteTime.dwLowDateTime != 0 || data1.ftLastWriteTime.dwHighDateTime != 0) &&
++        data1.ftLastWriteTime.dwLowDateTime == data2.ftLastWriteTime.dwLowDateTime &&
++        data1.ftLastWriteTime.dwHighDateTime == data2.ftLastWriteTime.dwHighDateTime)
++        return TRUE;
++
++    buf = malloc( size * 2 );
++
++    if (!buf)
++        return FALSE;
++
++    h = CreateFileW( source, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL );
++    if (h == INVALID_HANDLE_VALUE)
++    {
++        free( buf );
++        return FALSE;
++    }
++
++    if (!ReadFile( h, buf, size, &bytesread, NULL ) || bytesread != size)
++    {
++        CloseHandle( h );
++        free( buf );
++        return FALSE;
++    }
++
++    CloseHandle( h );
++
++    h = CreateFileW( dest, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL );
++    if (h == INVALID_HANDLE_VALUE)
++    {
++        free( buf );
++        return FALSE;
++    }
++
++    if (!ReadFile( h, buf + size, size, &bytesread, NULL ) || bytesread != size)
++    {
++        CloseHandle( h );
++        free( buf );
++        return FALSE;
++    }
++
++    CloseHandle( h );
++
++    result = !memcmp( buf, buf + size, size );
++
++    free( buf );
++    return result;
++}
++
+ /* create the fake dll destination file */
+ static HANDLE create_dest_file( const WCHAR *name, BOOL delete )
+ {
+@@ -960,7 +1043,11 @@ static int install_fake_dll( WCHAR *dest, WCHAR *file, BOOL delete, struct list
+     destname[len] = 0;
+     if (!add_handled_dll( destname )) ret = -1;
+ 
+-    if (ret != -1)
++    if (ret != -1 && fake_dll_matches( file, dest ))
++    {
++        register_fake_dll( dest, data, size, delay_copy );
++    }
++    else if (ret != -1)
+     {
+         HANDLE h = create_dest_file( dest, delete );
+ 
+@@ -992,6 +1079,13 @@ static void delay_copy_files( struct list *delay_copy )
+     LIST_FOR_EACH_ENTRY_SAFE( copy, next, delay_copy, struct delay_copy, entry )
+     {
+         list_remove( &copy->entry );
++
++        if ( fake_dll_matches( copy->src, copy->dest ) )
++        {
++            free( copy );
++            continue;
++        }
++
+         ret = read_file( copy->src, &data, &size );
+         if (ret != 1)
+         {
+@@ -1103,6 +1197,7 @@ BOOL create_fake_dll( const WCHAR *name, const WCHAR *source )
+     BOOL ret = FALSE;
+     SIZE_T size;
+     const WCHAR *filename;
++    WCHAR *source_filename;
+     void *buffer;
+     BOOL delete = !wcscmp( source, L"-" );  /* '-' source means delete the file */
+ 
+@@ -1119,24 +1214,54 @@ BOOL create_fake_dll( const WCHAR *name, const WCHAR *source )
+ 
+     add_handled_dll( filename );
+ 
+-    if (!(h = create_dest_file( name, delete ))) return TRUE;  /* not a fake dll */
+-    if (h == INVALID_HANDLE_VALUE) return FALSE;
++    if (delete)
++    {
++        if (!(h = create_dest_file( name, delete ))) return TRUE;  /* not a fake dll */
++        if (h == INVALID_HANDLE_VALUE) return FALSE;
+ 
+-    if (!wcscmp( source, L"*" ))  /* '*' source means create fake file for a non-existent dll */
++        /* '-' source means delete the file */
++        TRACE( "deleting %s\n", debugstr_w(name) );
++        ret = FALSE;
++
++        CloseHandle( h );
++        DeleteFileW( name );
++    }
++    else if (!wcscmp( source, L"*" ))  /* '*' source means create fake file for a non-existent dll */
+     {
++        if (!(h = create_dest_file( name, delete ))) return TRUE;  /* not a fake dll */
++        if (h == INVALID_HANDLE_VALUE) return FALSE;
++
+         ret = build_fake_dll( h, name );
++
++        CloseHandle( h );
++        if (!ret) DeleteFileW( name );
+     }
+-    else if ((buffer = load_fake_dll( source, &size )))
++    else if ((buffer = load_fake_dll( source, &size, &source_filename )))
+     {
+-        DWORD written;
++        if (fake_dll_matches( source_filename, name ))
++        {
++            free( source_filename );
+ 
+-        ret = (WriteFile( h, buffer, size, &written, NULL ) && written == size);
+-        if (ret) register_fake_dll( name, buffer, size, &delay_copy );
+-        else ERR( "failed to write to %s (error=%lu)\n", debugstr_w(name), GetLastError() );
+-    }
++            register_fake_dll( name, buffer, size, &delay_copy );
++            ret = TRUE;
++        }
++        else
++        {
++            DWORD written;
+ 
+-    CloseHandle( h );
+-    if (!ret) DeleteFileW( name );
++            free( source_filename );
++
++            if (!(h = create_dest_file( name, FALSE ))) return TRUE;  /* not a fake dll */
++            if (h == INVALID_HANDLE_VALUE) return FALSE;
++
++            ret = (WriteFile( h, buffer, size, &written, NULL ) && written == size);
++            if (ret) register_fake_dll( name, buffer, size, &delay_copy );
++            else ERR( "failed to write to %s (error=%lu)\n", debugstr_w(name), GetLastError() );
++
++            CloseHandle( h );
++            if (!ret) DeleteFileW( name );
++        }
++    }
+ 
+     delay_copy_files( &delay_copy );
+     return ret;
+diff --git a/dlls/uiautomationcore/uia_provider.c b/dlls/uiautomationcore/uia_provider.c
+index aa930e79fd6..ca3de7e6ce0 100644
+--- a/dlls/uiautomationcore/uia_provider.c
++++ b/dlls/uiautomationcore/uia_provider.c
+@@ -1141,16 +1141,28 @@ static HRESULT msaa_acc_get_focus(struct msaa_provider *prov, struct msaa_provid
+ 
+     if (V_VT(&v) == VT_DISPATCH)
+     {
++        IAccessible2 *ia2 = NULL;
++
+         hr = IDispatch_QueryInterface(V_DISPATCH(&v), &IID_IAccessible, (void **)&focus_acc);
+         VariantClear(&v);
+         if (FAILED(hr))
+             return hr;
+ 
+-        hr = WindowFromAccessibleObject(focus_acc, &hwnd);
+-        if (FAILED(hr) || !hwnd)
++        if ((ia2 = msaa_acc_get_ia2(focus_acc)))
+         {
+-            IAccessible_Release(focus_acc);
+-            return hr;
++            hr = IAccessible2_get_windowHandle(ia2, &hwnd);
++            if (FAILED(hr))
++                WARN("IA2 get_windowHandle failed with hr %#lx\n", hr);
++            IAccessible2_Release(ia2);
++        }
++        if (!hwnd)
++        {
++            hr = WindowFromAccessibleObject(focus_acc, &hwnd);
++            if (FAILED(hr) || !hwnd)
++            {
++                IAccessible_Release(focus_acc);
++                return hr;
++            }
+         }
+     }
+ 
+@@ -1463,9 +1475,18 @@ HRESULT create_msaa_provider(IAccessible *acc, LONG child_id, HWND hwnd, BOOL ro
+     {
+         HRESULT hr;
+ 
+-        hr = WindowFromAccessibleObject(acc, &msaa_prov->hwnd);
+-        if (FAILED(hr))
+-            WARN("WindowFromAccessibleObject failed with hr %#lx\n", hr);
++        if (msaa_prov->ia2)
++        {
++            hr = IAccessible2_get_windowHandle(msaa_prov->ia2, &msaa_prov->hwnd);
++            if (FAILED(hr))
++                WARN("IA2 get_windowHandle failed with hr %#lx\n", hr);
++        }
++        if (!msaa_prov->hwnd)
++        {
++            hr = WindowFromAccessibleObject(acc, &msaa_prov->hwnd);
++            if (FAILED(hr))
++                WARN("WindowFromAccessibleObject failed with hr %#lx\n", hr);
++        }
+     }
+     else
+         msaa_prov->hwnd = hwnd;
+diff --git a/dlls/user32/button.c b/dlls/user32/button.c
+index b6a6aff9d8c..c8c9d2fe6f6 100644
+--- a/dlls/user32/button.c
++++ b/dlls/user32/button.c
+@@ -381,6 +381,11 @@ LRESULT ButtonWndProc_common(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
+     case WM_GETFONT:
+         return (LRESULT)get_button_font( hWnd );
+ 
++    case WM_GETOBJECT:
++      if ((LONG)lParam == OBJID_QUERYCLASSNAMEIDX)
++        return 0x10002;
++      break;
++
+     case WM_SETFOCUS:
+         TRACE("WM_SETFOCUS %p\n",hWnd);
+         set_button_state( hWnd, get_button_state(hWnd) | BST_FOCUS );
+diff --git a/dlls/user32/combo.c b/dlls/user32/combo.c
+index b2958bf534f..073108be43e 100644
+--- a/dlls/user32/combo.c
++++ b/dlls/user32/combo.c
+@@ -1915,6 +1915,11 @@ LRESULT ComboWndProc_common( HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
+                 return SendMessageW(lphc->owner, message, wParam, lParam);
+             break;
+ 
++        case WM_GETOBJECT:
++            if ((LONG)lParam == OBJID_QUERYCLASSNAMEIDX)
++                return 0x10005;
++            break;
++
+ 	/* Combo messages */
+ 
+ 	case CB_ADDSTRING:
+diff --git a/dlls/user32/edit.c b/dlls/user32/edit.c
+index 5edbcd89308..8486692a8f6 100644
+--- a/dlls/user32/edit.c
++++ b/dlls/user32/edit.c
+@@ -5154,6 +5154,12 @@ LRESULT EditWndProc_common( HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, B
+ 		}
+ 		break;
+ 
++        case WM_GETOBJECT:
++                if (lParam == (DWORD)OBJID_QUERYCLASSNAMEIDX)
++                    result = 0x10004;
++
++                break;
++
+ 	default:
+ 		result = DefWindowProcT(hwnd, msg, wParam, lParam, unicode);
+ 		break;
+diff --git a/dlls/user32/tests/win.c b/dlls/user32/tests/win.c
+index 65597d958c7..0c8d9c27a60 100644
+--- a/dlls/user32/tests/win.c
++++ b/dlls/user32/tests/win.c
+@@ -11098,6 +11098,8 @@ static void test_update_region(void)
+     const RECT rc = {15, 15, 40, 40};
+     const POINT wnd_orig = {30, 20};
+     const POINT child_orig = {10, 5};
++    RECT r, expect_rect;
++    BOOL bret;
+ 
+     parent = CreateWindowExA(0, "MainWindowClass", NULL,
+                 WS_VISIBLE | WS_CLIPCHILDREN,
+@@ -11155,7 +11157,130 @@ static void test_update_region(void)
+ 
+     DeleteObject(rgn1);
+     DeleteObject(rgn2);
++
++    pump_messages();
++    /* Test that NULL invalidated region means current full client rect and not the one at the moment of
++     * invalidation. */
++    ValidateRect(parent, NULL);
++    GetUpdateRect(parent, &r, FALSE);
++    SetRect(&expect_rect, 0, 0, 0, 0);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    InvalidateRect(parent, NULL, FALSE);
++    SetRect(&r, 0, 0, 10, 10);
++    /* Adding a rectangle to NULL one still keeps that as full window. */
++    InvalidateRect(parent, &r, FALSE);
++    GetUpdateRect(parent, &r, FALSE);
++    GetClientRect(parent, &expect_rect);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    SetWindowPos(parent, NULL, 0, 0, 350, 200, SWP_NOMOVE | SWP_NOZORDER | SWP_NOREDRAW | SWP_NOACTIVATE);
++    GetUpdateRect(parent, &r, FALSE);
++    GetClientRect(parent, &expect_rect);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    ValidateRect(parent, NULL);
++
++    SetWindowPos(parent, NULL, 0, 0, 300, 150, SWP_NOMOVE | SWP_NOZORDER | SWP_NOREDRAW | SWP_NOACTIVATE);
++    GetUpdateRect(parent, &r, FALSE);
++    SetRect(&expect_rect, 0, 0, 0, 0);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    RedrawWindow(parent, NULL, 0, RDW_INVALIDATE | RDW_FRAME);
++    RedrawWindow(parent, NULL, 0, RDW_INVALIDATE);
++    GetUpdateRect(parent, &r, FALSE);
++    GetClientRect(parent, &expect_rect);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    SetWindowPos(parent, NULL, 0, 0, 350, 200, SWP_NOMOVE | SWP_NOZORDER | SWP_NOREDRAW | SWP_NOACTIVATE);
++    GetUpdateRect(parent, &r, FALSE);
++    GetClientRect(parent, &expect_rect);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    pump_messages();
++    RedrawWindow(parent, NULL, 0, RDW_VALIDATE | RDW_FRAME | RDW_ALLCHILDREN);
++
++    ValidateRect(hwnd, NULL);
++    SetRect(&expect_rect, 0, 0, 0, 0);
++    GetUpdateRect(hwnd, &r, FALSE);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    GetClientRect(hwnd, &expect_rect);
++    RedrawWindow(parent, NULL, 0, RDW_INVALIDATE | RDW_ALLCHILDREN);
++    GetUpdateRect(hwnd, &r, FALSE);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    SetWindowPos(hwnd, NULL, 0, 0, 210, 110, SWP_NOMOVE | SWP_NOZORDER | SWP_NOREDRAW | SWP_NOACTIVATE);
++    GetUpdateRect(hwnd, &r, FALSE);
++    GetClientRect(hwnd, &expect_rect);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    ValidateRect(hwnd, NULL);
++    ValidateRect(parent, NULL);
++    SetWindowPos(hwnd, NULL, 0, 0, 200, 100, SWP_NOMOVE | SWP_NOZORDER | SWP_NOREDRAW | SWP_NOACTIVATE);
++
++    SetRect(&expect_rect, 0, 0, 0, 0);
++    GetUpdateRect(hwnd, &r, FALSE);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    GetClientRect(hwnd, &expect_rect);
++    InvalidateRect(hwnd, NULL, FALSE);
++    GetUpdateRect(hwnd, &r, FALSE);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    SetWindowPos(hwnd, NULL, 0, 0, 210, 110, SWP_NOMOVE | SWP_NOZORDER | SWP_NOREDRAW | SWP_NOACTIVATE);
++    GetUpdateRect(hwnd, &r, FALSE);
++    GetClientRect(hwnd, &expect_rect);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    ValidateRect(hwnd, NULL);
++    ValidateRect(parent, NULL);
++    SetWindowPos(hwnd, NULL, 0, 0, 200, 100, SWP_NOMOVE | SWP_NOZORDER | SWP_NOREDRAW | SWP_NOACTIVATE);
++
++    SetRect(&expect_rect, 0, 0, 0, 0);
++    GetUpdateRect(hwnd, &r, FALSE);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    GetClientRect(hwnd, &expect_rect);
++    InvalidateRect(hwnd, NULL, FALSE);
++    GetUpdateRect(hwnd, &r, FALSE);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    /* Child window bottom is outside parent window. Invalidated area is still new child window extents
++     * coordinates cropped to visible part. */
++    SetWindowPos(hwnd, NULL, 0, 150, 210, 100, SWP_NOZORDER | SWP_NOREDRAW | SWP_NOACTIVATE);
++    GetClientRect(hwnd, &expect_rect);
++    GetClientRect(parent, &r);
++    expect_rect.bottom = r.bottom - 150;
++    GetUpdateRect(hwnd, &r, FALSE);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    ValidateRect(hwnd, NULL);
++    ValidateRect(parent, NULL);
++    SetWindowPos(hwnd, NULL, 0, 0, 200, 100, SWP_NOZORDER | SWP_NOREDRAW | SWP_NOACTIVATE);
++
++    SetWindowPos(parent, NULL, 0, 0, 300, 150, SWP_NOMOVE | SWP_NOZORDER | SWP_NOREDRAW | SWP_NOACTIVATE);
++    GetUpdateRect(parent, &r, FALSE);
++    SetRect(&expect_rect, 0, 0, 0, 0);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++
++    GetClientRect(parent, &r);
++    InvalidateRect(parent, &r, FALSE);
++    expect_rect = r;
++    GetUpdateRect(parent, &r, FALSE);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    SetWindowPos(parent, NULL, 0, 0, 350, 200, SWP_NOMOVE | SWP_NOZORDER | SWP_NOREDRAW | SWP_NOACTIVATE);
++    GetUpdateRect(parent, &r, FALSE);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    GetClientRect(parent, &r);
++    ok(!EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++
++    ValidateRect(parent, NULL);
++    SetWindowPos(parent, NULL, 0, 0, 300, 150, SWP_NOMOVE | SWP_NOZORDER | SWP_NOREDRAW | SWP_NOACTIVATE);
++    GetUpdateRect(parent, &r, FALSE);
++    SetRect(&expect_rect, 0, 0, 0, 0);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    InvalidateRect(parent, NULL, FALSE);
++    SetRect(&r, 0, 0, 0, 0);
++    /* Subtracting empty rectangle from update region turns 'full client rect' into the specific coordinates
++     * region (unlike adding rectangle). */
++    bret = ValidateRect(parent, &r);
++    ok(bret, "got error %lu.\n", GetLastError());
++    GetClientRect(parent, &expect_rect);
++    GetUpdateRect(parent, &r, FALSE);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++    SetWindowPos(parent, NULL, 0, 0, 350, 200, SWP_NOMOVE | SWP_NOZORDER | SWP_NOREDRAW | SWP_NOACTIVATE);
++    GetUpdateRect(parent, &r, FALSE);
++    ok(EqualRect(&r, &expect_rect), "got %s, expected %s.\n", wine_dbgstr_rect(&r), wine_dbgstr_rect(&expect_rect));
++
++    ValidateRect(parent, NULL);
+     DestroyWindow(parent);
++    pump_messages();
+ }
+ 
+ static void test_window_without_child_style(void)
+diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
+index 41801c44f1b..8ceb63c3484 100644
+--- a/dlls/win32u/dce.c
++++ b/dlls/win32u/dce.c
+@@ -1509,6 +1509,9 @@ HDC WINAPI NtUserGetDCEx( HWND hwnd, HRGN clip_rgn, DWORD flags )
+  */
+ INT WINAPI NtUserReleaseDC( HWND hwnd, HDC hdc )
+ {
++    if (hwnd && !is_current_process_window( hwnd ))
++        user_driver->pProcessEvents( 0 );
++
+     return release_dc( hwnd, hdc, FALSE );
+ }
+ 
+@@ -1698,7 +1701,7 @@ static HRGN send_ncpaint( HWND hwnd, HWND *child, UINT *flags )
+                 if (style & WS_VSCROLL)
+                     set_standard_scroll_painted( hwnd, SB_VERT, FALSE );
+ 
+-                send_message( hwnd, WM_NCPAINT, (WPARAM)whole_rgn, 0 );
++                send_notify_message( hwnd, WM_NCPAINT, (WPARAM)whole_rgn, 0, FALSE );
+             }
+             if (whole_rgn > (HRGN)1) NtGdiDeleteObjectApp( whole_rgn );
+         }
+@@ -1735,7 +1738,10 @@ static BOOL send_erase( HWND hwnd, UINT flags, HRGN client_rgn,
+             {
+                 /* don't erase if the clip box is empty */
+                 if (type != NULLREGION)
+-                    need_erase = !send_message( hwnd, WM_ERASEBKGND, (WPARAM)hdc, 0 );
++                {
++                    need_erase = !send_message_timeout( hwnd, WM_ERASEBKGND, (WPARAM)hdc, 0, SMTO_ABORTIFHUNG, 1000, FALSE );
++                    if (need_erase && RtlGetLastWin32Error() == ERROR_TIMEOUT) ERR( "timeout.\n" );
++                }
+             }
+             if (!hdc_ret) release_dc( hwnd, hdc, TRUE );
+         }
+@@ -1841,8 +1847,17 @@ HDC WINAPI NtUserBeginPaint( HWND hwnd, PAINTSTRUCT *ps )
+  */
+ BOOL WINAPI NtUserEndPaint( HWND hwnd, const PAINTSTRUCT *ps )
+ {
++    BOOL has_surface = FALSE;
++    WND *win;
++
+     NtUserShowCaret( hwnd );
+     flush_window_surfaces( FALSE );
++    if ((win = get_win_ptr( hwnd )) && win != WND_DESKTOP && win != WND_OTHER_PROCESS)
++    {
++        has_surface = win->surface != NULL;
++        release_win_ptr( win );
++    }
++    if (!has_surface) user_driver->pProcessEvents( 0 );
+     if (!ps) return FALSE;
+     release_dc( hwnd, ps->hdc, TRUE );
+     return TRUE;
+diff --git a/dlls/win32u/font.c b/dlls/win32u/font.c
+index 97936e93adb..8dce4410cbb 100644
+--- a/dlls/win32u/font.c
++++ b/dlls/win32u/font.c
+@@ -1018,9 +1018,9 @@ static BOOL enum_fallbacks( DWORD pitch_and_family, int index, WCHAR buffer[LF_F
+     {
+         const char * const *defaults;
+ 
+-        if ((pitch_and_family & FIXED_PITCH) || (pitch_and_family & 0xf0) == FF_MODERN)
++        if ((pitch_and_family & FIXED_PITCH) || (pitch_and_family & 0x70) == FF_MODERN)
+             defaults = default_fixed_list;
+-        else if ((pitch_and_family & 0xf0) == FF_ROMAN)
++        else if ((pitch_and_family & 0x70) == FF_ROMAN)
+             defaults = default_serif_list;
+         else
+             defaults = default_sans_list;
+diff --git a/dlls/win32u/input.c b/dlls/win32u/input.c
+index 039cc1c0c76..e322e6caa91 100644
+--- a/dlls/win32u/input.c
++++ b/dlls/win32u/input.c
+@@ -2082,7 +2082,7 @@ BOOL WINAPI NtUserReleaseCapture(void)
+  *
+  * Change the focus window, sending the WM_SETFOCUS and WM_KILLFOCUS messages
+  */
+-static HWND set_focus_window( HWND hwnd )
++static HWND set_focus_window( HWND hwnd, BOOL from_active )
+ {
+     HWND previous = 0, ime_hwnd;
+     BOOL ret;
+@@ -2115,7 +2115,8 @@ static HWND set_focus_window( HWND hwnd )
+             send_message( ime_hwnd, WM_IME_INTERNAL, IME_INTERNAL_ACTIVATE,
+                           HandleToUlong(hwnd) );
+ 
+-        NtUserNotifyWinEvent( EVENT_OBJECT_FOCUS, hwnd, OBJID_CLIENT, 0 );
++        if (!from_active || !previous)
++            NtUserNotifyWinEvent( EVENT_OBJECT_FOCUS, hwnd, OBJID_CLIENT, 0 );
+ 
+         send_message( hwnd, WM_SETFOCUS, (WPARAM)previous, 0 );
+     }
+@@ -2226,7 +2227,7 @@ BOOL set_active_window( HWND hwnd, HWND *prev, BOOL mouse, BOOL focus, DWORD new
+         if (hwnd == info.hwndActive)
+         {
+             if (!info.hwndFocus || !hwnd || NtUserGetAncestor( info.hwndFocus, GA_ROOT ) != hwnd)
+-                set_focus_window( hwnd );
++                set_focus_window( hwnd, TRUE );
+         }
+     }
+ 
+@@ -2325,7 +2326,7 @@ HWND WINAPI NtUserSetFocus( HWND hwnd )
+     }
+ 
+     /* change focus and send messages */
+-    return set_focus_window( hwnd );
++    return set_focus_window( hwnd, FALSE );
+ }
+ 
+ /*****************************************************************
+@@ -2375,7 +2376,15 @@ BOOL set_foreground_window( HWND hwnd, BOOL mouse, BOOL internal )
+             NtUserMessageCall( hwnd, WM_WINE_SETACTIVEWINDOW, (WPARAM)hwnd, 0,
+                                0, NtUserSendNotifyMessage, FALSE );
+         else  /* new window belongs to us */
++        {
++            BOOL already_active = (hwnd == get_active_window());
++
+             ret = set_active_window( hwnd, NULL, mouse, TRUE, 0 );
++
++            if (already_active)
++                /* set_active_window will do no nothing */
++                NtUserNotifyWinEvent( EVENT_SYSTEM_FOREGROUND, hwnd, 0, 0 );
++        }
+     }
+     return ret;
+ }
+@@ -2957,6 +2966,12 @@ BOOL WINAPI NtUserClipCursor( const RECT *rect )
+ 
+     TRACE( "Clipping to %s\n", wine_dbgstr_rect(rect) );
+ 
++    if (NtUserGetForegroundWindow() == NtUserGetDesktopWindow())
++    {
++        WARN( "desktop is foreground, ignoring ClipCursor\n" );
++        rect = NULL;
++    }
++
+     if (rect)
+     {
+         HWND foreground = NtUserGetForegroundWindow();
+diff --git a/dlls/win32u/message.c b/dlls/win32u/message.c
+index da6b0a9c9a3..cb71bbf07e7 100644
+--- a/dlls/win32u/message.c
++++ b/dlls/win32u/message.c
+@@ -769,6 +769,7 @@ static BOOL unpack_message( HWND hwnd, UINT message, WPARAM *wparam, LPARAM *lpa
+         }
+         return TRUE;
+     case SBM_SETSCROLLINFO:
++    case WM_WINE_SETSCROLLINFO:
+         minsize = sizeof(SCROLLINFO);
+         break;
+     case SBM_GETSCROLLINFO:
+@@ -1169,6 +1170,7 @@ static size_t pack_message( HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
+         }
+         return 0;
+     case SBM_SETSCROLLINFO:
++    case WM_WINE_SETSCROLLINFO:
+         push_data( data, (SCROLLINFO *)lparam, sizeof(SCROLLINFO) );
+         return 0;
+     case SBM_GETSCROLLINFO:
+@@ -1767,6 +1769,7 @@ size_t user_message_size( HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
+     case SBM_SETSCROLLINFO:
+     case SBM_GETSCROLLINFO:
+     case WM_WINE_GETSCROLLINFO:
++    case WM_WINE_SETSCROLLINFO:
+         size = sizeof(SCROLLINFO);
+         break;
+     case SBM_GETSCROLLBARINFO:
+@@ -2054,6 +2057,7 @@ static void copy_user_result( void *buffer, size_t size, LRESULT result, UINT me
+     case SBM_SETSCROLLINFO:
+     case SBM_GETSCROLLINFO:
+     case WM_WINE_GETSCROLLINFO:
++    case WM_WINE_SETSCROLLINFO:
+         copy_size = sizeof(SCROLLINFO);
+         break;
+     case SBM_GETSCROLLBARINFO:
+@@ -2271,7 +2275,7 @@ static LRESULT handle_internal_message( HWND hwnd, UINT msg, WPARAM wparam, LPAR
+         switch (LOWORD(state_cmd))
+         {
+         case SC_RESTORE:
+-            if (HIWORD(state_cmd)) NtUserSetActiveWindow( hwnd );
++            if (HIWORD(state_cmd) && !foreground) set_foreground_window( hwnd, FALSE, TRUE );
+ 
+             /* make the win32 window restore to the current host window config */
+             set_window_normal_placement( hwnd, window_rect );
+@@ -2320,6 +2324,8 @@ static LRESULT handle_internal_message( HWND hwnd, UINT msg, WPARAM wparam, LPAR
+         return get_scroll_bar_info( hwnd, (LONG)wparam, (SCROLLBARINFO *)lparam );
+     case WM_WINE_GETSCROLLINFO:
+         return get_scroll_info( hwnd, (int)wparam, (SCROLLINFO *)lparam );
++    case WM_WINE_SETSCROLLINFO:
++        return set_scroll_info( hwnd, LOWORD(wparam), (SCROLLINFO *)lparam, HIWORD(wparam) );
+     default:
+         if (msg >= WM_WINE_FIRST_DRIVER_MSG && msg <= WM_WINE_LAST_DRIVER_MSG)
+             return user_driver->pWindowMessage( hwnd, msg, wparam, lparam );
+diff --git a/dlls/win32u/scroll.c b/dlls/win32u/scroll.c
+index 958de64b9ea..ffa5754ba52 100644
+--- a/dlls/win32u/scroll.c
++++ b/dlls/win32u/scroll.c
+@@ -900,12 +900,15 @@ BOOL get_scroll_info( HWND hwnd, int bar, SCROLLINFO *info )
+     return (info->fMask & SIF_ALL) != 0;
+ }
+ 
+-static int set_scroll_info( HWND hwnd, int bar, const SCROLLINFO *info, BOOL redraw )
++int set_scroll_info( HWND hwnd, int bar, const SCROLLINFO *info, BOOL redraw )
+ {
+     struct scroll_info *scroll;
+     UINT new_flags;
+     int action = 0, ret = 0;
+ 
++    if (bar != SB_CTL && !is_current_thread_window( hwnd ))
++        return send_message( hwnd, WM_WINE_SETSCROLLINFO, MAKEWPARAM(bar, redraw), (LPARAM)info );
++
+     /* handle invalid data structure */
+     if (!validate_scroll_info( info ) ||
+         !(scroll = get_scroll_info_ptr( hwnd, bar, TRUE )))
+diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
+index e8d7e79c169..14ac101b835 100644
+--- a/dlls/win32u/sysparams.c
++++ b/dlls/win32u/sysparams.c
+@@ -3120,14 +3120,18 @@ static struct monitor *get_monitor_from_rect( RECT rect, UINT flags, UINT dpi, M
+     LIST_FOR_EACH_ENTRY(monitor, &monitors, struct monitor, entry)
+     {
+         RECT intersect, monitor_rect;
++        struct ratio x, y;
++        UINT density, raw_dpi;
+ 
+         if (!is_monitor_active( monitor ) || monitor->is_clone) continue;
++        raw_dpi = monitor_get_dpi( monitor, &x, &y );
++        density = raw_dpi * raw_dpi / 96 / 96;
+ 
+         monitor_rect = monitor_get_rect( monitor, dpi, type );
+         if (intersect_rect( &intersect, &monitor_rect, &rect ))
+         {
+             /* check for larger intersecting area */
+-            UINT area = (intersect.right - intersect.left) * (intersect.bottom - intersect.top);
++            UINT area = (intersect.right - intersect.left) * (intersect.bottom - intersect.top) * density;
+             if (area > max_area)
+             {
+                 max_area = area;
+diff --git a/dlls/win32u/win32u_private.h b/dlls/win32u/win32u_private.h
+index 731917017d1..27438b21ac3 100644
+--- a/dlls/win32u/win32u_private.h
++++ b/dlls/win32u/win32u_private.h
+@@ -159,6 +159,7 @@ extern BOOL get_scroll_info( HWND hwnd, INT bar, SCROLLINFO *info );
+ extern void handle_scroll_event( HWND hwnd, INT bar, UINT msg, POINT pt );
+ extern LRESULT scroll_bar_window_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam,
+                                        BOOL ansi );
++extern int set_scroll_info( HWND hwnd, INT bar, const SCROLLINFO *info, BOOL redraw );
+ extern void set_standard_scroll_painted( HWND hwnd, int bar, BOOL painted );
+ extern void track_scroll_bar( HWND hwnd, int scrollbar, POINT pt );
+ 
+diff --git a/dlls/wined3d/device.c b/dlls/wined3d/device.c
+index e3b5de7cb57..3c5934d96d4 100644
+--- a/dlls/wined3d/device.c
++++ b/dlls/wined3d/device.c
+@@ -5691,7 +5691,10 @@ LRESULT device_process_message(struct wined3d_device *device, HWND window, BOOL
+     }
+     else if (message == WM_DISPLAYCHANGE)
+     {
++        BOOL inside_mode_change = wined3d_set_inside_mode_change(window, TRUE);
++
+         device->device_parent->ops->mode_changed(device->device_parent);
++        wined3d_set_inside_mode_change(window, inside_mode_change);
+     }
+     else if (message == WM_ACTIVATEAPP)
+     {
+@@ -5701,8 +5704,12 @@ LRESULT device_process_message(struct wined3d_device *device, HWND window, BOOL
+          * (e.g. Deus Ex: GOTY) to destroy the device, so take care to
+          * deactivate the implicit swapchain last, and to avoid accessing the
+          * "device" pointer afterwards. */
+-        while (i--)
+-            wined3d_swapchain_activate(device->swapchains[i], wparam);
++        if (!wparam || !wined3d_get_activate_processed(window))
++        {
++            wined3d_set_activate_processed(window, !!wparam);
++            while (i--)
++                wined3d_swapchain_activate(device->swapchains[i], wparam);
++        }
+     }
+     else if (message == WM_SYSCOMMAND)
+     {
+@@ -5714,6 +5721,11 @@ LRESULT device_process_message(struct wined3d_device *device, HWND window, BOOL
+                 DefWindowProcA(window, message, wparam, lparam);
+         }
+     }
++    else if (message == WM_SIZE && !wined3d_get_inside_mode_change(window))
++    {
++        if (!IsIconic(window))
++            PostMessageW(window, WM_ACTIVATEAPP, 1, GetCurrentThreadId());
++    }
+ 
+     if (unicode)
+         return CallWindowProcW(proc, window, message, wparam, lparam);
+diff --git a/dlls/wined3d/swapchain.c b/dlls/wined3d/swapchain.c
+index c0597589971..7577ec855f5 100644
+--- a/dlls/wined3d/swapchain.c
++++ b/dlls/wined3d/swapchain.c
+@@ -2353,7 +2353,6 @@ static void set_window_state(struct wined3d_window_state *s)
+     static const UINT timeout = 1500;
+     DWORD window_tid = GetWindowThreadProcessId(s->window, NULL);
+     DWORD tid = GetCurrentThreadId();
+-    HANDLE thread;
+ 
+     TRACE("Window %p belongs to thread %#lx.\n", s->window, window_tid);
+     /* If the window belongs to a different thread, modifying the style and/or
+@@ -2371,18 +2370,8 @@ static void set_window_state(struct wined3d_window_state *s)
+             else
+                 KillTimer(s->window, WINED3D_WINDOW_TOPMOST_TIMER_ID);
+         }
+-
+-        set_window_state_thread(s);
+-    }
+-    else if ((thread = CreateThread(NULL, 0, set_window_state_thread, s, 0, NULL)))
+-    {
+-        SetThreadDescription(thread, L"wined3d_set_window_state");
+-        CloseHandle(thread);
+-    }
+-    else
+-    {
+-        ERR("Failed to create thread.\n");
+     }
++    set_window_state_thread(s);
+ }
+ 
+ HRESULT wined3d_swapchain_state_setup_fullscreen(struct wined3d_swapchain_state *state,
+diff --git a/dlls/wined3d/wined3d_main.c b/dlls/wined3d/wined3d_main.c
+index ba6a77d48db..c6fce4b650c 100644
+--- a/dlls/wined3d/wined3d_main.c
++++ b/dlls/wined3d/wined3d_main.c
+@@ -47,6 +47,8 @@ struct wined3d_wndproc
+     HWND window;
+     BOOL unicode;
+     BOOL filter;
++    BOOL activate_processed;
++    BOOL inside_mode_change;
+     WNDPROC proc;
+     struct wined3d_device *device;
+     uint32_t flags;
+@@ -647,6 +649,73 @@ BOOL wined3d_filter_messages(HWND window, BOOL filter)
+     return ret;
+ }
+ 
++BOOL wined3d_get_activate_processed(HWND window)
++{
++    struct wined3d_wndproc *entry;
++    BOOL ret;
++
++    wined3d_wndproc_mutex_lock();
++
++    if (!(entry = wined3d_find_wndproc(window, NULL)))
++    {
++        wined3d_wndproc_mutex_unlock();
++        return FALSE;
++    }
++    ret = entry->activate_processed;
++    wined3d_wndproc_mutex_unlock();
++    return ret;
++}
++
++void wined3d_set_activate_processed(HWND window, BOOL activate_processed)
++{
++    struct wined3d_wndproc *entry;
++
++    wined3d_wndproc_mutex_lock();
++
++    if (!(entry = wined3d_find_wndproc(window, NULL)))
++    {
++        wined3d_wndproc_mutex_unlock();
++        return;
++    }
++    entry->activate_processed = activate_processed;
++    wined3d_wndproc_mutex_unlock();
++}
++
++BOOL wined3d_get_inside_mode_change(HWND window)
++{
++    struct wined3d_wndproc *entry;
++    BOOL ret;
++
++    wined3d_wndproc_mutex_lock();
++
++    if (!(entry = wined3d_find_wndproc(window, NULL)))
++    {
++        wined3d_wndproc_mutex_unlock();
++        return FALSE;
++    }
++    ret = entry->inside_mode_change;
++    wined3d_wndproc_mutex_unlock();
++    return ret;
++}
++
++BOOL wined3d_set_inside_mode_change(HWND window, BOOL inside_mode_change)
++{
++    struct wined3d_wndproc *entry;
++    BOOL ret;
++
++    wined3d_wndproc_mutex_lock();
++
++    if (!(entry = wined3d_find_wndproc(window, NULL)))
++    {
++        wined3d_wndproc_mutex_unlock();
++        return FALSE;
++    }
++    ret = entry->inside_mode_change;
++    entry->inside_mode_change = inside_mode_change;
++    wined3d_wndproc_mutex_unlock();
++    return ret;
++}
++
+ static LRESULT CALLBACK wined3d_wndproc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+     struct wined3d_wndproc *entry;
+@@ -783,6 +852,8 @@ BOOL CDECL wined3d_register_window(struct wined3d *wined3d, HWND window,
+     entry->device = device;
+     entry->wined3d = wined3d;
+     entry->flags = flags;
++    entry->activate_processed = FALSE;
++    entry->inside_mode_change = FALSE;
+ 
+     wined3d_wndproc_mutex_unlock();
+ 
+diff --git a/dlls/wined3d/wined3d_private.h b/dlls/wined3d/wined3d_private.h
+index febe935d1c0..232e3c04ce4 100644
+--- a/dlls/wined3d/wined3d_private.h
++++ b/dlls/wined3d/wined3d_private.h
+@@ -2773,6 +2773,10 @@ struct wined3d
+ BOOL wined3d_filter_messages(HWND window, BOOL filter);
+ HRESULT wined3d_init(struct wined3d *wined3d, uint32_t flags);
+ void wined3d_unregister_window(HWND window);
++BOOL wined3d_get_activate_processed(HWND window);
++void wined3d_set_activate_processed(HWND window, BOOL activate_processed);
++BOOL wined3d_get_inside_mode_change(HWND window);
++BOOL wined3d_set_inside_mode_change(HWND window, BOOL inside_mode_change);
+ 
+ BOOL wined3d_get_app_name(char *app_name, unsigned int app_name_size);
+ 
+diff --git a/dlls/winex11.drv/desktop.c b/dlls/winex11.drv/desktop.c
+index 703ab98b7aa..8afaef61c28 100644
+--- a/dlls/winex11.drv/desktop.c
++++ b/dlls/winex11.drv/desktop.c
+@@ -35,7 +35,8 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(x11drv);
+ 
+-static RECT host_primary_rect;
++static RECT *host_monitor_rects;
++static int host_monitor_rect_count;
+ 
+ #define _NET_WM_STATE_REMOVE 0
+ #define _NET_WM_STATE_ADD 1
+@@ -53,7 +54,9 @@ BOOL is_virtual_desktop(void)
+  */
+ void X11DRV_init_desktop( Window win )
+ {
+-    host_primary_rect = get_host_primary_monitor_rect();
++    if (host_monitor_rects) free( host_monitor_rects );
++    if (!get_host_monitor_rects( &host_monitor_rects, &host_monitor_rect_count ))
++        ERR("Failed to get host monitor rectangle.\n");
+     root_window = win;
+     managed_mode = FALSE;  /* no managed windows in desktop mode */
+ }
+@@ -97,7 +100,17 @@ BOOL X11DRV_CreateDesktop( const WCHAR *name, UINT width, UINT height )
+ 
+ BOOL is_desktop_fullscreen(void)
+ {
+-    RECT primary_rect = NtUserGetPrimaryMonitorRect();
+-    return (primary_rect.right - primary_rect.left == host_primary_rect.right - host_primary_rect.left &&
+-            primary_rect.bottom - primary_rect.top == host_primary_rect.bottom - host_primary_rect.top);
++    Display *display = thread_display();
++    unsigned int width, height, border, depth;
++    int x, y, i;
++    Window root;
++    RECT rect;
++
++    XGetGeometry( display, root_window, &root, &x, &y, &width, &height, &border, &depth );
++    SetRect( &rect, x, y, x + width, y + height );
++
++    for (i = 0; i < host_monitor_rect_count; i++)
++        if (EqualRect( &host_monitor_rects[i], &rect) ) return TRUE;
++
++    return FALSE;
+ }
+diff --git a/dlls/winex11.drv/display.c b/dlls/winex11.drv/display.c
+index 5bd999a50b5..c3f7a919f13 100644
+--- a/dlls/winex11.drv/display.c
++++ b/dlls/winex11.drv/display.c
+@@ -305,6 +305,67 @@ RECT get_host_primary_monitor_rect(void)
+     return rect;
+ }
+ 
++/* Get an array of host monitor rectangles in X11 root coordinates. Free the array when it's done */
++BOOL get_host_monitor_rects( RECT **ret_rects, int *ret_count )
++{
++    int gpu_count, adapter_count, monitor_count, rect_count = 0;
++    int gpu_idx, adapter_idx, monitor_idx, rect_idx;
++    struct x11drv_gpu *gpus = NULL;
++    struct x11drv_adapter *adapters = NULL;
++    struct gdi_monitor *monitors = NULL;
++    RECT *rects = NULL, *new_rects;
++    POINT left_top = {INT_MAX, INT_MAX};
++
++    if (!host_handler.get_gpus( &gpus, &gpu_count, FALSE )) goto failed;
++
++    for (gpu_idx = 0; gpu_idx < gpu_count; gpu_idx++)
++    {
++        if (!host_handler.get_adapters( gpus[gpu_idx].id, &adapters, &adapter_count )) goto failed;
++
++        for (adapter_idx = 0; adapter_idx < adapter_count; adapter_idx++)
++        {
++            if (!host_handler.get_monitors( adapters[adapter_idx].id, &monitors, &monitor_count )) goto failed;
++
++            new_rects = realloc( rects, (rect_count + monitor_count) * sizeof(*rects) );
++            if (!new_rects) goto failed;
++            rects = new_rects;
++
++            for (monitor_idx = 0; monitor_idx < monitor_count; monitor_idx++)
++            {
++                rects[rect_count++] = monitors[monitor_idx].rc_monitor;
++                left_top.x = min( left_top.x, monitors[monitor_idx].rc_monitor.left );
++                left_top.y = min( left_top.y, monitors[monitor_idx].rc_monitor.top );
++            }
++
++            host_handler.free_monitors( monitors, monitor_count );
++            monitors = NULL;
++        }
++
++        host_handler.free_adapters( adapters );
++        adapters = NULL;
++    }
++
++    host_handler.free_gpus( gpus, gpu_count );
++    gpus = NULL;
++
++    /* Convert from win32 virtual screen coordinates to X11 root coordinates */
++    for (rect_idx = 0; rect_idx < rect_count; rect_idx++)
++        OffsetRect( &rects[rect_idx], -left_top.x, -left_top.y );
++
++    *ret_rects = rects;
++    *ret_count = rect_count;
++    return TRUE;
++
++failed:
++    if (monitors) host_handler.free_monitors( monitors, monitor_count );
++    if (adapters) host_handler.free_adapters( adapters );
++    if (gpus) host_handler.free_gpus( gpus, gpu_count );
++    free( rects );
++    *ret_rects = NULL;
++    *ret_count = 0;
++    return FALSE;
++}
++
+ RECT get_work_area(const RECT *monitor_rect)
+ {
+     Atom type;
+diff --git a/dlls/winex11.drv/event.c b/dlls/winex11.drv/event.c
+index 696f202c289..938eeef5041 100644
+--- a/dlls/winex11.drv/event.c
++++ b/dlls/winex11.drv/event.c
+@@ -320,6 +320,27 @@ static Bool filter_event( Display *display, XEvent *event, char *arg )
+     }
+ }
+ 
++static void wait_grab_pointer( Display *display )
++{
++    RECT rect;
++
++    /* release cursor grab held by any Wine process */
++    NtUserGetClipCursor( &rect );
++    NtUserClipCursor( NULL );
++
++    while (XGrabPointer( display, root_window, False, 0, GrabModeAsync, GrabModeAsync,
++                         None, None, CurrentTime ) != GrabSuccess)
++    {
++        LARGE_INTEGER timeout = {.QuadPart = -10 * (ULONGLONG)10000};
++        NtDelayExecution( FALSE, &timeout );
++    }
++
++    XUngrabPointer( display, CurrentTime );
++    XFlush( display );
++
++    /* restore the previously used clipping rect */
++    NtUserClipCursor( &rect );
++}
+ 
+ /***********************************************************************
+  *           call_event_handler
+@@ -496,6 +517,8 @@ static void set_focus( Display *display, HWND focus, Time time )
+     Window win;
+     GUITHREADINFO threadinfo;
+ 
++    wait_grab_pointer( display );
++
+     TRACE( "setting foreground window to %p\n", focus );
+ 
+     /* smithay (FavorOS) tells the root window in _NET_ACTIVE_WINDOW, so nothing would move the
+@@ -744,7 +767,12 @@ static BOOL X11DRV_FocusIn( HWND hwnd, XEvent *xev )
+         if (!hwnd) hwnd = x11drv_thread_data()->last_focus;
+         if (hwnd && can_activate_window(hwnd)) set_focus( event->display, hwnd, CurrentTime );
+     }
+-    else NtUserSetForegroundWindowInternal( hwnd );
++    else
++    {
++        wait_grab_pointer( event->display );
++        NtUserSetForegroundWindowInternal( hwnd );
++    }
++
+     return TRUE;
+ }
+ 
+diff --git a/dlls/winex11.drv/graphics.c b/dlls/winex11.drv/graphics.c
+index 5140a1f7d04..2c554248eee 100644
+--- a/dlls/winex11.drv/graphics.c
++++ b/dlls/winex11.drv/graphics.c
+@@ -301,8 +301,9 @@ void X11DRV_SetDeviceClipping( PHYSDEV dev, HRGN rgn, HRGN monitor_rgn )
+ {
+     X11DRV_PDEVICE *physDev = get_x11drv_dev( dev );
+ 
+-    physDev->region = monitor_rgn;
+-    update_x11_clipping( physDev, monitor_rgn );
++    if (physDev->region) NtGdiDeleteObjectApp( physDev->region );
++    physDev->region = clone_gdi_region( monitor_rgn );
++    update_x11_clipping( physDev, physDev->region );
+ }
+ 
+ 
+diff --git a/dlls/winex11.drv/init.c b/dlls/winex11.drv/init.c
+index 0d11c2394e0..2e4d55b918a 100644
+--- a/dlls/winex11.drv/init.c
++++ b/dlls/winex11.drv/init.c
+@@ -140,6 +140,7 @@ static BOOL X11DRV_DeleteDC( PHYSDEV dev )
+     X11DRV_PDEVICE *physDev = get_x11drv_dev( dev );
+ 
+     XFreeGC( gdi_display, physDev->gc );
++    if (physDev->region) NtGdiDeleteObjectApp( physDev->region );
+     free( physDev );
+     return TRUE;
+ }
+@@ -312,6 +313,7 @@ static void client_surface_update_geometry( HWND hwnd, struct x11drv_client_surf
+     TRACE( "client window %p/%lx, requesting position %d,%d size %d,%d mask %#x\n", hwnd,
+            surface->window, changes.x, changes.y, changes.width, changes.height, mask );
+     XConfigureWindow( gdi_display, surface->window, mask, &changes );
++    XFlush( gdi_display );
+ }
+ 
+ static void client_surface_update_offscreen( HWND hwnd, struct x11drv_client_surface *surface )
+@@ -372,6 +374,8 @@ static void client_surface_update_offscreen( HWND hwnd, struct x11drv_client_sur
+         else attach_client_window( data, surface->window );
+         release_win_data( data );
+     }
++
++    XFlush( gdi_display );
+ }
+ 
+ static void x11drv_client_surface_update( struct client_surface *client )
+diff --git a/dlls/winex11.drv/opengl.c b/dlls/winex11.drv/opengl.c
+index 697bd5a6b2a..8c6408ef9c1 100644
+--- a/dlls/winex11.drv/opengl.c
++++ b/dlls/winex11.drv/opengl.c
+@@ -213,6 +213,7 @@ enum glx_swap_control_method
+ static struct glx_pixel_format *pixel_formats;
+ static int nb_pixel_formats;
+ static const struct egl_platform *egl;
++static EGLContext egl_fallback_context;
+ static BOOL (*p_egl_describe_pixel_format)( int format, struct wgl_pixel_format *pf );
+ 
+ /* Selects the preferred GLX swap control method for use by wglSwapIntervalEXT */
+@@ -1490,7 +1491,16 @@ static BOOL x11drv_egl_surface_swap( struct opengl_drawable *base )
+ 
+     TRACE( "%s\n", debugstr_opengl_drawable( base ) );
+ 
+-    funcs->p_eglSwapBuffers( egl->display, gl->base.surface );
++    if (!funcs->p_eglSwapBuffers( egl->display, gl->base.surface ) && funcs->p_eglGetError() == EGL_BAD_SURFACE
++        && !funcs->p_eglGetCurrentContext())
++    {
++        if (!egl_fallback_context)
++            egl_fallback_context = funcs->p_eglCreateContext( egl->display, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT, NULL );
++
++        funcs->p_eglMakeCurrent( egl->display, gl->base.surface, gl->base.surface, egl_fallback_context );
++        funcs->p_eglSwapBuffers( egl->display, gl->base.surface );
++        funcs->p_eglMakeCurrent( egl->display, EGL_NO_CONTEXT, EGL_NO_SURFACE, EGL_NO_CONTEXT );
++    }
+ 
+     if (InterlockedCompareExchange( &base->client->offscreen, 0, 0 ))
+         XFlush( gdi_display );
+diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
+index b179a58d9d5..73c00ae43c1 100644
+--- a/dlls/winex11.drv/window.c
++++ b/dlls/winex11.drv/window.c
+@@ -1697,8 +1697,8 @@ static void window_set_wm_state( struct x11drv_win_data *data, UINT new_state, B
+ 
+     if (new_state == NormalState)
+     {
+-        /* try forcing activation if the window is supposed to be foreground or if it is fullscreen */
+-        if (data->hwnd == foreground || data->is_fullscreen) activate = TRUE;
++        /* try forcing activation if the window is supposed to be foreground */
++        if (data->hwnd == foreground) activate = TRUE;
+         window_set_user_time( data, activate ? -1 : 0, TRUE );
+     }
+ 
+@@ -1916,6 +1916,15 @@ BOOL X11DRV_GetWindowStateUpdates( HWND hwnd, UINT *state_cmd, UINT *swp_flags,
+             *foreground = hwnd_from_window( thread_data->display, active );
+             if (*foreground == old_foreground) *foreground = 0;
+         }
++
++        /* Don't change foreground if the host active window is still minimized on the Win32 side, either it's a
++         * fluke and it will be deactivated, or it should receive some WM_STATE change events that will trigger
++         * a WM_SYSCOMMAND SC_RESTORE message sequence that should then change foreground accordingly.
++         *
++         * Changing focus before it does might cause Win32 state changes to be requested to the host window
++         * manager, before we have a chance to sync the Win32 state properly.
++         */
++        if (*foreground && (NtUserGetWindowLongW( *foreground, GWL_STYLE ) & WS_MINIMIZE)) *foreground = 0;
+     }
+ 
+     if ((data = get_win_data( hwnd )))
+@@ -2457,6 +2466,7 @@ void destroy_client_window( HWND hwnd, Window client_window )
+     }
+ 
+     XDestroyWindow( gdi_display, client_window );
++    XFlush( gdi_display );
+ }
+ 
+ 
+@@ -2494,11 +2504,8 @@ Window create_client_window( HWND hwnd, RECT client_rect, const XVisualInfo *vis
+     if (data->client_window)
+     {
+         XMapWindow( gdi_display, data->client_window );
+-        if (data->whole_window)
+-        {
+-            XFlush( gdi_display ); /* make sure client_window is created for XSelectInput */
+-            client_window_events_enable( data, data->client_window );
+-        }
++        XFlush( gdi_display ); /* make sure client_window is created for XSelectInput */
++        if (data->whole_window) client_window_events_enable( data, data->client_window );
+         TRACE( "%p xwin %lx/%lx\n", data->hwnd, data->whole_window, data->client_window );
+     }
+ 
+diff --git a/dlls/winex11.drv/x11drv.h b/dlls/winex11.drv/x11drv.h
+index a840a0c8492..2138089d425 100644
+--- a/dlls/winex11.drv/x11drv.h
++++ b/dlls/winex11.drv/x11drv.h
+@@ -790,6 +790,7 @@ extern int X11DRV_check_error(void);
+ extern POINT virtual_screen_to_root( INT x, INT y );
+ extern POINT root_to_virtual_screen( INT x, INT y );
+ extern RECT get_host_primary_monitor_rect(void);
++extern BOOL get_host_monitor_rects( RECT **ret_rects, int *ret_count );
+ extern RECT get_work_area( const RECT *monitor_rect );
+ extern BOOL xinerama_get_fullscreen_monitors( const RECT *rect, unsigned long *generation, long *indices );
+ extern void xinerama_init( unsigned int width, unsigned int height );
+@@ -966,6 +967,17 @@ static inline UINT get_palette_entries( HPALETTE palette, UINT start, UINT count
+     return NtGdiDoPalette( palette, start, count, entries, NtGdiGetPaletteEntries, TRUE );
+ }
+ 
++static inline HRGN clone_gdi_region( HRGN rgn )
++{
++    HRGN copy;
++
++    if (!rgn) return NULL;
++
++    copy = NtGdiCreateRectRgn( 0, 0, 0, 0 );
++    NtGdiCombineRgn( copy, rgn, NULL, RGN_COPY );
++    return copy;
++}
++
+ /* user helpers */
+ 
+ static inline LRESULT send_message( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam )
+diff --git a/dlls/winex11.drv/xrandr.c b/dlls/winex11.drv/xrandr.c
+index 2bf3954a383..44da0e98984 100644
+--- a/dlls/winex11.drv/xrandr.c
++++ b/dlls/winex11.drv/xrandr.c
+@@ -32,6 +32,7 @@
+ #include <X11/extensions/Xrandr.h>
+ #endif
+ #include <dlfcn.h>
++#include <stdlib.h>
+ #include "x11drv.h"
+ #include "wine/debug.h"
+ 
+@@ -531,23 +532,108 @@ static void get_screen_size( XRRScreenResources *resources, unsigned int *width,
+     }
+ }
+ 
+-static unsigned int get_edid( RROutput output, unsigned char **prop )
++static unsigned int get_edid( RROutput output, unsigned char **prop,
++                              XRROutputInfo *output_info, XRRScreenResources *screen_resources )
+ {
+-    int result, actual_format;
++    unsigned int mwidth, mheight, i;
+     unsigned long bytes_after, len;
++    unsigned char *edid, *p, c;
++    int result, actual_format;
++    XRRModeInfo *mode;
+     Atom actual_type;
+ 
++    *prop = NULL;
+     result = pXRRGetOutputProperty( gdi_display, output, x11drv_atom(EDID), 0, 128, FALSE, FALSE,
+                                     AnyPropertyType, &actual_type, &actual_format, &len,
+-                                    &bytes_after, prop );
++                                    &bytes_after, &edid );
++    if (result == Success && len)
++    {
++        if (!(*prop = malloc( len )))
++        {
++            XFree( edid );
++            return 0;
++        }
++        memcpy( *prop, edid, len );
++        return len;
++    }
+ 
+-    if (result != Success)
++    WARN( "Could not retrieve EDID property for output %#lx.\n", output );
++    if (!output_info->npreferred)
+     {
+-        WARN("Could not retrieve EDID property for output %#lx.\n", output);
+-        *prop = NULL;
++        WARN( "No preferred modes for output %#lx.\n", output );
+         return 0;
+     }
+-    return len;
++    if (output_info->npreferred > 1)
++        WARN( "%u preferred modes for output %#lx, using first one.\n", output_info->npreferred, output );
++
++    for (i = 0; i < screen_resources->nmode; ++i)
++        if (screen_resources->modes[i].id == output_info->modes[0]) break;
++
++    if (i == screen_resources->nmode)
++    {
++        ERR("Preferred mode not found for output %#lx.\n", output);
++        return 0;
++    }
++
++    mode = &screen_resources->modes[i];
++
++    mwidth = mode->width / 60;   /* Fake ~150dpi. */
++    mheight = mode->height / 60;
++
++    edid = calloc( 1, 128 );
++    *prop = edid;
++    *(uint64_t *)edid = 0x00ffffffffffff00;
++    edid[18] = 1;
++    edid[19] = 4;
++    edid[20] = 0xa0; /* Digital input, 8 bit depth. */
++    edid[21] = mwidth;
++    edid[22] = mheight;
++    edid[24] = 0x6;
++    for (i = 0; i < 16; ++i) edid[38 + i] = 1;
++
++    p = edid + 54;
++    *(uint16_t *)&p[0] = mode->dotClock / 10000;
++    p[2] = mode->width;
++    p[3] = mode->hTotal - mode->width;
++    p[4] = (((mode->hTotal - mode->width) >> 8) & 0xf) | (((mode->width >> 8) & 0xf) << 4);
++    p[5] = mode->height;
++    p[6] = mode->vTotal - mode->height;
++    p[7] = (((mode->vTotal - mode->height) >> 8) & 0xf) | (((mode->height >> 8) & 0xf) << 4);
++    p[8] = mode->hSyncStart - mode->width;
++    p[9] = mode->hSyncEnd - mode->hSyncStart;
++    p[10] = (((mode->vSyncStart - mode->height) & 0xf) << 4) | ((mode->vSyncEnd - mode->vSyncStart) & 0xf);
++    p[11] = ((((mode->hSyncStart - mode->width) >> 8) & 3) << 6)
++            | ((((mode->hSyncEnd - mode->hSyncStart) >> 8) & 3) << 4)
++            | ((((mode->vSyncStart - mode->height) >> 4) & 3) << 2)
++            | (((mode->vSyncEnd - mode->vSyncStart) >> 4) & 3);
++    p[12] = mwidth;
++    p[13] = mheight;
++    p[14] = (((mwidth >> 8) & 0xf) << 4) | ((mheight >> 8) & 0xf);
++    if (mode->modeFlags & RR_Interlace)
++        p[17] |= 0x80;
++    p[17] |= 3 << 3;
++    if (mode->modeFlags & RR_HSyncPositive)
++        p[17] |= 2;
++    if (mode->modeFlags & RR_VSyncPositive)
++        p[17] |= 4;
++
++    if (mode->modeFlags & (RR_DoubleScan | RR_PixelMultiplex | RR_DoubleClock | RR_ClockDivideBy2))
++        FIXME( "Unsupported flags %#lx.\n", mode->modeFlags );
++
++    p += 18;
++    p[3] = 0xfc;
++    strcpy( (char *)p + 5, "Default" );
++
++    p += 18;
++    p[3] = 0x10;
++    p += 18;
++    p[3] = 0x10;
++
++    c = 0;
++    for (i = 0; i < 127; ++i)
++        c += edid[i];
++    edid[127] = 256 - c;
++    return 128;
+ }
+ 
+ static void set_screen_size( int width, int height )
+@@ -1131,7 +1217,8 @@ static BOOL xrandr14_get_monitors( ULONG_PTR adapter_id, struct gdi_monitor **ne
+     /* Inactive but attached monitor, no need to check for mirrored/replica monitors */
+     if (!output_info->crtc || !crtc_info->mode)
+     {
+-        monitors[monitor_count].edid_len = get_edid( adapter_id, &monitors[monitor_count].edid );
++        monitors[monitor_count].edid_len = get_edid( adapter_id, &monitors[monitor_count].edid,
++                                                     output_info, screen_resources );
+         monitor_count = 1;
+     }
+     /* Active monitors, need to find other monitors with the same coordinates as mirrored */
+@@ -1182,7 +1269,8 @@ static BOOL xrandr14_get_monitors( ULONG_PTR adapter_id, struct gdi_monitor **ne
+                         primary_index = monitor_count;
+ 
+                     monitors[monitor_count].edid_len = get_edid( screen_resources->outputs[i],
+-                                                                 &monitors[monitor_count].edid );
++                                                                 &monitors[monitor_count].edid,
++                                                                 enum_output_info, screen_resources );
+                     monitor_count++;
+                 }
+ 
+@@ -1226,7 +1314,7 @@ done:
+         for (i = 0; i < monitor_count; i++)
+         {
+             if (monitors[i].edid)
+-                XFree( monitors[i].edid );
++                free( monitors[i].edid );
+         }
+         free( monitors );
+         ERR("Failed to get monitors\n");
+@@ -1241,7 +1329,7 @@ static void xrandr14_free_monitors( struct gdi_monitor *monitors, int count )
+     for (i = 0; i < count; i++)
+     {
+         if (monitors[i].edid)
+-            XFree( monitors[i].edid );
++            free( monitors[i].edid );
+     }
+     free( monitors );
+ }
+diff --git a/dlls/winex11.drv/xrender.c b/dlls/winex11.drv/xrender.c
+index 18d2dffb80f..5adbdc958cc 100644
+--- a/dlls/winex11.drv/xrender.c
++++ b/dlls/winex11.drv/xrender.c
+@@ -959,6 +959,7 @@ static BOOL xrenderdrv_DeleteDC( PHYSDEV dev )
+     struct xrender_physdev *physdev = get_xrender_dev( dev );
+ 
+     free_xrender_picture( physdev );
++    if (physdev->region) NtGdiDeleteObjectApp( physdev->region );
+ 
+     pthread_mutex_lock( &xrender_mutex );
+     if (physdev->cache_index != -1) dec_ref_cache( physdev->cache_index );
+@@ -1018,7 +1019,8 @@ static void xrenderdrv_SetDeviceClipping( PHYSDEV dev, HRGN rgn, HRGN monitor_rg
+ {
+     struct xrender_physdev *physdev = get_xrender_dev( dev );
+ 
+-    physdev->region = monitor_rgn;
++    if (physdev->region) NtGdiDeleteObjectApp( physdev->region );
++    physdev->region = clone_gdi_region( monitor_rgn );
+     physdev->update_clip = TRUE;
+ 
+     dev = GET_NEXT_PHYSDEV( dev, pSetDeviceClipping );
+diff --git a/include/ntuser.h b/include/ntuser.h
+index 173f4510073..f8f3e51e726 100644
+--- a/include/ntuser.h
++++ b/include/ntuser.h
+@@ -646,6 +646,7 @@ enum wine_internal_message
+     WM_WINE_SETPIXELFORMAT,
+     WM_WINE_GETSCROLLBARINFO,
+     WM_WINE_GETSCROLLINFO,
++    WM_WINE_SETSCROLLINFO,
+     WM_WINE_FIRST_DRIVER_MSG = 0x80001000,  /* range of messages reserved for the USER driver */
+     WM_WINE_CLIPCURSOR = 0x80001ff0, /* internal driver notification messages */
+     WM_WINE_SETCURSOR,
+diff --git a/server/window.c b/server/window.c
+index 086a77b37e9..d8bef0754d4 100644
+--- a/server/window.c
++++ b/server/window.c
+@@ -76,6 +76,8 @@ struct window
+     unsigned int     is_layered : 1;  /* has layered info been set? */
+     unsigned int     is_orphan : 1;   /* is window orphaned */
+     unsigned int     set_foreground : 1;/* has window been foreground once */
++    int              is_update_region_full_frame : 1; /* the whole window rect is invalidated */
++    int              is_update_region_full_client : 1; /* the whole client rect is invalidated */
+     unsigned int     color_key;       /* color key for a layered window */
+     unsigned int     alpha;           /* alpha value for a layered window */
+     unsigned int     layered_flags;   /* flags for a layered window */
+@@ -743,6 +745,8 @@ static struct window *create_window( struct window *parent, struct window *owner
+     win->is_layered     = 0;
+     win->is_orphan      = 0;
+     win->set_foreground = 0;
++    win->is_update_region_full_frame = 0;
++    win->is_update_region_full_client = 0;
+     win->text           = NULL;
+     win->text_len       = 0;
+     win->paint_flags    = 0;
+@@ -1536,8 +1540,11 @@ done:
+ 
+ 
+ /* set a region as new update region for the window */
+-static void set_update_region( struct window *win, struct region *region )
++static void set_update_region( struct window *win, struct region *region, int clear_full_window )
+ {
++    /* nothing is left of an empty region, not even its being the whole window */
++    if (!region || is_region_empty( region )) clear_full_window = 1;
++    if (clear_full_window) win->is_update_region_full_client = win->is_update_region_full_frame = 0;
+     if (region && !is_region_empty( region ))
+     {
+         if (!win->update_region) inc_window_paint_count( win, 1 );
+@@ -1566,7 +1573,7 @@ static int add_update_region( struct window *win, struct region *region )
+         free_region( region );
+         return 0;
+     }
+-    set_update_region( win, region );
++    set_update_region( win, region, 0 );
+     return 1;
+ }
+ 
+@@ -1584,7 +1591,7 @@ static void crop_children_update_region( struct window *win, struct rectangle *r
+         if (!rect)  /* crop everything out */
+         {
+             crop_children_update_region( child, NULL );
+-            set_update_region( child, NULL );
++            set_update_region( child, NULL, 1 );
+             continue;
+         }
+ 
+@@ -1604,7 +1611,7 @@ static void crop_children_update_region( struct window *win, struct rectangle *r
+         if (!(tmp = create_empty_region())) continue;
+         set_region_rect( tmp, rect );
+         offset_region( tmp, -child->window_rect.left, -child->window_rect.top );
+-        if (intersect_region( tmp, child->update_region, tmp )) set_update_region( child, tmp );
++        if (intersect_region( tmp, child->update_region, tmp )) set_update_region( child, tmp, 0 );
+         else free_region( tmp );
+     }
+ }
+@@ -1628,7 +1635,7 @@ static void validate_non_client( struct window *win )
+     {
+         set_region_rect( tmp, &rect );
+         if (intersect_region( tmp, win->update_region, tmp ))
+-            set_update_region( win, tmp );
++            set_update_region( win, tmp, 1 );
+         else
+             free_region( tmp );
+     }
+@@ -1639,7 +1646,7 @@ static void validate_non_client( struct window *win )
+ /* validate a window completely so that we don't get any further paint messages for it */
+ static void validate_whole_window( struct window *win )
+ {
+-    set_update_region( win, NULL );
++    set_update_region( win, NULL, 1 );
+ 
+     if (win->paint_flags & PAINT_INTERNAL)
+     {
+@@ -1690,7 +1697,7 @@ static void validate_parents( struct window *child )
+             offset_region( child->update_region, offset_x, offset_y );
+             if (subtract_region( tmp, win->update_region, child->update_region ))
+             {
+-                set_update_region( win, tmp );
++                set_update_region( win, tmp, 1 );
+                 tmp = NULL;
+             }
+             /* restore child coords */
+@@ -1702,7 +1709,8 @@ static void validate_parents( struct window *child )
+ 
+ 
+ /* add/subtract a region (in client coordinates) to the update region of the window */
+-static void redraw_window( struct window *win, struct region *region, unsigned int flags, int nested )
++static void redraw_window( struct window *win, struct region *region, unsigned int flags, int nested,
++                           int invalidate_full_window )
+ {
+     struct region *child_rgn, *tmp;
+     struct window *child;
+@@ -1713,6 +1721,11 @@ static void redraw_window( struct window *win, struct region *region, unsigned i
+         if (!(tmp = crop_region_to_win_rect( win, region, frame ))) return;
+ 
+         if (!add_update_region( win, tmp )) return;
++        if (invalidate_full_window && win->update_region)
++        {
++            if (frame) win->is_update_region_full_frame = 1;
++            else       win->is_update_region_full_client = 1;
++        }
+ 
+         if (flags & RDW_FRAME) win->paint_flags |= PAINT_NONCLIENT;
+         if (flags & RDW_ERASE) win->paint_flags |= PAINT_ERASE;
+@@ -1721,7 +1734,7 @@ static void redraw_window( struct window *win, struct region *region, unsigned i
+     {
+         if (!region && (flags & RDW_NOFRAME))  /* shortcut: validate everything */
+         {
+-            set_update_region( win, NULL );
++            set_update_region( win, NULL, 1 );
+         }
+         else if (win->update_region)
+         {
+@@ -1733,7 +1746,11 @@ static void redraw_window( struct window *win, struct region *region, unsigned i
+                     free_region( tmp );
+                     return;
+                 }
+-                set_update_region( win, tmp );
++                set_update_region( win, tmp, 1 );
++            }
++            else
++            {
++                win->is_update_region_full_client = win->is_update_region_full_frame = 0;
+             }
+             if (flags & RDW_NOFRAME) validate_non_client( win );
+             if (flags & RDW_NOERASE) win->paint_flags &= ~(PAINT_ERASE | PAINT_DELAYED_ERASE);
+@@ -1775,7 +1792,7 @@ static void redraw_window( struct window *win, struct region *region, unsigned i
+             if (rect_in_region( child_rgn, &child->window_rect ))
+             {
+                 offset_region( child_rgn, -child->client_rect.left, -child->client_rect.top );
+-                redraw_window( child, child_rgn, flags, 1 );
++                redraw_window( child, child_rgn, flags, 1, invalidate_full_window );
+             }
+         }
+         free_region( child_rgn );
+@@ -1971,7 +1988,7 @@ static struct region *expose_window( struct window *win, const struct rectangle
+             {
+                 /* make it relative to parent */
+                 offset_region( new_vis_rgn, old_window_rect->left, old_window_rect->top );
+-                redraw_window( win->parent, new_vis_rgn, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN, 0 );
++                redraw_window( win->parent, new_vis_rgn, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN, 0, 0 );
+             }
+         }
+     }
+@@ -2057,6 +2074,11 @@ static void set_window_pos( struct window *win, struct window *previous,
+ 
+     if (win->update_region)
+     {
++        if (win->is_update_region_full_client || win->is_update_region_full_frame)
++        {
++            if (get_window_visible_rect( win, &rect, win->is_update_region_full_frame ))
++                set_region_rect( win->update_region, &rect );
++        }
+         if (get_window_visible_rect( win, &rect, 1 ))
+         {
+             struct region *tmp = create_empty_region();
+@@ -2064,12 +2086,12 @@ static void set_window_pos( struct window *win, struct window *previous,
+             {
+                 set_region_rect( tmp, &rect );
+                 if (intersect_region( tmp, win->update_region, tmp ))
+-                    set_update_region( win, tmp );
++                    set_update_region( win, tmp, 0 );
+                 else
+                     free_region( tmp );
+             }
+         }
+-        else set_update_region( win, NULL ); /* visible rect is empty */
++        else set_update_region( win, NULL, 1 ); /* visible rect is empty */
+     }
+ 
+     /* crop children regions to the new window rect */
+@@ -2151,7 +2173,7 @@ static void set_window_pos( struct window *win, struct window *previous,
+     }
+ 
+     if (exposed_rgn)
+-        redraw_window( win, exposed_rgn, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN, 0 );
++        redraw_window( win, exposed_rgn, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN, 0, 0 );
+ 
+ done:
+     if (old_vis_rgn) free_region( old_vis_rgn );
+@@ -2176,7 +2198,7 @@ static void set_window_region( struct window *win, struct region *region, int re
+     /* expose anything revealed by the change */
+     if (old_vis_rgn && ((exposed_rgn = expose_window( win, &win->window_rect, old_vis_rgn, 0 ))))
+     {
+-        redraw_window( win, exposed_rgn, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN, 0 );
++        redraw_window( win, exposed_rgn, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN, 0, 0 );
+         free_region( exposed_rgn );
+     }
+ 
+@@ -3246,7 +3268,7 @@ DECL_HANDLER(redraw_window)
+         }
+     }
+ 
+-    redraw_window( win, region, flags, 0 );
++    redraw_window( win, region, flags, 0, !region );
+     if (region) free_region( region );
+ }
+ 
+@@ -3425,7 +3447,7 @@ DECL_HANDLER(set_window_layered_info)
+         win->layered_flags = req->flags;
+         win->is_layered    = 1;
+         /* repaint since we know now it's not going to use UpdateLayeredWindow */
+-        if (!was_layered) redraw_window( win, 0, RDW_ALLCHILDREN | RDW_INVALIDATE | RDW_ERASE | RDW_FRAME, 0 );
++        if (!was_layered) redraw_window( win, 0, RDW_ALLCHILDREN | RDW_INVALIDATE | RDW_ERASE | RDW_FRAME, 0, 0 );
+     }
+     else set_win32_error( ERROR_INVALID_WINDOW_HANDLE );
+ }

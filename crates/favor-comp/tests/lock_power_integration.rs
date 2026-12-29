@@ -559,6 +559,111 @@ fn lock_screen_password_after_a_layout_switch_with_shift_down() {
     }
 }
 
+/// One press of the power button locks and darkens a phone, two quick ones open the camera.
+#[test]
+fn two_presses_of_the_power_button_ask_for_the_camera() {
+    let mut h = Harness::new("power-twice", Some("1212"), true);
+    h.state.set_tablet_mode(true);
+    let wait = |h: &mut Harness, ms: u64| {
+        let end = std::time::Instant::now() + Duration::from_millis(ms);
+        while std::time::Instant::now() < end {
+            let _ = h.evloop.dispatch(Some(Duration::from_millis(5)), &mut h.state);
+        }
+    };
+    wait(&mut h, 400);
+    h.press_key(KEY_POWER);
+    h.press_key(KEY_POWER);
+    wait(&mut h, 400);
+    assert!(!h.state.is_session_locked() && !h.state.builtin_shell.is_power_menu_open());
+    // Not quick enough, or once: the screen rests.
+    h.press_key(KEY_POWER);
+    assert!(!h.state.is_session_locked(), "there is time for the second press");
+    wait(&mut h, 400);
+    assert!(h.state.is_session_locked());
+    let stage = |h: &Harness| h.state.builtin_shell.lock_screen().unwrap().unlock_stage();
+    assert!(stage(&h) < 0.5);
+    // Behind the lock screen the way in opens first. The first press wakes the screen.
+    h.press_key(KEY_POWER);
+    h.press_key(KEY_POWER);
+    wait(&mut h, 400);
+    assert!(h.state.is_session_locked() && stage(&h) > 0.5);
+    h.state.unlock_builtin_session();
+    // Turned off: the screen rests at once.
+    h.state.wm.settings.desktop.power_camera = false;
+    wait(&mut h, 400);
+    h.press_key(KEY_POWER);
+    assert!(h.state.is_session_locked());
+}
+
+/// The buttons at the edge of a phone: alone and held, and the power button together with each.
+#[test]
+fn the_buttons_at_the_edge_work_together() {
+    use favor_config::{Hush, Ring};
+    const KEY_VOLUME_DOWN: u32 = 114;
+    const KEY_VOLUME_UP: u32 = 115;
+    let mut h = Harness::new("side-keys", Some("1212"), true);
+    h.state.set_tablet_mode(true);
+    h.state.wm.settings.audio.system_sounds_enabled = false;
+    let wait = |h: &mut Harness, ms: u64| {
+        let end = std::time::Instant::now() + Duration::from_millis(ms);
+        while std::time::Instant::now() < end {
+            let _ = h.evloop.dispatch(Some(Duration::from_millis(5)), &mut h.state);
+        }
+    };
+    let name = h.output.name();
+    let volume = |h: &Harness| h.state.builtin_shell.system_status().volume;
+    let calm = |h: &Harness| !h.state.is_session_locked() && !h.state.builtin_shell.is_power_menu_open();
+    wait(&mut h, 400);
+    h.press_key(KEY_VOLUME_DOWN);
+    h.press_key(KEY_VOLUME_DOWN);
+    h.press_key(KEY_VOLUME_DOWN);
+    let low = volume(&h);
+    h.press_key(KEY_VOLUME_UP);
+    assert_eq!(volume(&h), low + 5.0, "a short press steps at once");
+    h.press_key(KEY_VOLUME_DOWN);
+    h.key(KEY_VOLUME_UP, KeyState::Pressed);
+    wait(&mut h, 700);
+    assert!(volume(&h) >= low + 15.0, "it goes on while it is held");
+    h.key(KEY_VOLUME_UP, KeyState::Released);
+    let was = volume(&h);
+    wait(&mut h, 300);
+    assert_eq!(volume(&h), was);
+
+    // With the power button, whichever is first: quieter takes a picture.
+    for keys in [[KEY_POWER, KEY_VOLUME_DOWN], [KEY_VOLUME_DOWN, KEY_POWER]] {
+        assert!(!h.state.screenshots.has_pending_for_output(&name));
+        h.key(keys[0], KeyState::Pressed);
+        wait(&mut h, 40);
+        h.key(keys[1], KeyState::Pressed);
+        assert!(h.state.screenshots.has_pending_for_output(&name), "{keys:?}");
+        wait(&mut h, 900);
+        h.key(keys[0], KeyState::Released);
+        h.key(keys[1], KeyState::Released);
+        wait(&mut h, 400);
+        assert!(calm(&h) && volume(&h) == was, "{keys:?}");
+        h.state.screenshots = Default::default();
+    }
+
+    // Louder stops the ringing, if that is wanted; otherwise it is a step and the button rests.
+    for (hush, ring) in [(Hush::Vibrate, Ring::Vibrate), (Hush::Mute, Ring::Silent)] {
+        h.state.wm.settings.audio.ring = Ring::Sound;
+        h.state.wm.settings.audio.hush = hush;
+        h.key(KEY_VOLUME_UP, KeyState::Pressed);
+        h.key(KEY_POWER, KeyState::Pressed);
+        assert_eq!(h.state.wm.settings.audio.ring, ring);
+        h.key(KEY_POWER, KeyState::Released);
+        h.key(KEY_VOLUME_UP, KeyState::Released);
+        wait(&mut h, 400);
+        assert!(calm(&h) && volume(&h) == was);
+    }
+    h.state.wm.settings.audio.hush = Hush::Off;
+    h.key(KEY_POWER, KeyState::Pressed);
+    h.press_key(KEY_VOLUME_UP);
+    h.key(KEY_POWER, KeyState::Released);
+    wait(&mut h, 400);
+    assert!(h.state.is_session_locked() && volume(&h) == was + 5.0);
+}
+
 #[test]
 fn power_menu_xf86_power_escape_and_all_actions() {
     let mut h = Harness::new("power-menu", Some("1212"), true);
@@ -638,6 +743,29 @@ fn power_menu_xf86_power_escape_and_all_actions() {
     assert!(got.contains(&PowerAction::Logout));
     assert!(got.contains(&PowerAction::Restart));
     assert!(got.contains(&PowerAction::Shutdown));
+}
+
+/// "Lockdown" of the power menu in touch mode: nothing of the person's on the locked screen.
+#[test]
+fn lockdown_hides_the_notes_until_the_password() {
+    let mut h = Harness::new("lockdown", Some("1212"), true);
+    h.state.set_tablet_mode(true);
+    h.state.wm.settings.notifications.lock_screen = favor_config::LockNotes::Full;
+    let down = |h: &Harness| h.state.builtin_shell.lock_screen().unwrap().is_locked_down();
+    let notes = |h: &Harness| h.state.builtin_shell.lock_screen().unwrap().shown_notes().len();
+    h.state.lock_builtin_session();
+    h.state.missed_call("+380440000002".into(), Some("Anna".into()), 1_765_090_801);
+    assert!(notes(&h) == 1 && !down(&h));
+    h.state.open_power_menu();
+    h.state.builtin_shell.power_menu().unwrap().invoke_action(PowerAction::Lockdown);
+    h.state.drain_shell_actions();
+    assert!(h.state.is_session_locked() && down(&h) && notes(&h) == 0);
+    h.state.missed_call("+380440000003".into(), None, 1_765_090_802);
+    h.state.lock_builtin_session();
+    assert!(down(&h) && notes(&h) == 0);
+    h.state.unlock_builtin_session();
+    h.state.lock_builtin_session();
+    assert!(!down(&h));
 }
 
 #[test]

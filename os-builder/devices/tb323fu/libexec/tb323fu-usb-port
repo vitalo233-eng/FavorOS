@@ -13,6 +13,8 @@
 # restarts the UDC stays "not attached" although ucsi has the role at device
 # and a PC is on the port; a none -> device toggle brings it up. The
 # state is logged first so the cause can be traced.
+# The common image has this rule too: elsewhere the pin is something else's.
+tr '\0' '\n' < /proc/device-tree/compatible | grep -qx lenovo,baldur || exit 0
 role=/sys/class/usb_role/a600000.usb-role-switch/role
 chip=$(gpiodetect 2>/dev/null | awk '/\[f100000\.pinctrl\]/ {print $1; exit}')
 [ -n "$chip" ] || { logger -t tb323fu-usb-port "no f100000.pinctrl gpiochip (gpiodetect missing?): USB-C routing skipped"; exit 0; }

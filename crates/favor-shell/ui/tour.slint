@@ -2,7 +2,7 @@
 // repeats it on the real screen and the card goes on by itself.
 import { Theme, Icons } from "@favor";
 
-export enum TourStep { home, menu, recents, back, switch, shade, hold, done }
+export enum TourStep { home, menu, recents, back, switch, shade, hold, done, pin }
 
 component Dot inherits Rectangle {
     in property <float> press;
@@ -136,7 +136,7 @@ component Tablet inherits Rectangle {
             height: 18px;
             y: parent.height - self.height - 4px;
             border-radius: 6px;
-            background: #0B1222B0;
+            background: Theme.glass-dark.with-alpha(0.69);
             for c[i] in [#F59E0B, #22C55E, #38BDF8, #F472B6]: Rectangle {
                 x: 7px + i * 20px;
                 y: 3px;
@@ -244,6 +244,10 @@ export component TourWindow inherits Window {
     in property <length> room: 540px;
     property <bool> narrow: root.room < 600px;
     callback skip();
+    callback decline();
+    // Not a lesson: a question about the program in front.
+    property <bool> asks: root.step == TourStep.pin;
+    property <bool> small: root.narrow || root.asks;
 
     width: 540px;
     height: 292px;
@@ -256,11 +260,13 @@ export component TourWindow inherits Window {
 
     card := Rectangle {
         x: (parent.width - self.width) / 2;
-        y: (root.narrow ? 10px : 24px) + 26px * (1.0 - root.show);
+        y: (root.small ? 10px : 24px) + 26px * (1.0 - root.show);
         width: root.narrow ? root.room - 24px : 480px;
-        height: root.narrow ? 262px : 232px;
-        property <length> pic-w: root.narrow ? 104px : 200px;
-        property <length> pic-h: root.narrow ? 176px : 138px;
+        height: root.narrow ? 262px : root.asks ? 250px : 232px;
+        // The words of the question are long: on a phone they get the whole card.
+        property <bool> bare: root.asks && root.narrow;
+        property <length> pic-w: self.bare ? -20px : root.asks ? 88px : root.narrow ? 104px : 200px;
+        property <length> pic-h: root.asks ? 162px : root.narrow ? 176px : 138px;
         opacity: clamp(root.show, 0.0, 1.0);
         border-radius: 24px;
         background: Theme.dark ? #0D1426F0 : #FBFCFFF2;
@@ -273,7 +279,7 @@ export component TourWindow inherits Window {
 
         property <float> there: root.turning ? 0.0 : 1.0;
         animate there { duration: Theme.animations ? 160ms : 0ms; easing: ease-in-out; }
-        if root.step != TourStep.done: Tablet { opacity: card.there; x: 20px; y: 22px; width: card.pic-w; height: card.pic-h; step: root.step; t: root.t; }
+        if root.step != TourStep.done && !card.bare: Tablet { opacity: card.there; x: 20px; y: 22px; width: card.pic-w; height: card.pic-h; step: root.asks ? TourStep.recents : root.step; t: root.t; }
         if root.step == TourStep.done: Rectangle {
             x: 20px;
             y: 22px;
@@ -312,7 +318,8 @@ export component TourWindow inherits Window {
             spacing: 8px;
             alignment: center;
             Text {
-                text: root.step == TourStep.home ? @tr("Swipe up from the bottom edge")
+                text: root.asks ? @tr("App is pinned")
+                    : root.step == TourStep.home ? @tr("Swipe up from the bottom edge")
                     : root.step == TourStep.menu ? @tr("Swipe up from the dock")
                     : root.step == TourStep.recents ? @tr("Swipe up and hold")
                     : root.step == TourStep.back ? @tr("Swipe in from the left or right edge")
@@ -326,7 +333,8 @@ export component TourWindow inherits Window {
                 wrap: word-wrap;
             }
             Text {
-                text: root.step == TourStep.menu ? @tr("All programs come up after the finger. Over a program, a short swipe from the edge brings the dock.")
+                text: root.asks ? @tr("This keeps it in view until you unpin. Swipe up & hold to unpin.")
+                    : root.step == TourStep.menu ? @tr("All programs come up after the finger. Over a program, a short swipe from the edge brings the dock.")
                     : root.step == TourStep.home ? @tr("This leads to the desktop. The program stays open in the dock.")
                     : root.step == TourStep.recents ? @tr("All open programs are shown. A card swiped up closes its program.")
                     : root.step == TourStep.back ? @tr("This is “back”: to the page before or out of what is open.")
@@ -335,7 +343,13 @@ export component TourWindow inherits Window {
                     : root.step == TourStep.hold ? @tr("Its menu opens. Keep moving, and the icon comes along.")
                     : @tr("The mouse does the same: press the left button and drag. Settings show the gestures again.");
                 color: Theme.text-dim;
-                font-size: Theme.font-m;
+                font-size: root.asks ? Theme.font-s : Theme.font-m;
+                wrap: word-wrap;
+            }
+            if root.asks: Text {
+                text: @tr("Personal data may be accessible (such as contacts and email content).") + "\n" + @tr("Pinned app may open other apps.");
+                color: Theme.text-dim;
+                font-size: Theme.font-xs;
                 wrap: word-wrap;
             }
         }
@@ -357,14 +371,21 @@ export component TourWindow inherits Window {
                 }
             }
             Rectangle { horizontal-stretch: 1; }
+            if root.asks: Rectangle {
+                width: max(110px, no.preferred-width + 36px);
+                border-radius: 20px;
+                background: tn.pressed ? Theme.text-dim.transparentize(0.6) : tn.has-hover ? Theme.text-dim.transparentize(0.72) : Theme.text-dim.transparentize(0.84);
+                no := Text { text: @tr("No thanks"); color: Theme.text; font-size: Theme.font-m; font-weight: 600; }
+                tn := TouchArea { mouse-cursor: pointer; clicked => { root.decline(); } }
+            }
             Rectangle {
                 width: max(110px, label.preferred-width + 36px);
                 border-radius: 20px;
-                background: root.step == TourStep.done ? Theme.accent : ta.pressed ? Theme.text-dim.transparentize(0.6) : ta.has-hover ? Theme.text-dim.transparentize(0.72) : Theme.text-dim.transparentize(0.84);
+                background: root.step == TourStep.done || root.asks ? Theme.accent : ta.pressed ? Theme.text-dim.transparentize(0.6) : ta.has-hover ? Theme.text-dim.transparentize(0.72) : Theme.text-dim.transparentize(0.84);
                 animate background { duration: Theme.fast; }
                 label := Text {
-                    text: root.step == TourStep.done ? @tr("Done") : @tr("Skip");
-                    color: root.step == TourStep.done ? #FFFFFF : Theme.text;
+                    text: root.asks ? @tr("Got it") : root.step == TourStep.done ? @tr("Done") : @tr("Skip");
+                    color: root.step == TourStep.done || root.asks ? #FFFFFF : Theme.text;
                     font-size: Theme.font-m;
                     font-weight: 600;
                 }

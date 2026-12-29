@@ -36,6 +36,11 @@ static void drawIcon(QPainter &p, const QString &id, const QColor &c)
         p.drawPolyline(QPolygonF({{5, 8}, {5, 5}, {19, 5}, {19, 8}}));
         p.drawLine(QPointF(12, 5), QPointF(12, 19));
         p.drawLine(QPointF(9.5, 19), QPointF(14.5, 19));
+    } else if (id == QLatin1String("subtitles")) {
+        p.drawRoundedRect(QRectF(3, 5, 18, 14), 2.5, 2.5);
+        p.drawLine(QPointF(6.5, 12.2), QPointF(10.5, 12.2));
+        p.drawLine(QPointF(13.5, 12.2), QPointF(17.5, 12.2));
+        p.drawLine(QPointF(6.5, 15.4), QPointF(14.5, 15.4));
     } else if (id == QLatin1String("mixer")) {
         for (int i = 0; i < 3; ++i) {
             const double x = 5 + i * 7, y = i == 1 ? 8 : 15;

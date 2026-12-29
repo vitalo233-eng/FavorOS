@@ -6,7 +6,6 @@
 use std::collections::VecDeque;
 use std::ffi::CString;
 use std::fs::{self, File};
-use std::io::BufWriter;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -14,7 +13,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use mp4::{AvcConfig, Bytes, FourCC, MediaConfig, Mp4Config, Mp4Sample, Mp4Writer, TrackConfig, TrackType};
+use film_file::{Mp4, TICKS};
 use openh264::encoder::{
     BitRate, Complexity, Encoder, EncoderConfig, FrameRate, FrameType, IntraFramePeriod,
     RateControlMode, SpsPpsStrategy, UsageType, VuiConfig,
@@ -22,7 +21,10 @@ use openh264::encoder::{
 use openh264::formats::YUVSlices;
 use openh264::{OpenH264API, Timestamp};
 
+pub mod film_file;
 pub mod replay;
+pub mod sound;
+use sound::{Packets, Sound, PACKET};
 pub use replay::{ReplayClipSummary, ReplayConfig, ReplayRecorder};
 
 /// Default bounded frame queue capacity (drops frames when full instead of stalling compositor).
@@ -46,6 +48,8 @@ pub struct RecordConfig {
     pub bitrate_bps: Option<u32>,
     pub queue_capacity: usize,
     pub min_free_bytes: u64,
+    pub microphone: bool,
+    pub device_audio: bool,
 }
 
 impl RecordConfig {
@@ -58,6 +62,8 @@ impl RecordConfig {
             bitrate_bps: None,
             queue_capacity: DEFAULT_QUEUE_CAPACITY,
             min_free_bytes: DEFAULT_MIN_FREE_BYTES,
+            microphone: false,
+            device_audio: false,
         }
     }
 }
@@ -557,13 +563,6 @@ impl ScreenRecorder {
             }
         }
 
-        let file = File::create(&config.output_path).map_err(|e| {
-            format!(
-                "failed to create recording file {}: {e}",
-                config.output_path.display()
-            )
-        })?;
-
         let bitrate = config.bitrate_bps.unwrap_or_else(|| {
             let pixels_per_sec = u64::from(width) * u64::from(height) * u64::from(fps);
             ((pixels_per_sec / 12) as u32).clamp(1_500_000, 12_000_000)
@@ -587,19 +586,12 @@ impl ScreenRecorder {
         let encoder = Encoder::with_api_config(OpenH264API::from_source(), enc_cfg)
             .map_err(|e| format!("failed to initialize OpenH264 encoder: {e}"))?;
 
-        let mp4_config = Mp4Config {
-            major_brand: FourCC::from(*b"isom"),
-            minor_version: 512,
-            compatible_brands: vec![
-                FourCC::from(*b"isom"),
-                FourCC::from(*b"iso2"),
-                FourCC::from(*b"avc1"),
-                FourCC::from(*b"mp41"),
-            ],
-            timescale: 1000,
-        };
-        let writer = Mp4Writer::write_start(BufWriter::new(file), &mp4_config)
-            .map_err(|e| format!("failed to initialize MP4 writer: {e}"))?;
+        // A screen without sound is better than none.
+        let sound = (config.microphone || config.device_audio)
+            .then(|| Sound::start(config.microphone, config.device_audio, "Production"))
+            .and_then(|s| s.map_err(|e| eprintln!("favor-record: sound: {e}")).ok());
+        let film = Mp4::create(&config.output_path, (width, height), 2, sound.as_ref().map_or(0, |s| s.lead))
+            .map_err(|e| format!("failed to create recording file {}: {e}", config.output_path.display()))?;
 
         let queue = Arc::new(FrameQueue::new(config.queue_capacity));
         let shared = Arc::new(SharedState {
@@ -623,7 +615,8 @@ impl ScreenRecorder {
                     fps,
                     min_free,
                     encoder,
-                    writer,
+                    film,
+                    sound,
                     worker_queue,
                     worker_shared,
                 )
@@ -723,12 +716,6 @@ impl Drop for ScreenRecorder {
     }
 }
 
-struct PendingEncodedFrame {
-    avcc_bytes: Vec<u8>,
-    is_sync: bool,
-    pts_ms: u64,
-}
-
 #[allow(clippy::too_many_arguments)]
 fn run_encoder_loop(
     path: PathBuf,
@@ -737,7 +724,8 @@ fn run_encoder_loop(
     fps: u32,
     min_free_bytes: u64,
     mut encoder: Encoder,
-    mut writer: Mp4Writer<BufWriter<File>>,
+    mut film: Mp4,
+    sound: Option<Sound>,
     queue: Arc<FrameQueue>,
     shared: Arc<SharedState>,
 ) -> RecordingSummary {
@@ -749,11 +737,8 @@ fn run_encoder_loop(
 
     let default_dur_ms = (1000 / u64::from(fps.max(1))).max(1) as u32;
     let mut first_ts: Option<Duration> = None;
-    let mut track_added = false;
-    let mut sps_bytes: Option<Vec<u8>> = None;
-    let mut pps_bytes: Option<Vec<u8>> = None;
-    let mut pending_sample: Option<PendingEncodedFrame> = None;
-    let mut last_written_pts_ms: u64 = 0;
+    let packets = sound.as_ref().map(|s| s.packets.clone());
+    let mut last_ms: u64 = 0;
     let mut frames_written: u64 = 0;
     let mut stop_reason = StopReason::UserRequested;
 
@@ -775,6 +760,9 @@ fn run_encoder_loop(
             Some(t0) => frame.timestamp.saturating_sub(t0).as_millis() as u64,
             None => {
                 first_ts = Some(frame.timestamp);
+                if let Some(s) = &sound {
+                    s.begin();
+                }
                 0
             }
         };
@@ -808,131 +796,23 @@ fn run_encoder_loop(
             continue;
         }
 
-        let mut is_sync = matches!(bitstream.frame_type(), FrameType::IDR);
-        let mut avcc = Vec::new();
-        for l_idx in 0..bitstream.num_layers() {
-            let Some(layer) = bitstream.layer(l_idx) else {
-                continue;
-            };
-            for n_idx in 0..layer.nal_count() {
-                let Some(raw_nal) = layer.nal_unit(n_idx) else {
-                    continue;
-                };
-                let nal = strip_annex_b_start_code(raw_nal);
-                if nal.is_empty() {
-                    continue;
-                }
-                let nal_type = nal[0] & 0x1F;
-                match nal_type {
-                    7 => {
-                        if sps_bytes.is_none() && nal.len() >= 4 {
-                            sps_bytes = Some(nal.to_vec());
-                        }
-                    }
-                    8 => {
-                        if pps_bytes.is_none() {
-                            pps_bytes = Some(nal.to_vec());
-                        }
-                    }
-                    _ => {
-                        if nal_type == 5 {
-                            is_sync = true;
-                        }
-                        if let Ok(len_u32) = u32::try_from(nal.len()) {
-                            avcc.extend_from_slice(&len_u32.to_be_bytes());
-                            avcc.extend_from_slice(nal);
-                        }
-                    }
-                }
-            }
+        let ms = if frames_written == 0 { rel_ms } else { rel_ms.max(last_ms + 1) };
+        if let Err(err) = film
+            .picture(&bitstream.to_vec(), ms * u64::from(TICKS) / 1000)
+            .and_then(|()| write_sound(&mut film, packets.as_ref()))
+        {
+            stop_reason = classify_write_error(&err);
+            break;
         }
-
-        if avcc.is_empty() {
-            continue;
-        }
-
-        if !track_added {
-            let (Some(sps), Some(pps)) = (sps_bytes.as_ref(), pps_bytes.as_ref()) else {
-                continue;
-            };
-            let track_cfg = TrackConfig {
-                track_type: TrackType::Video,
-                timescale: 1000,
-                language: String::from("und"),
-                media_conf: MediaConfig::AvcConfig(AvcConfig {
-                    width: width as u16,
-                    height: height as u16,
-                    seq_param_set: sps.clone(),
-                    pic_param_set: pps.clone(),
-                }),
-            };
-            if let Err(err) = writer.add_track(&track_cfg) {
-                stop_reason = StopReason::Error(format!("failed to add MP4 video track: {err}"));
-                break;
-            }
-            track_added = true;
-        }
-
-        let current_pts = if frames_written == 0 && pending_sample.is_none() {
-            0
-        } else {
-            let prev_pts = pending_sample
-                .as_ref()
-                .map(|p| p.pts_ms)
-                .unwrap_or(last_written_pts_ms);
-            rel_ms.max(prev_pts.saturating_add(1))
-        };
-
-        if let Some(prev) = pending_sample.take() {
-            let dur = current_pts
-                .saturating_sub(prev.pts_ms)
-                .clamp(1, 5_000) as u32;
-            let sample = Mp4Sample {
-                start_time: prev.pts_ms,
-                duration: dur,
-                rendering_offset: 0,
-                is_sync: prev.is_sync,
-                bytes: Bytes::from(prev.avcc_bytes),
-            };
-            if let Err(err) = writer.write_sample(1, &sample) {
-                stop_reason = classify_write_error(&err);
-                break;
-            }
-            last_written_pts_ms = prev.pts_ms.saturating_add(u64::from(dur));
-            frames_written = frames_written.saturating_add(1);
-            shared.frames_written.store(frames_written, Ordering::Relaxed);
-        }
-
-        pending_sample = Some(PendingEncodedFrame {
-            avcc_bytes: avcc,
-            is_sync,
-            pts_ms: current_pts,
-        });
+        last_ms = ms;
+        frames_written = film.pictures() as u64;
+        shared.frames_written.store(frames_written, Ordering::Relaxed);
     }
 
-    // Flush the final pending frame with a nominal frame duration.
-    if track_added {
-        if let Some(last) = pending_sample.take() {
-            let sample = Mp4Sample {
-                start_time: last.pts_ms,
-                duration: default_dur_ms,
-                rendering_offset: 0,
-                is_sync: last.is_sync,
-                bytes: Bytes::from(last.avcc_bytes),
-            };
-            if let Err(err) = writer.write_sample(1, &sample) {
-                if matches!(stop_reason, StopReason::UserRequested) {
-                    stop_reason = classify_write_error(&err);
-                }
-            } else {
-                last_written_pts_ms = last.pts_ms.saturating_add(u64::from(default_dur_ms));
-                frames_written = frames_written.saturating_add(1);
-                shared.frames_written.store(frames_written, Ordering::Relaxed);
-            }
-        }
-    }
-
-    if let Err(err) = writer.write_end() {
+    // The last of the sound comes when it is stopped.
+    drop(sound);
+    let ended = write_sound(&mut film, packets.as_ref()).and_then(|()| if frames_written > 0 { film.end() } else { Ok(()) });
+    if let Err(err) = ended {
         if matches!(stop_reason, StopReason::UserRequested) {
             stop_reason = classify_write_error(&err);
         }
@@ -950,7 +830,7 @@ fn run_encoder_loop(
         height,
         frames_written,
         frames_dropped: queue.dropped_count(),
-        duration: Duration::from_millis(last_written_pts_ms),
+        duration: Duration::from_millis(if frames_written > 0 { last_ms + u64::from(default_dur_ms) } else { 0 }),
         reason: stop_reason,
     }
 }
@@ -1005,11 +885,17 @@ pub fn inspect_mp4_file(path: &Path) -> Result<Mp4Info, String> {
     })
 }
 
-fn classify_write_error(err: &mp4::Error) -> StopReason {
-    if let mp4::Error::IoError(io_err) = err {
-        if io_err.raw_os_error() == Some(libc::ENOSPC) {
-            return StopReason::LowDiskSpace;
-        }
+fn write_sound(film: &mut Mp4, packets: Option<&Packets>) -> std::io::Result<()> {
+    let Some(packets) = packets else { return Ok(()) };
+    for p in std::mem::take(&mut *packets.lock().unwrap()) {
+        film.sound(&p, PACKET)?;
+    }
+    Ok(())
+}
+
+fn classify_write_error(err: &std::io::Error) -> StopReason {
+    if err.raw_os_error() == Some(libc::ENOSPC) {
+        return StopReason::LowDiskSpace;
     }
     StopReason::Error(format!("MP4 write failed: {err}"))
 }
@@ -1017,8 +903,25 @@ fn classify_write_error(err: &mp4::Error) -> StopReason {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mp4::{MediaType, Mp4Reader};
+    use mp4::{MediaType, Mp4Reader, TrackType};
     use std::io::BufReader;
+
+    /// By hand, where PipeWire is: `FAVOR_FILM=/tmp/a.mp4`, both sources.
+    #[test]
+    #[ignore = "needs PipeWire"]
+    fn a_film_with_sound() {
+        let path = PathBuf::from(std::env::var("FAVOR_FILM").expect("FAVOR_FILM"));
+        let mut c = RecordConfig::new(path, 320, 180, 30);
+        (c.microphone, c.device_audio) = (true, true);
+        let r = ScreenRecorder::start(c).unwrap();
+        for i in 0..150u32 {
+            let px = [(i * 3 % 255) as u8, 90, 160, 255].repeat(320 * 180);
+            r.push_rgba_frame(320, 180, px, std::time::Duration::from_millis(u64::from(i) * 1000 / 30));
+            std::thread::sleep(std::time::Duration::from_millis(33));
+        }
+        let s = r.stop().unwrap();
+        assert!(s.frames_written > 120, "{}", s.frames_written);
+    }
 
     #[test]
     fn rgba_to_i420_converts_primaries_and_neutral_grays() {

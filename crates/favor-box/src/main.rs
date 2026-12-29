@@ -2832,10 +2832,8 @@ fn is_removal(cmd: &str, args: &[String]) -> bool {
     })
 }
 
-fn remove_app(b: &str, stem: &str) -> i32 {
-    if !exists(b) {
-        return 1;
-    }
+/// The package a menu entry of a box belongs to.
+fn owner_of(b: &str, stem: &str) -> Option<String> {
     let file = format!("/usr/share/applications/{stem}.desktop");
     let owner: &[&str] = match b {
         "arch" => &["pacman", "-Qqo"],
@@ -2844,10 +2842,48 @@ fn remove_app(b: &str, stem: &str) -> i32 {
     };
     let mut argv: Vec<&str> = owner.to_vec();
     argv.push(&file);
-    let Ok(out) = enter_cmd(b, &argv).stderr(Stdio::null()).output() else { return 1 };
+    let out = enter_cmd(b, &argv).stderr(Stdio::null()).output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
     // dpkg -S prints "pkg: /path", the others just the name.
-    let Some(pkg) = text.lines().next().map(|l| l.split(':').next().unwrap_or(l).trim().to_string()).filter(|p| !p.is_empty()) else {
+    text.lines().next().map(|l| l.split(':').next().unwrap_or(l).trim().to_string()).filter(|p| !p.is_empty())
+}
+
+/// `version<TAB>bytes` of the package behind a menu entry, for its page in Settings.
+fn app_info(b: &str, stem: &str) -> i32 {
+    if !exists(b) {
+        return 1;
+    }
+    let Some(pkg) = owner_of(b, stem) else { return 1 };
+    let ask: Vec<&str> = match b {
+        "arch" => vec!["env", "LC_ALL=C", "pacman", "-Qi", &pkg],
+        "fedora" => vec!["rpm", "-q", "--qf", "%{VERSION}\\t%{SIZE}\\n", &pkg],
+        _ => vec!["dpkg-query", "-W", "-f", "${Version}\\t${Installed-Size}\\n", &pkg],
+    };
+    let Ok(out) = enter_cmd(b, &ask).stderr(Stdio::null()).output() else { return 1 };
+    let Some((version, size)) = package_size(b, &String::from_utf8_lossy(&out.stdout)) else { return 1 };
+    println!("{version}\t{size}");
+    0
+}
+
+/// Version and bytes from what the package manager said.
+fn package_size(b: &str, text: &str) -> Option<(String, u64)> {
+    if b == "arch" {
+        let field = |k: &str| text.lines().find_map(|l| l.split_once(" : ").filter(|(n, _)| n.trim() == k)).map(|(_, v)| v.trim());
+        let (n, unit) = field("Installed Size")?.split_once(' ')?;
+        let k = ["B", "KiB", "MiB", "GiB"].iter().position(|u| *u == unit)? as u32;
+        return Some((field("Version")?.to_string(), (n.parse::<f64>().ok()? * 1024f64.powi(k as i32)) as u64));
+    }
+    let (version, size) = text.lines().next()?.split_once('\t')?;
+    let size: u64 = size.trim().parse().ok()?;
+    // dpkg counts in KiB.
+    Some((version.to_string(), if b == "fedora" { size } else { size * 1024 }))
+}
+
+fn remove_app(b: &str, stem: &str) -> i32 {
+    if !exists(b) {
+        return 1;
+    }
+    let Some(pkg) = owner_of(b, stem) else {
         eprintln!("{}", pick("программа не принадлежит ни одному пакету", "the program belongs to no package", "програма не належить жодному пакету"));
         return 1;
     };
@@ -3824,6 +3860,10 @@ fn main() {
             (Some(b), Some(stem)) => remove_app(b, stem),
             _ => die("favor-box remove-app <box> <desktop-stem>"),
         },
+        Some("app-info") => match (rest.get(1), rest.get(2)) {
+            (Some(b), Some(stem)) => app_info(b, stem),
+            _ => die("favor-box app-info <box> <desktop-stem>"),
+        },
         Some("sync") => {
             for d in DISTROS {
                 sync_box(d.id, false);
@@ -4262,5 +4302,14 @@ mod removal_tests {
         assert_eq!(args[2], "/usr/local/lib/favoros/xdg-open");
         assert_eq!(args[5], "/usr/bin/xdg-open");
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn sizes_from_the_package_managers() {
+        assert_eq!(package_size("ubuntu", "1:2.4-3\t2000\n"), Some(("1:2.4-3".into(), 2_048_000)));
+        assert_eq!(package_size("fedora", "9.1\t5000\n"), Some(("9.1".into(), 5000)));
+        let arch = "Name            : vlc\nVersion         : 3.0-1\nInstalled Size  : 1.50 MiB\n";
+        assert_eq!(package_size("arch", arch), Some(("3.0-1".into(), 1_572_864)));
+        assert_eq!(package_size("ubuntu", ""), None);
     }
 }

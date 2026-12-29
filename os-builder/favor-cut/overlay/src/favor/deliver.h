@@ -5,6 +5,7 @@
 #include <QTimer>
 #include <QVariantAnimation>
 #include <QWidget>
+#include "living.h"
 
 class QLabel;
 class QLineEdit;
@@ -42,7 +43,7 @@ private:
 };
 
 /** What the film is made for: a card for each kind of file. */
-class FormatCards : public QWidget
+class FormatCards : public Living
 {
     Q_OBJECT
 public:
@@ -76,7 +77,7 @@ private:
 };
 
 /** The films being made and made: progress, time left, and what can be done with each. */
-class RenderQueue : public QWidget
+class RenderQueue : public Living
 {
     Q_OBJECT
 public:
@@ -101,6 +102,8 @@ private:
     };
     QPointer<RenderWidget> m_source;
     QList<Job> m_jobs;
+    QHash<QString, QImage> m_pictures; // the frame the film stood on when it was sent here
+    double m_run = 0;
     QHash<QString, double> m_shown; // progress as drawn: runs after the real one
     QTimer m_tick;
     int m_hoverJob = -1, m_hoverButton = -1;

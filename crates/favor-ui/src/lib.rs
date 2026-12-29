@@ -56,6 +56,13 @@ pub fn apply_language(code: &str) {
     favor_config::i18n::set_lang(code);
     // "en" has no catalogue: selecting it restores the source strings.
     let _ = slint::select_bundled_translation(code);
+    use favor_config::tr;
+    i_slint_backend_winit::set_text_labels([
+        tr!("Вырезать", "Cut", "Вирізати").into(),
+        tr!("Копировать", "Copy", "Копіювати").into(),
+        tr!("Вставить", "Paste", "Вставити").into(),
+        tr!("Выделить всё", "Select all", "Вибрати все").into(),
+    ]);
 }
 
 /// Call first thing in `main`, before any window exists. Picks the Slint renderer:
@@ -96,6 +103,7 @@ pub fn has_hardware_gpu() -> bool {
 /// and the UI language.
 pub fn init_app(app_id: &str, language: &str) {
     let _ = slint::set_xdg_app_id(app_id);
+    i_slint_backend_winit::set_text_feel(favor_config::feel);
     apply_language(language);
 }
 

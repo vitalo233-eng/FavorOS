@@ -4,14 +4,11 @@
 use crate::gl::{Program, Store, Texture, V};
 use crate::hw::m2m;
 use crate::isp::{Isp, Light, Look, View};
-use crate::mp4::{Mp4, RATE, TICKS};
+use favor_record::film_file::{Mp4, TICKS};
+use favor_record::sound::{Packets, Sound, PACKET};
 use crate::photo;
 use crate::session::News;
-use std::ffi::{c_int, c_uchar, c_void, CString};
-use std::io::Read;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -71,8 +68,8 @@ impl Film {
             None => Maker::Hand(Box::new(by_hand(fps, bits)?)),
         };
         let (tx, rx) = sync_channel(4);
-        let sound = Sound::start().map_err(|e| eprintln!("sound: {e}")).ok();
-        let heard = sound.as_ref().map(|s| (s.samples.clone(), s.lead));
+        let sound = Sound::start(true, false, "Camera").map_err(|e| eprintln!("sound: {e}")).ok();
+        let heard = sound.as_ref().map(|s| (s.packets.clone(), s.lead));
         let part = path.with_extension("mp4.part");
         let file = Mp4::create(&part, size, 2, heard.as_ref().map_or(0, |h| h.1)).map_err(|e| format!("{}: {e}", part.display()))?;
         let cover: Arc<Mutex<(Vec<u8>, u32, u32)>> = Arc::default();
@@ -114,9 +111,8 @@ impl Film {
             *self.cover.lock().unwrap() = crate::session::shrink(&isp.gl.read(whole, 0, 0, w, h), w, h, 256);
         }
         let first = *self.first.get_or_insert_with(|| {
-            // Sound from before the first picture belongs to nothing.
             if let Some(s) = &self.sound {
-                s.on.store(true, Ordering::Release);
+                s.begin();
             }
             time
         });
@@ -159,7 +155,7 @@ fn ticks(t: Duration) -> u64 {
     t.as_micros() as u64 * TICKS as u64 / 1_000_000
 }
 
-type Heard = (Arc<Mutex<Vec<Vec<u8>>>>, u16);
+type Heard = (Packets, u16);
 
 fn write(mut file: Mp4, mut maker: Maker, frames: Receiver<(Vec<u8>, Duration)>, sound: Option<Heard>, size: (u32, u32)) -> Result<(), String> {
     let (w, h) = (size.0 as usize, size.1 as usize);
@@ -177,7 +173,7 @@ fn write(mut file: Mp4, mut maker: Maker, frames: Receiver<(Vec<u8>, Duration)>,
         }
         if let Some((s, _)) = &sound {
             for p in std::mem::take(&mut *s.lock().unwrap()) {
-                file.sound(&p, 960).map_err(err)?;
+                file.sound(&p, PACKET).map_err(err)?;
             }
         }
     }
@@ -186,124 +182,10 @@ fn write(mut file: Mp4, mut maker: Maker, frames: Receiver<(Vec<u8>, Duration)>,
     }
     if let Some((s, _)) = &sound {
         for p in std::mem::take(&mut *s.lock().unwrap()) {
-            file.sound(&p, 960).map_err(err)?;
+            file.sound(&p, PACKET).map_err(err)?;
         }
     }
     file.end().map_err(err)
-}
-
-/// The encoder of sound, a library every system has (its interface has not changed in ten years).
-struct Opus {
-    state: *mut c_void,
-    encode: unsafe extern "C" fn(*mut c_void, *const f32, c_int, *mut c_uchar, i32) -> i32,
-    destroy: unsafe extern "C" fn(*mut c_void),
-    lead: u16,
-}
-
-// SAFETY: the state is used by one thread at a time.
-unsafe impl Send for Opus {}
-
-impl Opus {
-    fn new() -> Result<Self, String> {
-        // SAFETY: names and signatures are those of opus.h.
-        unsafe {
-            let lib = libc::dlopen(c"libopus.so.0".as_ptr(), libc::RTLD_NOW);
-            if lib.is_null() {
-                return Err("no libopus".into());
-            }
-            let sym = |n: &str| {
-                let c = CString::new(n).unwrap();
-                let p = libc::dlsym(lib, c.as_ptr());
-                if p.is_null() { Err(format!("libopus has no {n}")) } else { Ok(p) }
-            };
-            type Create = unsafe extern "C" fn(i32, c_int, c_int, *mut c_int) -> *mut c_void;
-            type Ctl = unsafe extern "C" fn(*mut c_void, c_int, ...) -> c_int;
-            let create: Create = std::mem::transmute(sym("opus_encoder_create")?);
-            let ctl: Ctl = std::mem::transmute(sym("opus_encoder_ctl")?);
-            let mut e = 0;
-            const AUDIO: c_int = 2049;
-            let state = create(RATE as i32, 2, AUDIO, &mut e);
-            if state.is_null() || e != 0 {
-                return Err(format!("libopus: {e}"));
-            }
-            const SET_BITRATE: c_int = 4002;
-            const GET_LOOKAHEAD: c_int = 4027;
-            ctl(state, SET_BITRATE, 160_000 as c_int);
-            let mut lead: i32 = 312;
-            ctl(state, GET_LOOKAHEAD, &mut lead as *mut i32);
-            Ok(Self { state, encode: std::mem::transmute(sym("opus_encode_float")?), destroy: std::mem::transmute(sym("opus_encoder_destroy")?), lead: lead as u16 })
-        }
-    }
-
-    /// Twenty milliseconds of both channels.
-    fn packet(&mut self, pcm: &[f32]) -> Option<Vec<u8>> {
-        assert_eq!(pcm.len(), 1920);
-        let mut out = vec![0u8; 4000];
-        // SAFETY: 960 samples of two channels in, room of the given size out.
-        let n = unsafe { (self.encode)(self.state, pcm.as_ptr(), 960, out.as_mut_ptr(), out.len() as i32) };
-        (n > 0).then(|| {
-            out.truncate(n as usize);
-            out
-        })
-    }
-}
-
-impl Drop for Opus {
-    fn drop(&mut self) {
-        // SAFETY: created once, destroyed once.
-        unsafe { (self.destroy)(self.state) }
-    }
-}
-
-/// The microphone, encoded as it comes.
-struct Sound {
-    child: Child,
-    on: Arc<AtomicBool>,
-    samples: Arc<Mutex<Vec<Vec<u8>>>>,
-    lead: u16,
-    reader: Option<std::thread::JoinHandle<()>>,
-}
-
-impl Sound {
-    fn start() -> Result<Self, String> {
-        let mut opus = Opus::new()?;
-        let lead = opus.lead;
-        let mut child = Command::new("pw-cat")
-            .args(["--record", "--raw", "--format", "f32", "--rate", "48000", "--channels", "2", "--latency", "20ms", "--media-role", "Camera", "-"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("pw-cat: {e}"))?;
-        let mut from = child.stdout.take().unwrap();
-        let on = Arc::new(AtomicBool::new(false));
-        let samples = Arc::new(Mutex::new(Vec::new()));
-        let reader = {
-            let (on, samples) = (on.clone(), samples.clone());
-            std::thread::spawn(move || {
-                let mut b = vec![0u8; 1920 * 4];
-                while from.read_exact(&mut b).is_ok() {
-                    if on.load(Ordering::Acquire) {
-                        let pcm: Vec<f32> = b.chunks_exact(4).map(|c| f32::from_ne_bytes(c.try_into().unwrap())).collect();
-                        if let Some(p) = opus.packet(&pcm) {
-                            samples.lock().unwrap().push(p);
-                        }
-                    }
-                }
-            })
-        };
-        Ok(Self { child, on, samples, lead, reader: Some(reader) })
-    }
-}
-
-impl Drop for Sound {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        if let Some(r) = self.reader.take() {
-            let _ = r.join();
-        }
-    }
 }
 
 /// Where the last films lie, for the button that opens them.

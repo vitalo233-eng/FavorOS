@@ -1867,7 +1867,7 @@ dependencies = [
 
 [[package]]
 name = "favor-boot-installer"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "flate2",
  "fontique",
@@ -1924,6 +1924,7 @@ name = "favor-camera"
 version = "0.1.0"
 dependencies = [
  "favor-config",
+ "favor-record",
  "favor-sys",
  "favor-ui",
  "glow 0.16.0",
@@ -2063,6 +2064,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "serde",
+ "serde_json",
  "tempfile",
  "toml 0.8.23",
 ]
@@ -2366,6 +2368,8 @@ name = "favor-media"
 version = "0.1.0"
 dependencies = [
  "favor-config",
+ "favor-fileops",
+ "favor-sysroot",
  "favor-ui",
  "libc",
  "slint",
@@ -2493,6 +2497,7 @@ version = "0.1.0"
 dependencies = [
  "favor-config",
  "favor-ui",
+ "flate2",
  "image",
  "libc",
  "slint",
@@ -2928,6 +2933,7 @@ dependencies = [
 name = "favor-tray"
 version = "0.1.0"
 dependencies = [
+ "favor-config",
  "image",
  "serde",
  "serde_json",
@@ -2941,6 +2947,7 @@ version = "0.1.0"
 dependencies = [
  "favor-config",
  "i-slint-backend-winit",
+ "i-slint-core",
  "image",
  "libc",
  "slint",

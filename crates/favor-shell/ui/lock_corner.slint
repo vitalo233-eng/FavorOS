@@ -1,0 +1,77 @@
+// The shortcuts in the lower corners of the lock screen under a finger, as on Android 17
+// (`KeyguardQuickAffordanceViewBinder`, Copyright The Android Open Source Project, Apache License 2.0).
+import { Theme } from "@favor";
+
+export component LockCorner inherits Rectangle {
+    in property <image> icon;
+    in property <bool> on;
+    in property <color> ink;
+    // A finger has to hold it, so that nothing starts in a pocket; a mouse clicks.
+    in property <bool> holds;
+    callback done();
+    callback too-short();
+    property <bool> held;
+    property <length> from-x;
+    property <length> from-y;
+    property <float> grown: root.held ? 1.5 : 1.0;
+    animate grown { duration: !Theme.animations ? 0ms : root.held ? 400ms : 300ms; easing: ease-in-out; }
+    // Five times to and fro, at rest at every whole number.
+    property <int> shakes;
+    property <float> shake: root.shakes;
+    animate shake { duration: Theme.animations ? 300ms : 0ms; }
+    width: 48px;
+    height: 48px;
+    Rectangle {
+        x: (parent.width - self.width) / 2 + 4px * sin(root.shake * 5 * 360deg);
+        width: 48px * root.grown;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.on ? Theme.accent : root.ink.with-alpha(0.14);
+        border-width: 1px;
+        border-color: root.ink.with-alpha(root.on ? 0 : 0.18);
+        animate background { duration: Theme.normal; }
+        Image {
+            source: root.icon;
+            width: 24px * root.grown;
+            height: self.width;
+            colorize: root.on ? Theme.text-on-accent : root.ink;
+        }
+    }
+    hold := Timer {
+        interval: 400ms;
+        running: root.held;
+        triggered => {
+            root.held = false;
+            root.done();
+        }
+    }
+    ta := TouchArea {
+        // Let go or gone away before its time.
+        property <bool> pending;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                root.from-x = self.mouse-x;
+                root.from-y = self.mouse-y;
+                self.pending = true;
+                root.held = root.holds;
+            } else if e.kind == PointerEventKind.move && self.pending {
+                if abs(self.mouse-x - root.from-x) > 10px || abs(self.mouse-y - root.from-y) > 10px {
+                    self.pending = false;
+                    root.held = false;
+                }
+            } else if e.kind == PointerEventKind.cancel {
+                self.pending = false;
+                root.held = false;
+            } else if e.kind == PointerEventKind.up && self.pending {
+                self.pending = false;
+                if !root.holds {
+                    root.done();
+                } else if root.held {
+                    root.held = false;
+                    root.shakes += 1;
+                    root.too-short();
+                }
+            }
+        }
+    }
+}

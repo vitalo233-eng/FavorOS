@@ -77,6 +77,10 @@ pub struct RemoteState {
     readback: crate::readback::Readback,
     /// Remote help goes on: the host is the one of `start_remote_help`.
     helping: bool,
+    /// The two mice while the administrator may use theirs.
+    pub(crate) hands: Option<crate::hands::Hands>,
+    /// The events handled now are the administrator's.
+    pub(crate) draining: bool,
     /// A phone is the touchpad and the keyboard, or asks for it.
     pub(crate) link: Option<crate::link_input::LinkInput>,
 }
@@ -110,6 +114,8 @@ impl RemoteState {
             last_known_size: (1280, 720),
             readback: Default::default(),
             helping: false,
+            hands: None,
+            draining: false,
             link: None,
         }
     }
@@ -659,7 +665,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let addr = self.enable_remote_ephemeral(token.to_string(), view_only)?;
         info!(%addr, view_only, "Remote help started");
         self.remote.helping = true;
+        if !view_only {
+            self.begin_hands();
+        }
         self.sync_remote_help_ui(if helper.is_empty() { "FavorOS" } else { helper });
+        self.awake_changed();
         Ok(addr)
     }
 
@@ -669,6 +679,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
         info!("Remote help ended");
         self.remote.helping = false;
+        self.end_hands();
         self.remote.host = None;
         self.remote.force_capture = false;
         self.remote.deferred_damage = false;
@@ -676,6 +687,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             self.handle.remove(tok);
         }
         self.sync_remote_help_ui("");
+        self.awake_changed();
         if self.remote.config_path.is_some() {
             self.reload_remote_config();
         }
@@ -772,14 +784,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let base_time_us = Duration::from(self.clock.now()).as_micros() as u64;
 
         let count = events.len();
+        self.remote.draining = true;
         for (idx, ev) in events.into_iter().enumerate() {
             self.inject_remote_event(ev, &output_name, scale, base_time_us.saturating_add((idx as u64) * 1000));
         }
+        self.remote.draining = false;
         count
     }
 
     /// One event from outside, on the primary output, through the way every key and click goes.
-    pub(crate) fn inject_remote(&mut self, ev: RemoteInputEvent) {
+    pub fn inject_remote(&mut self, ev: RemoteInputEvent) {
         let name = self.primary_output().map(|o| o.name()).unwrap_or_default();
         let time_us = Duration::from(self.clock.now()).as_micros() as u64;
         self.inject_remote_event(ev, &name, 1.0, time_us);

@@ -1,0 +1,68 @@
+// Settings → Display: colours of the whole screen for eyes that need it.
+import { PreferencesGroup, SwitchRow, ComboRow, SliderRow, Icons } from "@favor";
+
+export global VisionUi {
+    in-out property <bool> dim;
+    in-out property <float> dim-strength: 50;
+    in-out property <bool> invert;
+    in-out property <bool> correct;
+    // Green, red, blue, all colours.
+    in-out property <int> weak;
+    in-out property <float> correct-strength: 10;
+}
+
+export component VisionGroup inherits VerticalLayout {
+    callback changed();
+    PreferencesGroup {
+        title: @tr("Accessibility");
+        SwitchRow {
+            icon: Icons.brightness-low;
+            title: @tr("Extra dim");
+            subtitle: @tr("Dim screen beyond the minimum brightness");
+            checked <=> VisionUi.dim;
+            toggled => { root.changed(); }
+        }
+        if VisionUi.dim: SliderRow {
+            title: @tr("Intensity");
+            minimum: 25;
+            maximum: 90;
+            value: VisionUi.dim-strength;
+            value-label: round(VisionUi.dim-strength) + "%";
+            slider-width: 240px;
+            changed(v) => { VisionUi.dim-strength = v; root.changed(); }
+        }
+        SwitchRow {
+            icon: Icons.invert;
+            title: @tr("Colour inversion");
+            subtitle: @tr("Color inversion turns light screens dark. It also turns dark screens light.");
+            checked <=> VisionUi.invert;
+            toggled => { root.changed(); }
+        }
+        SwitchRow {
+            icon: Icons.colour-correct;
+            title: @tr("Colour correction");
+            subtitle: [@tr("Red-green, green weak"), @tr("Red-green, red weak"), @tr("Blue-yellow"), @tr("Grayscale")][VisionUi.weak];
+            divider: VisionUi.correct;
+            checked <=> VisionUi.correct;
+            toggled => { root.changed(); }
+        }
+        if VisionUi.correct: ComboRow {
+            title: @tr("Mode");
+            items: [@tr("Red-green, green weak"), @tr("Red-green, red weak"), @tr("Blue-yellow"), @tr("Grayscale")];
+            current <=> VisionUi.weak;
+            popup-width: 260px;
+            divider: VisionUi.weak != 3;
+            selected => { root.changed(); }
+        }
+        if VisionUi.correct && VisionUi.weak != 3: SliderRow {
+            title: @tr("Intensity");
+            minimum: 1;
+            maximum: 10;
+            value: VisionUi.correct-strength;
+            value-label: round(VisionUi.correct-strength * 10) + "%";
+            slider-width: 240px;
+            divider: false;
+            changed(v) => { VisionUi.correct-strength = v; root.changed(); }
+        }
+    }
+}

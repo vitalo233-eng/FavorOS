@@ -95,6 +95,9 @@
 7 days	7 दिन
 <not installed>	<इंस्टॉल नहीं है>
 === PE analysis: {} ===	=== PE विश्लेषण: {} ===
+Programs appear here once they have played something	कुछ चलाने के बाद प्रोग्राम यहाँ दिखते हैं
+Programs in the player	प्लेयर में प्रोग्राम
+Turn off those whose music and video the player should not show	उन्हें बंद करें जिनका संगीत और वीडियो प्लेयर में नहीं दिखना चाहिए
 [Preview] Checking {} selected disks and clearing old metadata...	[पूर्वावलोकन] {} चयनित डिस्क की जाँच की जा रही है और पुराना मेटाडेटा साफ़ किया जा रहा है...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[पूर्वावलोकन] FavorOS 0.5 और प्रोफ़ाइल C:\\Users\\{} परिनियोजित किया जा रहा है (पासवर्ड: {}, ऑटो-लॉगिन: {})
 [Preview] mdadm {}	[पूर्वावलोकन] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	चार्जर हटाया गया
 Charging	चार्ज हो रहा है
 charging	चार्ज हो रहा है
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	चार्जिंग निर्माता द्वारा तय की गई जगह पर जल्दी रुक जाती है। बैटरी कई साल अधिक चलती है।
+Chat	चैट
 Check	जाँचें
 Check again	फिर से जाँचें
 Check and connect missing system libraries to run natively on the host.	होस्ट पर नेटिव रूप से चलाने के लिए अनुपलब्ध सिस्टम लाइब्रेरी जाँचें और जोड़ें।
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	wpa_supplicant त्रुटि: {}
 Wrap	पंक्ति मोड़ें
 Write	लेखन
 write	लिखना
+Write a message…	संदेश लिखें…
 Write a message… Ctrl+Enter sends it	संदेश लिखें… Ctrl+Enter से भेजें
 Write a reply	जवाब लिखें
 Write a tag	टैग लिखें
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	सब कुछ रखें
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	“{}” का स्थानांतरण बीच में रुक गया और तब से फ़ोल्डर बदल गया है। कुछ भी हटाया नहीं गया; प्रतियाँ यहाँ हैं: {}। पूरा करने के लिए: सेटिंग्स → स्टोरेज
 From another computer or an earlier system	किसी दूसरे कंप्यूटर या पिछले सिस्टम से
+Choose another app to use split screen	स्प्लिट स्क्रीन इस्तेमाल करने के लिए, दूसरा ऐप्लिकेशन चुनें
+App info	ऐप्लिकेशन की जानकारी
+Ring	आवाज़ चालू है
+Vibrate	वाइब्रेशन
+Uninstall	अनइंस्टॉल करें
+Item removed	आइटम हटाया गया
+Touch & hold shortcut	शॉर्टकट को दबाकर रखें
+Left shortcut	बायां शॉर्टकट
+Right shortcut	दायां शॉर्टकट
+Show media on lock screen	लॉक स्क्रीन पर मीडिया दिखाने की अनुमति दें
+To quickly resume playback, media player stays open on lock screen	लॉक स्क्रीन पर मीडिया प्लेयर खुला रहता है, ताकि आप मीडिया को तुरंत वहीं से शुरू कर सकें जहां उसे छोड़ा था
+Silent	आवाज़ बंद है
+Calls and notifications will ring ({})	कॉल और सूचनाएं आने पर घंटी बजेगी ({})
+Calls and notifications will be muted	कॉल और सूचनाएं आने पर डिवाइस म्यूट रहेगा
+Calls and notifications will vibrate	कॉल और सूचनाएं आने पर डिवाइस वाइब्रेट होगा
+Video camera	वीडियो कैमरा
+Edit tiles	टाइल में बदलाव करें
+Select tiles to rearrange and resize	वे टाइल चुनें जिन्हें छोटा-बड़ा और व्यवस्थित करना है
+Tap to position tile	टाइल की जगह तय करने के लिए टैप करें
+Reset all tiles?	क्या सभी टाइल रीसेट करनी हैं?
+All Quick Settings tiles will reset to the device’s original settings	क्विक सेटिंग से जुड़ी सभी टाइल, डिवाइस की ओरिजनल सेटिंग पर रीसेट हो जाएंगी
+Connectivity	कनेक्टिविटी
+App permissions	अनुमतियां
+No permissions granted	कोई अनुमति नहीं दी गई
+Show correction suggestions	सुधार सुझाव दिखाएं
+Display suggested words while typing	लिखते समय सुझाए गए शब्‍द दिखाएं
+Auto-correction	अपने-आप सुधार
+Spacebar and punctuation automatically correct mistyped words	Spacebar और विराम चिह्न गलत लिखे गए शब्‍दों को स्‍वचालित रूप से ठीक करते हैं
+Enable gesture typing	जेश्चर टाइपिंग चालू करें
+Input a word by sliding through the letters	अक्षरों से स्लाइड करते हुए शब्द इनपुट करें
+Digital clock	डिजिटल घड़ी
+Analog clock	ऐनालॉग घड़ी
+Touch & hold to move a widget.	किसी विजेट को एक से दूसरी जगह ले जाने के लिए, उसे दबाकर रखें.
+Nothing is playing	कुछ नहीं चल रहा है
+App is pinned	ऐप्लिकेशन पिन किया गया है
+This keeps it in view until you unpin. Swipe up & hold to unpin.	इससे ऐप्लिकेशन की स्क्रीन तब तक दिखती है, जब तक उसे अनपिन नहीं किया जाता. अनपिन करने के लिए ऊपर स्वाइप करें और स्क्रीन दबाकर रखें.
+Personal data may be accessible (such as contacts and email content).	निजी डेटा ऐक्सेस किया जा सकता है, जैसे कि संपर्क और ईमेल का कॉन्टेंट.
+Pinned app may open other apps.	पिन किए गए ऐप्लिकेशन से दूसरे ऐप्लिकेशन भी खोले जा सकते हैं.
+To unpin this app, swipe up & hold	इस ऐप्लिकेशन को अनपिन करने के लिए, ऊपर की ओर स्वाइप करें और स्क्रीन को दबाकर रखें
+Got it	ठीक है
+No thanks	नहीं, रहने दें
+App pinned	ऐप्लिकेशन पिन किया गया
+App unpinned	ऐप्लिकेशन अनपिन किया गया
+Pin	पिन करें
+App pinning	ऐप्लिकेशन पिन करने की सुविधा
+Lock device when unpinning	अनपिन करते समय डिवाइस लॉक करें
+Capture more	ज़्यादा कॉन्टेंट कैप्चर करें
+Clipboard Editor	क्लिपबोर्ड एडिटर
+Recent app use	हाल ही में इस्तेमाल करने वाले ऐप्लिकेशन
+See recent access	हाल ही में ऐक्सेस करने वाले ऐप
+Close this app	इस ऐप्लिकेशन को बंद करें
+{} closed	{} बंद हो गया है
+In use by {}	{} पर इस्तेमाल किया जा रहा है
+Recently used by {}	हाल ही में, {} ने इस्तेमाल किया
+Pen with a Bluetooth button	ब्लूटूथ बटन वाला पेन
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	पहले पेन को पेयर करें। एक बार दबाना निचला बटन है, दो बार ऊपरी। स्क्रीन से दूर यह स्लाइड, कैमरा और संगीत को नियंत्रित करता है
+One-handed mode	एक हाथ से इस्तेमाल करने की सुविधा
+Swipe down to	नीचे की ओर स्वाइप करके:
+Pull screen into reach	स्क्रीन को अपनी पहुंच में लाएं
+The top of the screen will move into reach of your thumb.	अब स्क्रीन के ऊपरी हिस्से को उस जगह तक खींचा जा सकता है जहां तक आपका अंगूठा आसानी से पहुंच सके.
+Notifications and settings will appear.	सूचनाएं और सेटिंग दिखेंगी.
+Swipe down near the bottom edge of the screen	स्क्रीन के निचले किनारे से नीचे की ओर स्वाइप करें
+Using one-handed mode	एक हाथ से इस्तेमाल करने की सुविधा
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	इस मोड से बाहर निकलने के लिए, स्क्रीन के सबसे निचले हिस्से से ऊपर की ओर स्वाइप करें या ऐप्लिकेशन के ऊपर कहीं भी टैप करें
+1.5	1.5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	64-बिट Windows भी ऐसे प्रोग्राम नहीं चलाता। डेवलपर के पास नया संस्करण खोजें।
+A 16-bit program for old versions of Windows	Windows के पुराने संस्करणों के लिए 16-बिट प्रोग्राम
+A program for DOS	DOS के लिए प्रोग्राम
+Access	पहुँच
+Allow this program to change the system?	इस प्रोग्राम को सिस्टम बदलने की अनुमति दें?
+Always allow	हमेशा अनुमति दें
+and {0} more	और {0} अन्य
+Another installer ran at the same time, so it is not certain what belongs to which.	उसी समय दूसरा इंस्टॉलर भी चल रहा था, इसलिए निश्चित नहीं है कि क्या किसका है।
+Asking the programs…	प्रोग्रामों से पूछा जा रहा है…
+Built for a {0} processor	{0} प्रोसेसर के लिए बनाया गया
+Download it again from the developer's site.	इसे डेवलपर की साइट से फिर डाउनलोड करें।
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	सामान्य कंप्यूटरों वाला संस्करण डाउनलोड करें: नाम में अक्सर x64, x86-64 या x86 होता है।
+Entries: {0}	प्रविष्टियाँ: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	यह Windows व्यवस्थापक के अधिकार माँगता है। इसे FavorOS में व्यवस्थापक अधिकार नहीं मिलते।
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	यह Windows कर्नेल का ड्राइवर साथ लाता है। Linux ऐसे ड्राइवर लोड नहीं करता, और उसके बिना प्रोग्राम शायद काम न करे।
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	यह अपने आप शुरू नहीं होता। डिवाइस का ड्राइवर इसके पास की .inf फ़ाइल से इंस्टॉल होता है।
+Nothing for these files	इन फ़ाइलों के लिए कुछ नहीं है
+Nothing is left of it.	इसका कुछ भी नहीं बचा है।
+Nothing was changed.	कुछ भी नहीं बदला गया।
+Online play is not available	ऑनलाइन खेल उपलब्ध नहीं है
+Online play is not available, and FavorOS cannot change that. Single player may work.	ऑनलाइन खेल उपलब्ध नहीं है और FavorOS इसे नहीं बदल सकता। एकल खिलाड़ी मोड काम कर सकता है।
+Only what the installer added and nobody changed since is removed.	केवल वही हटाया जाता है जो इंस्टॉलर ने जोड़ा और तब से किसी ने नहीं बदला।
+Program folders on C:\\, the shared registry and Windows services	C:\\ पर प्रोग्राम फ़ोल्डर, साझा रजिस्ट्री और Windows सेवाएँ
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	ऐसे प्रोग्राम DOS एमुलेटर में चलते हैं, जैसे Favor Store का DOSBox।
+Reason	कारण
+Registry	रजिस्ट्री
+Registry copy	रजिस्ट्री की प्रति
+Shortcuts	शॉर्टकट
+Some files or entries are still in place. The files already removed are in the Trash.	कुछ फ़ाइलें या प्रविष्टियाँ अब भी मौजूद हैं। हटाई जा चुकी फ़ाइलें रद्दी में हैं।
+Start anyway	फिर भी शुरू करें
+Start the program it belongs to.	वह प्रोग्राम शुरू करें जिसकी यह है।
+Start without this window	इस विंडो के बिना शुरू करें
+Stays	बना रहेगा
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	गेम के डेवलपर ने Easy Anti-Cheat में Linux समर्थन चालू नहीं किया है
+The file is damaged or is not a Windows program	फ़ाइल क्षतिग्रस्त है या Windows प्रोग्राम नहीं है
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	फ़ाइलें रद्दी में जाती हैं और रजिस्ट्री प्रविष्टियाँ फ़ाइल में सहेजी जाती हैं, इसलिए दोनों वापस लाई जा सकती हैं।
+The installation cannot be undone	इंस्टॉलेशन पूर्ववत नहीं किया जा सकता
+The installation is not fully undone	इंस्टॉलेशन पूरी तरह पूर्ववत नहीं हुआ
+The installation is undone	इंस्टॉलेशन पूर्ववत हो गया
+The program closed with an error	प्रोग्राम त्रुटि के साथ बंद हो गया
+The program is running. Close it and try again.	प्रोग्राम चल रहा है। इसे बंद करके फिर कोशिश करें।
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	Linux के लिए यह उपलब्ध नहीं है, इसलिए गेम संभवतः शुरू नहीं होगा या ऑनलाइन नहीं जाएगा। FavorOS इसे नहीं बदल सकता।
+This is a library, not a program	यह लाइब्रेरी है, प्रोग्राम नहीं
+This is a Windows driver, not a program	यह Windows ड्राइवर है, प्रोग्राम नहीं
+This program cannot run	यह प्रोग्राम नहीं चल सकता
+Undo installation	इंस्टॉलेशन पूर्ववत करें
+Undo the installation of this program?	इस प्रोग्राम का इंस्टॉलेशन पूर्ववत करें?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	प्रोग्राम की फ़ाइलें Windows Installer मिटाता है, उन्हें रद्दी से वापस नहीं लाया जा सकता।
+{0} uses its folder too.	{0} भी इसका फ़ोल्डर इस्तेमाल करता है।
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} सिस्टम बदलना चाहता है, जिसकी अनुमति देनी होगी। इसे डेस्कटॉप पर खोलें।
+{0} works only in the kernel of Windows	{0} केवल Windows कर्नेल में काम करता है
+The {0} module for Linux is not on this computer	इस कंप्यूटर पर Linux के लिए {0} मॉड्यूल नहीं है
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	यह मुफ़्त है: Steam लाइब्रेरी में टूल दिखाएँ और “{0}” इंस्टॉल करें। ऑनलाइन गेम तभी चलता है जब गेम के डेवलपर ने Linux की अनुमति दी हो।
+Dismiss	खारिज करें
+Turn off	बंद करें
+May ring or vibrate based on device settings	डिवाइस की सेटिंग के आधार पर, सूचना आने पर घंटी बज सकती है या वाइब्रेशन हो सकता है
+No sound or vibration	आवाज़ या वाइब्रेशन न हो
+These notifications can't be modified.	इन सूचनाओं को ब्लॉक नहीं किया जा सकता.
+All {} notifications	सभी {} सूचनाएं
+Snoozed for {}	{} के लिए याद दिलाया गया
+Allow notification snoozing	सूचनाएं स्नूज़ करने की अनुमति दें
+Snooze	याद दिलाएं
+15 minutes	15 मिनट
+30 minutes	30 मिनट
+Quickly open camera	तुरंत कैमरा खोलने की सुविधा
+To quickly open camera, press the power button twice. Works from any screen.	कैमरा तुरंत खोलने के लिए, पावर बटन को दो बार दबाएं. ऐसा किसी भी स्क्रीन से किया जा सकता है.
+Clear all silent notifications	बिना आवाज़ की सभी सूचनाएं हटाएं
+Double tap to turn off screen	स्क्रीन को बंद करने के लिए दो बार टैप करें
+Double tap an empty space on the home or lock screen to turn off the screen.	स्क्रीन बंद करने के लिए, होम या लॉक स्क्रीन पर किसी खाली जगह पर दो बार टैप करें.
+Prevent ringing	घंटी बजने से रोकें
+Press Power & Volume Up together to	'पावर' और 'आवाज़ बढ़ाएं' बटनों को एक साथ दबाकर
+Extra dim	स्क्रीन की रोशनी सामान्य लेवल से भी कम करने की सुविधा
+Dim screen beyond the minimum brightness	स्क्रीन की रोशनी को सामान्य लेवल से भी कम करें
+Colour inversion	रंग बदलने की सुविधा
+Color inversion turns light screens dark. It also turns dark screens light.	रंग बदलने की सुविधा चालू रहने पर, हल्के रंग की स्क्रीन गहरे रंग में बदल जाती हैं. वहीं, गहरे रंग की स्क्रीन हल्के रंग में दिखने लगती हैं.
+Colour correction	रंग में सुधार करने की सुविधा
+Red-green, green weak	ऐसी समस्या जिसमें हरा रंग लाल दिखता है
+Red-green, red weak	ऐसी समस्या जिसमें लाल रंग हरा दिखता है
+Blue-yellow	नीले-पीले रंग की पहचान न कर पाना
+Grayscale	डिसप्ले को ग्रेस्केल में करने की सुविधा
+Intensity	इंटेंसिटी
+Notification history	सूचनाओं का इतिहास
+Show recent and snoozed notifications	हाल ही में मिली और स्नूज़ की गई सूचनाएं देखें
+Use notification history	सूचनाओं के इतिहास की सुविधा का इस्तेमाल करें
+Notification history turned off	सूचनाओं के इतिहास की सुविधा बंद है
+Turn on notification history to see recent notifications and snoozed notifications	हाल ही में मिली और स्नूज़ की गई सूचनाएं देखने के लिए, सूचनाओं के इतिहास की सुविधा चालू करें
+No recent notifications	हाल ही में कोई सूचना नहीं मिली है
+Your recent and snoozed notifications will appear here	हाल ही में मिली और स्नूज़ की गई सूचनाएं यहां दिखेंगी
+Snoozed	स्नूज़ (अलार्म थोड़ी देर के लिए चुप करना) किया गया
+Recently dismissed	हाल ही में खारिज की गई सूचनाएं
+Last 24 hours	आखिरी 24 घंटे
+Lockdown	लॉकडाउन
+PIN is required after lockdown	लॉकडाउन के बाद, पिन डालना ज़रूरी है
+Password is required after lockdown	लॉकडाउन के बाद, पासवर्ड डालना ज़रूरी है
+Pattern is required after lockdown	लॉकडाउन के बाद, पैटर्न ड्रॉ करना ज़रूरी है
+Entire screen	पूरी स्क्रीन
+Single app	एक ऐप्लिकेशन
+App to record	रिकॉर्ड किया जाने वाला ऐप्लिकेशन
+Single app (Open an app to choose)	एक ऐप्लिकेशन (चुनने के लिए कोई ऐप्लिकेशन खोलें)
+Record device audio	डिवाइस का ऑडियो रिकॉर्ड करें
+Record microphone	माइक्रोफ़ोन से ऑडियो रिकॉर्ड करें
+Can't change audio settings while recording	रिकॉर्डिंग के दौरान, ऑडियो सेटिंग नहीं बदली जा सकतीं
+Show touches	दिखाएं कि टच कहां किया जा रहा है
+Choose an app to record	स्क्रीन रिकॉर्ड करने के लिए कोई ऐप्लिकेशन चुनें
+Screen recording settings	स्क्रीन रिकॉर्ड करने से जुड़ी सेटिंग
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	जब पूरी स्क्रीन को रिकॉर्ड किया जाता है, तब उस पर दिखने वाली हर चीज़ रिकॉर्ड होती है. इसलिए, पासवर्ड, पेमेंट के तरीके की जानकारी, मैसेज, फ़ोटो, डिवाइस पर चल रहे ऑडियो और वीडियो वगैरह को लेकर सावधानी बरतें.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	जब किसी ऐप्लिकेशन की स्क्रीन रिकॉर्ड की जाती है, तो उसमें दिख रहा कॉन्टेंट या चल रहा मीडिया भी रिकॉर्ड होता है. इसलिए, स्क्रीन रिकॉर्ड करते समय पासवर्ड, पेमेंट के तरीके की जानकारी, मैसेज, फ़ोटो, और ऑडियो-वीडियो को लेकर सावधानी बरतें.
+Turn on Battery Saver?	क्या आपको बैटरी सेवर मोड चालू करना है?
+Pause	रोकें
+Video saved	वीडियो सेव किया गया
+Video deleted	वीडियो मिटाया गया
+Delete this recording?	क्या इस रिकॉर्डिंग को मिटाना है?
+Playing {} on	{} इस पर चल रहा है
+Media will play on	मीडिया कहां चलेगा
+Other device	अन्य डिवाइस
+Media volume	मीडिया की आवाज़
+Flashlight strength	फ़्लैशलाइट की रोशनी
+Open app as a bubble	ऐप्लिकेशन को बबल के तौर पर खोलें
+Move to fullscreen	बबल को फ़ुलस्क्रीन में खोलें
+Always show the dock	डॉक हमेशा दिखाएं
+Show selfie camera	सेल्फ़ी कैमरा दिखाएं
+Pinch, drag, and tap selfie to adjust	सेल्फ़ी को अडजस्ट करने के लिए, उसे पिंच करके खींचें और उस पर टैप करें

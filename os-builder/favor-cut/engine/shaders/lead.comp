@@ -1,0 +1,61 @@
+#version 450
+// The picture between two others: both are led along the movement the network has found, at their full sharpness, whatever size it was looked for at.
+#if NCNN_fp16_storage
+#extension GL_EXT_shader_16bit_storage: require
+#endif
+#if NCNN_fp16_arithmetic
+#extension GL_EXT_shader_explicit_arithmetic_types_float16: require
+#endif
+layout (binding = 0) readonly buffer one_blob { uint one[]; };
+layout (binding = 1) readonly buffer two_blob { uint two[]; };
+layout (binding = 2) readonly buffer flow_blob { sfp flow[]; };
+layout (binding = 3) readonly buffer part_blob { sfp part[]; };
+layout (binding = 4) writeonly buffer dst_blob { uint dst[]; };
+layout (push_constant) uniform parameter {
+    int fw; int fh; int fstep; int pstep; // the field of movement, padded
+    int ww; int wh;                       // its part with the picture
+    int sw; int sh;                       // the sources
+    int dw; int dh;                       // the answer
+} p;
+
+vec4 oneAt(ivec2 q) { q = clamp(q, ivec2(0), ivec2(p.sw - 1, p.sh - 1)); return unpackUnorm4x8(one[q.y * p.sw + q.x]); }
+vec4 twoAt(ivec2 q) { q = clamp(q, ivec2(0), ivec2(p.sw - 1, p.sh - 1)); return unpackUnorm4x8(two[q.y * p.sw + q.x]); }
+vec4 cubic(float x) { return vec4(((-0.5 * x + 1.0) * x - 0.5) * x, (1.5 * x - 2.5) * x * x + 1.0, ((-1.5 * x + 2.0) * x + 0.5) * x, (0.5 * x - 0.5) * x * x); }
+vec4 sharp(bool second, vec2 c)
+{
+    c -= 0.5;
+    ivec2 i = ivec2(floor(c));
+    vec4 wx = cubic(c.x - float(i.x)), wy = cubic(c.y - float(i.y)), r = vec4(0);
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 4; ++x) r += (second ? twoAt(i + ivec2(x - 1, y - 1)) : oneAt(i + ivec2(x - 1, y - 1))) * wx[x] * wy[y];
+    return clamp(r, 0.0, 1.0);
+}
+void moves(ivec2 q, float k, inout vec4 way, inout float a)
+{
+    q = clamp(q, ivec2(0), ivec2(p.ww - 1, p.wh - 1));
+    int i = q.y * p.fw + q.x;
+    way += k * vec4(float(buffer_ld1(flow, i)), float(buffer_ld1(flow, p.fstep + i)), float(buffer_ld1(flow, 2 * p.fstep + i)), float(buffer_ld1(flow, 3 * p.fstep + i)));
+    a += k / (1.0 + exp(-float(buffer_ld1(part, i))));
+}
+void main()
+{
+    ivec2 d = ivec2(gl_GlobalInvocationID.xy);
+    if (d.x >= p.dw || d.y >= p.dh) return;
+    vec2 all = vec2(p.sw, p.sh), stride = all / vec2(p.dw, p.dh), work = vec2(p.ww, p.wh);
+    ivec2 n = clamp(ivec2(ceil(stride - 0.01)), ivec2(1), ivec2(4));
+    vec4 c = vec4(0);
+    for (int y = 0; y < n.y; ++y)
+        for (int x = 0; x < n.x; ++x) {
+            vec2 at = (vec2(d) + (vec2(x, y) + 0.5) / vec2(n)) * stride;
+            vec2 q = at / all * work - 0.5, f = fract(q);
+            ivec2 i = ivec2(floor(q));
+            vec4 way = vec4(0);
+            float a = 0.0;
+            moves(i, (1.0 - f.x) * (1.0 - f.y), way, a);
+            moves(i + ivec2(1, 0), f.x * (1.0 - f.y), way, a);
+            moves(i + ivec2(0, 1), (1.0 - f.x) * f.y, way, a);
+            moves(i + ivec2(1, 1), f.x * f.y, way, a);
+            c += mix(sharp(true, at + way.zw * all / work), sharp(false, at + way.xy * all / work), a);
+        }
+    dst[d.y * p.dw + d.x] = packUnorm4x8(c / float(n.x * n.y));
+}

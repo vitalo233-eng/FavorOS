@@ -17,6 +17,7 @@ component Tool inherits Rectangle {
 }
 
 export component TextWindow inherits Window {
+    public function to-the-top() { editor.content-y = 0px; }
     title: (root.modified ? "• " : "") + (root.file-name == "" ? @tr("Untitled") : root.file-name) + " — " + @tr("Text Editor");
     preferred-width: 980px;
     preferred-height: 700px;
@@ -176,6 +177,13 @@ export component TextWindow inherits Window {
                 font-size: root.font-size * 1px;
                 wrap: root.wrap ? word-wrap : no-wrap;
                 edited => { root.modified = true; root.edited(); }
+                // Before the window has its size the field scrolls to a cursor that does not fit:
+                // the first lines would stay hidden.
+                property <length> seen-height;
+                changed visible-height => {
+                    if self.seen-height < 40px { self.content-y = 0px; }
+                    self.seen-height = self.visible-height;
+                }
             }
             Rectangle {
                 height: 28px;

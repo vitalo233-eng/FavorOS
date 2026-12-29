@@ -95,6 +95,9 @@
 7 days	7 օր
 <not installed>	<տեղադրված չէ>
 === PE analysis: {} ===	=== PE վերլուծություն՝ {} ===
+Programs appear here once they have played something	Ծրագրերն այստեղ կհայտնվեն, երբ որևէ բան նվագարկեն
+Programs in the player	Ծրագրերը նվագարկիչում
+Turn off those whose music and video the player should not show	Անջատեք նրանք, որոնց երաժշտությունն ու տեսանյութը նվագարկիչը չպետք է ցույց տա
 [Preview] Checking {} selected disks and clearing old metadata...	[Նախադիտում] Ընտրված {} սկավառակների ստուգում և հին մետատվյալների մաքրում...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Նախադիտում] FavorOS 0.5-ի և C:\\Users\\{} պրոֆիլի տեղակայում (գաղտնաբառ՝ {}, ավտոմատ մուտք՝ {})
 [Preview] mdadm {}	[Նախադիտում] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	Լիցքավորիչն անջատված է
 Charging	Լիցքավորվում է
 charging	լիցքավորվում է
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	Լիցքավորումն ավելի շուտ է դադարում՝ այնտեղ, որտեղ որոշել է արտադրողը։ Մարտկոցն ավելի շատ տարիներ է ծառայում։
+Chat	Զրույց
 Check	Ստուգել
 Check again	Ստուգել նորից
 Check and connect missing system libraries to run natively on the host.	Ստուգել և միացնել բացակայող համակարգային գրադարանները՝ հոսթում բնիկ աշխատելու համար։
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	wpa_supplicant սխալ՝ {}
 Wrap	Տողադարձ
 Write	Գրանցում
 write	գրառում
+Write a message…	Գրեք հաղորդագրություն…
 Write a message… Ctrl+Enter sends it	Գրեք հաղորդագրություն… Ctrl+Enter-ը ուղարկում է
 Write a reply	Գրել պատասխան
 Write a tag	Գրել պիտակ
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	Պահել ամեն ինչ
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	«{}»-ի տեղափոխումն ընդհատվել է, իսկ պանակն այդ ժամանակից փոխվել է։ Ոչինչ չի ջնջվել. պատճեններն այստեղ են՝ {}։ Ավարտելու համար՝ Կարգավորումներ → Պահեստ
 From another computer or an earlier system	Այլ համակարգչից կամ նախկին համակարգից
+Choose another app to use split screen	Ընտրեք այլ հավելված՝ տրոհված էկրանից օգտվելու համար
+App info	Հավելվածի մասին
+Ring	Սովորական
+Vibrate	Թրթռոց
+Uninstall	Ապատեղադրել
+Item removed	Տարրը հեռացվեց
+Touch & hold shortcut	Հպեք դյուրանցմանը և պահեք
+Left shortcut	Ձախ դյուրանցում
+Right shortcut	Աջ դյուրանցում
+Show media on lock screen	Ցույց տալ մեդիա բովանդակությունը կողպէկրանին
+To quickly resume playback, media player stays open on lock screen	Մեդիա նվագարկիչը բաց է մնում կողպէկրանին, որպեսզի կարողանաք անմիջապես վերսկսել նվագարկումը։
+Silent	Անձայն
+Calls and notifications will ring ({})	Զանգերի և ծանուցումների համար հեռախոսի ձայնը միացված է ({})
+Calls and notifications will be muted	Զանգերի և ծանուցումների համար ձայնն անջատված է
+Calls and notifications will vibrate	Զանգերի և ծանուցումների համար թրթռոցը միացված է
+Video camera	Տեսախցիկ
+Edit tiles	Փոփոխել սալիկները
+Select tiles to rearrange and resize	Ընտրեք սալիկներ՝ վերադասավորելու և չափը փոխելու համար
+Tap to position tile	Հպեք՝ սալիկը տեղադրելու համար
+Reset all tiles?	Զրոյացնե՞լ բոլոր սալիկները
+All Quick Settings tiles will reset to the device’s original settings	Արագ կարգավորումների բոլոր սալիկները կզրոյացվեն սարքի սկզբնական կարգավորումների համաձայն։
+Connectivity	Կապ
+App permissions	Թույլտվություններ
+No permissions granted	Թույլտվություններ չեն շնորհվել
+Show correction suggestions	Ցուցադրել ուղղումների առաջարկներ
+Display suggested words while typing	Ցուցադրել առաջարկվող բառերը մուտքագրման ընթացքում
+Auto-correction	Ինքնուղղում
+Spacebar and punctuation automatically correct mistyped words	Տպագրական սխալով բառերում ավտոմատ տեղադրել բացակներն ու կետադրական նշանները
+Enable gesture typing	Միացնել ժեստերով մուտքագրումը
+Input a word by sliding through the letters	Մուտքագրեք բառ` մատը տառից տառ սահեցնելով
+Digital clock	Թվային ժամացույց
+Analog clock	Անալոգային ժամացույց
+Touch & hold to move a widget.	Հպեք և պահեք՝ վիջեթ տեղափոխելու համար։
+Nothing is playing	Ոչինչ չի նվագարկվում
+App is pinned	Հավելվածն ամրացված է
+This keeps it in view until you unpin. Swipe up & hold to unpin.	Էկրանը կցուցադրվի, մինչև չեղարկեք ամրացումը: Չեղարկելու համար մատը սահեցրեք վեր և պահեք։
+Personal data may be accessible (such as contacts and email content).	Ձեր անձնական տվյալները (կոնտակտները, նամակների բովանդակությունը և այլն) կարող են հասանելի լինել։
+Pinned app may open other apps.	Ամրացված հավելվածը կարող է այլ հավելվածներ գործարկել։
+To unpin this app, swipe up & hold	Հավելվածն ապամրացնելու համար մատը սահեցրեք վերև և պահեք
+Got it	Եղավ
+No thanks	Ոչ
+App pinned	Հավելվածն ամրացվեց
+App unpinned	Հավելվածն ապամրացվեց
+Pin	Ամրացնել
+App pinning	Հավելվածների ամրացում
+Lock device when unpinning	Ապամրացնելիս կողպել սարքը
+Capture more	Մեծացնել սքրինշոթի տարածքը
+Clipboard Editor	Սեղմատախտակի խմբագրիչ
+Recent app use	Հավելվածի վերջին օգտագործումը
+See recent access	Տեսնել վերջին օգտագործումը
+Close this app	Փակել այս հավելվածը
+{} closed	{} հավելվածը փակվեց
+In use by {}	Օգտագործող՝ {}
+Recently used by {}	Վերջերս օգտագործվել է {} հավելվածի կողմից
+Pen with a Bluetooth button	Գրիչ Bluetooth կոճակով
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	Նախ զուգակցեք գրիչը։ Մեկ սեղմումը ներքևի կոճակն է, երկուսը՝ վերևինը։ Էկրանից հեռու կառավարում է սլայդները, տեսախցիկը և երաժշտությունը
+One-handed mode	Մեկ ձեռքի ռեժիմ
+Swipe down to	Սահեցնել ներքև
+Pull screen into reach	Էկրանը բերել հասանելիության գոտի
+The top of the screen will move into reach of your thumb.	Էկրանի վերևի հատվածը կտեղափոխվի ձեր բութ մատի հասանելիության գոտի։
+Notifications and settings will appear.	Կհայտնվեն ծանուցումներ և կարգավորումները։
+Swipe down near the bottom edge of the screen	Էկրանի ներքևի եզրից մատը սահեցրեք ներքև։
+Using one-handed mode	Ինչպես օգտվել մեկ ձեռքի ռեժիմից
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	Դուրս գալու համար մատը սահեցրեք էկրանի ներքևից վերև կամ հպեք հավելվածի վերևում որևէ տեղ։
+1.5	1,5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	Նման ծրագրեր 64-բիթանոց Windows-ը նույնպես չի գործարկում։ Փնտրեք ավելի նոր տարբերակ մշակողի մոտ։
+A 16-bit program for old versions of Windows	16-բիթանոց ծրագիր Windows-ի հին տարբերակների համար
+A program for DOS	DOS-ի ծրագիր
+Access	Մուտք
+Allow this program to change the system?	Թույլատրե՞լ այս ծրագրին փոխել համակարգը
+Always allow	Միշտ թույլատրել
+and {0} more	և ևս {0}
+Another installer ran at the same time, so it is not certain what belongs to which.	Միաժամանակ աշխատել է մեկ այլ տեղադրիչ, ուստի հստակ չէ, թե ինչն ում է պատկանում։
+Asking the programs…	Հարցնում ենք ծրագրերին…
+Built for a {0} processor	Պատրաստված է {0} պրոցեսորի համար
+Download it again from the developer's site.	Կրկին ներբեռնեք այն մշակողի կայքից։
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	Ներբեռնեք սովորական համակարգիչների տարբերակը՝ անվան մեջ հաճախ կա x64, x86-64 կամ x86։
+Entries: {0}	Գրառումներ՝ {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	Այն խնդրում է Windows-ի ադմինիստրատորի իրավունքներ։ FavorOS-ի ադմինիստրատորի իրավունքներ չի ստանում։
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	Այն իր հետ բերում է Windows-ի միջուկի դրայվեր։ Linux-ը նման դրայվերներ չի բեռնում, և առանց դրա ծրագիրը կարող է չաշխատել։
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	Այն ինքնուրույն չի գործարկվում։ Սարքի դրայվերը տեղադրվում է կողքի .inf ֆայլից։
+Nothing for these files	Այս ֆայլերի համար ոչինչ չկա
+Nothing is left of it.	Դրանից ոչինչ չի մնացել։
+Nothing was changed.	Ոչինչ չի փոխվել։
+Online play is not available	Առցանց խաղը հասանելի չէ
+Online play is not available, and FavorOS cannot change that. Single player may work.	Առցանց խաղը հասանելի չէ, և FavorOS-ը չի կարող դա փոխել։ Մեկ խաղացողի ռեժիմը կարող է աշխատել։
+Only what the installer added and nobody changed since is removed.	Հեռացվում է միայն այն, ինչ ավելացրել է տեղադրիչը, և որն այդ ժամանակից ոչ ոք չի փոխել։
+Program folders on C:\\, the shared registry and Windows services	Ծրագրերի պանակները C:\\ սկավառակում, ընդհանուր ռեեստրը և Windows-ի ծառայությունները
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	Նման ծրագրերն աշխատում են DOS-ի էմուլյատորում, օրինակ՝ Favor Store-ի DOSBox-ում։
+Reason	Պատճառ
+Registry	Ռեեստր
+Registry copy	Ռեեստրի պատճեն
+Shortcuts	Դյուրանցումներ
+Some files or entries are still in place. The files already removed are in the Trash.	Որոշ ֆայլեր կամ գրառումներ մնացել են տեղում։ Արդեն հեռացված ֆայլերն աղբամանում են։
+Start anyway	Միևնույն է գործարկել
+Start the program it belongs to.	Գործարկեք այն ծրագիրը, որին այն պատկանում է։
+Start without this window	Գործարկել առանց այս պատուհանի
+Stays	Մնում է
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	Խաղի մշակողը չի միացրել Linux-ի աջակցությունը Easy Anti-Cheat-ում
+The file is damaged or is not a Windows program	Ֆայլը վնասված է կամ Windows-ի ծրագիր չէ
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	Ֆայլերը կտեղափոխվեն աղբաման, իսկ ռեեստրի գրառումները կպահվեն ֆայլում, ուստի երկուսն էլ կարելի է վերականգնել։
+The installation cannot be undone	Տեղադրումը հնարավոր չէ չեղարկել
+The installation is not fully undone	Տեղադրումն ամբողջությամբ չի չեղարկվել
+The installation is undone	Տեղադրումը չեղարկված է
+The program closed with an error	Ծրագիրը փակվեց սխալով
+The program is running. Close it and try again.	Ծրագիրն աշխատում է։ Փակեք այն և կրկին փորձեք։
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	Linux-ի համար այն չկա, ուստի խաղը, ամենայն հավանականությամբ, չի գործարկվի կամ չի միանա ցանցին։ FavorOS-ը չի կարող դա փոխել։
+This is a library, not a program	Սա գրադարան է, ոչ թե ծրագիր
+This is a Windows driver, not a program	Սա Windows-ի դրայվեր է, ոչ թե ծրագիր
+This program cannot run	Այս ծրագիրը հնարավոր չէ գործարկել
+Undo installation	Չեղարկել տեղադրումը
+Undo the installation of this program?	Չեղարկե՞լ այս ծրագրի տեղադրումը
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	Ծրագրի ֆայլերը ջնջում է Windows Installer-ը, և դրանք աղբամանից վերականգնել հնարավոր չէ։
+{0} uses its folder too.	Դրա պանակն օգտագործում է նաև {0}-ը։
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0}-ը ցանկանում է փոխել համակարգը, և դա պետք է թույլատրել։ Բացեք այն աշխատասեղանին։
+{0} works only in the kernel of Windows	{0}-ն աշխատում է միայն Windows-ի միջուկում
+The {0} module for Linux is not on this computer	Այս համակարգչում չկա {0}-ի մոդուլը Linux-ի համար
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	Այն անվճար է. Steam-ի գրադարանում միացրեք գործիքների ցուցադրումը և տեղադրեք «{0}»-ը։ Առցանց խաղն աշխատում է միայն, եթե խաղի մշակողը թույլատրել է Linux-ը։
+Dismiss	Փակել
+Turn off	Անջատել
+May ring or vibrate based on device settings	Կարող է զնգալ կամ թրթռալ՝ կախված սարքի կարգավորումներից
+No sound or vibration	Առանց ձայնի կամ թրթռոցի
+These notifications can't be modified.	Այս ծանուցումները չեն կարող փոփոխվել:
+All {} notifications	{} հավելվածի բոլոր ծանուցումները
+Snoozed for {}	Հետաձգվել է {}ով
+Allow notification snoozing	Թույլատրել ծանուցումների հետաձգումը
+Snooze	Հետաձգել
+15 minutes	15 րոպե
+30 minutes	30 րոպե
+Quickly open camera	Արագ բացել տեսախցիկը
+To quickly open camera, press the power button twice. Works from any screen.	Տեսախցիկն արագ գործարկելու համար երկու անգամ սեղմեք սնուցման կոճակը: Դա կարող եք անել ցանկացած էկրանից:
+Clear all silent notifications	Ջնջել բոլոր անձայն ծանուցումները
+Double tap to turn off screen	Կրկնակի հպեք՝ էկրանն անջատելու համար
+Double tap an empty space on the home or lock screen to turn off the screen.	Կրկնակի հպեք հիմնական կամ կողպէկրանի որևէ դատարկ հատվածի՝ էկրանն անջատելու համար։
+Prevent ringing	Զանգի ձայնի անջատում
+Press Power & Volume Up together to	Սնուցման և ձայնի բարձրացման կոճակները միաժամանակ սեղմելու դեպքում
+Extra dim	Հավելյալ խամրեցում
+Dim screen beyond the minimum brightness	Խամրեցրեք էկրանը նվազագույն պայծառությունից էլ ավելի շատ
+Colour inversion	Գունաշրջում
+Color inversion turns light screens dark. It also turns dark screens light.	Գունաշրջումը էկրանի բաց գույները դարձնում է մուգ, իսկ մուգ գույները՝ բաց։
+Colour correction	Գունաշտկում
+Red-green, green weak	Կարմիր և կանաչ, կանաչի թույլ ընկալում
+Red-green, red weak	Կարմիր և կանաչ, կարմիրի թույլ ընկալում
+Blue-yellow	Կապույտ-դեղին
+Grayscale	Մոխրագույնի երանգներ
+Intensity	Ինտենսիվություն
+Notification history	Ծանուցումների պատմություն
+Show recent and snoozed notifications	Տեսնել վերջին և հետաձգված ծանուցումները
+Use notification history	Օգտագործել ծանուցումների պատմությունը
+Notification history turned off	Ծանուցումների պատմությունն անջատված է
+Turn on notification history to see recent notifications and snoozed notifications	Միացրեք պատմությունը՝ վերջին և հետաձգված ծանուցումները տեսնելու համար
+No recent notifications	Նոր ծանուցումներ չկան
+Your recent and snoozed notifications will appear here	Ձեր վերջին և հետաձգված ծանուցումները կցուցադրվեն այստեղ
+Snoozed	Հետաձգված
+Recently dismissed	Վերջերս փակված
+Last 24 hours	Վերջին 24 ժամը
+Lockdown	Արգելափակում
+PIN is required after lockdown	Արգելափակումից հետո հարկավոր է մուտքագրել PIN կոդը
+Password is required after lockdown	Արգելափակումից հետո հարկավոր է մուտքագրել գաղտնաբառը
+Pattern is required after lockdown	Արգելափակումից հետո հարկավոր է գծել նախշը
+Entire screen	Ամբողջ էկրանը
+Single app	Մեկ հավելված
+App to record	Տեսագրվող հավելված
+Single app (Open an app to choose)	Մեկ հավելված (բացեք և ընտրեք)
+Record device audio	Ձայնագրել սարքից
+Record microphone	Ձայնագրել խոսափողից
+Can't change audio settings while recording	Ձայնագրելիս հնարավոր չէ կարգավորել
+Show touches	Ցույց տալ հպումները
+Choose an app to record	Ընտրեք հավելված՝ տեսագրելու համար
+Screen recording settings	Էկրանի տեսագրման կարգավորումներ
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Երբ դուք տեսագրում եք ամբողջ էկրանը, էկրանին ցուցադրվող ամեն ինչ տեսագրվում է։ Ուստի ուշադիր եղեք այնպիսի բաների հետ, ինչպիսիք են գաղտնաբառերը, վճարային տվյալները, հաղորդագրությունները, լուսանկարները, աուդիո և վիդեո բովանդակությունը։
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Երբ դուք որևէ հավելված եք տեսագրում, հավելվածում ցուցադրվող կամ նվագարկվող ամեն ինչ տեսագրվում է։ Ուստի ուշադիր եղեք այնպիսի բաների հետ, ինչպիսիք են գաղտնաբառերը, վճարային տվյալները, հաղորդագրությունները, լուսանկարները, աուդիո և վիդեո բովանդակությունը։
+Turn on Battery Saver?	Միացնե՞լ մարտկոցի տնտեսման ռեժիմը
+Pause	Դադարեցնել
+Video saved	Տեսանյութը պահվեց
+Video deleted	Տեսանյութը ջնջվել է
+Delete this recording?	Ջնջե՞լ այս տեսագրությունը
+Playing {} on	{}. նվագարկվում է
+Media will play on	Մեդիան կնվագարկի
+Other device	Այլ սարք
+Media volume	Մուլտիմեդիա
+Flashlight strength	Լապտերի լույսի ուժգնությունը
+Open app as a bubble	Բացել հավելվածը պղպջակի ձևով
+Move to fullscreen	Տեղափոխել լիաէկրան ռեժիմ
+Always show the dock	Միշտ ցույց տալ դոկը
+Show selfie camera	Ցույց տալ սելֆի տեսախցիկը
+Pinch, drag, and tap selfie to adjust	Մատներն իրար միացրեք, քաշեք և հպեք սելֆիին՝ ճշգրտելու համար

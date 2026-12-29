@@ -85,6 +85,12 @@ impl TouchHold {
         matches!(self.state, State::Rests(..))
     }
 
+    /// The window took the rest for itself: the finger goes on as it was.
+    pub(crate) fn given_up(&mut self) -> Vec<InternalEvent> {
+        self.state = State::Idle;
+        Vec::new()
+    }
+
     /// The finger has rested for `HOLD`.
     pub(crate) fn held(&mut self) -> Vec<InternalEvent> {
         let State::Rests(id, position) = self.state else { return Vec::new() };

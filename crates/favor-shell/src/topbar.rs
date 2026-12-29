@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use slint::platform::software_renderer::{PremultipliedRgbaColor, RepaintBufferType};
 use slint::platform::WindowEvent;
-use slint::{ComponentHandle, LogicalPosition, SharedString};
+use slint::{ComponentHandle, Model, LogicalPosition, SharedString};
 use smithay::backend::egl::{EGLContext, EGLDisplay};
 use favor_config::Settings;
 
@@ -19,7 +19,11 @@ use crate::platform::{
     evdev_button_to_slint, init_platform, with_prepared_adapter, xkb_keysym_to_slint_text,
     LayerWindowAdapter,
 };
-use crate::ui::{ShellState, Theme, TopBar};
+use crate::notify::NotifyNote;
+use crate::ui::{Icons, ShellState, Theme, TopBar};
+
+/// `max_notif_static_icons`
+const NOTE_ICONS: usize = 4;
 
 /// Logical height of the top panel in pixels (matches `Panel` in `ui/panel.slint`).
 pub const TOP_BAR_HEIGHT: u32 = 34;
@@ -50,6 +54,10 @@ pub enum TopBarAction {
     /// Uno Next Suite top-bar actions.
     OpenSpotlight,
     OpenPrivacy,
+    /// The chip over an open panel.
+    OpenPrivacyList,
+    /// The note of the work whose chip was pressed.
+    OpenGoing(u32),
     OpenFocus,
     ToggleCaptions,
     /// The keyboard layout label: the next layout.
@@ -58,6 +66,23 @@ pub enum TopBarAction {
     EmptyClick,
     /// The player: as [`crate::dock::DockAction::Player`].
     Player { name: String, command: String },
+}
+
+/// What the red chip of a recording tells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordTime {
+    /// Seconds that are left before it.
+    BeginsIn(u64),
+    Goes(u64),
+}
+
+impl RecordTime {
+    pub fn text(self) -> String {
+        match self {
+            Self::BeginsIn(left) => left.to_string(),
+            Self::Goes(secs) => format_recording_elapsed(secs),
+        }
+    }
 }
 
 /// Formats an elapsed recording duration in seconds as `MM:SS` (or `H:MM:SS` past 1 hour).
@@ -95,6 +120,12 @@ pub struct TopBarLayer {
     sw_rgba: Vec<u8>,
     clock_glyphs: GlyphModel,
     recording_glyphs: GlyphModel,
+    /// Programs of the notes in the list, as they are shown.
+    notes: Vec<(String, String, u8)>,
+    /// Every note of the list, the newest first, and the program in front (desktop id, name).
+    listed: Vec<NotifyNote>,
+    front: (String, String),
+    going: Rc<slint::VecModel<crate::ui::Going>>,
 }
 
 impl TopBarLayer {
@@ -228,6 +259,10 @@ impl TopBarLayer {
         }
         {
             let q = actions.clone();
+            component.on_open_going(move |id| q.borrow_mut().push(TopBarAction::OpenGoing(id as u32)));
+            let q = actions.clone();
+            component.on_open_privacy_list(move || q.borrow_mut().push(TopBarAction::OpenPrivacyList));
+            let q = actions.clone();
             component.on_open_privacy(move || {
                 q.borrow_mut().push(TopBarAction::OpenPrivacy);
             });
@@ -262,6 +297,9 @@ impl TopBarLayer {
         st.set_clock_glyphs(clock_glyphs.model());
         st.set_recording_glyphs(recording_glyphs.model());
 
+        let going = Rc::new(slint::VecModel::default());
+        st.set_going(going.clone().into());
+
         component
             .show()
             .map_err(|e| format!("TopBar::show failed: {e}"))?;
@@ -280,6 +318,10 @@ impl TopBarLayer {
             sw_rgba: Vec::new(),
             clock_glyphs,
             recording_glyphs,
+            notes: Vec::new(),
+            listed: Vec::new(),
+            front: Default::default(),
+            going,
         })
     }
 
@@ -365,6 +407,21 @@ impl TopBarLayer {
             st.set_privacy_screen_active(s.screen);
             self.adapter.request_redraw_now();
         }
+    }
+
+    /// What is shown, and how many new uses were told about.
+    #[doc(hidden)]
+    pub fn privacy_shown(&self) -> (favor_config::privacy::Sensors, i32) {
+        let st = self.component.global::<ShellState>();
+        let seen = favor_config::privacy::Sensors { camera: st.get_privacy_cam_active(), microphone: st.get_privacy_mic_active(), screen: st.get_privacy_screen_active() };
+        (seen, st.get_privacy_event())
+    }
+
+    /// Something new uses them: told for a while.
+    pub fn tell_privacy(&mut self) {
+        let st = self.component.global::<ShellState>();
+        st.set_privacy_event(st.get_privacy_event().wrapping_add(1));
+        self.adapter.request_redraw_now();
     }
 
     /// The strip of live captions is on the screen.
@@ -582,7 +639,7 @@ impl TopBarLayer {
             get_has_wifi set_has_wifi, get_wifi_on set_wifi_on, get_wifi_signal set_wifi_signal,
             get_wifi_ssid set_wifi_ssid, get_ethernet_connected set_ethernet_connected,
             get_bt_on set_bt_on, get_bt_device set_bt_device, get_volume set_volume, get_muted set_muted,
-            get_battery set_battery, get_charging set_charging, get_plugged set_plugged, get_dnd set_dnd, get_airplane set_airplane,
+            get_battery set_battery, get_charging set_charging, get_plugged set_plugged, get_dnd set_dnd, get_ring set_ring, get_airplane set_airplane,
             get_vpn_state set_vpn_state, get_hotspot_state set_hotspot_state, get_unread set_unread, get_show_battery_percent set_show_battery_percent,
             get_recording set_recording, get_recording_time set_recording_time, get_helper set_helper,
             get_game set_game,
@@ -600,6 +657,105 @@ impl TopBarLayer {
     /// The program that plays now; none closes the player.
     pub fn set_player(&mut self, player: Option<&crate::tray::Player>) {
         crate::tray::show_player(&self.component.global::<ShellState>(), player);
+        self.adapter.request_redraw_now();
+    }
+
+    /// Notes of the list, the newest first: one icon of a program, a dot for the rest; what goes
+    /// on now has a chip instead.
+    pub fn set_notes<'a>(&mut self, notes: impl Iterator<Item = &'a NotifyNote>) {
+        self.listed = notes
+            .map(|n| NotifyNote {
+                id: n.id,
+                app: n.app.clone(),
+                icon: n.icon.clone(),
+                desktop: n.desktop.clone(),
+                urgency: n.urgency,
+                value: n.value,
+                ..Default::default()
+            })
+            .collect();
+        self.show_notes();
+    }
+
+    /// The program in front shows its work itself, better than a chip does.
+    pub fn set_front(&mut self, desktop: &str, name: &str) {
+        if (self.front.0.as_str(), self.front.1.as_str()) != (desktop, name) {
+            self.front = (desktop.to_string(), name.to_string());
+            self.show_notes();
+        }
+    }
+
+    /// Notes with a chip: work that is not over, one of a program, the newest.
+    fn goings(&self) -> Vec<NotifyNote> {
+        let bare = |s: &str| s.trim_end_matches(".desktop").to_lowercase();
+        let (desktop, name) = (bare(&self.front.0), bare(&self.front.1));
+        let in_front = |n: &NotifyNote| {
+            (!desktop.is_empty() && bare(&n.desktop) == desktop) || (!name.is_empty() && bare(&n.app) == name)
+        };
+        let mut seen = std::collections::HashSet::new();
+        let most = if self.logical_width < 600 { 1 } else { 2 };
+        self.listed
+            .iter()
+            .filter(|n| (0..100).contains(&n.value) && seen.insert(n.app.as_str()) && !in_front(n))
+            .take(most)
+            .cloned()
+            .collect()
+    }
+
+    fn show_going(&mut self, goings: &[NotifyNote]) {
+        let same = self.going.row_count() == goings.len()
+            && goings.iter().enumerate().all(|(i, n)| self.going.row_data(i).is_some_and(|g| g.id == n.id as i32));
+        if same {
+            for (i, n) in goings.iter().enumerate() {
+                let mut g = self.going.row_data(i).unwrap();
+                if g.progress != n.value {
+                    g.progress = n.value;
+                    self.going.set_row_data(i, g);
+                    self.adapter.request_redraw_now();
+                }
+            }
+            return;
+        }
+        let dirs = crate::apps::data_dirs(&favor_config::favor_root().join("flatpak"));
+        let (icons, mut cache) = (self.component.global::<Icons>(), std::collections::HashMap::new());
+        let rows: Vec<_> = goings
+            .iter()
+            .map(|n| {
+                let t = crate::control::build_slint_notice(n, &dirs, &mut cache, &icons, true);
+                crate::ui::Going { id: n.id as i32, glyph: t.glyph, icon: t.icon, color_a: t.color_a, color_b: t.color_b, progress: n.value }
+            })
+            .collect();
+        self.going.set_vec(rows);
+        self.adapter.request_redraw_now();
+    }
+
+    fn show_notes(&mut self) {
+        let goings = self.goings();
+        self.show_going(&goings);
+        // Beside a chip a phone has room for one icon.
+        let most = if self.logical_width < 600 && !goings.is_empty() { 1 } else { NOTE_ICONS };
+        let mut seen = std::collections::HashSet::new();
+        let rest = self.listed.iter().filter(|n| goings.iter().all(|g| g.id != n.id));
+        let mut of_programs: Vec<&NotifyNote> = rest.filter(|n| seen.insert(n.app.as_str())).collect();
+        let more = of_programs.len() > most;
+        of_programs.truncate(most);
+        let st = self.component.global::<ShellState>();
+        let now: Vec<_> = of_programs.iter().map(|n| (n.icon.clone(), n.desktop.clone(), n.urgency)).collect();
+        if now == self.notes && st.get_note_more() == more {
+            return;
+        }
+        let dirs = crate::apps::data_dirs(&favor_config::favor_root().join("flatpak"));
+        let (icons, mut cache) = (self.component.global::<Icons>(), std::collections::HashMap::new());
+        let tiles: Vec<_> = of_programs
+            .into_iter()
+            .map(|n| {
+                let bare = NotifyNote { icon: n.icon.clone(), desktop: n.desktop.clone(), urgency: n.urgency, ..Default::default() };
+                crate::control::build_slint_notice(&bare, &dirs, &mut cache, &icons, true)
+            })
+            .collect();
+        st.set_note_tiles(slint::ModelRc::new(slint::VecModel::from(tiles)));
+        st.set_note_more(more);
+        self.notes = now;
         self.adapter.request_redraw_now();
     }
 
@@ -638,9 +794,9 @@ impl TopBarLayer {
     }
 
     /// Updates the screen recording indicator badge and elapsed timer in the top bar.
-    pub fn set_recording(&mut self, active: bool, elapsed_secs: u64) -> bool {
+    pub fn set_recording(&mut self, active: bool, time: RecordTime) -> bool {
         let st = self.component.global::<ShellState>();
-        let time_str = format_recording_elapsed(elapsed_secs);
+        let time_str = time.text();
         let mut changed = false;
         if st.get_recording() != active {
             st.set_recording(active);
@@ -775,6 +931,41 @@ mod tests {
     use crate::platform::update_timers_and_animations;
 
     #[test]
+    fn work_that_goes_on_has_a_chip_until_its_program_is_in_front() {
+        let mut bar = TopBarLayer::new_software(1280, 1.0).unwrap();
+        let note = |id, app: &str, value| NotifyNote { id, app: app.into(), desktop: format!("org.{app}"), value, ..Default::default() };
+        let chips = |b: &TopBarLayer| b.going.iter().map(|g| (g.id, g.progress)).collect::<Vec<_>>();
+        let icons = |b: &TopBarLayer| b.component.global::<ShellState>().get_note_tiles().row_count();
+        let mut notes = vec![note(1, "Files", 40), note(2, "Mail", -1), note(3, "Store", 7), note(4, "Files", 5), note(5, "Web", 100)];
+        bar.set_notes(notes.iter());
+        assert_eq!(chips(&bar), [(1, 40), (3, 7)]);
+        // The older copy, the mail and the finished download stay icons.
+        assert_eq!(icons(&bar), 3);
+        notes[0].value = 41;
+        bar.set_notes(notes.iter());
+        assert_eq!(chips(&bar), [(1, 41), (3, 7)]);
+        bar.set_front("org.Files.desktop", "");
+        assert_eq!(chips(&bar), [(3, 7)]);
+        bar.set_front("", "Store");
+        assert_eq!(chips(&bar), [(1, 41)]);
+        notes.clear();
+        bar.set_notes(notes.iter());
+        assert!(chips(&bar).is_empty());
+        assert_eq!(icons(&bar), 0);
+    }
+
+    #[test]
+    fn a_phone_has_room_for_one_chip_and_one_icon() {
+        let mut bar = TopBarLayer::new_software(400, 1.0).unwrap();
+        let note = |id: u32, value| NotifyNote { id, app: id.to_string(), value, ..Default::default() };
+        let notes = [note(1, 40), note(2, 50), note(3, -1), note(4, -1)];
+        bar.set_notes(notes.iter());
+        assert_eq!(bar.going.row_count(), 1);
+        let st = bar.component.global::<ShellState>();
+        assert_eq!((st.get_note_tiles().row_count(), st.get_note_more()), (1, true));
+    }
+
+    #[test]
     fn software_topbar_renders_and_sleeps_when_idle() {
         let mut bar = TopBarLayer::new_software(1280, 1.0).expect("create software topbar");
         let mut settings = Settings::default();
@@ -878,6 +1069,7 @@ mod tests {
                 playing: true,
                 can_next: true,
                 can_previous: true,
+                ..Default::default()
             };
             bar.set_player(Some(&song));
             let plays = picture(&mut bar, "plays");
@@ -956,6 +1148,7 @@ mod tests {
             playing: true,
             can_next: true,
             can_previous: false,
+            ..Default::default()
         };
         for (style, position) in [
             (favor_config::DockStyle::Floating, favor_config::DockPosition::Bottom),

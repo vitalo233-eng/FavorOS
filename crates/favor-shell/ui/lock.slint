@@ -1,8 +1,12 @@
 // Lock screen, OSD (volume/brightness) and notification banners.
+import { Swipe } from "swipe.slint";
 import { Theme, Icons, LiveAvatar } from "@favor";
 import { LockBio, BioMark, BioState } from "lock_bio.slint";
 import { LockFace, FaceMark } from "lock_face.slint";
 import { LockCode, LockPad, LockWay } from "lock_code.slint";
+import { LockCorner } from "lock_corner.slint";
+import { NoteGuts } from "note_guts.slint";
+import { MediaCard } from "media.slint";
 import { Glass, Notice, NoteButtons, NoticePicture, NoticeProgress, ShellState } from "common.slint";
 
 /// A clock glyph drawn as frosted glass: a soft shadow below for contrast on any wallpaper, a
@@ -216,7 +220,7 @@ export component LockScreen inherits Rectangle {
     property <length> face-size: root.aside || root.low ? 92px : 124px - 32px * root.opened;
     // How far above its old place the person comes, when there is room up to the clock.
     property <length> lift: root.aside || root.coded ? 0px
-        : clamp((root.height * 0.88 - 300px - root.height * 0.07 - 30px - root.clock-size * 1.16) * 0.5, 0px, root.height * 0.13);
+        : clamp((root.height * 0.88 - 300px - root.height * 0.07 - 30px - root.clock-large * 1.16) * 0.5, 0px, root.height * 0.13);
     // The digits or the dots of a code, in place of the field for the password.
     property <bool> coded: root.needs-password && LockCode.way != LockWay.password;
     property <float> pad: root.coded && root.unlock-stage > 0.5 ? 1 : 0;
@@ -241,6 +245,43 @@ export component LockScreen inherits Rectangle {
     callback submit(string);
     callback wake();
     callback power-menu();
+    // The shortcuts in the lower corners: a lamp, a camera.
+    // What plays, above the notes (`KeyguardMediaController`): as high as there is room for.
+    in property <bool> has-player;
+    property <bool> media: Theme.touch && root.has-player && (root.aside || root.notes-bottom - root.notes-top >= 128px);
+    property <length> media-h: root.aside || root.notes-bottom - root.notes-top < 176px ? 128px : 176px;
+    property <length> notes-top: root.aside ? when.y + when.height + 12px : root.height * 0.07 + 30px + root.clock-size * 1.16;
+    property <length> notes-bottom: root.aside ? root.height - 24px : root.height - 196px - max(96px, root.height * 0.12);
+    // `LockShortcut` of the settings: 1 the lamp, 2 the camera, 3 do not disturb, 4 no sound,
+    // 5 the camera for a film.
+    in property <int> left-corner;
+    in property <int> right-corner;
+    in property <bool> has-torch;
+    in property <bool> has-camera;
+    in property <bool> dnd;
+    in property <bool> silent;
+    callback corner(int);
+    pure function can(what: int) -> bool { return what == 3 || what == 4 || (what == 1 && root.has-torch) || ((what == 2 || what == 5) && root.has-camera); }
+    pure function sign(what: int) -> image { return what == 1 ? Icons.flashlight : what == 2 ? Icons.camera : what == 3 ? Icons.moon : what == 5 ? Icons.video-camera : Icons.bell-off; }
+    pure function is-on(what: int) -> bool { return (what == 1 && ShellState.torch) || (what == 3 && root.dnd) || (what == 4 && root.silent); }
+    function use(what: int) {
+        root.felt();
+        if what == 2 || what == 5 { root.camera(what == 5); root.open-up(); } else { root.corner(what); }
+    }
+    /// Asked for; `film`: to take a film.
+    callback camera(film: bool);
+    callback felt();
+    out property <length> corner-y: root.height - 32px - 48px;
+    // The screens are lit: only then the lines take turns.
+    in property <bool> lit: true;
+    property <bool> hint;
+    property <bool> charge-turn: true;
+    property <bool> tells-charge: Theme.touch && ShellState.charging && root.battery >= 0;
+    property <string> charge-line: @tr("{}% · charging", root.battery) + (ShellState.battery-minutes <= 0 ? ""
+        : " • " + (ShellState.battery-minutes >= 60 ? @tr("{} h {} min until full", floor(ShellState.battery-minutes / 60), mod(ShellState.battery-minutes, 60))
+            : @tr("{} min until full", ShellState.battery-minutes)));
+    Timer { interval: 3500ms; running: root.tells-charge && root.lit && root.unlock-stage < 0.5; triggered => { root.charge-turn = !root.charge-turn; } }
+    Timer { interval: 3500ms; running: root.hint; triggered => { root.hint = false; } }
     in property <[LockUser]> users;
     callback pick-user(int);
     // Remote sign-in screen: nobody is preselected, people are picked from large cards.
@@ -277,7 +318,21 @@ export component LockScreen inherits Rectangle {
     out property <length> pad-x: acct.x + pad-box.x + pad-box.left;
     out property <length> pad-y: acct.y + pad-box.y + (LockCode.way == LockWay.pin ? 40px : 0px);
     out property <length> clock-y: when.y + time-row.y + time-row.height / 2;
-    out property <length> clock-size: min(clamp(root.height * 0.19, 88px, 196px), ((root.aside ? root.width * 0.46 : root.width) - 56px) / (root.clock-suffix != "" ? 3.4 : 2.72));
+    // Notes or a song make the clock small (`KeyguardClockInteractor.dynamicClockSize`): the large
+    // one goes, the small one comes in its place (`ClockSizeTransition`).
+    property <bool> small-wanted: Theme.touch && !root.aside && (root.notes.length > 0 || root.has-player);
+    property <bool> clock-small;
+    property <bool> clock-turns;
+    changed small-wanted => {
+        if Theme.animations && root.lit { root.clock-turns = true; clock-turn.running = true; } else { root.clock-small = root.small-wanted; }
+    }
+    clock-turn := Timer {
+        interval: 133ms;
+        running: false;
+        triggered => { self.running = false; root.clock-small = root.small-wanted; root.clock-turns = false; }
+    }
+    out property <length> clock-size: root.clock-small ? min(root.clock-large, 86px) : root.clock-large;
+    property <length> clock-large: min(clamp(root.height * 0.19, 88px, 196px), ((root.aside ? root.width * 0.46 : root.width) - 56px) / (root.clock-suffix != "" ? 3.4 : 2.72));
 
     if root.wallpaper.width > 0: Image { width: parent.width; height: parent.height; source: root.wallpaper; image-fit: cover; }
     // Legibility veil: light at rest, deeper while signing in (macOS-style frosted dim).
@@ -287,12 +342,23 @@ export component LockScreen inherits Rectangle {
             root.veil.transparentize((0.90 - 0.40 * root.opened) * root.veil-k) 45%,
             root.veil.transparentize((0.55 - 0.25 * root.opened) * root.veil-k) 100%);
     }
-    function open-up() {
+    in property <bool> taps-twice;
+    in property <bool> locked-down;
+    callback tapped-twice();
+    callback note-wanted(int, bool);
+    public function open-up() {
+        tap-waits.running = false;
         root.unlock-stage = 1;
         root.wake();
         if root.needs-password && !root.coded && root.lockout-seconds <= 0 {
             pw.focus();
         }
+    }
+    // A tap opens the way in, but first there is time for a second one, which puts the screen to rest.
+    tap-waits := Timer {
+        interval: 300ms;
+        running: false;
+        triggered => { self.running = false; root.open-up(); }
     }
     ground := TouchArea {
         property <bool> far;
@@ -302,7 +368,10 @@ export component LockScreen inherits Rectangle {
             if root.pulling { root.pull = self.pressed-y - self.mouse-y; }
         }
         clicked => {
-            if root.show-account && !self.far { root.open-up(); }
+            if self.far { return; }
+            if tap-waits.running { tap-waits.running = false; root.tapped-twice(); }
+            else if root.show-account && root.taps-twice && root.unlock-stage < 0.5 { tap-waits.running = true; }
+            else if root.show-account { root.open-up(); }
         }
         pointer-event(e) => {
             if e.kind == PointerEventKind.down { self.far = false; }
@@ -318,7 +387,7 @@ export component LockScreen inherits Rectangle {
     // macOS-style: the date small above a large, soft clock whose digits roll on change.
     when := VerticalLayout {
         x: root.clock-shift;
-        y: (root.aside ? max(24px, (root.height - self.preferred-height) / 2 - (root.notes.length > 0 ? 80px : 20px)) : root.height * 0.07) - root.stage * 12px - root.slide * 0.7 - (root.crowded ? 40px : 0px);
+        y: (root.aside ? max(24px, (root.height - self.preferred-height) / 2 - (root.notes.length > 0 || (Theme.touch && root.has-player) ? 80px : 20px)) : root.height * 0.07) - root.stage * 12px - root.slide * 0.7 - (root.crowded ? 40px : 0px);
         width: root.width;
         height: self.preferred-height;
         spacing: 0px;
@@ -327,12 +396,14 @@ export component LockScreen inherits Rectangle {
         Text {
             text: root.long-date;
             color: root.ink.with-alpha(0.8);
-            font-size: clamp(root.clock-size * 0.15, 15px, 24px);
+            font-size: clamp(root.clock-large * 0.15, 15px, 24px);
             font-weight: 600;
             horizontal-alignment: center;
         }
         time-row := HorizontalLayout {
             alignment: center;
+            opacity: root.clock-turns ? 0 : 1;
+            animate opacity { duration: !Theme.animations ? 0ms : root.clock-turns ? 133ms : 167ms; }
             spacing: 0px;
             for g in root.clock-glyphs: RollGlyph { ch: g; size: root.clock-size; }
             if root.clock-suffix != "": Text {
@@ -346,22 +417,72 @@ export component LockScreen inherits Rectangle {
     }
 
     // What came while the screen is locked, between the clock and the person.
-    if root.notes.length > 0: Rectangle {
-        property <length> top: root.aside ? when.y + when.height + 12px : root.height * 0.07 + 30px + root.clock-size * 1.16;
-        property <length> bottom: root.aside ? root.height - 24px : root.height - 196px - max(96px, root.height * 0.12);
-        property <length> list: root.notes.length * Theme.sized(62px, 72px) - 8px + (root.notes-more > 0 ? 26px : 0px);
+    if root.notes.length > 0 || root.media: Rectangle {
+        property <length> top: root.notes-top;
+        property <length> bottom: root.notes-bottom;
+        property <length> above: !root.media ? 0px : root.media-h + (root.notes.length > 0 ? 8px : 0px);
+        property <length> list: self.above + (root.notes.length == 0 ? 0px : root.notes.length * Theme.sized(62px, 72px) - 8px) + (root.notes-more > 0 ? 26px : 0px);
         x: (parent.width - self.width) / 2 + root.clock-shift;
-        y: self.top + max(0px, (self.bottom - self.top - self.list) * 0.42) + root.stage * 18px - root.slide * 0.5;
-        width: min(400px, (root.aside ? parent.width * 0.46 : parent.width) - 48px);
+        // Under a finger right below the clock, as in Android.
+        y: self.top + (Theme.touch && !root.aside ? clamp(self.bottom - self.top - self.list, 0px, 16px) : max(0px, (self.bottom - self.top - self.list) * 0.42)) + root.stage * 18px - root.slide * 0.5;
+        // Beside the shortcut in the corner, where the screen is low.
+        width: min(400px, (root.aside ? parent.width * 0.46 : parent.width) - 48px, root.aside && Theme.touch && root.can(root.left-corner) ? parent.width * 0.54 - 152px : 400px);
         height: root.aside ? min(self.list, max(0px, self.bottom - self.top)) : self.list;
         clip: root.aside;
         opacity: root.show-account && root.keyboard <= 0px ? 1.0 - root.stage : 0.0;
         animate y, opacity { duration: root.settle; easing: ease-out; }
+        if root.media: SwipeGestureHandler {
+            width: parent.width;
+            height: root.media-h;
+            // A movement up over the card opens the way in, as beside it.
+            handle-swipe-up: true;
+            moved => { root.pulling = true; root.pull = self.pressed-position.y - self.current-position.y; }
+            swiped => {
+                root.pulling = false;
+                if root.pull > 48px { root.open-up(); }
+                root.pull = 0px;
+            }
+            cancelled => { root.pulling = false; root.pull = 0px; }
+            MediaCard {
+                width: 100%;
+                height: 100%;
+                locked: true;
+                raised => { root.open-up(); }
+            }
+        }
         for n[i] in root.notes: LockNoteCard {
             note: n;
             ink: root.ink;
-            rest-y: i * Theme.sized(62px, 72px);
+            rest-y: parent.above + i * Theme.sized(62px, 72px);
             width: parent.width;
+            if Theme.touch: SwipeGestureHandler {
+                width: 100%;
+                height: 100%;
+                handle-swipe-up: true;
+                moved => { note-hold.running = false; root.pulling = true; root.pull = self.pressed-position.y - self.current-position.y; }
+                swiped => {
+                    root.pulling = false;
+                    if root.pull > 48px { root.open-up(); }
+                    root.pull = 0px;
+                }
+                cancelled => { root.pulling = false; root.pull = 0px; }
+                // A tap opens it and a hold its card, once somebody is let in
+                // (`NotificationGutsManager.openGuts`).
+                // The gesture passes the touch on a tenth of a second late: 400 ms in all.
+                note-hold := Timer {
+                    interval: 300ms;
+                    running: false;
+                    triggered => { self.running = false; nt.held = true; root.felt(); root.note-wanted(i, true); root.open-up(); }
+                }
+                nt := TouchArea {
+                    property <bool> held;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down { self.held = false; note-hold.running = true; }
+                        else if e.kind != PointerEventKind.move { note-hold.running = false; }
+                    }
+                    clicked => { if !self.held { root.note-wanted(i, false); root.open-up(); } }
+                }
+            }
         }
         if root.notes-more > 0: Text {
             y: parent.height - 18px;
@@ -516,6 +637,8 @@ export component LockScreen inherits Rectangle {
                             vertical-alignment: center;
                         }
                         pw := TextInput {
+                            selection-background-color: Theme.accent;
+                            selection-foreground-color: Theme.text-on-accent;
                             enabled: !root.blocked;
                             input-type: InputType.password;
                             color: root.ink;
@@ -560,8 +683,14 @@ export component LockScreen inherits Rectangle {
                 : LockCode.used-up && root.unlock-stage > 0.5 ? @tr("Too many wrong tries. Enter the password.")
                 : LockBio.line != "" && (root.unlock-stage > 0.5 || LockBio.bad) ? LockBio.line
                 : LockFace.line != "" ? LockFace.line
+                : root.hint && root.unlock-stage < 0.5 ? @tr("Touch & hold shortcut")
+                : root.tells-charge && root.charge-turn && root.unlock-stage < 0.5 ? root.charge-line
                 : !root.needs-password ? (root.finger ? @tr("Swipe up to unlock") : @tr("Click to unlock"))
-                : root.unlock-stage < 0.5 ? (root.finger ? @tr("Swipe up to sign in") : @tr("Click to sign in")) : "";
+                : root.unlock-stage < 0.5 ? (root.finger ? @tr("Swipe up to sign in") : @tr("Click to sign in"))
+                : !root.locked-down ? ""
+                : LockCode.way == LockWay.pin ? @tr("PIN is required after lockdown")
+                : LockCode.way == LockWay.pattern ? @tr("Pattern is required after lockdown")
+                : @tr("Password is required after lockdown");
             color: root.bad || ((LockBio.bad || LockFace.bad) && !root.wrong) ? root.danger-ink : root.ink.with-alpha(0.63);
             font-size: Theme.font-s;
             font-weight: 500;
@@ -772,6 +901,35 @@ export component LockScreen inherits Rectangle {
         animate y, width, opacity { duration: root.settle; easing: ease-out; }
     }
 
+    // They go as the way in opens.
+    if Theme.touch && root.show-account && root.keyboard <= 0px && root.stage < 0.99: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        opacity: 1 - root.stage;
+        animate opacity { duration: root.settle; easing: ease-out; }
+        if root.can(root.left-corner): LockCorner {
+            x: 16px;
+            // Above the list of people, where there is one.
+            y: root.corner-y - (!root.picker && root.users.length > 1 ? root.users.length * 56px : 0px);
+            ink: root.ink;
+            icon: root.sign(root.left-corner);
+            on: root.is-on(root.left-corner);
+            holds: root.finger;
+            done => { root.use(root.left-corner); }
+            too-short => { root.hint = true; root.felt(); }
+        }
+        if root.can(root.right-corner): LockCorner {
+            x: parent.width - self.width - 16px;
+            y: root.corner-y;
+            ink: root.ink;
+            icon: root.sign(root.right-corner);
+            on: root.is-on(root.right-corner);
+            holds: root.finger;
+            done => { root.use(root.right-corner); }
+            too-short => { root.hint = true; root.felt(); }
+        }
+    }
+
     // Bottom-left: everyone who can sign in on this computer (when there is more than one).
     if !root.picker && root.users.length > 1: VerticalLayout {
         x: 24px;
@@ -879,7 +1037,7 @@ export component Osd inherits Glass {
     width: 300px;
     height: 54px;
     border-radius: 27px;
-    strength: 1.25;
+    follow-transparency: true;
     HorizontalLayout {
         padding-left: 18px;
         padding-right: 22px;
@@ -955,7 +1113,7 @@ export component LayoutPill inherits Glass {
     width: root.tiles.length * root.chip + max(0, root.tiles.length - 1) * root.gap + 10px;
     height: 44px;
     border-radius: 22px;
-    strength: 1.3;
+    follow-transparency: true;
     // The highlight travels between the codes with a small overshoot.
     Rectangle {
         x: 5px + root.current * (root.chip + root.gap);
@@ -999,21 +1157,69 @@ export component Banner inherits Glass {
     callback typing(bool, string);
     callback reply(string);
     // Pushed aside by the pointer or a finger: past the threshold it is let go of.
-    out property <length> swipe-x: 0px;
+    out property <length> swipe-x: sw.offset;
+    out property <float> way: sw.way;
+    out property <bool> swept: false;
+    out property <duration> leave-time: root.swept ? sw.time : 200ms;
+    callback felt();
+    sw := Swipe {
+        span: root.card-width;
+        felt => { root.felt(); }
+    }
     in property <bool> leaving;
     property <bool> held: false;
     property <bool> swiping: false;
     property <length> press-x: 0px;
     in property <length> card-width: 380px;
-    animate swipe-x {
-        duration: (Theme.animations && !root.held && !root.leaving) ? 260ms : 0ms;
-        easing: cubic-bezier(0.22, 1.12, 0.36, 1.0);
+    // Held by a finger it opens to what its program may do, as a card of the list does
+    // (`NotificationGuts`); it stays for that time.
+    in property <int> guts-turn;
+    callback guts-open(bool);
+    callback rule(bool);
+    callback off();
+    callback more();
+    property <int> guts: 0;
+    property <int> guts-kind: 1;
+    property <length> press-gx;
+    property <length> press-gy;
+    property <float> guts-k: root.guts != 0 ? 1.0 : 0.0;
+    animate guts-k { duration: Theme.animations ? 360ms : 0ms; easing: cubic-bezier(0.4, 0.0, 0.2, 1.0); }
+    property <float> guts-reveal: root.guts != 0 ? 1.0 : 0.0;
+    animate guts-reveal { duration: Theme.animations ? 360ms : 0ms; easing: root.guts != 0 ? cubic-bezier(0.0, 0.0, 0.2, 1.0) : cubic-bezier(0.4, 0.0, 1.0, 1.0); }
+    property <length> guts-h: guts-box.body-height;
+    animate guts-h { duration: Theme.animations && root.guts != 0 && root.guts-k > 0.0 ? 360ms : 0ms; easing: cubic-bezier(0.4, 0.0, 0.2, 1.0); }
+    property <length> guts-far: 1px * sqrt(pow(max(root.press-gx, root.width - root.press-gx) / 1px, 2) + pow(max(root.press-gy, root.height - root.press-gy) / 1px, 2));
+    // How much higher it is once open.
+    out property <length> grows: root.guts != 0 ? max(0px, guts-box.body-height - col.preferred-height) : 0px;
+    changed guts-turn => { root.close-guts(); }
+    function close-guts() {
+        if root.guts != 0 {
+            root.guts = 0;
+            root.guts-open(false);
+        }
+    }
+    hold := Timer {
+        interval: 400ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            if root.held && !root.swiping && !root.leaving && root.guts == 0 {
+                root.held = false;
+                // The lifting of the finger is no click.
+                root.swiping = true;
+                guts-box.loud = root.notice.loud;
+                root.guts-kind = 1;
+                root.guts = 1;
+                root.guts-open(true);
+                root.felt();
+            }
+        }
     }
     width: root.card-width;
-    height: col.preferred-height;
+    height: col.preferred-height + (root.guts-h - col.preferred-height) * root.guts-k;
     border-radius: Theme.sized(20px, 28px);
     border-color: Theme.accent.transparentize(0.62);
-    strength: 1.28;
+    follow-transparency: true;
     // Left accent indicator bar tying banners into the active system accent colour.
     Rectangle {
         x: 6px;
@@ -1022,10 +1228,11 @@ export component Banner inherits Glass {
         height: max(0px, parent.height - 2 * self.y);
         border-radius: 1.5px;
         background: Theme.accent;
+        opacity: 1.0 - root.guts-k;
     }
-    property <bool> show-close: banner-ta.has-hover || close-ta.has-hover;
+    property <bool> show-close: !Theme.touch && (banner-ta.has-hover || close-ta.has-hover);
     banner-ta := TouchArea {
-        enabled: !root.leaving;
+        enabled: !root.leaving && root.guts == 0;
         // The card moves under the pointer, so distances are taken in the card's resting place.
         clicked => {
             if !root.swiping { root.clicked(); }
@@ -1037,24 +1244,41 @@ export component Banner inherits Glass {
                 root.held = true;
                 root.swiping = false;
                 root.press-x = self.absolute-position.x + self.mouse-x;
+                root.press-gx = self.mouse-x;
+                root.press-gy = self.mouse-y;
+                hold.running = Theme.touch;
             } else if e.kind == PointerEventKind.move && root.held {
+                if abs(self.mouse-y - root.press-gy) > 8px { hold.running = false; }
                 if abs(self.absolute-position.x + self.mouse-x - root.press-x) > 8px {
-                    root.swiping = true;
+                    if !root.swiping {
+                        root.swiping = true;
+                        hold.running = false;
+                        root.press-x += Theme.touch ? (self.absolute-position.x + self.mouse-x > root.press-x ? 8px : -8px) : 0px;
+                        sw.begin();
+                    }
                 }
                 if root.swiping {
-                    root.swipe-x = max(-14px, self.absolute-position.x + self.mouse-x - root.press-x);
+                    sw.move(self.absolute-position.x + self.mouse-x - root.press-x);
                 }
             } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) && root.held {
                 root.held = false;
-                if root.swipe-x > 96px {
-                    root.dismiss();
-                } else {
-                    root.swipe-x = 0px;
+                hold.running = false;
+                if root.swiping {
+                    if e.kind == PointerEventKind.cancel {
+                        sw.back();
+                    } else if sw.release() {
+                        root.swept = true;
+                        root.dismiss();
+                    }
                 }
             }
         }
     }
     col := VerticalLayout {
+        y: 0px;
+        height: self.preferred-height;
+        opacity: 1.0 - root.guts-k;
+        visible: root.guts-k < 1.0;
         padding: 14px;
         padding-left: 18px;
         spacing: 10px;
@@ -1122,8 +1346,43 @@ export component Banner inherits Glass {
             colorize: (close-ta.has-hover || close-ta.pressed) ? #FFFFFF : Theme.text;
         }
         close-ta := TouchArea {
+            visible: !Theme.touch;
             mouse-cursor: pointer;
             clicked => { root.dismiss(); }
+        }
+    }
+    Rectangle {
+        visible: root.guts-reveal > 0.0;
+        property <length> r: root.guts-far * root.guts-reveal;
+        property <bool> whole: root.guts-reveal >= 1.0;
+        x: self.whole ? 0px : root.press-gx - self.r;
+        y: self.whole ? 0px : root.press-gy - self.r;
+        width: self.whole ? root.width : 2 * self.r;
+        height: self.whole ? root.height : 2 * self.r;
+        border-radius: self.whole ? root.border-radius : self.r;
+        clip: true;
+        Rectangle {
+            x: parent.whole ? 0px : parent.r - root.press-gx;
+            y: parent.whole ? 0px : parent.r - root.press-gy;
+            width: root.width;
+            height: root.height;
+            border-radius: root.border-radius;
+            clip: true;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.surface-2;
+            guts-box := NoteGuts {
+                y: 0px;
+                width: root.width;
+                notice: root.notice;
+                kind: root.guts != 0 ? root.guts : root.guts-kind;
+                turn-off => { root.guts-kind = 3; root.guts = 3; root.guts-open(true); }
+                close => { root.close-guts(); }
+                rule(loud) => { root.rule(loud); }
+                off => { root.off(); }
+                more => { root.close-guts(); root.more(); }
+                dismiss => { root.close-guts(); root.dismiss(); }
+            }
         }
     }
 }

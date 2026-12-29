@@ -19,6 +19,7 @@ mod store;
 mod thumbs;
 mod undo;
 mod watch;
+mod winmenu;
 mod xbel;
 
 use apps::AppEntry;
@@ -1977,7 +1978,8 @@ fn push_status_bar(ui: &FilesWindow, st: &AppState) {
     ui.set_selected_can_add_to_menu(
         single_entry.is_some_and(|e| favor_fileops::icons::can_add_to_apps_menu(&e.path, e.is_dir, e.mode)),
     );
-    ui.set_has_clipboard(!st.clipboard.is_empty() && !tab.in_trash() && !tab.in_other_locations());
+    ui.set_has_clipboard(!st.clipboard.is_empty());
+    ui.set_can_paste_here(!tab.is_virtual());
     ui.set_in_trash(tab.in_trash());
     ui.set_in_found(tab.search_open || tab.in_recent());
     ui.set_in_other_locations(tab.in_other_locations());
@@ -5858,6 +5860,7 @@ fn wire(ui: &FilesWindow, state: Shared) {
         clipboard::write_system_file_clipboard(&paths, false);
         st.clipboard = paths;
         st.clip_cut = false;
+        ui.set_clipboard_files(-1);
         push_viewport(&ui, &mut st);
     });
 
@@ -5871,7 +5874,19 @@ fn wire(ui: &FilesWindow, state: Shared) {
         clipboard::write_system_file_clipboard(&paths, true);
         st.clipboard = paths;
         st.clip_cut = true;
+        ui.set_clipboard_files(-1);
         push_viewport(&ui, &mut st);
+    });
+
+    on!(on_ask_clipboard, |ui, state| {
+        if state.borrow().sync_io {
+            return;
+        }
+        let weak = ui.as_weak();
+        std::thread::spawn(move || {
+            let files = clipboard::read_system_clipboard().has_files().map_or(-1, i32::from);
+            let _ = weak.upgrade_in_event_loop(move |ui| ui.set_clipboard_files(files));
+        });
     });
 
     on!(on_paste, |ui, state, into_selected| {
@@ -5891,7 +5906,12 @@ fn wire(ui: &FilesWindow, state: Shared) {
             let from_sys = if st.sync_io {
                 None
             } else {
-                clipboard::read_system_file_clipboard()
+                match clipboard::read_system_clipboard() {
+                    clipboard::SystemClipboard::Files(fc) => Some(fc),
+                    // Something else was copied since: the files copied here before are not meant.
+                    clipboard::SystemClipboard::Other => return,
+                    clipboard::SystemClipboard::Unknown => None,
+                }
             };
             if let Some(fc) = from_sys {
                 if fc.cut {
@@ -6680,6 +6700,34 @@ fn wire(ui: &FilesWindow, state: Shared) {
         ui.set_cores_choices(ModelRc::new(VecModel::from(cores)));
     });
 
+    winmenu::warm(&state.borrow().sys);
+    on!(on_prepare_win_menu, |ui, state, on_item| {
+        use favor_fileops::winmenu::On;
+        let (sys, paths, on) = {
+            let st = state.borrow();
+            let tab = st.tab();
+            let paths = if tab.in_trash() || (!on_item && tab.is_virtual()) {
+                Vec::new()
+            } else if on_item {
+                st.selected_paths()
+            } else {
+                vec![tab.current.clone()]
+            };
+            (st.sys.clone(), paths, if on_item { On::Items } else { On::Background })
+        };
+        winmenu::prepare(&ui, &sys, paths, on);
+    });
+    {
+        let weak = ui.as_weak();
+        ui.on_win_menu_opened(move || {
+            if let Some(ui) = weak.upgrade() {
+                winmenu::opened(&ui);
+            }
+        });
+        let weak = ui.as_weak();
+        ui.on_win_menu_clicked(move |id| weak.upgrade().is_some_and(|ui| winmenu::clicked(&ui, id.as_str())));
+    }
+
     on!(on_run_on_gpu, |ui, state, gpu| {
         let target = {
             let st = state.borrow();
@@ -7370,6 +7418,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         use slint::winit_030::{EventResult, WinitWindowAccessor};
         let weak = ui.as_weak();
         ui.window().on_winit_window_event(move |_, event| {
+            // Files may have been copied in another window meanwhile.
+            if let (WindowEvent::Focused(true), Some(ui)) = (event, weak.upgrade()) {
+                ui.invoke_ask_clipboard();
+            }
             if let WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } = event {
                 if let Some(ui) = weak.upgrade() {
                     match button {

@@ -1,0 +1,393 @@
+bcp47mrm.dll: checks of language tags by RFC 5646. The resource manager of the Windows App SDK needs it, and
+with it the file pickers and other parts of the SDK.
+
+diff --git a/configure b/configure
+index 164f3ef722d..96d5fe7334f 100755
+--- a/configure
++++ b/configure
+@@ -1018,6 +1018,7 @@ enable_avifil32
+ enable_avifile
+ enable_avrt
+ enable_bcp47langs
++enable_bcp47mrm
+ enable_bcrypt
+ enable_bcryptprimitives
+ enable_bluetoothapis
+@@ -22114,6 +22115,8 @@ wine_fn_config_makefile dlls/avifile.dll16 enable_avifile
+ wine_fn_config_makefile dlls/avrt enable_avrt
+ wine_fn_config_makefile dlls/bcp47langs enable_bcp47langs
+ wine_fn_config_makefile dlls/bcp47langs/tests enable_tests
++wine_fn_config_makefile dlls/bcp47mrm enable_bcp47mrm
++wine_fn_config_makefile dlls/bcp47mrm/tests enable_tests
+ wine_fn_config_makefile dlls/bcrypt enable_bcrypt
+ wine_fn_config_makefile dlls/bcrypt/tests enable_tests
+ wine_fn_config_makefile dlls/bcryptprimitives enable_bcryptprimitives
+diff --git a/configure.ac b/configure.ac
+index 8415d57b947..416cc436097 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -2450,6 +2450,8 @@ WINE_CONFIG_MAKEFILE(dlls/avifile.dll16)
+ WINE_CONFIG_MAKEFILE(dlls/avrt)
+ WINE_CONFIG_MAKEFILE(dlls/bcp47langs)
+ WINE_CONFIG_MAKEFILE(dlls/bcp47langs/tests)
++WINE_CONFIG_MAKEFILE(dlls/bcp47mrm)
++WINE_CONFIG_MAKEFILE(dlls/bcp47mrm/tests)
+ WINE_CONFIG_MAKEFILE(dlls/bcrypt)
+ WINE_CONFIG_MAKEFILE(dlls/bcrypt/tests)
+ WINE_CONFIG_MAKEFILE(dlls/bcryptprimitives)
+diff --git a/dlls/bcp47mrm/Makefile.in b/dlls/bcp47mrm/Makefile.in
+new file mode 100644
+index 00000000000..390453eea7c
+--- /dev/null
++++ b/dlls/bcp47mrm/Makefile.in
+@@ -0,0 +1,5 @@
++MODULE    = bcp47mrm.dll
++IMPORTLIB = bcp47mrm
++
++SOURCES = \
++	main.c
+diff --git a/dlls/bcp47mrm/bcp47mrm.spec b/dlls/bcp47mrm/bcp47mrm.spec
+new file mode 100644
+index 00000000000..a0b8ce2a80e
+--- /dev/null
++++ b/dlls/bcp47mrm/bcp47mrm.spec
+@@ -0,0 +1,2 @@
++@ stdcall GetDistanceOfClosestLanguageInList(wstr ptr long ptr)
++@ stdcall IsWellFormedTag(wstr)
+diff --git a/dlls/bcp47mrm/main.c b/dlls/bcp47mrm/main.c
+new file mode 100644
+index 00000000000..7c79fc4b960
+--- /dev/null
++++ b/dlls/bcp47mrm/main.c
+@@ -0,0 +1,232 @@
++/* BCP-47 language tags for the resource manager
++ *
++ * Copyright 2026 The FavorOS authors
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++#include <stdarg.h>
++
++#include "windef.h"
++#include "winbase.h"
++#include "winerror.h"
++#include "winnls.h"
++
++#include "wine/debug.h"
++
++WINE_DEFAULT_DEBUG_CHANNEL(bcp47mrm);
++
++/* the tags that RFC 5646 keeps although they don't follow its grammar */
++static const WCHAR *const irregular_tags[] =
++{
++    L"en-GB-oed", L"i-ami", L"i-bnn", L"i-default", L"i-enochian", L"i-hak", L"i-klingon", L"i-lux",
++    L"i-mingo", L"i-navajo", L"i-pwn", L"i-tao", L"i-tay", L"i-tsu", L"sgn-BE-FR", L"sgn-BE-NL",
++    L"sgn-CH-DE", L"art-lojban", L"cel-gaulish", L"no-bok", L"no-nyn", L"zh-guoyu", L"zh-hakka",
++    L"zh-min", L"zh-min-nan", L"zh-xiang",
++};
++
++struct subtag
++{
++    const WCHAR *str;
++    unsigned int len;
++};
++
++struct language
++{
++    struct subtag lang, script, region;
++};
++
++static BOOL is_alpha( WCHAR ch )
++{
++    return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
++}
++
++static BOOL is_digit( WCHAR ch )
++{
++    return ch >= '0' && ch <= '9';
++}
++
++static BOOL all_alpha( const struct subtag *tag )
++{
++    for (unsigned int i = 0; i < tag->len; i++) if (!is_alpha( tag->str[i] )) return FALSE;
++    return TRUE;
++}
++
++static BOOL all_digits( const struct subtag *tag )
++{
++    for (unsigned int i = 0; i < tag->len; i++) if (!is_digit( tag->str[i] )) return FALSE;
++    return TRUE;
++}
++
++static BOOL equal_subtags( const struct subtag *a, const struct subtag *b )
++{
++    return a->len == b->len && CompareStringOrdinal( a->str, a->len, b->str, b->len, TRUE ) == CSTR_EQUAL;
++}
++
++/* get the next subtag, with a length of 0 at the end; FALSE if it cannot be one */
++static BOOL next_subtag( const WCHAR **pos, const WCHAR *end, struct subtag *tag )
++{
++    const WCHAR *p = *pos;
++
++    tag->str = p;
++    tag->len = 0;
++    if (p == end) return TRUE;
++    while (p < end && *p != '-')
++    {
++        if (!is_alpha( *p ) && !is_digit( *p )) return FALSE;
++        p++;
++    }
++    if (p == tag->str || p - tag->str > 8) return FALSE;
++    tag->len = p - tag->str;
++    if (p < end && ++p == end) return FALSE;  /* ends with a separator */
++    *pos = p;
++    return TRUE;
++}
++
++/* RFC 5646, section 2.1 */
++static BOOL parse_tag( const WCHAR *str, unsigned int len, struct language *ret )
++{
++    const WCHAR *pos = str, *end = str + len, *variants;
++    struct subtag tag, prev;
++    unsigned int i;
++    BOOL singletons[36] = {0};
++
++    memset( ret, 0, sizeof(*ret) );
++
++    for (i = 0; i < ARRAY_SIZE(irregular_tags); i++)
++    {
++        if (len != wcslen( irregular_tags[i] )) continue;
++        if (CompareStringOrdinal( str, len, irregular_tags[i], len, TRUE ) != CSTR_EQUAL) continue;
++        ret->lang.str = str;
++        ret->lang.len = len;
++        return TRUE;
++    }
++
++    if (!next_subtag( &pos, end, &tag )) return FALSE;
++
++    if (tag.len == 1)
++    {
++        if (tag.str[0] != 'x' && tag.str[0] != 'X') return FALSE;
++        ret->lang.str = str;
++        ret->lang.len = len;
++        goto private_use;
++    }
++
++    if (tag.len < 2 || !all_alpha( &tag )) return FALSE;
++    ret->lang = tag;
++    if (!next_subtag( &pos, end, &tag )) return FALSE;
++
++    /* extended language subtags */
++    if (ret->lang.len <= 3)
++    {
++        for (i = 0; i < 3 && tag.len == 3 && all_alpha( &tag ); i++)
++            if (!next_subtag( &pos, end, &tag )) return FALSE;
++    }
++
++    if (tag.len == 4 && all_alpha( &tag ))
++    {
++        ret->script = tag;
++        if (!next_subtag( &pos, end, &tag )) return FALSE;
++    }
++
++    if ((tag.len == 2 && all_alpha( &tag )) || (tag.len == 3 && all_digits( &tag )))
++    {
++        ret->region = tag;
++        if (!next_subtag( &pos, end, &tag )) return FALSE;
++    }
++
++    variants = tag.str;
++    while (tag.len >= 5 || (tag.len == 4 && is_digit( tag.str[0] )))
++    {
++        /* a tag with the same variant twice is never valid */
++        const WCHAR *p = variants;
++        while (p < tag.str)
++        {
++            if (!next_subtag( &p, end, &prev ) || equal_subtags( &prev, &tag )) return FALSE;
++        }
++        if (!next_subtag( &pos, end, &tag )) return FALSE;
++    }
++
++    while (tag.len == 1 && tag.str[0] != 'x' && tag.str[0] != 'X')
++    {
++        /* neither is one with the same extension twice */
++        i = is_digit( tag.str[0] ) ? tag.str[0] - '0' : 10 + (tag.str[0] | 0x20) - 'a';
++        if (singletons[i]) return FALSE;
++        singletons[i] = TRUE;
++        if (!next_subtag( &pos, end, &tag ) || tag.len < 2) return FALSE;
++        while (tag.len >= 2) if (!next_subtag( &pos, end, &tag )) return FALSE;
++    }
++
++    if (!tag.len) return TRUE;
++    if (tag.len != 1) return FALSE;  /* only private use is left */
++
++private_use:
++    if (!next_subtag( &pos, end, &tag ) || !tag.len) return FALSE;
++    while (tag.len) if (!next_subtag( &pos, end, &tag )) return FALSE;
++    return TRUE;
++}
++
++/***********************************************************************
++ *           IsWellFormedTag    (bcp47mrm.@)
++ */
++BOOL WINAPI IsWellFormedTag( const WCHAR *tag )
++{
++    struct language lang;
++
++    TRACE( "%s\n", debugstr_w(tag) );
++
++    return tag && parse_tag( tag, wcslen( tag ), &lang );
++}
++
++/* 1.0 is the same tag, 0.0 another language. The values between are our own scale. */
++static double get_closeness( const WCHAR *a, unsigned int a_len, const WCHAR *b, unsigned int b_len )
++{
++    struct language la, lb;
++
++    if (!parse_tag( a, a_len, &la ) || !parse_tag( b, b_len, &lb )) return 0.0;
++    if (CompareStringOrdinal( a, a_len, b, b_len, TRUE ) == CSTR_EQUAL) return 1.0;
++    if (!equal_subtags( &la.lang, &lb.lang )) return 0.0;
++    if (la.script.len && lb.script.len && !equal_subtags( &la.script, &lb.script )) return 0.1;
++    if (la.region.len && lb.region.len) return equal_subtags( &la.region, &lb.region ) ? 0.9 : 0.6;
++    return 0.8;  /* a neutral language, or both are */
++}
++
++/***********************************************************************
++ *           GetDistanceOfClosestLanguageInList    (bcp47mrm.@)
++ */
++HRESULT WINAPI GetDistanceOfClosestLanguageInList( const WCHAR *lang, const WCHAR *list, WCHAR delim, double *distance )
++{
++    double closest = 0.0;
++
++    TRACE( "%s, %s, %#x, %p\n", debugstr_w(lang), debugstr_w(list), delim, distance );
++
++    if (!distance) return E_INVALIDARG;
++    *distance = 0.0;
++    if (!lang || !list) return E_INVALIDARG;
++
++    while (*list)
++    {
++        const WCHAR *end = list;
++
++        while (*end && *end != delim) end++;
++        closest = max( closest, get_closeness( lang, wcslen( lang ), list, end - list ));
++        /* with a delimiter the first null ends the list */
++        if (delim && !*end) break;
++        list = end + 1;
++    }
++
++    *distance = closest;
++    return closest > 0.0 ? S_OK : HRESULT_FROM_WIN32( ERROR_NO_MATCH );
++}
+diff --git a/dlls/bcp47mrm/tests/Makefile.in b/dlls/bcp47mrm/tests/Makefile.in
+new file mode 100644
+index 00000000000..47575ab219e
+--- /dev/null
++++ b/dlls/bcp47mrm/tests/Makefile.in
+@@ -0,0 +1,4 @@
++TESTDLL   = bcp47mrm.dll
++
++SOURCES = \
++	bcp47mrm.c
+diff --git a/dlls/bcp47mrm/tests/bcp47mrm.c b/dlls/bcp47mrm/tests/bcp47mrm.c
+new file mode 100644
+index 00000000000..148d41c3537
+--- /dev/null
++++ b/dlls/bcp47mrm/tests/bcp47mrm.c
+@@ -0,0 +1,83 @@
++/* BCP-47 language tag tests
++ *
++ * Copyright 2026 The FavorOS authors
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++#include <stdarg.h>
++
++#include "windef.h"
++#include "winbase.h"
++#include "winerror.h"
++
++#include "wine/test.h"
++
++static BOOLEAN (WINAPI *pIsWellFormedTag)( const WCHAR *tag );
++static HRESULT (WINAPI *pGetDistanceOfClosestLanguageInList)( const WCHAR *lang, const WCHAR *list,
++                                                              WCHAR delim, double *distance );
++
++static void test_IsWellFormedTag(void)
++{
++    static const WCHAR *const good[] =
++    {
++        L"en", L"en-US", L"ru-RU", L"uk-UA", L"RU-ru", L"zh-Hans-CN", L"zh-cmn-Hans-CN", L"sr-Latn-RS", L"es-419",
++        L"de-CH-1901", L"sl-rozaj-biske", L"de-DE-u-co-phonebk", L"en-a-myext-b-another", L"x-whatever",
++        L"de-CH-x-phonebk", L"i-klingon", L"i-default", L"zh-min-nan", L"qps-ploc", L"hy-Latn-IT-arevela",
++    };
++    static const WCHAR *const bad[] =
++    {
++        L"", L"e", L"-", L"en-", L"-en", L"en--US", L"en_US", L"en US", L"toolonglang", L"123", L"i-unknown",
++        L"en-a", L"en-a-b", L"x", L"x-", L"de-DE-1901-1901", L"ar-a-aaa-b-bbb-a-ccc", L"en-US-US",
++        L"\x0440\x0443", L"en-US;ru",
++    };
++    unsigned int i;
++
++    for (i = 0; i < ARRAY_SIZE(good); i++) ok( pIsWellFormedTag( good[i] ), "%s is refused\n", debugstr_w(good[i]) );
++    for (i = 0; i < ARRAY_SIZE(bad); i++) ok( !pIsWellFormedTag( bad[i] ), "%s is accepted\n", debugstr_w(bad[i]) );
++}
++
++static void test_GetDistanceOfClosestLanguageInList(void)
++{
++    double distance, same_lang;
++    HRESULT hr;
++
++    distance = 5.0;
++    hr = pGetDistanceOfClosestLanguageInList( L"ru-RU", L"en-US;ru-RU", ';', &distance );
++    ok( hr == S_OK && distance == 1.0, "got %#lx, %f\n", hr, distance );
++    hr = pGetDistanceOfClosestLanguageInList( L"ru-RU", L"en-US\0ru-RU\0", 0, &distance );
++    ok( hr == S_OK && distance == 1.0, "got %#lx, %f\n", hr, distance );
++    hr = pGetDistanceOfClosestLanguageInList( L"en-GB", L"ru-RU;en-US", ';', &same_lang );
++    ok( hr == S_OK && same_lang > 0.0 && same_lang < 1.0, "got %#lx, %f\n", hr, same_lang );
++    distance = 5.0;
++    hr = pGetDistanceOfClosestLanguageInList( L"ja-JP", L"ru-RU;en-US", ';', &distance );
++    ok( hr == HRESULT_FROM_WIN32( ERROR_NO_MATCH ) && distance == 0.0, "got %#lx, %f\n", hr, distance );
++}
++
++START_TEST(bcp47mrm)
++{
++    HMODULE module = LoadLibraryW( L"bcp47mrm.dll" );
++
++    if (!module)
++    {
++        win_skip( "bcp47mrm.dll is not available\n" );
++        return;
++    }
++    pIsWellFormedTag = (void *)GetProcAddress( module, "IsWellFormedTag" );
++    pGetDistanceOfClosestLanguageInList = (void *)GetProcAddress( module, "GetDistanceOfClosestLanguageInList" );
++    test_IsWellFormedTag();
++    test_GetDistanceOfClosestLanguageInList();
++    FreeLibrary( module );
++}

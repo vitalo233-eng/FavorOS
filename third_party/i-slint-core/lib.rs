@@ -71,6 +71,7 @@ pub mod styled_text;
 mod testing;
 pub mod textlayout;
 pub mod timers;
+pub mod touch_text;
 pub mod translations;
 pub mod window;
 

@@ -1,0 +1,72 @@
+#version 450
+#if NCNN_fp16_storage
+#extension GL_EXT_shader_16bit_storage: require
+#endif
+#if NCNN_fp16_arithmetic
+#extension GL_EXT_shader_explicit_arithmetic_types_float16: require
+#endif
+// The person over what is made of the background.
+layout (binding = 0) readonly buffer src_blob { uint src[]; };
+layout (binding = 1) readonly buffer field_blob { sfp field[]; };
+layout (binding = 2) readonly buffer back_blob { vec4 back[]; };
+layout (binding = 3) writeonly buffer dst_blob { uint dst[]; };
+layout (push_constant) uniform parameter {
+    int fw; int fh; int fstep; int sw; int sh;
+    int bw; int bh;                        // the blurred background, 0 when there is none
+    int mode;                              // 0 nothing behind, 1 the background, 2 one colour, 3 only the background
+    float grow; float hard;                // the edge: moved outwards or inwards, sharper
+    float light; float grey;               // of the background
+    float r; float g; float b;
+} p;
+
+// How much of the person is in this place: eight numbers of the network against the real picture, which gives it its fine edge.
+void numbers(ivec2 q, float k, inout vec4 a, inout vec4 b)
+{
+    q = clamp(q, ivec2(0), ivec2(p.fw - 1, p.fh - 1));
+    int i = q.y * p.fw + q.x, s = p.fstep;
+    a += k * vec4(float(buffer_ld1(field, i)), float(buffer_ld1(field, s + i)), float(buffer_ld1(field, 2 * s + i)), float(buffer_ld1(field, 3 * s + i)));
+    b += k * vec4(float(buffer_ld1(field, 4 * s + i)), float(buffer_ld1(field, 5 * s + i)), float(buffer_ld1(field, 6 * s + i)), float(buffer_ld1(field, 7 * s + i)));
+}
+vec4 person(vec2 at, vec3 c) // at: 0…1
+{
+    vec2 q = at * vec2(p.fw, p.fh) - 0.5, f = fract(q);
+    ivec2 i = ivec2(floor(q));
+    vec4 a = vec4(0), b = vec4(0);
+    numbers(i, (1.0 - f.x) * (1.0 - f.y), a, b);
+    numbers(i + ivec2(1, 0), f.x * (1.0 - f.y), a, b);
+    numbers(i + ivec2(0, 1), (1.0 - f.x) * f.y, a, b);
+    numbers(i + ivec2(1, 1), f.x * f.y, a, b);
+    vec4 r = a * vec4(c, (c.r + c.g + c.b) / 3.0) + b;
+    return clamp(vec4(r.rgb + c, r.a), 0.0, 1.0);
+}
+vec4 backAt(ivec2 q) { return back[clamp(q.y, 0, p.bh - 1) * p.bw + clamp(q.x, 0, p.bw - 1)]; }
+void main()
+{
+    ivec2 d = ivec2(gl_GlobalInvocationID.xy);
+    if (d.x >= p.sw || d.y >= p.sh) return;
+    int i = d.y * p.sw + d.x;
+    vec4 s = unpackUnorm4x8(src[i]);
+    vec2 at = (vec2(d) + 0.5) / vec2(p.sw, p.sh);
+    vec4 man = person(at, s.rgb);
+    float a = clamp((man.a - 0.5 + p.grow * 0.45) * (1.0 + 4.0 * p.hard) + 0.5, 0.0, 1.0);
+    // Where nothing of the person was found, moving the edge must not bring any.
+    a *= smoothstep(0.0, 0.04, man.a);
+    if (p.mode == 0 || p.mode == 3) {
+        dst[i] = packUnorm4x8(p.mode == 0 ? vec4(man.rgb, a * s.a) : vec4(s.rgb, (1.0 - a) * s.a));
+        return;
+    }
+    vec3 c = s.rgb;
+    if (p.mode == 2) {
+        c = vec3(p.r, p.g, p.b);
+    } else {
+        if (p.bw > 0) {
+            vec2 q = at * vec2(p.bw, p.bh) - 0.5, f = fract(q);
+            ivec2 o = ivec2(floor(q));
+            vec4 m = mix(mix(backAt(o), backAt(o + ivec2(1, 0)), f.x), mix(backAt(o + ivec2(0, 1)), backAt(o + ivec2(1, 1)), f.x), f.y);
+            if (m.a > 1e-4) c = sqrt(max(m.rgb / m.a, 0.0));
+        }
+        c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), p.grey);
+        c = p.light < 0.0 ? c * (1.0 + p.light) : 1.0 - (1.0 - c) * (1.0 - 0.7 * p.light);
+    }
+    dst[i] = packUnorm4x8(vec4(clamp(mix(c, man.rgb, a), 0.0, 1.0), s.a));
+}

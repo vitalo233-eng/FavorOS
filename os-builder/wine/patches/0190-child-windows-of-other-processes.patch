@@ -1,0 +1,297 @@
+Pictures of child windows drawn by another process are neither lost nor overwritten
+
+Pages of Chromium and WebView2 are drawn by a process of their own, the owner of the top-level window
+shows them. A program that has nothing new to draw stayed black when one of these went wrong:
+- the owner threw away its shared images at every change of the window, with finished pictures queued;
+  now the presenting process replaces them when the size has changed;
+- all three shared images were one piece of memory;
+- nothing waited for the graphics card before an image was copied or drawn over;
+- the first picture, shown by the presenting process itself, could be copied over newer ones;
+- contents lost in the X server (Expose) were not copied again.
+
+diff --git a/dlls/win32u/opengl.c b/dlls/win32u/opengl.c
+index 53d60a39065..9e62987359b 100644
+--- a/dlls/win32u/opengl.c
++++ b/dlls/win32u/opengl.c
+@@ -1102,7 +1102,10 @@ static void blit_framebuffer_surface( struct opengl_drawable *drawable )
+ 
+     if (index != -1)
+     {
+-        funcs->p_glFlush();
++        /* the other process copies the image as soon as it gets the message, the picture has to be there */
++        funcs->p_glFinish();
++        /* and what this process has shown in the window itself is older */
++        if (drawable->client) client_surface_discard( drawable->client );
+         status = framebuffer_swapchain_queue_present( drawable, index );
+         if (status) WARN( "Failed to present swapchain image, status %#x\n", status );
+     }
+@@ -3882,7 +3885,7 @@ D3DKMT_HANDLE create_opengl_swapchain( HWND toplevel, HWND hwnd )
+     struct opengl_swapchain *swapchain;
+     D3DKMT_HANDLE resources[3], global;
+     const struct opengl_funcs *funcs;
+-    GLuint texture;
++    GLuint textures[ARRAY_SIZE(resources)];
+     int format;
+     SIZE size;
+     WND *win;
+@@ -3905,20 +3908,23 @@ D3DKMT_HANDLE create_opengl_swapchain( HWND toplevel, HWND hwnd )
+ 
+     make_thread_context_current( NULL, swapchain->drawable );
+ 
+-    funcs->p_glGenTextures( 1, &texture );
+-    funcs->p_glBindTexture( GL_TEXTURE_2D, texture );
++    /* storage of a texture is immutable, every image needs a texture of its own */
++    funcs->p_glGenTextures( ARRAY_SIZE(textures), textures );
++    memset( resources, 0, sizeof(resources) );
+ 
+     for (UINT i = 0; i < ARRAY_SIZE(resources); i++)
+     {
++        funcs->p_glBindTexture( GL_TEXTURE_2D, textures[i] );
+         funcs->p_glTexStorage2D( GL_TEXTURE_2D, 1, GL_RGBA8, size.cx, size.cy );
+-        resources[i] = driver_funcs->p_texture_export( texture, &global );
+-        if (!resources[i]) goto failed;
++        if (!(resources[i] = driver_funcs->p_texture_export( textures[i], &global ))) break;
+     }
+ 
+-    funcs->p_glDeleteTextures( 1, &texture );
++    funcs->p_glDeleteTextures( ARRAY_SIZE(textures), textures );
+ 
+     make_client_context_current();
+ 
++    if (!resources[ARRAY_SIZE(resources) - 1]) goto failed;
++
+     if (d3dkmt_swapchain_create( toplevel, hwnd, size, resources, &swapchain->local, &swapchain->global )) goto failed;
+ 
+     if (!(win = get_win_ptr( toplevel )) || win == WND_DESKTOP || win == WND_OTHER_PROCESS) goto failed;
+@@ -3981,6 +3987,9 @@ BOOL present_opengl_swapchain( HWND toplevel, D3DKMT_HANDLE global, UINT index )
+ 
+     opengl_drawable_swap( swapchain->drawable );
+ 
++    /* nothing else orders the copy and the next picture, which another process draws to the image */
++    funcs->p_glFinish();
++
+     make_client_context_current();
+ 
+     d3dkmt_swapchain_release_image( swapchain->local, index );
+@@ -4015,6 +4024,9 @@ BOOL invalidate_opengl_swapchains( HWND toplevel, HWND hwnd )
+     {
+         struct opengl_drawable *drawable = swapchain->drawable;
+         if (hwnd != drawable->hwnd && !is_child( hwnd, drawable->hwnd )) continue;
++        /* The presenting process replaces the swapchain itself when the size has changed. Pictures that
++         * it has queued already would be lost, and it may have nothing new to draw after them. */
++        if (NtUserGetAncestor( drawable->hwnd, GA_ROOT ) == toplevel) continue;
+         list_remove( &swapchain->entry );
+         list_add_tail( &swapchains, &swapchain->entry );
+     }
+diff --git a/dlls/win32u/win32u_private.h b/dlls/win32u/win32u_private.h
+index 27438b21ac3..7823f20502d 100644
+--- a/dlls/win32u/win32u_private.h
++++ b/dlls/win32u/win32u_private.h
+@@ -359,6 +359,7 @@ extern HWND get_client_surface_window( struct client_surface *surface );
+ extern void client_surface_update( struct client_surface *surface );
+ extern BOOL client_surface_set_color_space( struct client_surface *surface, VkColorSpaceKHR color_space );
+ extern BOOL client_surface_get_size( struct client_surface *surface, SIZE *virtual_size, SIZE *monitor_size );
++extern void client_surface_discard( struct client_surface *surface );
+ extern void use_window_client_surface( struct client_surface *surface, BOOL use );
+ extern struct client_surface *get_unused_client_surface( HWND hwnd, int format, BOOL raw );
+ extern SIZE get_client_swapchain_size( HWND toplevel, HWND hwnd );
+diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
+index 9e6f30a7677..5aee05be250 100644
+--- a/dlls/win32u/window.c
++++ b/dlls/win32u/window.c
+@@ -425,22 +425,50 @@ void client_surface_release( struct client_surface *surface )
+     pthread_mutex_unlock( &surfaces_lock );
+ }
+ 
+-void client_surface_present( struct client_surface *surface )
++static void client_surface_present_locked( struct client_surface *surface )
+ {
++    HWND hwnd = surface->hwnd;
+     HDC hdc = 0;
+-    HWND hwnd;
+ 
++    client_surface_update_locked( surface );
++    if (surface->offscreen) hdc = NtUserGetDCEx( hwnd, 0, DCX_CACHE | DCX_USESTYLE );
++    surface->funcs->present( surface, hdc );
++    if (hdc) NtUserReleaseDC( hwnd, hdc );
++}
++
++void client_surface_present( struct client_surface *surface )
++{
+     pthread_mutex_lock( &surfaces_lock );
+-    if ((hwnd = surface->hwnd))
++    if (surface->hwnd)
+     {
+-        client_surface_update_locked( surface );
+-        if (surface->offscreen) hdc = NtUserGetDCEx( hwnd, 0, DCX_CACHE | DCX_USESTYLE );
+-        surface->funcs->present( surface, hdc );
+-        if (hdc) NtUserReleaseDC( hwnd, hdc );
++        client_surface_present_locked( surface );
++        surface->presented = TRUE;
+     }
+     pthread_mutex_unlock( &surfaces_lock );
+ }
+ 
++/* what the surface has shown is replaced with something else, it must not come back */
++void client_surface_discard( struct client_surface *surface )
++{
++    pthread_mutex_lock( &surfaces_lock );
++    if (surface->presented && surface->hwnd && surface->funcs->discard) surface->funcs->discard( surface );
++    surface->presented = FALSE;
++    pthread_mutex_unlock( &surfaces_lock );
++}
++
++/* The contents of the toplevel window are lost. Offscreen surfaces have their last picture still,
++ * and a program that has nothing new to draw is not asked for it on Windows either. */
++void present_client_surfaces( HWND toplevel )
++{
++    struct client_surface *surface;
++
++    pthread_mutex_lock( &surfaces_lock );
++    LIST_FOR_EACH_ENTRY( surface, &client_surfaces, struct client_surface, entry )
++        if (surface->toplevel == toplevel && surface->offscreen && surface->presented)
++            client_surface_present_locked( surface );
++    pthread_mutex_unlock( &surfaces_lock );
++}
++
+ void client_surface_update( struct client_surface *surface )
+ {
+     pthread_mutex_lock( &surfaces_lock );
+diff --git a/dlls/winex11.drv/event.c b/dlls/winex11.drv/event.c
+index 938eeef5041..f031c5627ec 100644
+--- a/dlls/winex11.drv/event.c
++++ b/dlls/winex11.drv/event.c
+@@ -39,6 +39,8 @@
+ #include <stdarg.h>
+ #include <string.h>
+ 
++#include "ntstatus.h"
++#define WIN32_NO_STATUS
+ #include "x11drv.h"
+ #include "shellapi.h"
+ 
+@@ -865,6 +867,34 @@ static BOOL X11DRV_FocusOut( HWND hwnd, XEvent *xev )
+ }
+ 
+ 
++/* Child windows drawn with Vulkan or OpenGL, often by other processes, are copied into the
++ * toplevel window when they present. Let them copy again when its contents are lost. */
++static void restore_client_surfaces( HWND toplevel )
++{
++    DWORD process, last = GetCurrentProcessId();
++    ULONG i, count = 128;
++    NTSTATUS status;
++    HWND *list;
++
++    present_client_surfaces( toplevel );
++
++    for (;;)
++    {
++        if (!(list = malloc( count * sizeof(*list) ))) return;
++        if (!(status = NtUserBuildHwndList( 0, toplevel, TRUE, FALSE, 0, count, list, &count ))) break;
++        free( list );
++        if (status != STATUS_BUFFER_TOO_SMALL) return;
++    }
++    /* one message for all windows of a process */
++    for (i = 0; i < count && list[i] && list[i] != HWND_BOTTOM; i++)
++    {
++        if (!NtUserGetWindowThread( list[i], &process ) || process == last || process == GetCurrentProcessId()) continue;
++        send_notify_message( list[i], WM_X11DRV_PRESENT_SURFACES, (WPARAM)toplevel, 0 );
++        last = process;
++    }
++    free( list );
++}
++
+ /***********************************************************************
+  *           X11DRV_Expose
+  */
+@@ -916,6 +946,7 @@ static BOOL X11DRV_Expose( HWND hwnd, XEvent *xev )
+     release_win_data( data );
+ 
+     NtUserExposeWindowSurface( hwnd, flags, &rect );
++    if (event->window != root_window && !event->count) restore_client_surfaces( hwnd );
+     return TRUE;
+ }
+ 
+diff --git a/dlls/winex11.drv/init.c b/dlls/winex11.drv/init.c
+index 2e4d55b918a..aa2609b9bd6 100644
+--- a/dlls/winex11.drv/init.c
++++ b/dlls/winex11.drv/init.c
+@@ -420,6 +420,12 @@ static void X11DRV_client_surface_present( struct client_surface *client, HDC hd
+     if (region) NtGdiDeleteObjectApp( region );
+ }
+ 
++static void x11drv_client_surface_discard( struct client_surface *client )
++{
++    struct x11drv_client_surface *surface = impl_from_client_surface( client );
++    late_present_release( surface->window );
++}
++
+ static const struct client_surface_funcs x11drv_client_surface_funcs =
+ {
+     .size = sizeof(struct x11drv_client_surface),
+@@ -427,6 +433,7 @@ static const struct client_surface_funcs x11drv_client_surface_funcs =
+     .detach = x11drv_client_surface_detach,
+     .update = x11drv_client_surface_update,
+     .present = X11DRV_client_surface_present,
++    .discard = x11drv_client_surface_discard,
+ };
+ 
+ static int visual_class_alloc( int class )
+diff --git a/dlls/winex11.drv/window.c b/dlls/winex11.drv/window.c
+index 73c00ae43c1..8e377c43332 100644
+--- a/dlls/winex11.drv/window.c
++++ b/dlls/winex11.drv/window.c
+@@ -3676,6 +3676,9 @@ LRESULT X11DRV_WindowMessage( HWND hwnd, UINT msg, WPARAM wp, LPARAM lp )
+     case WM_X11DRV_ADD_TAB:
+         taskbar_add_tab( hwnd );
+         return 0;
++    case WM_X11DRV_PRESENT_SURFACES:
++        present_client_surfaces( (HWND)wp );
++        return 0;
+     default:
+         FIXME( "got window msg %x hwnd %p wp %lx lp %lx\n", msg, hwnd, (long)wp, lp );
+         return 0;
+diff --git a/dlls/winex11.drv/x11drv.h b/dlls/winex11.drv/x11drv.h
+index 2138089d425..934e7f0ff7b 100644
+--- a/dlls/winex11.drv/x11drv.h
++++ b/dlls/winex11.drv/x11drv.h
+@@ -641,7 +641,8 @@ enum x11drv_window_messages
+     WM_X11DRV_UPDATE_CLIPBOARD = WM_WINE_FIRST_DRIVER_MSG,
+     WM_X11DRV_SET_WIN_REGION,
+     WM_X11DRV_DELETE_TAB,
+-    WM_X11DRV_ADD_TAB
++    WM_X11DRV_ADD_TAB,
++    WM_X11DRV_PRESENT_SURFACES
+ };
+ 
+ /* _NET_WM_STATE properties that we keep track of */
+diff --git a/include/wine/gdi_driver.h b/include/wine/gdi_driver.h
+index 2f53943c836..3a1f5ae2814 100644
+--- a/include/wine/gdi_driver.h
++++ b/include/wine/gdi_driver.h
+@@ -265,6 +265,8 @@ struct client_surface_funcs
+     void (*present)( struct client_surface *surface, HDC hdc );
+     /* try to set the client surface color space directly for vulkan pass-through */
+     BOOL (*set_color_space)( struct client_surface *surface, VkColorSpaceKHR color_space );
++    /* the last picture is obsolete, stop showing it if that is still going on */
++    void (*discard)( struct client_surface *surface );
+ };
+ 
+ struct client_surface
+@@ -279,6 +281,7 @@ struct client_surface
+     LONG                               offscreen;      /* client window is offscreen */
+     RECT                               virtual_rect;   /* virtual size and position in the toplevel ancestor, relative to its visible rect */
+     RECT                               monitor_rect;   /* raw physical size and position in the toplevel ancestor, relative to its visible rect */
++    BOOL                               presented;      /* there is a picture to show */
+     BOOL                               raw;            /* use the raw physical position and size for the host client surface */
+ };
+ 
+@@ -287,6 +290,7 @@ W32KAPI void client_surface_add_ref( struct client_surface *surface );
+ W32KAPI void client_surface_release( struct client_surface *surface );
+ W32KAPI void client_surface_present( struct client_surface *surface );
+ W32KAPI void update_client_surfaces( HWND hwnd );
++W32KAPI void present_client_surfaces( HWND toplevel );
+ W32KAPI void detach_client_surfaces( HWND hwnd );
+ 
+ static inline const char *debugstr_client_surface( struct client_surface *surface )

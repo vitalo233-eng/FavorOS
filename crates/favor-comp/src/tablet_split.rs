@@ -30,6 +30,9 @@ const AWAY: f64 = 0.17;
 const START_TIME: Duration = Duration::from_secs(20);
 /// Programs are told their new size this often while the divider is drawn.
 const RESIZE_EVERY: Duration = Duration::from_millis(45);
+/// A press on the divider this short is a tap, and two taps this close swap the programs, in ms.
+const TAP: u32 = 250;
+const TWICE: u32 = 300;
 
 const SETTLE: SpringParams = SpringParams { stiffness: 420.0, damping: 36.0, epsilon_pos: 0.0006, epsilon_vel: 0.01 };
 
@@ -42,6 +45,8 @@ pub struct Split {
     /// The divider on its way to a stop.
     shown: Spring1D,
     drag: Option<Drag>,
+    /// When the divider was tapped.
+    tapped: Option<u32>,
     last: Option<Duration>,
 }
 
@@ -50,6 +55,9 @@ struct Drag {
     source: Source,
     /// From the divider's middle to the finger.
     grab: f64,
+    /// Where and when it was taken.
+    from: (f64, u32),
+    moved: bool,
     at: f64,
     time: u32,
     /// Shares per second.
@@ -80,7 +88,7 @@ pub struct DividerDraw {
 
 impl Split {
     fn new(ids: [Option<u64>; 2]) -> Self {
-        Self { ids, ratio: 0.5, shown: Spring1D::settled(0.5, SETTLE), drag: None, last: None }
+        Self { ids, ratio: 0.5, shown: Spring1D::settled(0.5, SETTLE), drag: None, tapped: None, last: None }
     }
 
     pub fn slot(&self, id: u64) -> Option<usize> {
@@ -118,6 +126,15 @@ fn halves(work: Rectangle<i32, Logical>, ratio: f64) -> ([Rectangle<i32, Logical
     ([part(0, first), part(first + GAP, long - GAP - first)], part(first, GAP))
 }
 
+/// `pos` lies between `a` and `b`, that stand side by side or one over the other.
+fn between(a: Rectangle<f64, Logical>, b: Rectangle<f64, Logical>, pos: Point<f64, Logical>) -> bool {
+    let (ax, ay) = (a.loc.x + a.size.w, a.loc.y + a.size.h);
+    let (bx, by) = (b.loc.x + b.size.w, b.loc.y + b.size.h);
+    let beside = pos.x >= ax && pos.x < b.loc.x && pos.y >= a.loc.y.max(b.loc.y) && pos.y < ay.min(by);
+    let over = pos.y >= ay && pos.y < b.loc.y && pos.x >= a.loc.x.max(b.loc.x) && pos.x < ax.min(bx);
+    beside || over
+}
+
 /// The stop for a divider let go at `ratio` with `speed`; `Err`: the half that leaves.
 fn settle_at(ratio: f64, speed: f64) -> Result<f64, usize> {
     let aim = ratio + speed * 0.12;
@@ -140,6 +157,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// Puts `id` on the first (left, upper) or the second side; the program the person looked at
     /// takes the other one.
     pub fn tablet_split(&mut self, id: u64, first: bool) {
+        self.tablet_split_with(id, first, None);
+    }
+
+    fn tablet_split_with(&mut self, id: u64, first: bool, with: Option<u64>) {
         let id = self.wm.root_owner_of(id);
         if !self.tablet_mode.holds(id) {
             return;
@@ -147,7 +168,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let side = usize::from(!first);
         let old = self.tablet_mode.split.map(|s| s.ids).unwrap_or_default();
         // The half that stays keeps its program; otherwise the one on top, then the ones behind.
-        let kept = old[1 - side].filter(|o| *o != id).or(old[side].filter(|o| *o != id));
+        let kept = with.or(old[1 - side].filter(|o| *o != id)).or(old[side].filter(|o| *o != id));
         let Some(me) = self.wm.window_by_id(id) else { return };
         let (ws, screen) = (me.workspace, self.output_geometry_for_window(&me.window));
         let other = kept.or_else(|| {
@@ -234,14 +255,67 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.tablet_mode.icon_side = self.tablet_side_at(x, y);
     }
 
+    /// "Split the screen" in the menu of a card: it waits at the edge for the second program.
+    pub fn tablet_stage(&mut self, id: u64) {
+        if !self.tablet_mode.holds(id) {
+            return;
+        }
+        if self.builtin_shell.overview_mut().is_some_and(|o| o.stage(id)) {
+            self.sync_overview_state();
+            self.mark_dirty();
+        }
+    }
+
+    /// The program goes back into the row. `false`: none was waiting.
+    pub fn tablet_unstage(&mut self) -> bool {
+        let was = self.builtin_shell.is_overview_open() && self.builtin_shell.overview_mut().is_some_and(|o| o.unstage());
+        if was {
+            self.sync_overview_state();
+            self.mark_dirty();
+        }
+        was
+    }
+
+    pub(crate) fn tablet_staged(&self) -> Option<(u64, bool)> {
+        self.builtin_shell.overview().filter(|_| self.builtin_shell.is_overview_open())?.staged()
+    }
+
+    /// The second program is chosen (`None`: it is being started). `false`: none was waiting, or
+    /// this one cannot share the screen.
+    pub(crate) fn tablet_staged_with(&mut self, other: Option<u64>) -> bool {
+        let Some((id, first)) = self.tablet_staged() else { return false };
+        let other = other.map(|o| self.wm.root_owner_of(o));
+        if other.is_some_and(|o| o == id || !self.tablet_mode.holds(o)) {
+            return false;
+        }
+        for member in [Some(id), other].into_iter().flatten() {
+            self.nav_show(member);
+        }
+        match other {
+            Some(o) => self.tablet_split_with(o, !first, Some(id)),
+            None => self.tablet_wait_with(!first, Some(id)),
+        }
+        let half = self.wm.window_by_id(id).map(|w| w.window.clone()).map(|w| self.work_area_for_window(&w));
+        let origin = self.builtin_shell.last_output_geo.loc;
+        if let (Some(r), Some(ov)) = (half, self.builtin_shell.overview_mut()) {
+            ov.confirm_staged(favor_shell::overview::Rect::new((r.loc.x - origin.x) as f32, (r.loc.y - origin.y) as f32, r.size.w as f32, r.size.h as f32));
+        }
+        self.nav_dock_away();
+        true
+    }
+
     /// Room for a program that is being started; without it the pair ends after a while.
     pub fn tablet_split_wait(&mut self, first: bool) {
+        self.tablet_wait_with(first, None);
+    }
+
+    fn tablet_wait_with(&mut self, first: bool, with: Option<u64>) {
         let ws = self.wm.workspaces.active();
         let top = self.wm.windows.iter().rev().find(|w| w.workspace == ws && !w.minimized && self.tablet_mode.holds(w.id)).map(|w| w.id);
         let side = usize::from(!first);
         let old = self.tablet_mode.split.map(|s| s.ids).unwrap_or_default();
         let mut ids = [None; 2];
-        ids[1 - side] = old[1 - side].or(top);
+        ids[1 - side] = with.or(old[1 - side]).or(top);
         // Nothing to share the screen with: it opens as usual.
         if ids[1 - side].is_none() {
             return;
@@ -363,6 +437,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         Some((output.name(), self.work_area_for_output(output)))
     }
 
+    /// The place between the two programs of a pair. Asked while the pointer is locked: only the
+    /// windows themselves are looked at, `work_area_for_output` would wait for it for ever.
+    pub(crate) fn tablet_gap_at(&self, pos: Point<f64, Logical>) -> bool {
+        let Some(Split { ids: [Some(a), Some(b)], .. }) = self.tablet_mode.split else { return false };
+        let at = |id| self.wm.window_by_id(id).filter(|w| !w.minimized).map(|w| w.frame_rect().to_f64());
+        at(a).zip(at(b)).is_some_and(|(a, b)| between(a, b, pos))
+    }
+
     /// A finger or the mouse on the divider takes it.
     pub(crate) fn tablet_divider_down(&mut self, source: Source, pos: Point<f64, Logical>, time: u32) -> bool {
         if self.tablet_mode.split.is_some_and(|s| s.drag.is_some()) {
@@ -382,7 +464,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
         let at = share(work, pos);
         let grab = at - split.shown.value();
-        split.drag = Some(Drag { source, grab, at, time, speed: 0.0, told: Duration::ZERO });
+        split.drag = Some(Drag { source, grab, from: (at, time), moved: false, at, time, speed: 0.0, told: Duration::ZERO });
         self.close_context_menu();
         self.mark_dirty();
         true
@@ -395,6 +477,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let Some(split) = self.tablet_mode.split.as_mut() else { return false };
         let Some(drag) = split.drag.as_mut().filter(|d| d.source == source) else { return false };
         let at = share(work, pos);
+        let long = f64::from(work.size.w.max(work.size.h)).max(1.0);
+        drag.moved |= (at - drag.from.0).abs() * long > 8.0;
         let dt = f64::from(time.wrapping_sub(drag.time)) / 1000.0;
         if dt > 0.0005 {
             let k = 1.0 - (-dt / 0.03).exp();
@@ -419,6 +503,22 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let animate = self.wm.animations_enabled();
         let Some(split) = self.tablet_mode.split.as_mut() else { return false };
         let Some(drag) = split.drag.take_if(|d| d.source == source) else { return false };
+        let tap = !drag.moved && time.wrapping_sub(drag.from.1) < TAP;
+        let before = std::mem::replace(&mut split.tapped, tap.then_some(time));
+        if tap && before.is_some_and(|t| drag.from.1.wrapping_sub(t) < TWICE) {
+            // `DividerView.DoubleTapListener`: they change places, each keeps its size.
+            split.tapped = None;
+            split.ids.swap(0, 1);
+            split.ratio = 1.0 - split.ratio;
+            split.shown.set_target(split.ratio, animate);
+            for id in split.ids.into_iter().flatten() {
+                self.tablet_refit(id, true);
+            }
+            self.feel(crate::feel::Feel::Tap);
+            self.schedule_pointer_focus_refresh();
+            self.mark_dirty();
+            return true;
+        }
         // It rested before it was let go.
         let speed = if time.wrapping_sub(drag.time) > 90 { 0.0 } else { drag.speed };
         match settle_at(split.shown.value(), speed) {

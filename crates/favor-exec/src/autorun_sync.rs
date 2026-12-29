@@ -257,7 +257,7 @@ fn collect_logon_tasks(dir: &Path, folder: &str, now: &str, out: &mut Vec<(Strin
 }
 
 /// Replaces the `%NAME%` variables a task may use in its paths.
-fn expand_windows_vars(text: &str, user: &str) -> String {
+pub(crate) fn expand_windows_vars(text: &str, user: &str) -> String {
     let home = format!("C:\\Users\\{user}");
     let mut out = String::new();
     let mut rest = text;
@@ -302,7 +302,7 @@ fn find_task_program(sysroot: &WinSysroot, command: &str) -> Option<PathBuf> {
 }
 
 /// Divides an argument string as `CommandLineToArgvW` does.
-fn split_windows_args(text: &str) -> Vec<String> {
+pub(crate) fn split_windows_args(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let (mut quoted, mut any) = (false, false);

@@ -95,6 +95,9 @@
 7 days	۷ روز
 <not installed>	<نصب نشده>
 === PE analysis: {} ===	=== تحلیل PE: {} ===
+Programs appear here once they have played something	برنامه‌ها پس از پخش چیزی اینجا ظاهر می‌شوند
+Programs in the player	برنامه‌های پخش‌کننده
+Turn off those whose music and video the player should not show	آن‌هایی را که پخش‌کننده نباید موسیقی و ویدئویشان را نشان دهد خاموش کنید
 [Preview] Checking {} selected disks and clearing old metadata...	[پیش‌نمایش] بررسی {} دیسک انتخاب‌شده و پاک‌سازی فراداده‌های قدیمی...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[پیش‌نمایش] استقرار FavorOS 0.5 و پروفایل C:\\Users\\{} (گذرواژه: {}، ورود خودکار: {})
 [Preview] mdadm {}	[پیش‌نمایش] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	شارژر جدا شد
 Charging	در حال شارژ
 charging	در حال شارژ
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	شارژ زودتر، در حدی که سازنده تعیین کرده، متوقف می‌شود. باتری سال‌های بیشتری دوام می‌آورد.
+Chat	گفتگو
 Check	بررسی
 Check again	بررسی دوباره
 Check and connect missing system libraries to run natively on the host.	بررسی و اتصال کتابخانه‌های سیستمی ناموجود برای اجرای بومی روی میزبان.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	خطای wpa_supplicant: {}
 Wrap	شکستن خطوط
 Write	نوشتن
 write	نوشتن
+Write a message…	پیامی بنویسید…
 Write a message… Ctrl+Enter sends it	پیامی بنویسید… Ctrl+Enter ارسال می‌کند
 Write a reply	نوشتن پاسخ
 Write a tag	نوشتن برچسب
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	نگه داشتن همه
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	جابه‌جایی «{}» نیمه‌کاره ماند و پوشه از آن زمان تغییر کرده است. چیزی پاک نشده است؛ رونوشت‌ها اینجا هستند: {}. برای پایان دادن: تنظیمات → فضای ذخیره‌سازی
 From another computer or an earlier system	از رایانه‌ای دیگر یا سامانه‌ای پیشین
+Choose another app to use split screen	انتخاب برنامه‌ای دیگر برای استفاده از صفحه دونیمه
+App info	اطلاعات برنامه
+Ring	زنگ زدن
+Vibrate	لرزیدن
+Uninstall	حذف نصب
+Item removed	مورد حذف شد
+Touch & hold shortcut	میان‌بر را لمس کنید و نگه دارید
+Left shortcut	میان‌بر چپ
+Right shortcut	میان‌بر راست
+Show media on lock screen	نمایش رسانه در صفحه قفل
+To quickly resume playback, media player stays open on lock screen	برای ازسر گرفتن سریع بازپخش، پخش‌کننده رسانه در صفحه قفل باز می‌ماند
+Silent	صامت
+Calls and notifications will ring ({})	تماس‌ها و اعلان‌ها زنگ می‌خورند ({})
+Calls and notifications will be muted	دستگاهتان برای تماس‌ها و اعلان‌ها بی‌صدا خواهد شد
+Calls and notifications will vibrate	دستگاهتان برای تماس‌ها و اعلان‌ها می‌لرزد
+Video camera	دوربین ویدیویی
+Edit tiles	ویرایش کردن کاشی‌ها
+Select tiles to rearrange and resize	کاشی‌ها را برای بازآرایی و تغییر اندازه انتخاب کنید
+Tap to position tile	برای قرار دادن کاشی، تک‌ضرب بزنید
+Reset all tiles?	همه کاشی‌ها بازنشانی شوند؟
+All Quick Settings tiles will reset to the device’s original settings	همه کاشی‌های «تنظیمات فوری» به تنظیمات اصلی دستگاه بازنشانی خواهند شد
+Connectivity	اتصال‌پذیری
+App permissions	اجازه‌ها
+No permissions granted	اجازه‌ای داده نشده
+Show correction suggestions	نمایش پیشنهادات تصحیح
+Display suggested words while typing	نمایش واژه‌های پیشنهادی در حین تایپ
+Auto-correction	تصحیح خودکار
+Spacebar and punctuation automatically correct mistyped words	کلید فاصله و علائم سجاوندی به‌صورت خودکار کلماتی را که غلط تایپ شده‌اند تصحیح می‌کند
+Enable gesture typing	فعال کردن تایپ حرکتی
+Input a word by sliding through the letters	با لغزاندن انگشت روی حروف کلمه وارد کنید
+Digital clock	ساعت دیجیتال
+Analog clock	ساعت آنالوگ
+Touch & hold to move a widget.	برای جابه‌جا کردن ابزاره، لمس کنید و نگه دارید.
+Nothing is playing	چیزی پخش نمی‌شود
+App is pinned	برنامه سنجاق شده است
+This keeps it in view until you unpin. Swipe up & hold to unpin.	به این ترتیب تا زمانی که پین آن را برندارید قابل‌مشاهده است. برای برداشتن سنجاق، از پایین صفحه تند به‌طرف بالا بکشید و نگه دارید.
+Personal data may be accessible (such as contacts and email content).	ممکن است داده‌های شخصی (مانند مخاطبین و محتوای ایمیل) در دسترس باشد.
+Pinned app may open other apps.	برنامه سنجاق‌شده ممکن است برنامه‌های دیگر را باز کند.
+To unpin this app, swipe up & hold	برای برداشتن سنجاق این برنامه، صفحه را تند بالا بکشید و نگه دارید
+Got it	متوجه شدم
+No thanks	نه متشکرم
+App pinned	برنامه سنجاق شد
+App unpinned	سنجاق از برنامه برداشته شد
+Pin	پین
+App pinning	سنجاق کردن برنامه
+Lock device when unpinning	قفل کردن دستگاه هنگام برداشتن سنجاق
+Capture more	ضبط محتوای بیشتر
+Clipboard Editor	ویرایشگر بریده‌دان
+Recent app use	استفاده اخیر از برنامه
+See recent access	دیدن دسترسی اخیر
+Close this app	بستن این برنامه
+{} closed	«{}» بسته است
+In use by {}	‫{} از آن استفاده می‌کند
+Recently used by {}	اخیراً {} از آن استفاده کرده است
+Pen with a Bluetooth button	قلم با دکمهٔ بلوتوث
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	ابتدا قلم را جفت کنید. یک بار فشردن دکمهٔ پایین و دو بار دکمهٔ بالا است. دور از صفحه، اسلایدها، دوربین و موسیقی را کنترل می‌کند
+One-handed mode	حالت یک‌دستی
+Swipe down to	برای کنش‌های زیر تند به پایین بکشید
+Pull screen into reach	پایین آوردن صفحه برای دسترسی بهتر
+The top of the screen will move into reach of your thumb.	بالای صفحه دردسترس انگشت شستتان قرار خواهد گرفت.
+Notifications and settings will appear.	اعلان‌ها و تنظیمات نشان داده می‌شوند.
+Swipe down near the bottom edge of the screen	از نزدیک لبه پایینی صفحه‌نمایش تند به‌پایین بکشید
+Using one-handed mode	استفاده از حالت یک‌دستی
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	برای خارج شدن، از پایین صفحه‌نمایش تند به‌طرف بالا بکشید یا جایی در بالای برنامه تک‌ضرب بزنید
+1.5	1,5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	ویندوز ۶۴ بیتی هم چنین برنامه‌هایی را اجرا نمی‌کند. نسخهٔ جدیدتری از سازنده پیدا کنید.
+A 16-bit program for old versions of Windows	برنامهٔ ۱۶ بیتی برای نسخه‌های قدیمی Windows
+A program for DOS	برنامه‌ای برای DOS
+Access	دسترسی
+Allow this program to change the system?	به این برنامه اجازهٔ تغییر سیستم داده شود؟
+Always allow	همیشه اجازه بده
+and {0} more	و {0} مورد دیگر
+Another installer ran at the same time, so it is not certain what belongs to which.	هم‌زمان نصب‌کنندهٔ دیگری در حال کار بود، بنابراین معلوم نیست چه چیزی به کدام تعلق دارد.
+Asking the programs…	در حال پرسیدن از برنامه‌ها…
+Built for a {0} processor	ساخته‌شده برای پردازندهٔ {0}
+Download it again from the developer's site.	آن را دوباره از سایت سازنده بارگیری کنید.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	نسخهٔ رایانه‌های معمولی را بارگیری کنید: نام آن اغلب x64، ‏x86-64 یا x86 دارد.
+Entries: {0}	ورودی‌ها: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	این برنامه دسترسی مدیر Windows را می‌خواهد. دسترسی مدیر در FavorOS نمی‌گیرد.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	این برنامه راه‌اندازی برای هستهٔ Windows همراه دارد. Linux چنین راه‌اندازهایی را بار نمی‌کند و شاید برنامه بدون آن کار نکند.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	به‌خودی‌خود اجرا نمی‌شود. راه‌انداز دستگاه از پروندهٔ ‎.inf کنار آن نصب می‌شود.
+Nothing for these files	چیزی برای این پرونده‌ها نیست
+Nothing is left of it.	چیزی از آن باقی نمانده است.
+Nothing was changed.	چیزی تغییر نکرد.
+Online play is not available	بازی آنلاین در دسترس نیست
+Online play is not available, and FavorOS cannot change that. Single player may work.	بازی آنلاین در دسترس نیست و FavorOS نمی‌تواند آن را تغییر دهد. حالت تک‌نفره شاید کار کند.
+Only what the installer added and nobody changed since is removed.	فقط آنچه نصب‌کننده افزوده و از آن زمان کسی تغییر نداده حذف می‌شود.
+Program folders on C:\\, the shared registry and Windows services	پوشه‌های برنامه در C:\\، رجیستری مشترک و سرویس‌های Windows
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	چنین برنامه‌هایی در شبیه‌ساز DOS کار می‌کنند، مثلاً DOSBox از Favor Store.
+Reason	دلیل
+Registry	رجیستری
+Registry copy	رونوشت رجیستری
+Shortcuts	میان‌برها
+Some files or entries are still in place. The files already removed are in the Trash.	برخی پرونده‌ها یا ورودی‌ها هنوز سر جای خود هستند. پرونده‌های حذف‌شده در زباله‌دان هستند.
+Start anyway	به هر حال اجرا شود
+Start the program it belongs to.	برنامه‌ای را که به آن تعلق دارد اجرا کنید.
+Start without this window	اجرا بدون این پنجره
+Stays	می‌ماند
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	سازندهٔ بازی پشتیبانی Linux را در Easy Anti-Cheat روشن نکرده است
+The file is damaged or is not a Windows program	پرونده آسیب دیده یا برنامهٔ Windows نیست
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	پرونده‌ها به زباله‌دان می‌روند و ورودی‌های رجیستری در پرونده‌ای ذخیره می‌شوند، پس هر دو قابل بازگردانی‌اند.
+The installation cannot be undone	نصب را نمی‌توان برگرداند
+The installation is not fully undone	نصب کاملاً برگردانده نشد
+The installation is undone	نصب برگردانده شد
+The program closed with an error	برنامه با خطا بسته شد
+The program is running. Close it and try again.	برنامه در حال اجراست. آن را ببندید و دوباره تلاش کنید.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	نسخه‌ای برای Linux ندارد، بنابراین بازی به احتمال زیاد اجرا نمی‌شود یا آنلاین نمی‌شود. FavorOS نمی‌تواند آن را تغییر دهد.
+This is a library, not a program	این یک کتابخانه است، نه برنامه
+This is a Windows driver, not a program	این یک راه‌انداز Windows است، نه برنامه
+This program cannot run	این برنامه قابل اجرا نیست
+Undo installation	برگرداندن نصب
+Undo the installation of this program?	نصب این برنامه برگردانده شود؟
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	Windows Installer پرونده‌های برنامه را پاک می‌کند و نمی‌توان آن‌ها را از زباله‌دان بازگرداند.
+{0} uses its folder too.	{0} هم از پوشهٔ آن استفاده می‌کند.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} می‌خواهد سیستم را تغییر دهد و باید اجازه داده شود. آن را روی میز کار باز کنید.
+{0} works only in the kernel of Windows	{0} فقط در هستهٔ Windows کار می‌کند
+The {0} module for Linux is not on this computer	ماژول {0} برای Linux روی این رایانه نیست
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	رایگان است: در کتابخانهٔ Steam ابزارها را نمایش دهید و «{0}» را نصب کنید. بازی آنلاین فقط وقتی کار می‌کند که سازندهٔ بازی Linux را مجاز کرده باشد.
+Dismiss	بستن
+Turn off	خاموش کردن
+May ring or vibrate based on device settings	بسته به تنظیمات دستگاه ممکن است زنگ بزند یا بلرزد
+No sound or vibration	بدون صدا یا لرزش
+These notifications can't be modified.	این اعلان‌ها قابل اصلاح نیستند.
+All {} notifications	تمام اعلان‌های {}
+Snoozed for {}	{} به تعویق افتاد
+Allow notification snoozing	اجازه دادن تعویق اعلان
+Snooze	تعویق
+15 minutes	15 دقیقه
+30 minutes	30 دقیقه
+Quickly open camera	باز کردن سریع دوربین
+To quickly open camera, press the power button twice. Works from any screen.	برای باز کردن سریع دوربین، دکمه روشن/خاموش را دو بار فشار دهید. در همه صفحه‌ها کار می‌کند.
+Clear all silent notifications	پاک کردن همه اعلان‌های بی‌صدا
+Double tap to turn off screen	دو تک‌ضرب زدن برای خاموش کردن صفحه‌نمایش
+Double tap an empty space on the home or lock screen to turn off the screen.	برای خاموش کردن صفحه‌نمایش، روی فضایی خالی در صفحه اصلی یا صفحه قفل دو تک‌ضرب بزنید.
+Prevent ringing	جلوگیری از زنگ زدن
+Press Power & Volume Up together to	هم‌زمان دکمه روشن/خاموش و افزایش صدا را فشار دهید
+Extra dim	بسیار کم‌نور
+Dim screen beyond the minimum brightness	صفحه را از حداقل میزان روشنایی کم‌نورتر می‌کند
+Colour inversion	وارونگی رنگ
+Color inversion turns light screens dark. It also turns dark screens light.	«وارونگی رنگ» صفحه روشن را تیره می‌کند. صفحه تیره را هم روشن می‌کند.
+Colour correction	تصحیح رنگ
+Red-green, green weak	قرمز-سبز، کوررنگی نسبی برای سبز
+Red-green, red weak	قرمز-سبز، کوررنگی نسبی برای قرمز
+Blue-yellow	آبی-زرد
+Grayscale	سیاه‌وسفید
+Intensity	شدت
+Notification history	سابقه اعلان
+Show recent and snoozed notifications	نمایش اعلان‌های اخیر و به‌تعویق افتاده
+Use notification history	استفاده از سابقه اعلان
+Notification history turned off	سابقه اعلان خاموش است
+Turn on notification history to see recent notifications and snoozed notifications	برای دیدن اعلان‌های اخیر و اعلان‌های به‌تعویق افتاده، سابقه اعلان را روشن کنید
+No recent notifications	اعلان جدیدی وجود ندارد
+Your recent and snoozed notifications will appear here	اعلان‌های جدید و به‌تعویق‌افتاده‌تان اینجا نشان داده خواهد شد
+Snoozed	به تعویق‌افتاده
+Recently dismissed	اخیراً ردشده
+Last 24 hours	‏24 ساعت گذشته
+Lockdown	قفل همه
+PIN is required after lockdown	بعداز قفل همه باید از پین استفاده کرد
+Password is required after lockdown	بعداز قفل همه باید از گذرواژه استفاده کرد
+Pattern is required after lockdown	بعداز قفل همه باید از الگو استفاده کرد
+Entire screen	کل صفحه‌نمایش
+Single app	برنامه واحد
+App to record	برنامه برای ضبط
+Single app (Open an app to choose)	برنامه واحد (برای انتخاب کردن، برنامه ای را باز کنید)
+Record device audio	ضبط کردن صوت دستگاه
+Record microphone	ضبط کردن میکروفون
+Can't change audio settings while recording	تغییر تنظیمات صدا حین ضبط ممکن نیست
+Show touches	نشان دادن نقاط لمس
+Choose an app to record	برنامه‌ای را برای ضبط کردن انتخاب کنید
+Screen recording settings	تنظیمات ضبط صفحه‌نمایش
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	وقتی کل صفحه‌نمایش را ضبط می‌کنید، هر چیزی که در صفحه‌نمایش نشان داده شود ضبط خواهد شد. درنتیجه مراقب چیزهایی مثل گذرواژه‌ها، جزئیات پرداخت، پیام‌ها، عکس‌ها، و صدا و تصویر باشید.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	وقتی برنامه‌ای را ضبط می‌کنید، هر چیزی که در آن برنامه نشان داده شود یا پخش شود ضبط خواهد شد. درنتیجه مراقب چیزهایی مثل گذرواژه‌ها، جزئیات پرداخت، پیام‌ها، عکس‌ها، و صدا و تصویر باشید.
+Turn on Battery Saver?	«بهینه‌سازی باتری» روشن شود؟
+Pause	توقف موقت
+Video saved	ویدیو ذخیره شد
+Video deleted	ویدیو حذف شد
+Delete this recording?	این ضبط حذف شود؟
+Playing {} on	درحال پخش {} در
+Media will play on	رسانه اینجا پخش می‌شود
+Other device	دستگاه دیگر
+Media volume	میزان صدای رسانه
+Flashlight strength	شدت نور چراغ‌قوه
+Open app as a bubble	باز کردن برنامه به‌صورت حبابک
+Move to fullscreen	رفتن به حالت تمام‌صفحه
+Always show the dock	همیشه نشان دادن داک
+Show selfie camera	نشان دادن دوربین سلفی
+Pinch, drag, and tap selfie to adjust	برای تنظیم کردن سلفی، نیشگون بگیرید، بکشید، و تک‌ضرب بزنید

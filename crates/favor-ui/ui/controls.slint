@@ -143,15 +143,68 @@ export component Slider inherits Rectangle {
     in property <bool> wheel: false;
     // One notch of the wheel, as a share of the range.
     in property <float> wheel-step: 0.05;
+    // Under a finger: a thick track with a sign in it, as the volume and the brightness have. A touch of the sign that does not move is a click.
+    in property <image> icon;
+    in property <bool> icon-button;
+    callback icon-clicked();
+    property <bool> thick: Theme.touch && root.icon.width > 0;
+    property <length> track-h: root.thick ? 40px : 10px;
+    property <length> at: root.frac * (root.width - 4px) + 2px;
 
-    height: Theme.sized(24px, 48px);
+    height: Theme.sized(24px, root.thick ? 52px : 48px);
     min-width: 120px;
     private property <float> frac: (value - minimum) / max(0.0001, maximum - minimum);
     animate frac { duration: touch.pressed ? 0ms : Theme.fast; easing: ease-out; }
 
+    // Under a finger: the same track and round handle, large enough for it; the light of the accent
+    // gathers under the handle while it is held.
+    property <length> knob: root.thick ? 30px : 26px;
+    property <length> knob-x: clamp(root.at, root.track-h / 2, max(root.track-h / 2, root.width - root.track-h / 2));
+    if Theme.touch: Rectangle {
+        Rectangle {
+            y: (root.height - root.track-h) / 2;
+            height: root.track-h;
+            border-radius: self.height / 2;
+            background: Theme.surface-press;
+            border-width: 1px;
+            border-color: Theme.border;
+        }
+        Rectangle {
+            x: 0px;
+            y: (root.height - root.track-h) / 2;
+            width: root.knob-x + root.track-h / 2;
+            height: root.track-h;
+            border-radius: self.height / 2;
+            background: @linear-gradient(90deg, Theme.accent.mix(#000000, 0.72) 0%, Theme.accent 100%);
+        }
+        Rectangle {
+            x: root.knob-x - self.width / 2;
+            y: (root.height - self.height) / 2;
+            width: touch.pressed ? root.knob + 4px : root.knob;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: #FFFFFF;
+            drop-shadow-blur: touch.pressed ? 20px : 8px;
+            drop-shadow-color: touch.pressed ? Theme.accent : #00000059;
+            animate width, drop-shadow-blur, drop-shadow-color { duration: Theme.fast; easing: ease-out; }
+        }
+        // At the free end, or before the handle when that has no room.
+        if root.thick: Image {
+            x: root.sign-x;
+            y: (root.height - self.height) / 2;
+            width: 22px;
+            height: 22px;
+            source: root.icon;
+            colorize: root.sign-free ? Theme.text : Theme.text-on-accent;
+        }
+    }
+    property <bool> sign-free: root.width - root.at - 20px > 36px;
+    property <length> sign-x: root.sign-free ? root.width - 34px : root.knob-x - 44px;
+
     track := Rectangle {
+        visible: !Theme.touch;
         y: (parent.height - self.height) / 2;
-        height: Theme.sized(6px, 10px);
+        height: 6px;
         border-radius: self.height / 2;
         background: Theme.surface-press;
         Rectangle {
@@ -163,7 +216,8 @@ export component Slider inherits Rectangle {
     }
 
     handle := Rectangle {
-        width: (touch.pressed ? 20px : 16px) + Theme.sized(0px, 8px);
+        visible: !Theme.touch;
+        width: touch.pressed ? 20px : 16px;
         height: self.width;
         y: (parent.height - self.height) / 2;
         x: (root.width - self.width) * root.frac;
@@ -176,15 +230,30 @@ export component Slider inherits Rectangle {
 
     touch := TouchArea {
         mouse-cursor: pointer;
+        // The finger is on the sign and has not moved yet.
+        property <bool> on-sign;
         pointer-event(ev) => {
             if ev.kind == PointerEventKind.down {
-                root.set-from(self.mouse-x);
+                self.on-sign = root.thick && root.icon-button && self.mouse-x >= root.sign-x - 8px && self.mouse-x <= root.sign-x + 34px;
+                if !self.on-sign {
+                    root.set-from(self.mouse-x);
+                }
             } else if ev.kind == PointerEventKind.up {
-                root.released(root.value);
+                if self.on-sign {
+                    self.on-sign = false;
+                    root.icon-clicked();
+                } else {
+                    root.released(root.value);
+                }
+            } else if ev.kind == PointerEventKind.cancel {
+                self.on-sign = false;
             }
         }
         moved => {
-            if self.pressed {
+            if self.on-sign && abs(self.mouse-x - self.pressed-x) > 8px {
+                self.on-sign = false;
+            }
+            if self.pressed && !self.on-sign {
                 root.set-from(self.mouse-x);
             }
         }
@@ -336,6 +405,8 @@ export component SearchField inherits Rectangle {
         Rectangle {
             clip: true;
             input := TextInput {
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.text-on-accent;
                 input-type: root.password ? InputType.password : InputType.text;
                 font-size: Theme.font-m;
                 color: Theme.text;

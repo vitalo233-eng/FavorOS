@@ -87,7 +87,7 @@ cc -O2 -o "${ST}/gen_init_cpio" "${SRC}/usr/gen_init_cpio.c"
 make -s -C "${SRC}" O="${KOUT}" LOCALVERSION= olddefconfig
 # Whatever else followed these options would not fit the modules, made with the common ones.
 CHANGED="$(diff <(grep '^CONFIG_' "${ST}/config.common" | sort) <(grep '^CONFIG_' "${KOUT}/.config" | sort) | sed -n 's/^[<>] CONFIG_\([A-Z0-9_]*\)=.*/\1/p' | sort -u |
-    grep -vE '^(ARM64_BUILTIN_FDT(_NAME)?|BOOT_MARKS(_.*)?|CMDLINE(_.*)?|INITRAMFS_.*)$' || true)"
+    grep -vE '^(ARM64_BUILTIN_FDT(_NAME|_OTHER_NAME|_OTHER_WORD)?|BOOT_MARKS(_.*)?|CMDLINE(_.*)?|INITRAMFS_.*)$' || true)"
 [[ -z "${CHANGED}" ]] || { echo "these options changed too: ${CHANGED//$'\n'/ }" >&2; exit 1; }
 make -C "${SRC}" O="${KOUT}" LOCALVERSION= -j"$(nproc)" dtbs Image > "${ST}/make.log" 2>&1 || { tail -30 "${ST}/make.log" >&2; exit 1; }
 mkdir -p "${OUT}"

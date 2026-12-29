@@ -559,6 +559,41 @@ mod tests {
         assert!(span > 200, "{span}");
     }
 
+    /// The part of Windows programs in the context menu: asking, then a menu inside a menu.
+    #[test]
+    fn windows_programs_in_the_menu() {
+        use favor_fileops::winmenu::{Item, Picture};
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(Offscreen(window.clone()))).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let ui = FilesWindow::new().unwrap();
+        window.set_size(slint::PhysicalSize::new(900, 1000));
+        ui.show().unwrap();
+        let lang = std::env::var("FAVOR_LANG").unwrap_or_else(|_| "ru".into());
+        let _ = slint::select_bundled_translation(&lang);
+        ui.set_selected_count(1);
+        ui.invoke_open_context_menu(300.0, 20.0, true);
+        let keep = std::env::var_os("FAVOR_SHOTS").map(PathBuf::from).unwrap_or(dir.path().to_path_buf());
+        let picture = |name: &str| {
+            for _ in 0..4 {
+                render_frame(&window, 900, 1000, &keep.join(format!("winmenu-{name}.png"))).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(90));
+            }
+            image::open(keep.join(format!("winmenu-{name}.png"))).unwrap().to_rgba8()
+        };
+        let entry = |id: &str, sub: Vec<Item>| Item { id: id.into(), label: id.into(), enabled: true, sub, ..Default::default() };
+        let blue = Picture { width: 16, height: 16, rgba: [30, 120, 255, 255].repeat(256) };
+        let zip = Item {
+            picture: Some(blue),
+            ..entry("7-Zip", vec![entry("Add to archive…", vec![]), Item { enabled: false, ..entry("Test archive", vec![]) }, Item::default(), entry("CRC SHA", vec![entry("SHA-256", vec![])])])
+        };
+        crate::winmenu::set_for_test(&ui, vec![entry("Edit with Notepad++", vec![])], true, &[]);
+        let asking = picture("asking");
+        crate::winmenu::set_for_test(&ui, vec![entry("Edit with Notepad++", vec![]), Item::default(), zip], false, &["7-Zip", "CRC SHA"]);
+        let open = picture("open");
+        assert!(open.pixels().any(|p| p.0 == [30, 120, 255, 255]) && !asking.pixels().any(|p| p.0 == [30, 120, 255, 255]));
+    }
+
     /// Files dragged from another window light up the folder under them and land in it.
     #[test]
     fn files_dragged_over_the_window_land_in_the_folder_under_them() {
@@ -650,6 +685,15 @@ mod tests {
         assert!(open.join("two.txt").exists() && other.join("two.txt").exists());
 
         frame("copied");
+        // What another window copied can be pasted here; the own copy counts only when nobody can tell.
+        let (own, asked) = (ui.get_has_clipboard(), ui.get_clipboard_files());
+        for (mine, desktop, can) in [(false, 1, true), (true, 0, false), (true, -1, true), (false, -1, false)] {
+            ui.set_has_clipboard(mine);
+            ui.set_clipboard_files(desktop);
+            assert_eq!(ui.get_can_paste(), can, "copied here: {mine}, on the desktop: {desktop}");
+        }
+        ui.set_has_clipboard(own);
+        ui.set_clipboard_files(asked);
         // A file of another program is copied without any key.
         say(enter("three.txt", false));
         say(lower.clone());

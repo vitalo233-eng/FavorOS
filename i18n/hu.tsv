@@ -95,6 +95,9 @@
 7 days	7 nap
 <not installed>	<nincs telepítve>
 === PE analysis: {} ===	=== PE-elemzés: {} ===
+Programs appear here once they have played something	A programok itt jelennek meg, miután lejátszottak valamit
+Programs in the player	Programok a lejátszóban
+Turn off those whose music and video the player should not show	Kapcsolja ki azokat, amelyek zenéjét és videóit a lejátszó ne mutassa
 [Preview] Checking {} selected disks and clearing old metadata...	[Előnézet] {} kijelölt lemez ellenőrzése és a régi metaadatok törlése...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Előnézet] A FavorOS 0.5 és a C:\\Users\\{} profil telepítése (jelszó: {}, automatikus bejelentkezés: {})
 [Preview] mdadm {}	[Előnézet] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	Töltő leválasztva
 Charging	Töltés
 charging	töltés
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	A töltés korábban leáll, ahol a gyártó meghatározta. Az akkumulátor több évig bírja.
+Chat	Csevegés
 Check	Ellenőrzés
 Check again	Ellenőrzés újra
 Check and connect missing system libraries to run natively on the host.	A hiányzó rendszerkönyvtárak ellenőrzése és csatlakoztatása a gazdagépen való natív futtatáshoz.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	wpa_supplicant hiba: {}
 Wrap	Sortörés
 Write	Írás
 write	írás
+Write a message…	Írjon üzenetet…
 Write a message… Ctrl+Enter sends it	Írjon üzenetet… A Ctrl+Enter elküldi
 Write a reply	Válasz írása
 Write a tag	Címke írása
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	Minden megtartása
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	A(z) „{}” áthelyezése megszakadt, és a mappa azóta megváltozott. Semmi sem törlődött; a másolatok itt vannak: {}. Befejezés: Beállítások → Tárhely
 From another computer or an earlier system	Másik számítógépről vagy korábbi rendszerből
+Choose another app to use split screen	Válasszon másik appot a képernyő felosztásához
+App info	Alkalmazásinfó
+Ring	Csörgés
+Vibrate	Rezgés
+Uninstall	Eltávolítás
+Item removed	Elem eltávolítva
+Touch & hold shortcut	Tartsa nyomva a parancsikont
+Left shortcut	Bal parancsikon
+Right shortcut	Jobb parancsikon
+Show media on lock screen	Médiatartalom megjelenítése a lezárási képernyőn
+To quickly resume playback, media player stays open on lock screen	A lejátszás gyors folytatásának érdekében a médialejátszó megnyitva marad a lezárási képernyőn.
+Silent	Néma
+Calls and notifications will ring ({})	A hívásoknál és értesítéseknél csörög a telefon ({})
+Calls and notifications will be muted	A hívások és az értesítések némák
+Calls and notifications will vibrate	A hívások és az értesítések rezegnek
+Video camera	Videokamera
+Edit tiles	Mozaikok szerkesztése
+Select tiles to rearrange and resize	Válassza ki az átrendezni és átméretezni kívánt mozaikokat
+Tap to position tile	Koppintson a mozaik pozíciójának beállításához
+Reset all tiles?	Visszaállítja az összes mozaikot?
+All Quick Settings tiles will reset to the device’s original settings	Az összes Gyorsbeállítások mozaik visszaáll az eszköz eredeti beállításaira
+Connectivity	Kapcsolódás
+App permissions	Engedélyek
+No permissions granted	Nincsenek megadott engedélyek
+Show correction suggestions	Javítási ajánlások megjelenítése
+Display suggested words while typing	A javasolt szavak megjelenítése gépelés közben
+Auto-correction	Automatikus javítás
+Spacebar and punctuation automatically correct mistyped words	A szóköz és központozás automatikusan javítja az elgépelést
+Enable gesture typing	Kézmozdulatokkal gépelés
+Input a word by sliding through the letters	Szó beírása úgy, hogy ujjait végigcsúsztatja a betűkön
+Digital clock	Digitális óra
+Analog clock	Analóg óra
+Touch & hold to move a widget.	Tartsa lenyomva a modult az áthelyezéshez.
+Nothing is playing	Semmi sem szól
+App is pinned	Az alkalmazás ki van tűzve
+This keeps it in view until you unpin. Swipe up & hold to unpin.	Megjelenítve tartja addig, amíg Ön fel nem oldja a rögzítést. A feloldáshoz csúsztassa fel és tartsa ujját a képernyőn.
+Personal data may be accessible (such as contacts and email content).	Bizonyos személyes adatok (például a névjegyek és az e-mailek tartalma) hozzáférhetők lehetnek.
+Pinned app may open other apps.	A kitűzött alkalmazás megnyithat más alkalmazásokat.
+To unpin this app, swipe up & hold	A kitűzés megszüntetéséhez csúsztassa felfelé ujját, majd tartsa lenyomva
+Got it	Értem
+No thanks	Nem, köszönöm
+App pinned	Alkalmazás kitűzve
+App unpinned	Alkalmazás kitűzése megszüntetve
+Pin	Kitűzés
+App pinning	Alkalmazáskitűzés
+Lock device when unpinning	Eszköz zárolása a rögzítés feloldásakor
+Capture more	Több rögzítése
+Clipboard Editor	Vágólapszerkesztő
+Recent app use	Legutóbbi alkalmazáshasználat
+See recent access	Legutóbbi hozzáférés
+Close this app	Az alkalmazás bezárása
+{} closed	{} bezárva
+In use by {}	A következő használja: {}
+Recently used by {}	Legutóbb használta: {}
+Pen with a Bluetooth button	Toll Bluetooth-gombbal
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	Először párosítsa a tollat. Egy nyomás az alsó gomb, kettő a felső. A képernyőtől távol a diákat, a kamerát és a zenét vezérli
+One-handed mode	Egykezes mód
+Swipe down to	Csúsztasson lefelé a következőhöz:
+Pull screen into reach	Képernyő teteje elérhető legyen
+The top of the screen will move into reach of your thumb.	A képernyő teteje a hüvelykujja számára elérhető közelségbe kerül.
+Notifications and settings will appear.	Megjelennek az értesítések és a beállítások.
+Swipe down near the bottom edge of the screen	Csúsztassa gyorsan lefelé az ujját a képernyő alsó széléhez közel
+Using one-handed mode	Egykezes mód használata
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	A kilépéshez csúsztasson felfelé a képernyő aljáról, vagy koppintson az alkalmazás felett a képernyő bármelyik részére.
+1.5	1,5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	Az ilyen programokat a 64 bites Windows sem indítja el. Keressen újabb változatot a fejlesztőnél.
+A 16-bit program for old versions of Windows	16 bites program a Windows régi változataihoz
+A program for DOS	DOS-program
+Access	Hozzáférés
+Allow this program to change the system?	Engedélyezi, hogy ez a program módosítsa a rendszert?
+Always allow	Mindig engedélyezze
+and {0} more	és még {0}
+Another installer ran at the same time, so it is not certain what belongs to which.	Ugyanakkor egy másik telepítő is futott, ezért nem biztos, mi melyikhez tartozik.
+Asking the programs…	Programok lekérdezése…
+Built for a {0} processor	{0} processzorhoz készült
+Download it again from the developer's site.	Töltse le újra a fejlesztő webhelyéről.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	Töltse le a hagyományos számítógépekhez való változatot: a nevében gyakran x64, x86-64 vagy x86 szerepel.
+Entries: {0}	Bejegyzések: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	Windows-rendszergazdai jogokat kér. A FavorOS-ben nem kap rendszergazdai jogokat.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	Illesztőprogramot hoz a Windows rendszermagjához. A Linux nem tölt be ilyet, és nélküle a program lehet, hogy nem működik.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	Magától nem indul el. Az eszköz illesztőprogramja a mellette lévő .inf fájlból telepíthető.
+Nothing for these files	Nincs semmi ezekhez a fájlokhoz
+Nothing is left of it.	Semmi sem maradt belőle.
+Nothing was changed.	Semmi sem változott.
+Online play is not available	Az online játék nem érhető el
+Online play is not available, and FavorOS cannot change that. Single player may work.	Az online játék nem érhető el, és ezen a FavorOS nem tud változtatni. Az egyjátékos mód működhet.
+Only what the installer added and nobody changed since is removed.	Csak az törlődik, amit a telepítő adott hozzá, és azóta senki sem módosított.
+Program folders on C:\\, the shared registry and Windows services	Programmappák a C:\\ meghajtón, a közös beállításjegyzék és a Windows-szolgáltatások
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	Az ilyen programok DOS-emulátorban működnek, például a Favor Store-ban elérhető DOSBoxban.
+Reason	Ok
+Registry	Beállításjegyzék
+Registry copy	A beállításjegyzék másolata
+Shortcuts	Parancsikonok
+Some files or entries are still in place. The files already removed are in the Trash.	Néhány fájl vagy bejegyzés a helyén maradt. A már eltávolított fájlok a kukában vannak.
+Start anyway	Indítás mindenképp
+Start the program it belongs to.	Indítsa el azt a programot, amelyhez tartozik.
+Start without this window	Indítás ezen ablak nélkül
+Stays	Megmarad
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	A játék fejlesztője nem kapcsolta be a Linux támogatását az Easy Anti-Cheatben
+The file is damaged or is not a Windows program	A fájl sérült, vagy nem Windows-program
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	A fájlok a kukába kerülnek, a beállításjegyzék bejegyzései pedig fájlba, így mindkettő visszaállítható.
+The installation cannot be undone	A telepítés nem vonható vissza
+The installation is not fully undone	A telepítés visszavonása nem teljes
+The installation is undone	A telepítés visszavonva
+The program closed with an error	A program hibával bezárult
+The program is running. Close it and try again.	A program fut. Zárja be, és próbálja újra.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	Linuxra nincs ilyen, ezért a játék valószínűleg nem indul el, vagy nem csatlakozik. Ezen a FavorOS nem tud változtatni.
+This is a library, not a program	Ez egy könyvtár, nem program
+This is a Windows driver, not a program	Ez egy Windows-illesztőprogram, nem program
+This program cannot run	Ez a program nem futtatható
+Undo installation	Telepítés visszavonása
+Undo the installation of this program?	Visszavonja a program telepítését?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	A program fájljait a Windows Installer törli, a kukából nem állíthatók vissza.
+{0} uses its folder too.	A mappáját a(z) {0} is használja.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	A(z) {0} módosítani szeretné a rendszert, amit engedélyezni kell. Nyissa meg az asztalon.
+{0} works only in the kernel of Windows	A(z) {0} csak a Windows rendszermagjában működik
+The {0} module for Linux is not on this computer	A(z) {0} linuxos modulja nincs ezen a számítógépen
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	Ingyenes: a Steam könyvtárában jelenítse meg az eszközöket, és telepítse ezt: „{0}”. Az online játék csak akkor működik, ha a játék fejlesztője engedélyezte a Linuxot.
+Dismiss	Elvetés
+Turn off	Kikapcsolás
+May ring or vibrate based on device settings	Az eszközbeállítások alapján csöröghet és rezeghet
+No sound or vibration	Nincs hang és rezgés
+These notifications can't be modified.	Ezeket az értesítéseket nem lehet módosítani.
+All {} notifications	Az összes {}-értesítés
+Snoozed for {}	Elhalasztva: {}
+Allow notification snoozing	Értesítés halasztásának engedélyezése
+Snooze	Szundi
+15 minutes	15 perc
+30 minutes	30 perc
+Quickly open camera	Kamera gyors megnyitása
+To quickly open camera, press the power button twice. Works from any screen.	A kamera gyors megnyitásához nyomja meg a bekapcsológombot kétszer. Bármelyik képernyőről működik.
+Clear all silent notifications	Az összes néma értesítés törlése
+Double tap to turn off screen	Koppintson duplán a képernyő kikapcsolásához
+Double tap an empty space on the home or lock screen to turn off the screen.	A képernyő kikapcsolásához koppintson duplán egy üres területre a kezdőképernyőn vagy a lezárási képernyőn.
+Prevent ringing	Csörgés megakadályozása
+Press Power & Volume Up together to	Nyomja le egyszerre a bekapcsológombot és a hangerő növelése gombot a következőhöz:
+Extra dim	Extrasötét
+Dim screen beyond the minimum brightness	A képernyő sötétítése a minimális fényerőnél sötétebbre
+Colour inversion	Színek invertálása
+Color inversion turns light screens dark. It also turns dark screens light.	A színek invertálása sötétebbé teszi a világos képernyőket. Emellett világosabbá teszi a sötét képernyőket.
+Colour correction	Színkorrekció
+Red-green, green weak	Piros-zöld, a zöld gyenge
+Red-green, red weak	Piros-zöld, a piros gyenge
+Blue-yellow	Kék-sárga
+Grayscale	Szürkeárnyalatos
+Intensity	Intenzitás
+Notification history	Értesítéselőzmények
+Show recent and snoozed notifications	Legutóbbi és elhalasztott értesítések megjelenítése
+Use notification history	Értesítéselőzmények használata
+Notification history turned off	Értesítéselőzmények kikapcsolva
+Turn on notification history to see recent notifications and snoozed notifications	Az értesítéselőzmények bekapcsolásával nyomon követheti a legutóbbi és az elhalasztott értesítéseket.
+No recent notifications	Nincsenek értesítések a közelmúltból
+Your recent and snoozed notifications will appear here	A legutóbbi és az elhalasztott értesítések itt jelennek majd meg.
+Snoozed	Elhalasztva
+Recently dismissed	Legutóbb elvetett
+Last 24 hours	Utolsó 24 óra
+Lockdown	Zárolás
+PIN is required after lockdown	PIN-kód megadása szükséges a zárolás után
+Password is required after lockdown	Jelszó megadása szükséges a zárolás után
+Pattern is required after lockdown	Minta megadása szükséges a zárolás után
+Entire screen	Teljes képernyő
+Single app	Egyetlen alkalmazás
+App to record	Rögzíteni kívánt alkalmazás
+Single app (Open an app to choose)	Egyetlen app (a választáshoz nyisson meg egy appot)
+Record device audio	Eszközhang rögzítése
+Record microphone	Mikrofonos hangrögzítés
+Can't change audio settings while recording	Felvétel közben nem módosíthatók a hangbeállítások
+Show touches	Érintések megjelenítése
+Choose an app to record	Válassza ki a rögzíteni kívánt alkalmazást
+Screen recording settings	Képernyőrögzítés beállításai
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	A teljes képernyő rögzítése esetén a képernyőn megjelenő minden tartalom rögzítésre kerül. Ezért legyen elővigyázatos a jelszavakkal, a fizetési adatokkal, az üzenetekkel, a fotókkal, valamint a hang- és videófelvételekkel.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Alkalmazás rögzítésekor az adott alkalmazásban megjelenített vagy lejátszott minden tartalom rögzítésre kerül. Ezért legyen elővigyázatos a jelszavakkal, a fizetési adatokkal, az üzenetekkel, a fotókkal, valamint a hang- és videófelvételekkel.
+Turn on Battery Saver?	Bekapcsolja az Akkumulátorkímélő módot?
+Pause	Szüneteltetés
+Video saved	Videó mentve
+Video deleted	Videó törölve
+Delete this recording?	Törli ezt a felvételt?
+Playing {} on	{} lejátszása itt:
+Media will play on	Médialejátszás itt:
+Other device	Más eszköz
+Media volume	Média hangereje
+Flashlight strength	Zseblámpa erőssége
+Open app as a bubble	Alkalmazás megnyitása buborékként
+Move to fullscreen	Áthelyezés teljes képernyőre
+Always show the dock	A dokk mindig látható
+Show selfie camera	Szelfikamera megjelenítése
+Pinch, drag, and tap selfie to adjust	A szelfi módosításához csippentsen, húzza és koppintson

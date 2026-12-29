@@ -95,6 +95,9 @@
 7 days	7 дни
 <not installed>	<не е инсталиран>
 === PE analysis: {} ===	=== PE анализ: {} ===
+Programs appear here once they have played something	Програмите се появяват тук, след като пуснат нещо
+Programs in the player	Програми в плейъра
+Turn off those whose music and video the player should not show	Изключете тези, чиято музика и видео плейърът не трябва да показва
 [Preview] Checking {} selected disks and clearing old metadata...	[Преглед] Проверка на {} избрани диска и изчистване на стари метаданни...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Преглед] Разполагане на FavorOS 0.5 и профил C:\\Users\\{} (парола: {}, автовход: {})
 [Preview] mdadm {}	[Преглед] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	Зарядното е изключено
 Charging	Зарежда се
 charging	зарежда се
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	Зареждането спира по-рано, там където е решил производителят. Батерията служи повече години.
+Chat	Чат
 Check	Провери
 Check again	Проверка отново
 Check and connect missing system libraries to run natively on the host.	Проверете и свържете липсващите системни библиотеки, за да се стартира в основната система.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	Грешка на wpa_supplicant: {}
 Wrap	Пренасяне
 Write	Запис
 write	запис
+Write a message…	Напишете съобщение…
 Write a message… Ctrl+Enter sends it	Напишете съобщение… Ctrl+Enter го изпраща
 Write a reply	Напишете отговор
 Write a tag	Запиши етикет
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	Запазване на всичко
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	Преместването на „{}“ беше прекъснато, а папката се е променила оттогава. Нищо не е изтрито; копията са тук: {}. За да приключите: Настройки → Хранилище
 From another computer or an earlier system	От друг компютър или предишна система
+Choose another app to use split screen	За разделен екран изберете още едно приложение
+App info	Информация за прилож.
+Ring	Позвъняване
+Vibrate	Вибриране
+Uninstall	Деинсталиране
+Item removed	Елементът е премахнат
+Touch & hold shortcut	Докоснете и задръжте прекия път
+Left shortcut	Ляв пряк път
+Right shortcut	Десен пряк път
+Show media on lock screen	Показване на медийния плейър на заключения екран
+To quickly resume playback, media player stays open on lock screen	С цел бързо възобновяване на възпроизвеждането медийният плейър остава отворен на заключения екран
+Silent	Без звук
+Calls and notifications will ring ({})	При обаждания и известия устройството ще звъни ({})
+Calls and notifications will be muted	Обажданията и известията ще бъдат заглушени
+Calls and notifications will vibrate	При обаждания и известия устройството ще вибрира
+Video camera	Видеокамера
+Edit tiles	Редактиране на панелите
+Select tiles to rearrange and resize	Изберете панелите, които да пренаредите и преоразмерите
+Tap to position tile	Докоснете, за да позиционирате панела
+Reset all tiles?	Да се нулират ли всички панели?
+All Quick Settings tiles will reset to the device’s original settings	Всички панели с бързи настройки ще бъдат нулирани до първоначалните настройки на устройството
+Connectivity	Свързаност
+App permissions	Разрешения
+No permissions granted	Няма предоставени разрешения
+Show correction suggestions	Показване на предложения
+Display suggested words while typing	Показване на предложения, докато пишете
+Auto-correction	Автоматична поправка
+Spacebar and punctuation automatically correct mistyped words	Клавишът за интервал и пунктуация авт. поправя сгрешени думи
+Enable gesture typing	Актив. на въвеждане чрез жест
+Input a word by sliding through the letters	Въвеждане на дума чрез плъзгане на пръст през буквите
+Digital clock	Цифров часовник
+Analog clock	Аналогов часовник
+Touch & hold to move a widget.	Докоснете и задръжте за преместване на приспособление
+Nothing is playing	Нищо не се възпроизвежда
+App is pinned	Приложението е фиксирано
+This keeps it in view until you unpin. Swipe up & hold to unpin.	Екранът ще остане на преден план, докато не го освободите. Прекарайте пръст нагоре и задръжте за освобождаване.
+Personal data may be accessible (such as contacts and email content).	Някои лични данни може да бъдат достъпни (като например контактите и съдържанието от имейлите).
+Pinned app may open other apps.	Фиксираните приложения може да отворят други приложения.
+To unpin this app, swipe up & hold	За да освободите това приложение, прекарайте пръст нагоре и задръжте
+Got it	Разбрах
+No thanks	Не, благодаря
+App pinned	Приложението е фиксирано
+App unpinned	Приложението е освободено
+Pin	Фиксиране
+App pinning	Фиксиране на приложения
+Lock device when unpinning	Заключване на устройството при освобождаване
+Capture more	Заснемане на още
+Clipboard Editor	Редактор на буферната памет
+Recent app use	Скорошно използване от приложенията
+See recent access	Вижте скорошния достъп
+Close this app	Затваряне на това приложение
+{} closed	Затворихте {}
+In use by {}	Използва се от {}
+Recently used by {}	Наскоро използвано от {}
+Pen with a Bluetooth button	Писалка с Bluetooth бутон
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	Първо сдвоете писалката. Едно натискане е долният бутон, две — горният. Далеч от екрана управлява слайдове, камерата и музиката
+One-handed mode	Режим за работа с една ръка
+Swipe down to	Плъзнете пръст надолу за
+Pull screen into reach	Издърпване на екрана в обхват
+The top of the screen will move into reach of your thumb.	Горната част на екрана ще се премести в обхвата на палеца ви.
+Notifications and settings will appear.	Известията и настройките ще се покажат.
+Swipe down near the bottom edge of the screen	Плъзнете пръст надолу близо до долния край на екрана
+Using one-handed mode	Използване на режима за работа с една ръка
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	За изход прекарайте пръст нагоре от долната част на екрана или докоснете произволно място над приложението
+1.5	1,5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	64-битовият Windows също не стартира такива програми. Потърсете по-нова версия от разработчика.
+A 16-bit program for old versions of Windows	16-битова програма за стари версии на Windows
+A program for DOS	Програма за DOS
+Access	Достъп
+Allow this program to change the system?	Да се разреши ли на програмата да променя системата?
+Always allow	Винаги разрешавай
+and {0} more	и още {0}
+Another installer ran at the same time, so it is not certain what belongs to which.	По същото време е работил друг инсталатор, затова не е сигурно кое на кого е.
+Asking the programs…	Питаме програмите…
+Built for a {0} processor	Създадена за процесор {0}
+Download it again from the developer's site.	Изтеглете я отново от сайта на разработчика.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	Изтеглете версията за обикновени компютри: в името често има x64, x86-64 или x86.
+Entries: {0}	Записи: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	Тя иска права на администратор на Windows. Не получава администраторски права във FavorOS.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	Тя носи драйвер за ядрото на Windows. Linux не зарежда такива драйвери и без него програмата може да не работи.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	Не се стартира самостоятелно. Драйверът на устройство се инсталира от файла .inf до него.
+Nothing for these files	Нищо за тези файлове
+Nothing is left of it.	Нищо не е останало от нея.
+Nothing was changed.	Нищо не е променено.
+Online play is not available	Играта онлайн не е достъпна
+Online play is not available, and FavorOS cannot change that. Single player may work.	Играта онлайн не е достъпна и FavorOS не може да промени това. Самостоятелната игра може да работи.
+Only what the installer added and nobody changed since is removed.	Премахва се само това, което инсталаторът е добавил и никой не е променял оттогава.
+Program folders on C:\\, the shared registry and Windows services	Папките с програми на C:\\, общият регистър и услугите на Windows
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	Такива програми работят в емулатор на DOS, например DOSBox от Favor Store.
+Reason	Причина
+Registry	Регистър
+Registry copy	Копие на регистъра
+Shortcuts	Преки пътища
+Some files or entries are still in place. The files already removed are in the Trash.	Някои файлове или записи са още на мястото си. Вече премахнатите файлове са в кошчето.
+Start anyway	Стартирай въпреки това
+Start the program it belongs to.	Стартирайте програмата, на която принадлежи.
+Start without this window	Стартирай без този прозорец
+Stays	Остава
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	Разработчикът на играта не е включил поддръжка на Linux в Easy Anti-Cheat
+The file is damaged or is not a Windows program	Файлът е повреден или не е програма за Windows
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	Файловете отиват в кошчето, а записите в регистъра се запазват във файл, за да могат да се върнат.
+The installation cannot be undone	Инсталацията не може да се отмени
+The installation is not fully undone	Инсталацията не е отменена напълно
+The installation is undone	Инсталацията е отменена
+The program closed with an error	Програмата се затвори с грешка
+The program is running. Close it and try again.	Програмата работи. Затворете я и опитайте отново.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	За Linux няма такава, затова играта най-вероятно няма да тръгне или няма да се свърже онлайн. FavorOS не може да промени това.
+This is a library, not a program	Това е библиотека, а не програма
+This is a Windows driver, not a program	Това е драйвер на Windows, а не програма
+This program cannot run	Тази програма не може да се стартира
+Undo installation	Отмени инсталацията
+Undo the installation of this program?	Да се отмени ли инсталацията на програмата?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	Файловете на програмата се изтриват от Windows Installer и не могат да се върнат от кошчето.
+{0} uses its folder too.	{0} също използва нейната папка.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} иска да променя системата и това трябва да се разреши. Отворете я на работния плот.
+{0} works only in the kernel of Windows	{0} работи само в ядрото на Windows
+The {0} module for Linux is not on this computer	На компютъра няма модул на {0} за Linux
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	Той е безплатен: в библиотеката на Steam включете показването на инструментите и инсталирайте „{0}“. Онлайн играта работи само ако разработчикът на играта е разрешил Linux.
+Dismiss	Отхвърляне
+Turn off	Изключване
+May ring or vibrate based on device settings	Може да звъни или да вибрира въз основа на настройките на устройството
+No sound or vibration	Без звук или вибриране
+These notifications can't be modified.	Тези известия не могат да бъдат променяни.
+All {} notifications	Всички известия от {}
+Snoozed for {}	Отложено за {}
+Allow notification snoozing	Разрешаване на отлагането на известията
+Snooze	Отлагане
+15 minutes	15 минути
+30 minutes	30 минути
+Quickly open camera	Бързо отваряне на камерата
+To quickly open camera, press the power button twice. Works from any screen.	За да отворите бързо камерата, натиснете два пъти бутона за включване/изключване – това работи от всеки екран.
+Clear all silent notifications	Изчистване на всички беззвучни известия
+Double tap to turn off screen	Докоснете два пъти, за да изключите екрана
+Double tap an empty space on the home or lock screen to turn off the screen.	Докоснете два пъти празно място на началния или заключения екран, за да изключите екрана.
+Prevent ringing	Предотвратяване на звъненето
+Press Power & Volume Up together to	Натиснете заедно бутона за вкл./изкл. и този за увеличаване на силата на звука за
+Extra dim	Допълнително затъмняване
+Dim screen beyond the minimum brightness	Затъмняване на екрана повече от нивото на минималната яркост
+Colour inversion	Инвертиране на цветовете
+Color inversion turns light screens dark. It also turns dark screens light.	Функцията за инвертиране на цветовете превръща светлите цветове на екрана в тъмни, а тъмните – в светли.
+Colour correction	Корекция на цветове
+Red-green, green weak	Червено-зелено, нарушено възприем. на зелено
+Red-green, red weak	Червено-зелено, нарушено възприем. на червено
+Blue-yellow	Синьо-жълто
+Grayscale	Сива скала
+Intensity	Наситеност
+Notification history	История на известията
+Show recent and snoozed notifications	Показване на скорошните и отложените известия
+Use notification history	Използване на историята на известията
+Notification history turned off	Историята на известията е изключена
+Turn on notification history to see recent notifications and snoozed notifications	Включете историята на известията, за да видите скорошните и отложените известия
+No recent notifications	Няма скорошни известия
+Your recent and snoozed notifications will appear here	Скорошните и отложените известия ще се показват тук
+Snoozed	Отложено
+Recently dismissed	Наскоро отхвърлено
+Last 24 hours	Последните 24 часа
+Lockdown	Заключване
+PIN is required after lockdown	След заключването се изисква ПИН код
+Password is required after lockdown	След заключването се изисква парола
+Pattern is required after lockdown	След заключването се изисква фигура
+Entire screen	Цял екран
+Single app	Едно приложение
+App to record	Приложение, което да бъде записано
+Single app (Open an app to choose)	Едно приложение (отворете приложение, за да изберете)
+Record device audio	Записване на звука от устройството
+Record microphone	Записване от микрофона
+Can't change audio settings while recording	Настройките за звука не могат да се променят по време на запис
+Show touches	Показване на докосванията
+Choose an app to record	Избор на приложение за записване
+Screen recording settings	Настройки за функцията за запис на екрана
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Когато записвате целия си екран, се записва всичко, което се показва на него. Затова бъдете внимателни с неща като пароли, подробности за начини на плащане, съобщения, снимки, аудио и видео.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Когато записвате приложение, се записва всичко, което се показва или възпроизвежда в него. Затова бъдете внимателни с неща като пароли, подробности за начини на плащане, съобщения, снимки, аудио и видео.
+Turn on Battery Saver?	Да се включи ли режимът за запазване на батерията?
+Pause	Пауза
+Video saved	Видеокл. бе запазен
+Video deleted	Видеоклипът е изтрит
+Delete this recording?	Да се изтрие ли този запис?
+Playing {} on	Възпроизвеждане на {} на
+Media will play on	Мултимедията ще се възпроизвежда на
+Other device	Друго устройство
+Media volume	Сила на звука за мултимедия
+Flashlight strength	Яркост на фенерчето
+Open app as a bubble	Отваряне на приложението като балонче
+Move to fullscreen	Преминаване към цял екран
+Always show the dock	Докът да се вижда винаги
+Show selfie camera	Показване на камерата за селфи
+Pinch, drag, and tap selfie to adjust	Съберете пръсти, плъзнете и докоснете селфито, за да коригирате

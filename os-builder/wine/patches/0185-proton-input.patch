@@ -1,0 +1,3478 @@
+Mouse, touch, pen, gamepads and scroll bars of Proton
+
+Taken from Wine of Valve (github.com/ValveSoftware/wine, experimental_11.0, LGPL-2.1-or-later) and adapted;
+commits marked FavorOS are our own. Applied for all programs, without conditions by name.
+
+  Rémi Bernon: user32: Add more devnotify traces on +rawinput.
+  Paul Gofman: server: Move find_pointer_from_id() up.
+  Paul Gofman: server: Factor out queue_mouse_message_from_pointer().
+  Paul Gofman: server: Merge WM_POINTERUPDATE messages.
+  Rémi Bernon: imm32: Return success from WM_IME_CONTROL.
+  Esme Povirk: win32u: Implement cross-process GetScrollBarInfo.
+  Esme Povirk: win32u: Implement cross-process GetScrollInfo.
+  Paul Gofman: win32u: Align absolute mouse event coords to virtual resolution pixels.
+  Paul Gofman: user32: Add stub for GetPointerDevice().
+  Paul Gofman: fixup! server: Consider _MOVE_NOCOALESCE and _ABSOLUTE flags when merging mouse events.
+  Paul Gofman: user32/tests: Test WM_MOUSEMOVE delay aftet SetCursorPos().
+  Arkadiusz Hiler: dinput: Make it possible to add hacks that override names and GUID of axes.
+  Arkadiusz Hiler: dinput: Add mapping for Logitech G920.
+  Andrew Eikum: winebus: Enable SDL input logging when hid channel is enabled.
+  Rémi Bernon: HACK: winebus: Introduce new PROTON_(ENABLE|DISABLE)_HIDRAW env vars.
+  Simon McVittie: winebus: Automatically bypass udevd in Flatpak or pressure-vessel.
+  Simon McVittie: winebus: Guess the type of evdev input devices.
+  Aida Jonikienė: dinput8: Prefer the native DLL.
+  Paul Gofman: dinput/tests: Add tests for mouse state tracking from pointer updates.
+  Matthias Gorzellik: hidraw: Enable hidraw for fanatec wheel-bases.
+  Rémi Bernon: user32: Translate WM_POINTER* messages to WM_TOUCH in DefWindowProc.
+  Rémi Bernon: user32: Implement semi-stub touch input support.
+  Rémi Bernon: user32: Move GetTouchInputInfo to win32u NtUserGetTouchInputInfo.
+  Paul Gofman: user32: Return PT_TOUCH from GetPointerType() for non-mouse pointer.
+  Paul Gofman: win32u: Improve tracking mouse cursor based on pointer messages.
+  Paul Gofman: win32u: Update driver cursor position when it is changed by pointer.
+  FavorOS: winewayland: Support touch screens.
+  FavorOS: win32u, server: Map touch positions with monitor origins and window DPI.
+  FavorOS: win32u: Fix the touch input merge.
+  FavorOS: dinput: Do not apply the G920 mapping when used through windows.gaming.input.
+  FavorOS: winebus: Fall back to the other backends when a hidraw device cannot be used.
+  FavorOS: xinput: Report the gamepad capabilities the way Windows does.
+  FavorOS: user32: Drop the second GetPointerDevice().
+  Paul Gofman: server: Queue WM_MOUSEMOVE from set_cursor_pos() at discrete intervals.
+  FavorOS: win32u: Report the touch screen in the system metrics.
+
+diff --git a/dlls/cng.sys/cng.sys.spec b/dlls/cng.sys/cng.sys.spec
+index 7d0efbe717f..141b9c98904 100644
+--- a/dlls/cng.sys/cng.sys.spec
++++ b/dlls/cng.sys/cng.sys.spec
+@@ -13,7 +13,7 @@
+ @ stdcall BCryptDuplicateKey(ptr ptr ptr long long) bcrypt.BCryptDuplicateKey
+ @ stdcall BCryptEncrypt(ptr ptr long ptr ptr long ptr long ptr long) bcrypt.BCryptEncrypt
+ @ stdcall BCryptEnumAlgorithms(long ptr ptr long) bcrypt.BCryptEnumAlgorithms
+-@ stub BCryptEnumProviders
++@ stdcall BCryptEnumProviders(wstr ptr ptr long) bcrypt.BCryptEnumProviders
+ @ stdcall BCryptExportKey(ptr ptr wstr ptr long ptr long) bcrypt.BCryptExportKey
+ @ stdcall BCryptFinalizeKeyPair(ptr long) bcrypt.BCryptFinalizeKeyPair
+ @ stdcall BCryptFinishHash(ptr ptr long long) bcrypt.BCryptFinishHash
+@@ -30,13 +30,13 @@
+ @ stdcall BCryptKeyDerivation(ptr ptr ptr long ptr long) bcrypt.BCryptKeyDerivation
+ @ stdcall BCryptOpenAlgorithmProvider(ptr wstr wstr long) bcrypt.BCryptOpenAlgorithmProvider
+ @ stub BCryptProcessMultiOperations
+-@ stub BCryptRegisterConfigChangeNotify
++@ stdcall BCryptRegisterConfigChangeNotify(ptr) bcrypt.BCryptRegisterConfigChangeNotify
+ @ stdcall BCryptRegisterProvider(wstr long ptr) bcrypt.BCryptRegisterProvider
+-@ stub BCryptResolveProviders
++@ stdcall BCryptResolveProviders(wstr long wstr wstr long long ptr ptr) bcrypt.BCryptResolveProviders
+ @ stdcall BCryptSecretAgreement(ptr ptr ptr long) bcrypt.BCryptSecretAgreement
+ @ stdcall BCryptSetProperty(ptr wstr ptr long long) bcrypt.BCryptSetProperty
+ @ stdcall BCryptSignHash(ptr ptr ptr long ptr long ptr long) bcrypt.BCryptSignHash
+-@ stub BCryptUnregisterConfigChangeNotify
++@ stdcall BCryptUnregisterConfigChangeNotify(ptr) bcrypt.BCryptUnregisterConfigChangeNotify
+ @ stdcall BCryptUnregisterProvider(wstr) bcrypt.BCryptUnregisterProvider
+ @ stdcall BCryptVerifySignature(ptr ptr ptr long ptr long long) bcrypt.BCryptVerifySignature
+ @ stub CngGetFipsAlgorithmMode
+diff --git a/dlls/dinput/joystick_hid.c b/dlls/dinput/joystick_hid.c
+index ef2442208e2..1de6a93c520 100644
+--- a/dlls/dinput/joystick_hid.c
++++ b/dlls/dinput/joystick_hid.c
+@@ -46,6 +46,9 @@
+ #include "wine/debug.h"
+ #include "wine/hid.h"
+ 
++#define VID_LOGITECH 0x046D
++#define PID_LOGITECH_G920 0xC262
++
+ WINE_DEFAULT_DEBUG_CHANNEL(dinput);
+ 
+ DEFINE_GUID( GUID_DEVINTERFACE_WINEXINPUT,0x6c53d5fd,0x6480,0x440f,0xb6,0x18,0x47,0x67,0x50,0xc5,0xe1,0xa6 );
+@@ -449,6 +452,7 @@ struct hid_joystick
+     struct pid_block_load pid_block_load;
+     struct pid_new_effect pid_new_effect;
+     struct pid_effect_state pid_effect_state;
++    BOOL wgi_device; /* opened by windows.gaming.input, which reports the axes as they are */
+ };
+ 
+ static inline struct hid_joystick *impl_from_IDirectInputDevice8W( IDirectInputDevice8W *iface )
+@@ -789,6 +793,8 @@ static BOOL enum_objects( struct hid_joystick *impl, const DIPROPHEADER *filter,
+     struct hid_collection_node *node, *node_end;
+     WORD version = impl->base.dinput->dwVersion;
+     BOOL ret, seen_axis[6] = {0};
++    const GUID *hack_guid;
++    const WCHAR *hack_name;
+     const WCHAR *tmp;
+ 
+     button_ofs += impl->caps.NumberInputValueCaps * sizeof(LONG);
+@@ -808,6 +814,8 @@ static BOOL enum_objects( struct hid_joystick *impl, const DIPROPHEADER *filter,
+             value_ofs += (caps->usage_max - caps->usage_min + 1) * sizeof(LONG);
+         else for (j = caps->usage_min; j <= caps->usage_max; ++j)
+         {
++            hack_name = NULL;
++            hack_guid = NULL;
+             instance.dwOfs = value_ofs;
+             switch (MAKELONG(j, caps->usage_page))
+             {
+@@ -817,7 +825,38 @@ static BOOL enum_objects( struct hid_joystick *impl, const DIPROPHEADER *filter,
+             case MAKELONG(HID_USAGE_GENERIC_RX, HID_USAGE_PAGE_GENERIC):
+             case MAKELONG(HID_USAGE_GENERIC_RY, HID_USAGE_PAGE_GENERIC):
+             case MAKELONG(HID_USAGE_GENERIC_RZ, HID_USAGE_PAGE_GENERIC):
+-                set_axis_type( &instance, seen_axis, j - HID_USAGE_GENERIC_X, &axis );
++                if (!impl->wgi_device && impl->attrs.VendorID == VID_LOGITECH && impl->attrs.ProductID == PID_LOGITECH_G920)
++                {
++                    if (j == HID_USAGE_GENERIC_X)
++                    {
++                        set_axis_type( &instance, seen_axis, 0, &axis );
++                        hack_guid = &GUID_XAxis;
++                        hack_name = L"Wheel axis";
++                    }
++                    else if (j == HID_USAGE_GENERIC_Y)
++                    {
++                        set_axis_type( &instance, seen_axis, 2, &axis );
++                        hack_guid = &GUID_YAxis;
++                        hack_name = L"Accelerator";
++                    }
++                    else if (j == HID_USAGE_GENERIC_Z)
++                    {
++                        set_axis_type( &instance, seen_axis, 5, &axis );
++                        hack_guid = &GUID_RzAxis;
++                        hack_name = L"Brake";
++                    }
++                    else if (j == HID_USAGE_GENERIC_RZ)
++                    {
++                        instance.dwType = DIDFT_ABSAXIS | DIDFT_MAKEINSTANCE( 6 + axis++ );
++                        hack_guid = &GUID_Slider;
++                        hack_name = L"Clutch";
++                    }
++                    else WARN("unknown axis usage page %x usage %lx for Logitech G920\n", caps->usage_page, j);
++                }
++                else
++                {
++                    set_axis_type( &instance, seen_axis, j - HID_USAGE_GENERIC_X, &axis );
++                }
+                 instance.dwFlags = DIDOI_ASPECTPOSITION;
+                 break;
+             case MAKELONG(HID_USAGE_SIMULATION_STEERING, HID_USAGE_PAGE_SIMULATION):
+@@ -854,12 +893,16 @@ static BOOL enum_objects( struct hid_joystick *impl, const DIPROPHEADER *filter,
+             }
+             instance.wUsagePage = caps->usage_page;
+             instance.wUsage = j;
+-            instance.guidType = *object_usage_to_guid( instance.wUsagePage, instance.wUsage );
++            if (hack_guid)
++                instance.guidType = *hack_guid;
++            else
++                instance.guidType = *object_usage_to_guid( instance.wUsagePage, instance.wUsage );
+             instance.wReportId = caps->report_id;
+             instance.wCollectionNumber = caps->link_collection;
+             instance.dwDimension = caps->units;
+             instance.wExponent = caps->units_exp;
+-            if ((tmp = object_usage_to_string( &instance ))) lstrcpynW( instance.tszName, tmp, MAX_PATH );
++            if (hack_name) lstrcpynW( instance.tszName, hack_name, MAX_PATH );
++            else if ((tmp = object_usage_to_string( &instance ))) lstrcpynW( instance.tszName, tmp, MAX_PATH );
+             else swprintf( instance.tszName, MAX_PATH, L"Unknown %u", DIDFT_GETINSTANCE( instance.dwType ) );
+             check_pid_effect_axis_caps( impl, &instance );
+             ret = enum_object( impl, filter, flags, callback, object, caps, &instance, data );
+@@ -1846,6 +1889,9 @@ static HRESULT hid_joystick_device_try_open( WCHAR *path, HANDLE *device, PHIDP_
+         break;
+     }
+ 
++    if (attrs->VendorID == VID_LOGITECH && attrs->ProductID == PID_LOGITECH_G920)
++        type = DI8DEVTYPE_DRIVING | (DI8DEVTYPEDRIVING_DUALPEDALS << 8);
++
+     instance->dwDevType = device_type_for_version( type, version ) | DIDEVTYPE_HID;
+     TRACE("detected device type %#lx\n", instance->dwDevType);
+ 
+@@ -2305,6 +2351,7 @@ HRESULT hid_joystick_create_device( struct dinput *dinput, const GUID *guid, IDi
+     impl->base.crit.DebugInfo->Spare[0] = (DWORD_PTR)(__FILE__ ": hid_joystick.base.crit");
+     impl->base.dwCoopLevel = DISCL_NONEXCLUSIVE | DISCL_BACKGROUND;
+     impl->base.read_event = CreateEventW( NULL, TRUE, FALSE, NULL );
++    impl->wgi_device = !memcmp( device_path_guid.Data4, guid->Data4, sizeof(device_path_guid.Data4) );
+     wcscpy( impl->device_path, device_path );
+ 
+     hr = hid_joystick_device_try_open( impl->device_path, &impl->device, &impl->preparsed, &attrs,
+diff --git a/dlls/dinput/tests/device8.c b/dlls/dinput/tests/device8.c
+index bdf4871ba13..c179955e5d4 100644
+--- a/dlls/dinput/tests/device8.c
++++ b/dlls/dinput/tests/device8.c
+@@ -50,6 +50,17 @@ struct enum_data
+     };
+ };
+ 
++static void pump_messages(void)
++{
++    MSG msg;
++
++    while (PeekMessageA( &msg, 0, 0, 0, PM_REMOVE ))
++    {
++        TranslateMessage( &msg );
++        DispatchMessageA( &msg );
++    }
++}
++
+ static void flush_events(void)
+ {
+     int min_timeout = 100, diff = 200;
+@@ -1775,13 +1786,121 @@ done:
+ 
+ static UINT pointer_enter_count;
+ static UINT pointer_up_count;
+-static HANDLE touchdown_event, touchleave_event;
++static HANDLE touchdown_event, touchmoved_event, touchleave_event;
+ static WPARAM pointer_wparam[16];
+ static WPARAM pointer_lparam[16];
+ static UINT pointer_count;
++static int touch_test_line;
++static POINT last_cursor_pos;
++static const BOOL *skip_defwnd_for_pointer_message;
++BOOL skip_touch_mouse_tests, touch_missing_leave_todo;
++
++#define start_touch_test(a) start_touch_test_( __LINE__, a )
++static void start_touch_test_( int line, const BOOL *skip_defwnd )
++{
++    pointer_enter_count = pointer_up_count = pointer_count = 0;
++    memset( pointer_wparam, 0, sizeof(pointer_wparam) );
++    memset( pointer_lparam, 0, sizeof(pointer_lparam) );
++
++    skip_defwnd_for_pointer_message = skip_defwnd;
++    SetCursorPos( 0, 0 );
++    GetCursorPos( &last_cursor_pos );
++    touch_test_line = line;
++}
++
++static BOOL get_touch_mouse_message( HWND hwnd, MSG *msg )
++{
++    while (PeekMessageW( msg, NULL, WM_MOUSEFIRST, WM_MOUSELAST, PM_REMOVE ))
++    {
++        if (msg->message != WM_MOUSEMOVE || (GetMessageExtraInfo() & ~(ULONG_PTR)0xff) == 0xff515700) return TRUE;
++    }
++    return FALSE;
++}
++
++static BOOL touch_mouse_message_matches( UINT msg, UINT expect_msg )
++{
++    /* Pointer quick up / downs, holds are used to simulate right mouse button and double clicks on Windows. That
++     * is randomly triggered with the tests. Since currently that is neither avoided nor consciously emulated
++     * in tests just accept that all. */
++    if (expect_msg == WM_LBUTTONDOWN)
++        return msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN || msg == WM_LBUTTONDBLCLK;
++    if (expect_msg == WM_LBUTTONUP)
++        return msg == WM_LBUTTONUP || msg == WM_RBUTTONUP;
++    return msg == expect_msg;
++}
++
++#define expect_touch_mouse_message(a, b, c) expect_touch_mouse_message_( __LINE__, a, b, c )
++static BOOL expect_touch_mouse_message_( int line, HWND hwnd, UINT expect_msg, BOOL optional )
++{
++    INPUT_MESSAGE_SOURCE source;
++    LPARAM extra;
++    DWORD pos;
++    BOOL bret;
++    POINT cp;
++    MSG msg;
++
++    if (skip_touch_mouse_tests) return TRUE;
++
++    if (!(bret = get_touch_mouse_message( hwnd, &msg )) && !optional)
++    {
++        MsgWaitForMultipleObjects( 0, NULL, FALSE, 100, QS_MOUSE );
++        bret = get_touch_mouse_message( hwnd, &msg );
++    }
++
++    if (!optional)
++        ok_(__FILE__, line)( bret, "did not receive mouse message, expected %#x.\n", expect_msg );
++    if (!bret) return FALSE;
++
++    if (optional && !touch_mouse_message_matches( msg.message, expect_msg ))
++    {
++        trace_(__FILE__, line)( "got message %#x instead of optional %#x.\n", msg.message, expect_msg );
++        return FALSE;
++    }
++
++    ok_(__FILE__, line)( touch_mouse_message_matches( msg.message, expect_msg ),
++                         "got message %#x, expected %#x.\n", msg.message, expect_msg );
++
++    bret = GetCurrentInputMessageSource( &source );
++    ok_(__FILE__, line)( bret, "got error %ld.\n", GetLastError() );
++    ok_(__FILE__, line)( source.deviceType == IMDT_TOUCH, "got deviceType %#x, expected %#x.\n",
++                         source.deviceType, IMDT_TOUCH );
++    ok_(__FILE__, line)( source.originId == IMO_HARDWARE, "got originId %#x, expected %#x.\n",
++                         source.originId, IMO_HARDWARE );
++
++    cp = last_cursor_pos;
++    pos = msg.lParam;
++    ok_(__FILE__, line)( pos == MAKELPARAM(cp.x, cp.y), "got coords (%d, %d), expected (%ld, %ld).\n",
++                         LOWORD(pos), HIWORD(pos), cp.x, cp.y );
++    pos = GetMessagePos();
++    ok_(__FILE__, line)( pos == MAKELPARAM(cp.x, cp.y), "got coords (%d, %d), expected (%ld, %ld).\n",
++                         LOWORD(pos), HIWORD(pos), cp.x, cp.y );
++
++    extra = GetMessageExtraInfo();
++    ok_(__FILE__, line)( (extra & ~(ULONG_PTR)0xff) == 0xff515700, "got message extra info %#Ix, expected %#x.\n",
++                         extra, 0xff515700 );
++    return TRUE;
++}
+ 
+ static LRESULT CALLBACK touch_screen_wndproc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam )
+ {
++    static struct
++    {
++        UINT pointerid;
++        BOOL tracking_started;
++        POINT curr_pos;
++    }
++    state[64];
++    static unsigned int active_touch_count, total_touch_count;
++
++    BOOL pointer_moved, curpos_changed;
++    UINT expect_message_after;
++    unsigned int i;
++    UINT pointerid;
++    LRESULT ret;
++    MSG message;
++    BOOL bret;
++    POINT pt;
++
+     if (msg == WM_POINTERENTER)
+     {
+         pointer_wparam[pointer_count] = wparam;
+@@ -1789,8 +1908,6 @@ static LRESULT CALLBACK touch_screen_wndproc( HWND hwnd, UINT msg, WPARAM wparam
+         pointer_count++;
+         pointer_enter_count++;
+     }
+-    if (msg == WM_POINTERDOWN) ReleaseSemaphore( touchdown_event, 1, NULL );
+-
+     if (msg == WM_POINTERUP)
+     {
+         pointer_wparam[pointer_count] = wparam;
+@@ -1798,9 +1915,182 @@ static LRESULT CALLBACK touch_screen_wndproc( HWND hwnd, UINT msg, WPARAM wparam
+         pointer_count++;
+         pointer_up_count++;
+     }
+-    if (msg == WM_POINTERLEAVE) ReleaseSemaphore( touchleave_event, 1, NULL );
+ 
+-    return DefWindowProcW( hwnd, msg, wparam, lparam );
++    if (!skip_touch_mouse_tests && msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST)
++    {
++        INPUT_MESSAGE_SOURCE source;
++        GetCurrentInputMessageSource( &source );
++        ok( source.deviceType != IMDT_TOUCH, "got touch mouse message %#x outside of state tracking.\n", msg );
++    }
++
++    if (!(msg >= WM_POINTERUPDATE && msg <= WM_POINTERLEAVE))
++        return DefWindowProcW( hwnd, msg, wparam, lparam );
++
++    pointerid = GET_POINTERID_WPARAM( wparam );
++    winetest_push_context( "line %d, pointer msg %#x, wp %#Ix, lp %#Ix, pointerid %#x",
++                           touch_test_line, msg, wparam, lparam, pointerid );
++    for (i = 0; i < ARRAY_SIZE(state); ++i)
++    {
++        if (state[i].pointerid == pointerid) break;
++    }
++    if (msg == WM_POINTERENTER)
++    {
++        todo_wine_if(touch_missing_leave_todo) ok( i == ARRAY_SIZE(state), "Duplicate WM_POINTERDOWN for id %#x.\n", pointerid );
++        touch_missing_leave_todo = FALSE;
++        if (i == ARRAY_SIZE(state))
++        {
++            for (i = 0; i < ARRAY_SIZE(state); ++i)
++            {
++                if (!state[i].pointerid) break;
++            }
++        }
++        else
++        {
++            ok( active_touch_count == 1, "got %u.\n", active_touch_count );
++            ok( total_touch_count == 1, "got %u.\n", total_touch_count );
++            if (!--active_touch_count) total_touch_count = 0;
++        }
++        ok( i < ARRAY_SIZE(state), "No free space in state table.\n" );
++        state[i].pointerid = pointerid;
++        state[i].tracking_started = FALSE;
++        state[i].curr_pos.x = LOWORD(lparam);
++        state[i].curr_pos.y = HIWORD(lparam);
++        ++active_touch_count;
++        ++total_touch_count;
++    }
++    else if (msg != WM_POINTERLEAVE)
++    {
++        ok( i < ARRAY_SIZE(state), "Missed WM_POINTERDOWN for id %#x.\n", pointerid );
++    }
++
++    pointer_moved = LOWORD(lparam) != state[i].curr_pos.x || HIWORD(lparam) != state[i].curr_pos.y;
++    curpos_changed = LOWORD(lparam) != last_cursor_pos.x || HIWORD(lparam) != last_cursor_pos.y;
++    expect_message_after = 0;
++
++        if (winetest_debug > 1)
++            trace( "msg %#x, msgpos (%d, %d), tracking %d, t %ld, pointer_moved %d, curpos_changed %d.\n",
++                    msg, LOWORD(lparam), HIWORD(lparam), state[i].tracking_started, GetTickCount(),
++                    pointer_moved, curpos_changed);
++
++    if (state[i].tracking_started)
++    {
++        if (msg == WM_POINTERUPDATE && (pointer_moved || curpos_changed)
++            && active_touch_count && total_touch_count == 1)
++        {
++            state[i].curr_pos.x = LOWORD(lparam);
++            state[i].curr_pos.y = HIWORD(lparam);
++            last_cursor_pos = state[i].curr_pos;
++            expect_touch_mouse_message( hwnd, WM_MOUSEMOVE, FALSE );
++        }
++        else if (msg == WM_POINTERUP)
++        {
++            if (pointer_moved || curpos_changed)
++            {
++                state[i].curr_pos.x = LOWORD(lparam);
++                state[i].curr_pos.y = HIWORD(lparam);
++                last_cursor_pos = state[i].curr_pos;
++                expect_touch_mouse_message( hwnd, WM_MOUSEMOVE, FALSE );
++            }
++            if (!expect_touch_mouse_message( hwnd, WM_LBUTTONUP, TRUE ))
++            {
++                /* This message arrives here most of the time, but sometimes it is delayed until after DefWindowProc
++                 * call, maybe based on timing between WM_POINTERUPDATE which changed the position first time
++                 * and WM_POINTERUP. */
++                expect_message_after = WM_LBUTTONUP;
++            }
++        }
++    }
++    else
++    {
++        if (!skip_touch_mouse_tests) do
++        {
++            bret = get_touch_mouse_message( hwnd, &message );
++
++            ok( !bret, "got mouse message before DefWindowProc, msg  %#x, wp %#Ix, lp %#Ix.\n",
++                       message.message, message.wParam, message.lParam );
++        } while (bret);
++    }
++
++    if (skip_defwnd_for_pointer_message && skip_defwnd_for_pointer_message[msg - WM_POINTERUPDATE])
++    {
++        ret = 0;
++    }
++    else
++    {
++        /* The handling in DefWindowProc() doesn't depend on pointer flags in wparam and position in lparam */
++        ret = DefWindowProcW( hwnd, msg, LOWORD(wparam), 0 );
++        ok( !ret, "got %Id from DefWindowProcW.\n", ret );
++
++        if (skip_defwnd_for_pointer_message && skip_defwnd_for_pointer_message[WM_POINTERDOWN - WM_POINTERUPDATE])
++        {
++            /* No mouse messages al all if DefWindowProcW() wasn't called for WM_POINTERDOWN. */
++        }
++        else if (msg == WM_POINTERUPDATE && pointer_moved && !state[i].tracking_started && active_touch_count && total_touch_count == 1)
++        {
++            last_cursor_pos = state[i].curr_pos;
++            expect_touch_mouse_message( hwnd, WM_MOUSEMOVE, FALSE );
++            state[i].curr_pos.x = LOWORD(lparam);
++            state[i].curr_pos.y = HIWORD(lparam);
++            if (!state[i].tracking_started)
++            {
++                state[i].tracking_started = TRUE;
++                expect_touch_mouse_message( hwnd, WM_LBUTTONDOWN, FALSE );
++                last_cursor_pos = state[i].curr_pos;
++                expect_touch_mouse_message( hwnd, WM_MOUSEMOVE, FALSE );
++            }
++        }
++        else if (msg == WM_POINTERUP && active_touch_count == 1 && total_touch_count == 1)
++        {
++            if (!state[i].tracking_started)
++            {
++                last_cursor_pos = state[i].curr_pos;
++                if (!expect_touch_mouse_message( hwnd, WM_MOUSEMOVE, TRUE ))
++                {
++                    /* A lot of details go different before Win10, so don't perform the rest of mouse message tests. */
++                    win_skip( "Old behaviour detected, skipping remaining mouse tracking tests.\n" );
++                    skip_touch_mouse_tests = TRUE;
++                }
++                expect_touch_mouse_message( hwnd, WM_LBUTTONDOWN, FALSE );
++                expect_touch_mouse_message( hwnd, WM_LBUTTONUP, FALSE );
++            }
++        }
++
++        if (!skip_touch_mouse_tests)
++        {
++            GetCursorPos( &pt );
++            /* This is flaky because GetCursorPos() currently periodically updated from mouse position from
++             * display driver. While we try to update that on mouse position update from pointer that may
++             * still fail. */
++            flaky_wine ok( pt.x == last_cursor_pos.x && pt.y == last_cursor_pos.y, "got (%ld, %ld), expected (%ld, %ld).\n",
++                           pt.x, pt.y, last_cursor_pos.x, last_cursor_pos.y );
++        }
++    }
++
++    if (expect_message_after) expect_touch_mouse_message( hwnd, expect_message_after, FALSE );
++    if (msg == WM_POINTERDOWN && total_touch_count > 1)
++    {
++        /* With double touch, depending on WM_POINTERDOWN / WM_POINTERUPDATE timing, we may get mouse down message
++         * here (both on Windows and Wine). Then we are going to get mouse up before DefWindowProc which will be
++         * handled by our test state tracker with 'tracking_started' set. */
++        if (expect_touch_mouse_message( hwnd, WM_LBUTTONDOWN, TRUE ))
++        {
++            trace( "Got WM_LBUTTONDOWN on WM_POINTERDOWN.\n" );
++            state[i].tracking_started = TRUE;
++        }
++    }
++
++    if (msg == WM_POINTERUP)
++    {
++        state[i].pointerid = 0;
++        ok( active_touch_count, "got 0.\n" );
++        if (!--active_touch_count) total_touch_count = 0;
++    }
++
++    winetest_pop_context();
++    if (msg == WM_POINTERUPDATE && pointer_moved) SetEvent( touchmoved_event );
++    if (msg == WM_POINTERDOWN) ReleaseSemaphore( touchdown_event, 1, NULL );
++    if (msg == WM_POINTERLEAVE) ReleaseSemaphore( touchleave_event, 1, NULL );
++    return ret;
+ }
+ 
+ static void test_hid_touch_screen(void)
+@@ -1916,6 +2206,16 @@ static void test_hid_touch_screen(void)
+         .code = IOCTL_HID_READ_REPORT,
+         .report_buf = {1, 1, 0x01,0x02,0x08,0x10},
+     };
++    struct hid_expect touch_single2 =
++    {
++        .code = IOCTL_HID_READ_REPORT,
++        .report_buf = {1, 1, 0x01,0x02,0x18,0x20},
++    };
++    struct hid_expect touch_single3 =
++    {
++        .code = IOCTL_HID_READ_REPORT,
++        .report_buf = {1, 1, 0x01,0x02,0x40,0x50},
++    };
+     struct hid_expect touch_multiple =
+     {
+         .code = IOCTL_HID_READ_REPORT,
+@@ -1934,12 +2234,27 @@ static void test_hid_touch_screen(void)
+         .report_buf = {1,0x02},
+     };
+ 
++    static struct
++    {
++        BOOL skip_message[5];
++    }
++    mouse_tests[] =
++    {
++        /* WM_POINTERUPDATE, WM_POINTERDOWN, WM_POINTERUP, WM_POINTERENTER, WM_POINTERLEAVE */
++        {{ FALSE }},
++        {{ FALSE, TRUE }},
++        {{ TRUE }},
++        {{ FALSE, FALSE, TRUE }},
++        {{ TRUE, FALSE, TRUE }},
++    };
++
+     RAWINPUTDEVICE rawdevice = {.usUsagePage = HID_USAGE_PAGE_DIGITIZER, .usUsage = HID_USAGE_DIGITIZER_TOUCH_SCREEN};
+     UINT rawbuffer_count, rawbuffer_size, expect_flags, id, width, height;
+     WCHAR device_path[MAX_PATH];
+     POINTER_INPUT_TYPE type;
+     char rawbuffer[1024];
+     RAWINPUT *rawinput;
++    unsigned int i, j;
+     HANDLE file;
+     DWORD res;
+     HWND hwnd;
+@@ -1950,6 +2265,8 @@ static void test_hid_touch_screen(void)
+ 
+     touchdown_event = CreateSemaphoreW( NULL, 0, LONG_MAX, NULL );
+     ok( !!touchdown_event, "CreateSemaphoreW failed, error %lu\n", GetLastError() );
++    touchmoved_event = CreateEventW( NULL, FALSE, FALSE, NULL );
++    ok( !!touchmoved_event, "CreateEventW failed, error %lu\n", GetLastError() );
+     touchleave_event = CreateSemaphoreW( NULL, 0, LONG_MAX, NULL );
+     ok( !!touchleave_event, "CreateSemaphoreW failed, error %lu\n", GetLastError() );
+ 
+@@ -1992,17 +2309,13 @@ static void test_hid_touch_screen(void)
+ 
+     /* check basic touch_screen input injection to window message */
+ 
+-    SetCursorPos( 0, 0 );
+-
+     hwnd = create_foreground_window( TRUE );
+     SetWindowLongPtrW( hwnd, GWLP_WNDPROC, (LONG_PTR)touch_screen_wndproc );
+ 
+ 
+     /* a single touch is automatically released if we don't send continuous updates */
+ 
+-    pointer_enter_count = pointer_up_count = pointer_count = 0;
+-    memset( pointer_wparam, 0, sizeof(pointer_wparam) );
+-    memset( pointer_lparam, 0, sizeof(pointer_lparam) );
++    start_touch_test( NULL );
+     bus_send_hid_input( file, &desc, &touch_single, sizeof(touch_single) );
+ 
+     res = MsgWaitForMultipleObjects( 0, NULL, FALSE, 500, QS_POINTER );
+@@ -2042,6 +2355,8 @@ static void test_hid_touch_screen(void)
+     todo_wine
+     ok( HIWORD( pointer_lparam[1] ) * 128 / height == 0x10, "got lparam %#Ix\n", pointer_lparam[1] );
+ 
++    /* Wine is currently missing WM_POINTERUP generation in this case. */
++    touch_missing_leave_todo = TRUE;
+ 
+     /* test that we receive HID rawinput type with the touchscreen */
+ 
+@@ -2151,9 +2466,7 @@ static void test_hid_touch_screen(void)
+ 
+     /* now the touch is continuously updated */
+ 
+-    pointer_enter_count = pointer_up_count = pointer_count = 0;
+-    memset( pointer_wparam, 0, sizeof(pointer_wparam) );
+-    memset( pointer_lparam, 0, sizeof(pointer_lparam) );
++    start_touch_test( NULL );
+     bus_send_hid_input( file, &desc, &touch_single, sizeof(touch_single) );
+ 
+     res = msg_wait_for_events( 1, &touchdown_event, 1000 );
+@@ -2208,12 +2521,14 @@ static void test_hid_touch_screen(void)
+     pointer_enter_count = pointer_up_count = pointer_count = 0;
+     memset( pointer_wparam, 0, sizeof(pointer_wparam) );
+     memset( pointer_lparam, 0, sizeof(pointer_lparam) );
++
+     bus_send_hid_input( file, &desc, &touch_multiple, sizeof(touch_multiple) );
+ 
+     res = msg_wait_for_events( 1, &touchdown_event, 1000 );
+     ok( res == 0, "WaitForSingleObject returned %#lx\n", res );
+     res = msg_wait_for_events( 1, &touchdown_event, 1000 );
+     ok( res == 0, "WaitForSingleObject returned %#lx\n", res );
++
+     res = msg_wait_for_events( 1, &touchleave_event, 10 );
+     ok( res == WAIT_TIMEOUT, "WaitForSingleObject returned %#lx\n", res );
+     ok( pointer_enter_count == 2, "got pointer_enter_count %u\n", pointer_enter_count );
+@@ -2282,7 +2597,57 @@ static void test_hid_touch_screen(void)
+     ok( LOWORD( pointer_lparam[1] ) * 128 / width == 0x18, "got lparam %#Ix\n", pointer_lparam[1] );
+     ok( HIWORD( pointer_lparam[1] ) * 128 / height == 0x20, "got lparam %#Ix\n", pointer_lparam[1] );
+ 
++    /* Test mouse messages generation. */
++    SetCapture( hwnd );
++    pump_messages();
++    for (i = 0; i < ARRAY_SIZE(mouse_tests); ++i)
++    {
++        for (j = 0; j < 2; ++j)
++        {
++            winetest_push_context( "test %u, %u", i, j );
++
++            res = WaitForSingleObject( touchdown_event, 0 );
++            ok( res == WAIT_TIMEOUT, "WaitForSingleObject returned %#lx\n", res );
++            res = WaitForSingleObject( touchleave_event, 0 );
++            ok( res == WAIT_TIMEOUT, "WaitForSingleObject returned %#lx\n", res );
++
++            start_touch_test( mouse_tests[i].skip_message );
++            bus_send_hid_input( file, &desc, &touch_single, sizeof(touch_single) );
++            ResetEvent( touchmoved_event );
++            res = msg_wait_for_events( 1, &touchdown_event, 1000 );
++            ok( res == 0, "WaitForSingleObject returned %#lx\n", res );
++
++            if (j)
++            {
++                /* Current cursor positon affects WM_MOUSEMOVE messages. */
++                start_touch_test( mouse_tests[i].skip_message );
++            }
++            ResetEvent( touchmoved_event );
++            bus_send_hid_input( file, &desc, &touch_single2, sizeof(touch_single2) );
++
++            res = msg_wait_for_events( 1, &touchmoved_event, 1000 );
++            ok( res == 0, "WaitForSingleObject returned %#lx\n", res );
++
++            if (j) start_touch_test( mouse_tests[i].skip_message );
++            ResetEvent( touchmoved_event );
++            bus_send_hid_input( file, &desc, &touch_single3, sizeof(touch_single3) );
++            res = msg_wait_for_events( 1, &touchmoved_event, 1000 );
++            ok( res == 0, "WaitForSingleObject returned %#lx\n", res );
++
++            if (j) start_touch_test( mouse_tests[i].skip_message );
++            bus_send_hid_input( file, & desc, &touch_release, sizeof(touch_release) );
++            res = msg_wait_for_events( 1, &touchleave_event, 1000 );
++            ok( res == 0, "WaitForSingleObject returned %#lx\n", res );
++
++            start_touch_test( NULL );
++            pump_messages();
++
++            winetest_pop_context();
++        }
++    }
+ 
++    ret = ReleaseCapture();
++    ok( ret, "ReleaseCapture() failed.\n" );
+     DestroyWindow( hwnd );
+ 
+     CloseHandle( file );
+@@ -2291,6 +2656,7 @@ done:
+     hid_device_stop( &desc, 1 );
+ 
+     CloseHandle( touchdown_event );
++    CloseHandle( touchmoved_event );
+     CloseHandle( touchleave_event );
+ }
+ 
+diff --git a/dlls/dinput8/Makefile.in b/dlls/dinput8/Makefile.in
+index 5dce004e64e..2f18a273247 100644
+--- a/dlls/dinput8/Makefile.in
++++ b/dlls/dinput8/Makefile.in
+@@ -2,6 +2,7 @@ MODULE    = dinput8.dll
+ IMPORTLIB = dinput8
+ IMPORTS   = dinput8 cfgmgr32 dxguid uuid comctl32 ole32 user32 advapi32 hid
+ EXTRADEFS = -DDIRECTINPUT_VERSION=0x0800
++EXTRADLLFLAGS = -Wb,--prefer-native
+ PARENTSRC = ../dinput
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectInput 8"
+diff --git a/dlls/imm32/ime.c b/dlls/imm32/ime.c
+index a6663d79722..58a0baa3086 100644
+--- a/dlls/imm32/ime.c
++++ b/dlls/imm32/ime.c
+@@ -464,7 +464,7 @@ static LRESULT WINAPI ime_ui_window_proc( HWND hwnd, UINT msg, WPARAM wparam, LP
+     case WM_IME_CONTROL:
+         FIXME( "hwnd %p, himc %p, msg %s, wparam %s, lparam %#Ix stub!\n", hwnd, himc,
+                debugstr_wm_ime(msg), debugstr_imc(wparam), lparam );
+-        return 1;
++        return 0;
+     }
+ 
+     return DefWindowProcW( hwnd, msg, wparam, lparam );
+diff --git a/dlls/ksecdd.sys/ksecdd.sys.spec b/dlls/ksecdd.sys/ksecdd.sys.spec
+index a4654d6b14a..c14008caf92 100644
+--- a/dlls/ksecdd.sys/ksecdd.sys.spec
++++ b/dlls/ksecdd.sys/ksecdd.sys.spec
+@@ -16,7 +16,7 @@
+ @ stdcall BCryptDuplicateKey(ptr ptr ptr long long) bcrypt.BCryptDuplicateKey
+ @ stdcall BCryptEncrypt(ptr ptr long ptr ptr long ptr long ptr long) bcrypt.BCryptEncrypt
+ @ stdcall BCryptEnumAlgorithms(long ptr ptr long) bcrypt.BCryptEnumAlgorithms
+-@ stub BCryptEnumProviders
++@ stdcall BCryptEnumProviders(wstr ptr ptr long) bcrypt.BCryptEnumProviders
+ @ stdcall BCryptExportKey(ptr ptr wstr ptr long ptr long) bcrypt.BCryptExportKey
+ @ stdcall BCryptFinalizeKeyPair(ptr long) bcrypt.BCryptFinalizeKeyPair
+ @ stdcall BCryptFinishHash(ptr ptr long long) bcrypt.BCryptFinishHash
+@@ -31,12 +31,12 @@
+ @ stdcall BCryptImportKeyPair(ptr ptr wstr ptr ptr long long) bcrypt.BCryptImportKeyPair
+ @ stdcall BCryptKeyDerivation(ptr ptr ptr long ptr long) bcrypt.BCryptKeyDerivation
+ @ stdcall BCryptOpenAlgorithmProvider(ptr wstr wstr long) bcrypt.BCryptOpenAlgorithmProvider
+-@ stub BCryptRegisterConfigChangeNotify
+-@ stub BCryptResolveProviders
++@ stdcall BCryptRegisterConfigChangeNotify(ptr) bcrypt.BCryptRegisterConfigChangeNotify
++@ stdcall BCryptResolveProviders(wstr long wstr wstr long long ptr ptr) bcrypt.BCryptResolveProviders
+ @ stdcall BCryptSecretAgreement(ptr ptr ptr long) bcrypt.BCryptSecretAgreement
+ @ stdcall BCryptSetProperty(ptr wstr ptr long long) bcrypt.BCryptSetProperty
+ @ stdcall BCryptSignHash(ptr ptr ptr long ptr long ptr long) bcrypt.BCryptSignHash
+-@ stub BCryptUnregisterConfigChangeNotify
++@ stdcall BCryptUnregisterConfigChangeNotify(ptr) bcrypt.BCryptUnregisterConfigChangeNotify
+ @ stdcall BCryptVerifySignature(ptr ptr ptr long ptr long long) bcrypt.BCryptVerifySignature
+ @ stub CompleteAuthToken
+ @ stub CredMarshalTargetInfo
+diff --git a/dlls/ncrypt/ncrypt.spec b/dlls/ncrypt/ncrypt.spec
+index 86e87c96bf2..0c9dc518cad 100644
+--- a/dlls/ncrypt/ncrypt.spec
++++ b/dlls/ncrypt/ncrypt.spec
+@@ -1,12 +1,12 @@
+ @ stdcall BCryptAddContextFunction(long wstr long wstr long) bcrypt.BCryptAddContextFunction
+ @ stdcall BCryptAddContextFunctionProvider(long wstr long wstr wstr long) bcrypt.BCryptAddContextFunctionProvider
+ @ stdcall BCryptCloseAlgorithmProvider(ptr long) bcrypt.BCryptCloseAlgorithmProvider
+-@ stub BCryptConfigureContext
+-@ stub BCryptConfigureContextFunction
+-@ stub BCryptCreateContext
++@ stdcall BCryptConfigureContext(long wstr ptr) bcrypt.BCryptConfigureContext
++@ stdcall BCryptConfigureContextFunction(long wstr long wstr ptr) bcrypt.BCryptConfigureContextFunction
++@ stdcall BCryptCreateContext(long wstr ptr) bcrypt.BCryptCreateContext
+ @ stdcall BCryptCreateHash(ptr ptr ptr long ptr long long) bcrypt.BCryptCreateHash
+ @ stdcall BCryptDecrypt(ptr ptr long ptr ptr long ptr long ptr long) bcrypt.BCryptDecrypt
+-@ stub BCryptDeleteContext
++@ stdcall BCryptDeleteContext(long wstr) bcrypt.BCryptDeleteContext
+ @ stdcall BCryptDeriveKey(ptr wstr ptr ptr long ptr long) bcrypt.BCryptDeriveKey
+ @ stdcall BCryptDeriveKeyCapi(ptr ptr ptr long long) bcrypt.BCryptDeriveKeyCapi
+ @ stdcall BCryptDeriveKeyPBKDF2(ptr ptr long ptr long int64 ptr long long) bcrypt.BCryptDeriveKeyPBKDF2
+@@ -19,9 +19,9 @@
+ @ stdcall BCryptEnumAlgorithms(long ptr ptr long) bcrypt.BCryptEnumAlgorithms
+ @ stdcall BCryptEnumContextFunctionProviders(long wstr long wstr ptr ptr) bcrypt.BCryptEnumContextFunctionProviders
+ @ stdcall BCryptEnumContextFunctions(long wstr long ptr ptr) bcrypt.BCryptEnumContextFunctions
+-@ stub BCryptEnumContexts
+-@ stub BCryptEnumProviders
+-@ stub BCryptEnumRegisteredProviders
++@ stdcall BCryptEnumContexts(long ptr ptr) bcrypt.BCryptEnumContexts
++@ stdcall BCryptEnumProviders(wstr ptr ptr long) bcrypt.BCryptEnumProviders
++@ stdcall BCryptEnumRegisteredProviders(ptr ptr) bcrypt.BCryptEnumRegisteredProviders
+ @ stdcall BCryptExportKey(ptr ptr wstr ptr long ptr long) bcrypt.BCryptExportKey
+ @ stdcall BCryptFinalizeKeyPair(ptr long) bcrypt.BCryptFinalizeKeyPair
+ @ stdcall BCryptFinishHash(ptr ptr long long) bcrypt.BCryptFinishHash
+@@ -37,9 +37,9 @@
+ @ stdcall BCryptImportKeyPair(ptr ptr wstr ptr ptr long long) bcrypt.BCryptImportKeyPair
+ @ stdcall BCryptKeyDerivation(ptr ptr ptr long ptr long) bcrypt.BCryptKeyDerivation
+ @ stdcall BCryptOpenAlgorithmProvider(ptr wstr wstr long) bcrypt.BCryptOpenAlgorithmProvider
+-@ stub BCryptQueryContextConfiguration
+-@ stub BCryptQueryContextFunctionConfiguration
+-@ stub BCryptQueryContextFunctionProperty
++@ stdcall BCryptQueryContextConfiguration(long wstr ptr ptr) bcrypt.BCryptQueryContextConfiguration
++@ stdcall BCryptQueryContextFunctionConfiguration(long wstr long wstr ptr ptr) bcrypt.BCryptQueryContextFunctionConfiguration
++@ stdcall BCryptQueryContextFunctionProperty(long wstr long wstr wstr ptr ptr) bcrypt.BCryptQueryContextFunctionProperty
+ @ stdcall BCryptQueryProviderRegistration(wstr long long ptr ptr) bcrypt.BCryptQueryProviderRegistration
+ @ stdcall BCryptRegisterConfigChangeNotify(ptr) bcrypt.BCryptRegisterConfigChangeNotify
+ @ stdcall BCryptRegisterProvider(wstr long ptr) bcrypt.BCryptRegisterProvider
+@@ -48,7 +48,7 @@
+ @ stdcall BCryptResolveProviders(wstr long wstr wstr long long ptr ptr) bcrypt.BCryptResolveProviders
+ @ stdcall BCryptSecretAgreement(ptr ptr ptr long) bcrypt.BCryptSecretAgreement
+ @ stub BCryptSetAuditingInterface
+-@ stub BCryptSetContextFunctionProperty
++@ stdcall BCryptSetContextFunctionProperty(long wstr long wstr wstr long ptr) bcrypt.BCryptSetContextFunctionProperty
+ @ stdcall BCryptSetProperty(ptr wstr ptr long long) bcrypt.BCryptSetProperty
+ @ stdcall BCryptSignHash(ptr ptr ptr long ptr long ptr long) bcrypt.BCryptSignHash
+ @ stdcall BCryptUnregisterConfigChangeNotify(ptr) bcrypt.BCryptUnregisterConfigChangeNotify
+diff --git a/dlls/user32/input.c b/dlls/user32/input.c
+index 051f4e48ec9..2586fd11b42 100644
+--- a/dlls/user32/input.c
++++ b/dlls/user32/input.c
+@@ -31,6 +31,7 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(win);
+ WINE_DECLARE_DEBUG_CHANNEL(keyboard);
++WINE_DECLARE_DEBUG_CHANNEL(rawinput);
+ 
+ /***********************************************************************
+  *           get_locale_kbd_layout
+@@ -453,6 +454,7 @@ BOOL WINAPI UnloadKeyboardLayout( HKL layout )
+ 
+ static DWORD CALLBACK devnotify_window_callbackW(HANDLE handle, DWORD flags, DEV_BROADCAST_HDR *header)
+ {
++    TRACE_(rawinput)("handle %p, flags %#lx, header %p\n", handle, flags, header);
+     SendMessageTimeoutW(handle, WM_DEVICECHANGE, flags, (LPARAM)header, SMTO_ABORTIFHUNG, 2000, NULL);
+     return 0;
+ }
+@@ -539,7 +541,7 @@ HDEVNOTIFY WINAPI RegisterDeviceNotificationW( HANDLE handle, void *filter, DWOR
+     DEV_BROADCAST_HDR *header = filter;
+     device_notify_callback callback;
+ 
+-    TRACE("handle %p, filter %p, flags %#lx\n", handle, filter, flags);
++    TRACE_(rawinput)("handle %p, filter %p, flags %#lx\n", handle, filter, flags);
+ 
+     if (flags & ~(DEVICE_NOTIFY_SERVICE_HANDLE | DEVICE_NOTIFY_ALL_INTERFACE_CLASSES))
+     {
+@@ -646,28 +648,8 @@ LRESULT WINAPI DefRawInputProc( RAWINPUT **data, INT data_count, UINT header_siz
+  */
+ BOOL WINAPI CloseTouchInputHandle( HTOUCHINPUT handle )
+ {
+-    FIXME( "handle %p stub!\n", handle );
+-    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+-    return FALSE;
+-}
+-
+-/*****************************************************************************
+- * GetTouchInputInfo (USER32.@)
+- */
+-BOOL WINAPI GetTouchInputInfo( HTOUCHINPUT handle, UINT count, TOUCHINPUT *ptr, int size )
+-{
+-    FIXME( "handle %p, count %u, ptr %p, size %u stub!\n", handle, count, ptr, size );
+-    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+-    return FALSE;
+-}
+-
+-/**********************************************************************
+- * IsTouchWindow (USER32.@)
+- */
+-BOOL WINAPI IsTouchWindow( HWND hwnd, ULONG *flags )
+-{
+-    FIXME( "hwnd %p, flags %p stub!\n", hwnd, flags );
+-    return FALSE;
++    TRACE( "handle %p.\n", handle );
++    return TRUE;
+ }
+ 
+ /*****************************************************************************
+@@ -675,8 +657,8 @@ BOOL WINAPI IsTouchWindow( HWND hwnd, ULONG *flags )
+  */
+ BOOL WINAPI RegisterTouchWindow( HWND hwnd, ULONG flags )
+ {
+-    FIXME( "hwnd %p, flags %#lx stub!\n", hwnd, flags );
+-    return TRUE;
++    TRACE( "hwnd %p, flags %#lx.\n", hwnd, flags );
++    return NtUserCallTwoParam( (ULONG_PTR)hwnd, flags, NtUserCallTwoParam_RegisterTouchWindow );
+ }
+ 
+ /*****************************************************************************
+@@ -684,8 +666,8 @@ BOOL WINAPI RegisterTouchWindow( HWND hwnd, ULONG flags )
+  */
+ BOOL WINAPI UnregisterTouchWindow( HWND hwnd )
+ {
+-    FIXME( "hwnd %p stub!\n", hwnd );
+-    return TRUE;
++    TRACE( "hwnd %p.\n", hwnd );
++    return NtUserCallOneParam( (ULONG_PTR)hwnd, NtUserCallOneParam_UnregisterTouchWindow );
+ }
+ 
+ /*****************************************************************************
+diff --git a/dlls/user32/tests/input.c b/dlls/user32/tests/input.c
+index 7a352639a89..f14bfe7e1c3 100644
+--- a/dlls/user32/tests/input.c
++++ b/dlls/user32/tests/input.c
+@@ -571,15 +571,16 @@ static inline BOOL is_mouse_message( UINT message )
+     return (message >= WM_MOUSEFIRST && message <= WM_MOUSELAST);
+ }
+ 
+-#define create_foreground_window( a ) create_foreground_window_( __FILE__, __LINE__, a, 5 )
+-static HWND create_foreground_window_( const char *file, int line, BOOL fullscreen, UINT retries )
++#define create_foreground_window_of_class( a, class ) create_foreground_window_( __FILE__, __LINE__, a, 5, class )
++#define create_foreground_window( a ) create_foreground_window_of_class( a, L"static" )
++static HWND create_foreground_window_( const char *file, int line, BOOL fullscreen, UINT retries, const WCHAR *class )
+ {
+     for (;;)
+     {
+         HWND hwnd;
+         BOOL ret;
+ 
+-        hwnd = CreateWindowW( L"static", NULL, WS_POPUP | (fullscreen ? 0 : WS_VISIBLE),
++        hwnd = CreateWindowW( class, NULL, WS_POPUP | (fullscreen ? 0 : WS_VISIBLE),
+                               100, 100, 200, 200, NULL, NULL, NULL, NULL );
+         ok_(file, line)( hwnd != NULL, "CreateWindowW failed, error %lu\n", GetLastError() );
+ 
+@@ -6354,6 +6355,14 @@ static void test_ClipCursor( char **argv )
+ 
+ static void test_SetCursorPos(void)
+ {
++    BOOL delayed, found;
++    DWORD start_tick;
++    unsigned int i;
++    WNDCLASSW cls;
++    HWND hwnd;
++    POINT pt;
++    MSG msg;
++
+     RECT clip_rect = {50, 50, 51, 51};
+     POINT pos, expect_pos = {50, 50};
+ 
+@@ -6491,6 +6500,59 @@ static void test_SetCursorPos(void)
+     ok_point( expect_pos, pos );
+ 
+     ok_ret( 1, ClipCursor( NULL ) );
++
++    memset( &cls, 0, sizeof(cls) );
++    cls.lpfnWndProc = DefWindowProcW;
++    cls.hInstance = GetModuleHandleW( NULL );
++    cls.lpszClassName = L"test_class";
++    RegisterClassW(&cls);
++
++    hwnd = create_foreground_window_of_class( FALSE, L"test_class" );
++    wait_messages( 100, FALSE );
++    pump_messages();
++
++    delayed = FALSE;
++    for (i = 0; i < 30; ++i)
++    {
++        unsigned int v = 150 + i;
++
++        SetCursorPos( v, v );
++        found = FALSE;
++        while (PeekMessageW( &msg, 0, 0, 0, PM_REMOVE ))
++        {
++            if (msg.message == WM_MOUSEMOVE)
++            {
++                found = TRUE;
++                break;
++            }
++        }
++        if (!found)
++        {
++            GetCursorPos( &pt );
++            ok( pt.x == v && pt.y == v, "got (%ld, %ld), expected (%d, %d).\n", pt.x, pt.y, v, v );
++            delayed = TRUE;
++            break;
++        }
++    }
++    ok( delayed || broken( !delayed ) /* Before Win10 1709. */, "SetCursorPos triggers WM_MOUSEMOVE at once.\n" );
++    if (delayed)
++    {
++        start_tick = GetTickCount();
++        found = FALSE;
++        while (GetTickCount() - start_tick < 1000)
++        {
++            Sleep(1);
++            if (PeekMessageW( &msg, 0, 0, 0, PM_REMOVE ) && msg.message == WM_MOUSEMOVE)
++            {
++                found = TRUE;
++                break;
++            }
++        }
++        ok( found, "WM_MOUSEMOVE didn't arrive.\n" );
++    }
++    DestroyWindow( hwnd );
++    UnregisterClassW( cls.lpszClassName, cls.hInstance );
++    pump_messages();
+ }
+ 
+ static HANDLE ll_keyboard_event;
+diff --git a/dlls/user32/user32.spec b/dlls/user32/user32.spec
+index 90288492227..6844318ebcf 100644
+--- a/dlls/user32/user32.spec
++++ b/dlls/user32/user32.spec
+@@ -686,7 +686,7 @@
+ @ stdcall GetTitleBarInfo(long ptr) NtUserGetTitleBarInfo
+ # @ stub GetTopLevelWindow
+ @ stdcall GetTopWindow(long)
+-@ stdcall GetTouchInputInfo(long long ptr long)
++@ stdcall GetTouchInputInfo(long long ptr long) NtUserGetTouchInputInfo
+ # @ stub GetUnpredictedMessagePos
+ @ stdcall GetUpdateRect(long ptr long) NtUserGetUpdateRect
+ @ stdcall GetUpdateRgn(long long long) NtUserGetUpdateRgn
+@@ -798,7 +798,7 @@
+ # @ stub IsThreadDesktopComposited
+ # @ stub IsThreadTSFEventAware
+ # @ stub IsTopLevelWindow
+-@ stdcall IsTouchWindow(long ptr)
++@ stdcall IsTouchWindow(long ptr) NtUserIsTouchWindow
+ @ stdcall IsValidDpiAwarenessContext(long)
+ @ stdcall IsWinEventHookInstalled(long)
+ @ stdcall IsWindow(long)
+diff --git a/dlls/win32u/defwnd.c b/dlls/win32u/defwnd.c
+index f44bd343f72..c106ea9c3b9 100644
+--- a/dlls/win32u/defwnd.c
++++ b/dlls/win32u/defwnd.c
+@@ -30,6 +30,8 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(win);
+ 
++#define WINE_MOUSE_HANDLE       ((HANDLE)1)
++#define WINE_KEYBOARD_HANDLE    ((HANDLE)2)
+ 
+ #define DRAG_FILE  0x454c4946
+ 
+@@ -2406,6 +2408,69 @@ static LRESULT handle_nc_mouse_leave( HWND hwnd )
+ }
+ 
+ 
++/* programs that ignore WM_POINTER messages get WM_TOUCH if they asked for it */
++static void handle_pointer_message( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam )
++{
++    struct user_thread_info *thread_info = get_user_thread_info();
++    struct touchinput_thread_data *data;
++    UINT i, idx, count, id = GET_POINTERID_WPARAM( wparam );
++    TOUCHINPUT *touch;
++
++    /* pointer 1 is always the mouse */
++    if (id <= 1) return;
++    /* no mouse messages for the programs that handle WM_POINTER themselves */
++    update_mouse_state_from_pointer( hwnd, msg, id );
++
++    if (!NtUserIsTouchWindow( hwnd, NULL )) return;
++    if (!(data = thread_info->touchinput) &&
++        !(data = thread_info->touchinput = calloc( 1, sizeof(*data) ))) return;
++
++    for (count = 0; count < ARRAY_SIZE(data->current) && data->current[count].dwID; count++) {}
++    for (idx = 0; idx < count && data->current[idx].dwID != id; idx++) {}
++
++    if (idx == count)
++    {
++        if (msg == WM_POINTERUP) return;  /* went down in some other window */
++        if (count == ARRAY_SIZE(data->current))
++        {
++            WARN( "Too many touch points, ignoring id %u\n", id );
++            return;
++        }
++        count++;
++    }
++
++    for (i = 0; i < count; i++)
++    {
++        if (i == idx) continue;
++        data->current[i].dwFlags &= ~(TOUCHEVENTF_DOWN | TOUCHEVENTF_MOVE);
++        data->current[i].dwFlags |= TOUCHEVENTF_MOVE;
++    }
++
++    touch = &data->current[idx];
++    memset( touch, 0, sizeof(*touch) );
++    touch->x = (short)LOWORD( lparam ) * 100;
++    touch->y = (short)HIWORD( lparam ) * 100;
++    touch->hSource = WINE_MOUSE_HANDLE;
++    touch->dwID = id;
++    if (msg == WM_POINTERUP) touch->dwFlags = TOUCHEVENTF_UP;
++    else if (msg == WM_POINTERDOWN) touch->dwFlags = TOUCHEVENTF_INRANGE | TOUCHEVENTF_DOWN;
++    else touch->dwFlags = TOUCHEVENTF_INRANGE | TOUCHEVENTF_MOVE;
++    if (IS_POINTER_PRIMARY_WPARAM( wparam )) touch->dwFlags |= TOUCHEVENTF_PRIMARY;
++    touch->dwTime = NtGetTickCount();
++
++    i = data->index++ % ARRAY_SIZE(data->history);
++    memcpy( data->history[i], data->current, sizeof(data->current) );
++
++    /* the window procedure may get here again, the state has to be right before the call */
++    if (msg == WM_POINTERUP)
++    {
++        memmove( touch, touch + 1, (count - idx - 1) * sizeof(*touch) );
++        memset( &data->current[count - 1], 0, sizeof(*touch) );
++    }
++
++    send_message( hwnd, WM_TOUCH, MAKELONG( count, 0 ), (LPARAM)i + 1 );
++}
++
+ LRESULT default_window_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, BOOL ansi )
+ {
+     LRESULT result = 0;
+@@ -3008,6 +3073,16 @@ LRESULT default_window_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam,
+                                             0, NtUserSendMessage, ansi );
+         }
+         break;
++
++    case WM_POINTERDOWN:
++    case WM_POINTERUP:
++    case WM_POINTERUPDATE:
++        handle_pointer_message( hwnd, msg, wparam, lparam );
++        return 0;
++
++    case WM_TOUCH:
++        /* FIXME: CloseTouchInputHandle( (HTOUCHINPUT)lparam ); */
++        return 0;
+     }
+ 
+     return result;
+diff --git a/dlls/win32u/input.c b/dlls/win32u/input.c
+index 721fe5d257f..039cc1c0c76 100644
+--- a/dlls/win32u/input.c
++++ b/dlls/win32u/input.c
+@@ -832,27 +832,33 @@ BOOL WINAPI NtUserSetCursorPos( INT x, INT y )
+     return ret;
+ }
+ 
++static BOOL get_shared_cursor_pos( POINT *pt, DWORD *last_change )
++{
++    struct object_lock lock = OBJECT_LOCK_INIT;
++    const desktop_shm_t *desktop_shm;
++    NTSTATUS status;
++
++    while ((status = get_shared_desktop( &lock, &desktop_shm )) == STATUS_PENDING)
++    {
++        pt->x = desktop_shm->cursor.x;
++        pt->y = desktop_shm->cursor.y;
++        *last_change = desktop_shm->cursor.last_change;
++    }
++    return !status;
++}
++
+ /***********************************************************************
+  *	     NtUserGetCursorPos (win32u.@)
+  */
+ BOOL WINAPI NtUserGetCursorPos( POINT *pt )
+ {
+-    struct object_lock lock = OBJECT_LOCK_INIT;
+-    const desktop_shm_t *desktop_shm;
+     BOOL ret = TRUE;
+     DWORD last_change = 0;
+-    NTSTATUS status;
+     RECT rect;
+ 
+     if (!pt) return FALSE;
+ 
+-    while ((status = get_shared_desktop( &lock, &desktop_shm )) == STATUS_PENDING)
+-    {
+-        pt->x = desktop_shm->cursor.x;
+-        pt->y = desktop_shm->cursor.y;
+-        last_change = desktop_shm->cursor.last_change;
+-    }
+-    if (status) return FALSE;
++    if (!get_shared_cursor_pos( pt, &last_change )) return FALSE;
+ 
+     /* query new position from graphics driver if we haven't updated recently */
+     if (NtGetTickCount() - last_change > 100) ret = user_driver->pGetCursorPos( pt );
+@@ -2782,6 +2788,26 @@ BOOL is_mouse_in_pointer_enabled( HWND hwnd )
+     return ReadNoFence( &enable_mouse_in_pointer ) == 1;
+ }
+ 
++void update_mouse_state_from_pointer( HWND hwnd, UINT msg, unsigned int pointer_id )
++{
++    BOOL update_cursor_pos = FALSE;
++    DWORD last_change;
++    POINT pt = { 0 };
++
++    SERVER_START_REQ( track_mouse_from_pointer )
++    {
++        req->win = wine_server_user_handle( hwnd );
++        req->msg = msg;
++        req->pointer_id = pointer_id;
++        if (!wine_server_call( req )) update_cursor_pos = reply->cursor_pos_updated;
++    }
++    SERVER_END_REQ;
++
++    if (!update_cursor_pos) return;
++    if (get_shared_cursor_pos( &pt, &last_change ))
++        user_driver->pSetCursorPos( pt.x, pt.y );
++}
++
+ static BOOL is_captured_by_system(void)
+ {
+     GUITHREADINFO info;
+@@ -2850,6 +2876,32 @@ BOOL clip_fullscreen_window( HWND hwnd, BOOL reset )
+     return ret;
+ }
+ 
++/**********************************************************************
++ *       NtUserIsTouchWindow    (win32u.@)
++ */
++BOOL WINAPI NtUserIsTouchWindow( HWND hwnd, ULONG *flags )
++{
++    DWORD win_flags = win_set_flags( hwnd, 0, 0 );
++    TRACE( "hwnd %p, flags %p.\n", hwnd, flags );
++    return (win_flags & WIN_IS_TOUCH) != 0;
++}
++
++
++BOOL register_touch_window( HWND hwnd, UINT flags )
++{
++    DWORD win_flags = win_set_flags( hwnd, WIN_IS_TOUCH, 0 );
++    TRACE( "hwnd %p, flags %#x.\n", hwnd, flags );
++    return (win_flags & WIN_IS_TOUCH) == 0;
++}
++
++
++BOOL unregister_touch_window( HWND hwnd )
++{
++    DWORD win_flags = win_set_flags( hwnd, 0, WIN_IS_TOUCH );
++    TRACE( "hwnd %p.\n", hwnd );
++    return (win_flags & WIN_IS_TOUCH) != 0;
++}
++
+ BOOL process_wine_clipcursor( HWND hwnd, UINT flags, BOOL reset )
+ {
+     struct user_thread_info *thread_info = get_user_thread_info();
+@@ -2967,6 +3019,9 @@ void destroy_thread_pointers(void)
+         list_remove( &pointer->entry );
+         free( pointer );
+     }
++
++    free( thread_info->touchinput );
++    thread_info->touchinput = NULL;
+ }
+ 
+ static struct pointer *pointer_create( UINT32 id, POINTER_INPUT_TYPE type )
+@@ -3000,7 +3055,7 @@ static struct pointer *find_pointer( UINT32 id )
+ 
+ static POINTER_INFO pointer_info_from_msg( const MSG *msg )
+ {
+-    POINT location = { LOWORD( msg->lParam ), HIWORD( msg->lParam ) };
++    POINT location = { (short)LOWORD( msg->lParam ), (short)HIWORD( msg->lParam ) };
+     LARGE_INTEGER counter;
+     POINTER_INFO info =
+     {
+@@ -3091,8 +3146,12 @@ static POINTER_INPUT_TYPE pointer_type_from_hw( const struct hw_msg_source *sour
+  */
+ BOOL process_pointer_message( MSG *msg, UINT hw_id, const struct hardware_msg_data *msg_data )
+ {
+-    update_pointer_from_msg( pointer_type_from_hw( &msg_data->source ), msg );
++    POINT pos = { (short)LOWORD( msg->lParam ), (short)HIWORD( msg->lParam ) };
++
++    pos = point_phys_to_win_dpi( msg->hwnd, pos );
++    msg->lParam = MAKELPARAM( pos.x, pos.y );
+     msg->pt = point_phys_to_win_dpi( msg->hwnd, msg->pt );
++    update_pointer_from_msg( pointer_type_from_hw( &msg_data->source ), msg );
+     return TRUE;
+ }
+ 
+@@ -3198,3 +3257,28 @@ BOOL WINAPI NtUserGetPointerDeviceRects( HANDLE handle, RECT *device_rect, RECT
+     TRACE( "returning device %s, display %s\n", wine_dbgstr_rect(device_rect), wine_dbgstr_rect(display_rect) );
+     return TRUE;
+ }
++
++/*****************************************************************************
++ *       NtUserGetTouchInputInfo    (win32u.@)
++ */
++BOOL WINAPI NtUserGetTouchInputInfo( HTOUCHINPUT handle, UINT count, TOUCHINPUT *ptr, int size )
++{
++    struct touchinput_thread_data *thread_data = get_user_thread_info()->touchinput;
++    UINT index = (ULONG_PTR)handle - 1;
++
++    TRACE( "handle %p, count %u, ptr %p, size %u.\n", handle, count, ptr, size );
++
++    if (size != sizeof(TOUCHINPUT) || !count || !ptr)
++    {
++        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
++        return FALSE;
++    }
++    if (!thread_data || index >= ARRAY_SIZE(thread_data->history))
++    {
++        RtlSetLastWin32Error( ERROR_INVALID_HANDLE );
++        return FALSE;
++    }
++
++    memcpy( ptr, thread_data->history + index, min( count, ARRAY_SIZE(thread_data->current) ) * size );
++    return TRUE;
++}
+diff --git a/dlls/win32u/main.c b/dlls/win32u/main.c
+index 22e5368b132..975f466da90 100644
+--- a/dlls/win32u/main.c
++++ b/dlls/win32u/main.c
+@@ -1843,6 +1843,11 @@ BOOL SYSCALL_API NtUserGetTitleBarInfo( HWND hwnd, TITLEBARINFO *info )
+     SYSCALL_FUNC( NtUserGetTitleBarInfo );
+ }
+ 
++BOOL SYSCALL_API NtUserGetTouchInputInfo( HTOUCHINPUT handle, UINT count, TOUCHINPUT *ptr, int size )
++{
++    SYSCALL_FUNC( NtUserGetTouchInputInfo );
++}
++
+ BOOL SYSCALL_API NtUserGetUpdateRect( HWND hwnd, RECT *rect, BOOL erase )
+ {
+     SYSCALL_FUNC( NtUserGetUpdateRect );
+@@ -1940,6 +1945,11 @@ BOOL SYSCALL_API NtUserIsMouseInPointerEnabled(void)
+     SYSCALL_FUNC( NtUserIsMouseInPointerEnabled );
+ }
+ 
++BOOL SYSCALL_API NtUserIsTouchWindow( HWND hwnd, ULONG *flags )
++{
++    SYSCALL_FUNC( NtUserIsTouchWindow );
++}
++
+ BOOL SYSCALL_API NtUserKillSystemTimer( HWND hwnd, UINT_PTR id )
+ {
+     SYSCALL_FUNC( NtUserKillSystemTimer );
+diff --git a/dlls/win32u/message.c b/dlls/win32u/message.c
+index 1f9b0d7d981..da6b0a9c9a3 100644
+--- a/dlls/win32u/message.c
++++ b/dlls/win32u/message.c
+@@ -772,9 +772,11 @@ static BOOL unpack_message( HWND hwnd, UINT message, WPARAM *wparam, LPARAM *lpa
+         minsize = sizeof(SCROLLINFO);
+         break;
+     case SBM_GETSCROLLINFO:
++    case WM_WINE_GETSCROLLINFO:
+         if (!get_buffer_space( buffer, sizeof(SCROLLINFO), buffer_size )) return FALSE;
+         break;
+     case SBM_GETSCROLLBARINFO:
++    case WM_WINE_GETSCROLLBARINFO:
+         if (!get_buffer_space( buffer, sizeof(SCROLLBARINFO), buffer_size )) return FALSE;
+         break;
+     case EM_GETSEL:
+@@ -1170,9 +1172,11 @@ static size_t pack_message( HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
+         push_data( data, (SCROLLINFO *)lparam, sizeof(SCROLLINFO) );
+         return 0;
+     case SBM_GETSCROLLINFO:
++    case WM_WINE_GETSCROLLINFO:
+         push_data( data, (SCROLLINFO *)lparam, sizeof(SCROLLINFO) );
+         return sizeof(SCROLLINFO);
+     case SBM_GETSCROLLBARINFO:
++    case WM_WINE_GETSCROLLBARINFO:
+     {
+         const SCROLLBARINFO *info = (const SCROLLBARINFO *)lparam;
+         size_t size = min( info->cbSize, sizeof(SCROLLBARINFO) );
+@@ -1407,8 +1411,13 @@ static void pack_reply( HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
+         break;
+     }
+     case SBM_GETSCROLLINFO:
++    case WM_WINE_GETSCROLLINFO:
+         push_data( data, (SCROLLINFO *)lparam, sizeof(SCROLLINFO) );
+         break;
++    case SBM_GETSCROLLBARINFO:
++    case WM_WINE_GETSCROLLBARINFO:
++        push_data( data, (SCROLLBARINFO *)lparam, sizeof(SCROLLBARINFO) );
++        break;
+     case EM_GETRECT:
+     case LB_GETITEMRECT:
+     case CB_GETDROPPEDCONTROLRECT:
+@@ -1547,9 +1556,11 @@ static void unpack_reply( HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
+         }
+         break;
+     case SBM_GETSCROLLINFO:
++    case WM_WINE_GETSCROLLINFO:
+         memcpy( (SCROLLINFO *)lparam, buffer, min( sizeof(SCROLLINFO), size ));
+         break;
+     case SBM_GETSCROLLBARINFO:
++    case WM_WINE_GETSCROLLBARINFO:
+         memcpy( (SCROLLBARINFO *)lparam, buffer, min( sizeof(SCROLLBARINFO), size ));
+         break;
+     case EM_GETRECT:
+@@ -1755,9 +1766,11 @@ size_t user_message_size( HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
+         break;
+     case SBM_SETSCROLLINFO:
+     case SBM_GETSCROLLINFO:
++    case WM_WINE_GETSCROLLINFO:
+         size = sizeof(SCROLLINFO);
+         break;
+     case SBM_GETSCROLLBARINFO:
++    case WM_WINE_GETSCROLLBARINFO:
+         size = sizeof(SCROLLBARINFO);
+         break;
+     case EM_GETSEL:
+@@ -2040,9 +2053,11 @@ static void copy_user_result( void *buffer, size_t size, LRESULT result, UINT me
+         break;
+     case SBM_SETSCROLLINFO:
+     case SBM_GETSCROLLINFO:
++    case WM_WINE_GETSCROLLINFO:
+         copy_size = sizeof(SCROLLINFO);
+         break;
+     case SBM_GETSCROLLBARINFO:
++    case WM_WINE_GETSCROLLBARINFO:
+         copy_size = sizeof(SCROLLBARINFO);
+         break;
+     case EM_GETSEL:
+@@ -2301,6 +2316,10 @@ static LRESULT handle_internal_message( HWND hwnd, UINT msg, WPARAM wparam, LPAR
+         info.dwHoverTime = lparam;
+         return NtUserTrackMouseEvent( &info );
+     }
++    case WM_WINE_GETSCROLLBARINFO:
++        return get_scroll_bar_info( hwnd, (LONG)wparam, (SCROLLBARINFO *)lparam );
++    case WM_WINE_GETSCROLLINFO:
++        return get_scroll_info( hwnd, (int)wparam, (SCROLLINFO *)lparam );
+     default:
+         if (msg >= WM_WINE_FIRST_DRIVER_MSG && msg <= WM_WINE_LAST_DRIVER_MSG)
+             return user_driver->pWindowMessage( hwnd, msg, wparam, lparam );
+@@ -3970,8 +3989,21 @@ NTSTATUS server_send_hardware_message( HWND hwnd, UINT flags, const INPUT *input
+         switch (input->type)
+         {
+         case INPUT_MOUSE:
+-            req->input.mouse.x     = input->mi.dx;
+-            req->input.mouse.y     = input->mi.dy;
++            if ((input->mi.dwFlags & MOUSEEVENTF_ABSOLUTE) && !(flags & (SEND_HWMSG_RAWINPUT | SEND_HWMSG_INJECTED)))
++            {
++                RECT r = { input->mi.dx, input->mi.dy, input->mi.dx, input->mi.dy };
++                UINT dpi = get_thread_dpi();
++
++                r = map_rect_raw_to_virt( r, dpi );
++                r = map_rect_virt_to_raw( r, dpi );
++                req->input.mouse.x = r.left;
++                req->input.mouse.y = r.top;
++            }
++            else
++            {
++                req->input.mouse.x = input->mi.dx;
++                req->input.mouse.y = input->mi.dy;
++            }
+             req->input.mouse.data  = input->mi.mouseData;
+             req->input.mouse.flags = input->mi.dwFlags;
+             req->input.mouse.time  = input->mi.time;
+diff --git a/dlls/win32u/ntuser_private.h b/dlls/win32u/ntuser_private.h
+index 3a9dfa2f392..569c457e55d 100644
+--- a/dlls/win32u/ntuser_private.h
++++ b/dlls/win32u/ntuser_private.h
+@@ -82,6 +82,7 @@ typedef struct tagWND
+ #define WIN_NEEDS_SHOW_OWNEDPOPUP 0x0020 /* WM_SHOWWINDOW:SC_SHOW must be sent in the next ShowOwnedPopup call */
+ #define WIN_CHILDREN_MOVED        0x0040 /* children may have moved, ignore stored positions */
+ #define WIN_HAS_IME_WIN           0x0080 /* the window has been registered with imm32 */
++#define WIN_IS_TOUCH              0x0100 /* the window has been registered for touch input */
+ 
+ #define WND_OTHER_PROCESS ((WND *)1)  /* returned by get_win_ptr on unknown window handles */
+ #define WND_DESKTOP       ((WND *)2)  /* returned by get_win_ptr on the desktop window */
+@@ -101,6 +102,13 @@ struct mouse_tracking_info
+     POINT last_mouse_message_pos;
+ };
+ 
++struct touchinput_thread_data
++{
++    unsigned int index;          /* history index */
++    TOUCHINPUT current[10];      /* current touch state */
++    TOUCHINPUT history[128][10]; /* touches of the last messages, looked up by handle */
++};
++
+ /* internal per-thread data */
+ struct user_thread_info
+ {
+@@ -133,6 +141,7 @@ struct user_thread_info
+     struct mouse_tracking_info   *mouse_tracking_info;    /* NtUserTrackMouseEvent handling */
+     struct opengl_thread_data    *opengl_data;            /* OpenGL private thread data */
+     struct list                   known_pointers;         /* list of known pointers */
++    struct touchinput_thread_data *touchinput;            /* state of WM_TOUCH messages */
+ };
+ 
+ extern struct user_thread_info *get_user_thread_info(void);
+diff --git a/dlls/win32u/scroll.c b/dlls/win32u/scroll.c
+index e864b271225..958de64b9ea 100644
+--- a/dlls/win32u/scroll.c
++++ b/dlls/win32u/scroll.c
+@@ -871,7 +871,13 @@ BOOL get_scroll_info( HWND hwnd, int bar, SCROLLINFO *info )
+     struct scroll_info *scroll;
+ 
+     /* handle invalid data structure */
+-    if (!validate_scroll_info( info ) || !(scroll = get_scroll_info_ptr( hwnd, bar, FALSE )))
++    if (!validate_scroll_info( info ))
++        return FALSE;
++
++    if (bar != SB_CTL && !is_current_thread_window( hwnd ))
++        return send_message( hwnd, WM_WINE_GETSCROLLINFO, (WPARAM)bar, (LPARAM)info );
++
++    if (!(scroll = get_scroll_info_ptr( hwnd, bar, FALSE )))
+         return FALSE;
+ 
+     /* fill in the desired scroll info structure */
+@@ -1045,7 +1051,7 @@ done:
+     return ret; /* Return current position */
+ }
+ 
+-static BOOL get_scroll_bar_info( HWND hwnd, LONG id, SCROLLBARINFO *info )
++BOOL get_scroll_bar_info( HWND hwnd, LONG id, SCROLLBARINFO *info )
+ {
+     struct scroll_info *scroll;
+     int bar, dummy;
+@@ -1064,6 +1070,9 @@ static BOOL get_scroll_bar_info( HWND hwnd, LONG id, SCROLLBARINFO *info )
+     /* handle invalid data structure */
+     if (info->cbSize != sizeof(*info)) return FALSE;
+ 
++    if (bar != SB_CTL && !is_current_thread_window( hwnd ))
++        return send_message( hwnd, WM_WINE_GETSCROLLBARINFO, (WPARAM)id, (LPARAM)info );
++
+     get_scroll_bar_rect( hwnd, bar, &info->rcScrollBar, &dummy,
+                          &info->dxyLineButton, &info->xyThumbTop );
+     /* rcScrollBar needs to be in screen coordinates */
+diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
+index 0320f8c0ba2..e8d7e79c169 100644
+--- a/dlls/win32u/sysparams.c
++++ b/dlls/win32u/sysparams.c
+@@ -26,6 +26,9 @@
+ 
+ #include <pthread.h>
+ #include <assert.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
+ 
+ #include "ntstatus.h"
+ #include "ntgdi_private.h"
+@@ -7081,6 +7084,62 @@ BOOL WINAPI NtUserSystemParametersInfo( UINT action, UINT val, void *ptr, UINT w
+ #undef WINE_SPI_WARN
+ }
+ 
++#ifdef __linux__
++
++/* the kernel prints the words of a bitmap from the highest one */
++static BOOL test_input_bit( const char *str, unsigned int bit )
++{
++    const unsigned int word_bits = 8 * sizeof(unsigned long);
++    unsigned long words[32];
++    unsigned int count = 0;
++    char *end;
++
++    while (count < ARRAY_SIZE(words))
++    {
++        words[count] = strtoul( str, &end, 16 );
++        if (end == str) break;
++        str = end;
++        count++;
++    }
++    if (bit / word_bits >= count) return FALSE;
++    return (words[count - 1 - bit / word_bits] >> (bit % word_bits)) & 1;
++}
++
++static BOOL find_touch_screen(void)
++{
++    enum { PROP_DIRECT = 0x01, ABS_MULTITOUCH_X = 0x35 };  /* from linux/input-event-codes.h */
++    BOOL direct = FALSE, found = FALSE;
++    char line[1024];
++    FILE *file;
++
++    if (!(file = fopen( "/proc/bus/input/devices", "r" ))) return FALSE;
++    while (!found && fgets( line, sizeof(line), file ))
++    {
++        if (!strncmp( line, "I:", 2 )) direct = FALSE;
++        else if (!strncmp( line, "B: PROP=", 8 )) direct = test_input_bit( line + 8, PROP_DIRECT );
++        else if (!strncmp( line, "B: ABS=", 7 )) found = direct && test_input_bit( line + 7, ABS_MULTITOUCH_X );
++    }
++    fclose( file );
++    return found;
++}
++
++#else
++
++static BOOL find_touch_screen(void)
++{
++    return FALSE;
++}
++
++#endif
++
++static BOOL has_touch_screen(void)
++{
++    static LONG state;  /* 0: not known yet, 1: no, 2: yes */
++
++    if (!ReadNoFence( &state )) InterlockedExchange( &state, find_touch_screen() ? 2 : 1 );
++    return ReadNoFence( &state ) == 2;
++}
++
+ int get_system_metrics( int index )
+ {
+     NONCLIENTMETRICSW ncm;
+@@ -7320,6 +7379,10 @@ int get_system_metrics( int index )
+     case SM_TABLETPC:
+     case SM_MEDIACENTER:
+         return 0;
++    case SM_DIGITIZER:
++        return has_touch_screen() ? NID_INTEGRATED_TOUCH | NID_MULTI_INPUT | NID_READY : 0;
++    case SM_MAXIMUMTOUCHES:
++        return has_touch_screen() ? 10 : 0;
+     case SM_CMETRICS:
+         return SM_CMETRICS;
+     default:
+@@ -7739,6 +7802,9 @@ ULONG_PTR WINAPI NtUserCallOneParam( ULONG_PTR arg, ULONG code )
+     case NtUserCallOneParam_GetAsyncKeyboardState:
+         return get_async_keyboard_state( (void *)arg );
+ 
++    case NtUserCallOneParam_UnregisterTouchWindow:
++        return unregister_touch_window( (HWND)arg );
++
+     /* temporary exports */
+     case NtUserGetDeskPattern:
+         return get_entry( &entry_DESKPATTERN, 256, (WCHAR *)arg );
+@@ -7771,6 +7837,9 @@ ULONG_PTR WINAPI NtUserCallTwoParam( ULONG_PTR arg1, ULONG_PTR arg2, ULONG code
+     case NtUserCallTwoParam_MonitorFromRect:
+         return HandleToUlong( monitor_from_rect( (const RECT *)arg1, arg2, get_thread_dpi() ));
+ 
++    case NtUserCallTwoParam_RegisterTouchWindow:
++        return register_touch_window( (HWND)arg1, arg2 );
++
+     case NtUserCallTwoParam_SetIconParam:
+         return set_icon_param( UlongToHandle(arg1), UlongToHandle(arg2) );
+ 
+diff --git a/dlls/win32u/win32syscalls.h b/dlls/win32u/win32syscalls.h
+index 132ac47836b..9a5ec6c27e9 100644
+--- a/dlls/win32u/win32syscalls.h
++++ b/dlls/win32u/win32syscalls.h
+@@ -1106,7 +1106,7 @@
+     SYSCALL_ENTRY( 0x144e, NtUserGetThreadState, 4 ) \
+     SYSCALL_ENTRY( 0x144f, NtUserGetTitleBarInfo, 8 ) \
+     SYSCALL_ENTRY( 0x1450, NtUserGetTopLevelWindow, 0 ) \
+-    SYSCALL_ENTRY( 0x1451, NtUserGetTouchInputInfo, 0 ) \
++    SYSCALL_ENTRY( 0x1451, NtUserGetTouchInputInfo, 16 ) \
+     SYSCALL_ENTRY( 0x1452, NtUserGetTouchValidationStatus, 0 ) \
+     SYSCALL_ENTRY( 0x1453, NtUserGetUniformSpaceMapping, 0 ) \
+     SYSCALL_ENTRY( 0x1454, NtUserGetUnpredictedMessagePos, 0 ) \
+@@ -1175,7 +1175,7 @@
+     SYSCALL_ENTRY( 0x1493, NtUserIsQueueAttached, 0 ) \
+     SYSCALL_ENTRY( 0x1494, NtUserIsResizeLayoutSynchronizationEnabled, 0 ) \
+     SYSCALL_ENTRY( 0x1495, NtUserIsTopLevelWindow, 0 ) \
+-    SYSCALL_ENTRY( 0x1496, NtUserIsTouchWindow, 0 ) \
++    SYSCALL_ENTRY( 0x1496, NtUserIsTouchWindow, 8 ) \
+     SYSCALL_ENTRY( 0x1497, NtUserIsWindowBroadcastingDpiToChildren, 0 ) \
+     SYSCALL_ENTRY( 0x1498, NtUserIsWindowDisplayChangeSuppressed, 0 ) \
+     SYSCALL_ENTRY( 0x1499, NtUserIsWindowGDIScaledDpiMessageEnabled, 0 ) \
+@@ -2648,7 +2648,7 @@
+     SYSCALL_ENTRY( 0x144e, NtUserGetThreadState, 8 ) \
+     SYSCALL_ENTRY( 0x144f, NtUserGetTitleBarInfo, 16 ) \
+     SYSCALL_ENTRY( 0x1450, NtUserGetTopLevelWindow, 0 ) \
+-    SYSCALL_ENTRY( 0x1451, NtUserGetTouchInputInfo, 0 ) \
++    SYSCALL_ENTRY( 0x1451, NtUserGetTouchInputInfo, 32 ) \
+     SYSCALL_ENTRY( 0x1452, NtUserGetTouchValidationStatus, 0 ) \
+     SYSCALL_ENTRY( 0x1453, NtUserGetUniformSpaceMapping, 0 ) \
+     SYSCALL_ENTRY( 0x1454, NtUserGetUnpredictedMessagePos, 0 ) \
+@@ -2717,7 +2717,7 @@
+     SYSCALL_ENTRY( 0x1493, NtUserIsQueueAttached, 0 ) \
+     SYSCALL_ENTRY( 0x1494, NtUserIsResizeLayoutSynchronizationEnabled, 0 ) \
+     SYSCALL_ENTRY( 0x1495, NtUserIsTopLevelWindow, 0 ) \
+-    SYSCALL_ENTRY( 0x1496, NtUserIsTouchWindow, 0 ) \
++    SYSCALL_ENTRY( 0x1496, NtUserIsTouchWindow, 16 ) \
+     SYSCALL_ENTRY( 0x1497, NtUserIsWindowBroadcastingDpiToChildren, 0 ) \
+     SYSCALL_ENTRY( 0x1498, NtUserIsWindowDisplayChangeSuppressed, 0 ) \
+     SYSCALL_ENTRY( 0x1499, NtUserIsWindowGDIScaledDpiMessageEnabled, 0 ) \
+@@ -3849,7 +3849,6 @@
+     SYSCALL_STUB( NtUserGetSysMenuOffset ) \
+     SYSCALL_STUB( NtUserGetSystemContentRects ) \
+     SYSCALL_STUB( NtUserGetTopLevelWindow ) \
+-    SYSCALL_STUB( NtUserGetTouchInputInfo ) \
+     SYSCALL_STUB( NtUserGetTouchValidationStatus ) \
+     SYSCALL_STUB( NtUserGetUniformSpaceMapping ) \
+     SYSCALL_STUB( NtUserGetUnpredictedMessagePos ) \
+@@ -3899,7 +3898,6 @@
+     SYSCALL_STUB( NtUserIsQueueAttached ) \
+     SYSCALL_STUB( NtUserIsResizeLayoutSynchronizationEnabled ) \
+     SYSCALL_STUB( NtUserIsTopLevelWindow ) \
+-    SYSCALL_STUB( NtUserIsTouchWindow ) \
+     SYSCALL_STUB( NtUserIsWindowBroadcastingDpiToChildren ) \
+     SYSCALL_STUB( NtUserIsWindowDisplayChangeSuppressed ) \
+     SYSCALL_STUB( NtUserIsWindowGDIScaledDpiMessageEnabled ) \
+diff --git a/dlls/win32u/win32u.spec b/dlls/win32u/win32u.spec
+index 2c409010cd2..9cac54af4ba 100644
+--- a/dlls/win32u/win32u.spec
++++ b/dlls/win32u/win32u.spec
+@@ -1104,7 +1104,7 @@
+ @ stdcall -syscall NtUserGetThreadState(long)
+ @ stdcall -syscall NtUserGetTitleBarInfo(long ptr)
+ @ stub -syscall NtUserGetTopLevelWindow
+-@ stub -syscall NtUserGetTouchInputInfo
++@ stdcall -syscall NtUserGetTouchInputInfo(ptr long ptr long)
+ @ stub -syscall NtUserGetTouchValidationStatus
+ @ stub -syscall NtUserGetUniformSpaceMapping
+ @ stub -syscall NtUserGetUnpredictedMessagePos
+@@ -1173,7 +1173,7 @@
+ @ stub -syscall NtUserIsQueueAttached
+ @ stub -syscall NtUserIsResizeLayoutSynchronizationEnabled
+ @ stub -syscall NtUserIsTopLevelWindow
+-@ stub -syscall NtUserIsTouchWindow
++@ stdcall -syscall NtUserIsTouchWindow(long ptr)
+ @ stub -syscall NtUserIsWindowBroadcastingDpiToChildren
+ @ stub -syscall NtUserIsWindowDisplayChangeSuppressed
+ @ stub -syscall NtUserIsWindowGDIScaledDpiMessageEnabled
+diff --git a/dlls/win32u/win32u_private.h b/dlls/win32u/win32u_private.h
+index 3ae947a6914..731917017d1 100644
+--- a/dlls/win32u/win32u_private.h
++++ b/dlls/win32u/win32u_private.h
+@@ -112,6 +112,9 @@ extern BOOL process_wine_clipcursor( HWND hwnd, UINT flags, BOOL reset );
+ extern BOOL clip_fullscreen_window( HWND hwnd, BOOL reset );
+ extern USHORT map_scan_to_kbd_vkey( USHORT scan, HKL layout, UINT *mapped );
+ extern void destroy_thread_pointers(void);
++extern void update_mouse_state_from_pointer( HWND hwnd, UINT msg, unsigned int pointer_id );
++extern BOOL register_touch_window( HWND hwnd, UINT flags );
++extern BOOL unregister_touch_window( HWND hwnd );
+ extern BOOL process_pointer_message( MSG *msg, UINT hw_id, const struct hardware_msg_data *msg_data );
+ extern void update_pointer_from_msg( POINTER_INPUT_TYPE type, const MSG *msg );
+ extern NTSTATUS send_hardware_input( HWND hwnd, UINT flags, const INPUT *input, LPARAM lparam );
+@@ -151,6 +154,7 @@ extern BOOL process_rawinput_message( MSG *msg, UINT hw_id, const struct hardwar
+ 
+ /* scroll.c */
+ extern void draw_nc_scrollbar( HWND hwnd, HDC hdc, BOOL draw_horizontal, BOOL draw_vertical );
++extern BOOL get_scroll_bar_info( HWND hwnd, LONG id, SCROLLBARINFO *info );
+ extern BOOL get_scroll_info( HWND hwnd, INT bar, SCROLLINFO *info );
+ extern void handle_scroll_event( HWND hwnd, INT bar, UINT msg, POINT pt );
+ extern LRESULT scroll_bar_window_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam,
+diff --git a/dlls/winebus.sys/bus_sdl.c b/dlls/winebus.sys/bus_sdl.c
+index 9225efbcb58..f96185c1437 100644
+--- a/dlls/winebus.sys/bus_sdl.c
++++ b/dlls/winebus.sys/bus_sdl.c
+@@ -116,6 +116,7 @@ MAKE_FUNCPTR(SDL_GameControllerAddMapping);
+ MAKE_FUNCPTR(SDL_RegisterEvents);
+ MAKE_FUNCPTR(SDL_PushEvent);
+ MAKE_FUNCPTR(SDL_GetTicks);
++MAKE_FUNCPTR(SDL_LogSetPriority);
+ static int (*pSDL_JoystickRumble)(SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble, Uint32 duration_ms);
+ static int (*pSDL_JoystickRumbleTriggers)(SDL_Joystick *joystick, Uint16 left_rumble, Uint16 right_rumble, Uint32 duration_ms);
+ static Uint16 (*pSDL_JoystickGetProduct)(SDL_Joystick * joystick);
+@@ -1141,6 +1142,7 @@ NTSTATUS sdl_bus_init(void *args)
+     LOAD_FUNCPTR(SDL_RegisterEvents);
+     LOAD_FUNCPTR(SDL_PushEvent);
+     LOAD_FUNCPTR(SDL_GetTicks);
++    LOAD_FUNCPTR(SDL_LogSetPriority);
+ #undef LOAD_FUNCPTR
+     pSDL_JoystickRumble = dlsym(sdl_handle, "SDL_JoystickRumble");
+     pSDL_JoystickRumbleTriggers = dlsym(sdl_handle, "SDL_JoystickRumbleTriggers");
+@@ -1164,6 +1166,11 @@ NTSTATUS sdl_bus_init(void *args)
+         goto failed;
+     }
+ 
++    if (TRACE_ON(hid))
++    {
++        pSDL_LogSetPriority(SDL_LOG_CATEGORY_INPUT, SDL_LOG_PRIORITY_VERBOSE);
++    }
++
+     pSDL_JoystickEventState(SDL_ENABLE);
+     pSDL_GameControllerEventState(SDL_ENABLE);
+ 
+diff --git a/dlls/winebus.sys/bus_udev.c b/dlls/winebus.sys/bus_udev.c
+index 0c2ecc07f22..ff222f95ec5 100644
+--- a/dlls/winebus.sys/bus_udev.c
++++ b/dlls/winebus.sys/bus_udev.c
+@@ -25,6 +25,7 @@
+ #include "config.h"
+ #include <errno.h>
+ #include <fcntl.h>
++#include <limits.h>
+ #include <stdarg.h>
+ #include <stdlib.h>
+ #include <stdio.h>
+@@ -477,6 +478,302 @@ static const struct raw_device_vtbl hidraw_device_vtbl =
+ 
+ #define test_bit(arr,bit) (((BYTE*)(arr))[(bit)>>3]&(1<<((bit)&7)))
+ 
++/* Minimal compatibility with code taken from steam-runtime-tools */
++typedef int gboolean;
++#define g_debug(fmt, ...) TRACE(fmt "\n", ## __VA_ARGS__)
++#define G_N_ELEMENTS(arr) (sizeof(arr)/sizeof(arr[0]))
++
++typedef enum
++{
++  SRT_INPUT_DEVICE_TYPE_FLAGS_JOYSTICK = (1 << 0),
++  SRT_INPUT_DEVICE_TYPE_FLAGS_ACCELEROMETER = (1 << 1),
++  SRT_INPUT_DEVICE_TYPE_FLAGS_KEYBOARD = (1 << 2),
++  SRT_INPUT_DEVICE_TYPE_FLAGS_HAS_KEYS = (1 << 3),
++  SRT_INPUT_DEVICE_TYPE_FLAGS_MOUSE = (1 << 4),
++  SRT_INPUT_DEVICE_TYPE_FLAGS_TOUCHPAD = (1 << 5),
++  SRT_INPUT_DEVICE_TYPE_FLAGS_TOUCHSCREEN = (1 << 6),
++  SRT_INPUT_DEVICE_TYPE_FLAGS_TABLET = (1 << 7),
++  SRT_INPUT_DEVICE_TYPE_FLAGS_TABLET_PAD = (1 << 8),
++  SRT_INPUT_DEVICE_TYPE_FLAGS_POINTING_STICK = (1 << 9),
++  SRT_INPUT_DEVICE_TYPE_FLAGS_SWITCH = (1 << 10),
++  SRT_INPUT_DEVICE_TYPE_FLAGS_NONE = 0
++} SrtInputDeviceTypeFlags;
++
++#define BITS_PER_LONG           (sizeof (unsigned long) * CHAR_BIT)
++#define LONGS_FOR_BITS(x)       ((((x)-1)/BITS_PER_LONG)+1)
++typedef struct
++{
++  unsigned long ev[LONGS_FOR_BITS (EV_MAX)];
++  unsigned long keys[LONGS_FOR_BITS (KEY_MAX)];
++  unsigned long abs[LONGS_FOR_BITS (ABS_MAX)];
++  unsigned long rel[LONGS_FOR_BITS (REL_MAX)];
++  unsigned long ff[LONGS_FOR_BITS (FF_MAX)];
++  unsigned long props[LONGS_FOR_BITS (INPUT_PROP_MAX)];
++} SrtEvdevCapabilities;
++
++static gboolean
++_srt_get_caps_from_evdev (int fd,
++                          unsigned int type,
++                          unsigned long *bitmask,
++                          size_t bitmask_len_longs)
++{
++  size_t bitmask_len_bytes = bitmask_len_longs * sizeof (*bitmask);
++
++  memset (bitmask, 0, bitmask_len_bytes);
++
++  if (ioctl (fd, EVIOCGBIT (type, bitmask_len_bytes), bitmask) < 0)
++    return FALSE;
++
++  return TRUE;
++}
++
++static gboolean
++_srt_evdev_capabilities_set_from_evdev (SrtEvdevCapabilities *caps,
++                                        int fd)
++{
++  if (_srt_get_caps_from_evdev (fd, 0, caps->ev, G_N_ELEMENTS (caps->ev)))
++    {
++      _srt_get_caps_from_evdev (fd, EV_KEY, caps->keys, G_N_ELEMENTS (caps->keys));
++      _srt_get_caps_from_evdev (fd, EV_ABS, caps->abs, G_N_ELEMENTS (caps->abs));
++      _srt_get_caps_from_evdev (fd, EV_REL, caps->rel, G_N_ELEMENTS (caps->rel));
++      _srt_get_caps_from_evdev (fd, EV_FF, caps->ff, G_N_ELEMENTS (caps->ff));
++      ioctl (fd, EVIOCGPROP (sizeof (caps->props)), caps->props);
++      return TRUE;
++    }
++
++  memset (caps, 0, sizeof (*caps));
++  return FALSE;
++}
++
++#define JOYSTICK_ABS_AXES \
++  ((1 << ABS_X) | (1 << ABS_Y) \
++   | (1 << ABS_RX) | (1 << ABS_RY) \
++   | (1 << ABS_THROTTLE) | (1 << ABS_RUDDER) \
++   | (1 << ABS_WHEEL) | (1 << ABS_GAS) | (1 << ABS_BRAKE) \
++   | (1 << ABS_HAT0X) | (1 << ABS_HAT0Y) \
++   | (1 << ABS_HAT1X) | (1 << ABS_HAT1Y) \
++   | (1 << ABS_HAT2X) | (1 << ABS_HAT2Y) \
++   | (1 << ABS_HAT3X) | (1 << ABS_HAT3Y))
++
++static const unsigned int first_mouse_button = BTN_MOUSE;
++static const unsigned int last_mouse_button = BTN_JOYSTICK - 1;
++
++static const unsigned int first_joystick_button = BTN_JOYSTICK;
++static const unsigned int last_joystick_button = BTN_GAMEPAD - 1;
++
++static const unsigned int first_gamepad_button = BTN_GAMEPAD;
++static const unsigned int last_gamepad_button = BTN_DIGI - 1;
++
++static const unsigned int first_dpad_button = BTN_DPAD_UP;
++static const unsigned int last_dpad_button = BTN_DPAD_RIGHT;
++
++static const unsigned int first_extra_joystick_button = BTN_TRIGGER_HAPPY;
++static const unsigned int last_extra_joystick_button = BTN_TRIGGER_HAPPY40;
++
++SrtInputDeviceTypeFlags
++_srt_evdev_capabilities_guess_type (const SrtEvdevCapabilities *caps)
++{
++  SrtInputDeviceTypeFlags flags = SRT_INPUT_DEVICE_TYPE_FLAGS_NONE;
++  unsigned int i;
++  gboolean has_joystick_axes = FALSE;
++  gboolean has_joystick_buttons = FALSE;
++
++  /* Some properties let us be fairly sure about a device */
++  if (test_bit (caps->props, INPUT_PROP_ACCELEROMETER))
++    {
++      g_debug ("INPUT_PROP_ACCELEROMETER => is accelerometer");
++      flags |= SRT_INPUT_DEVICE_TYPE_FLAGS_ACCELEROMETER;
++    }
++
++  if (test_bit (caps->props, INPUT_PROP_POINTING_STICK))
++    {
++      g_debug ("INPUT_PROP_POINTING_STICK => is pointing stick");
++      flags |= SRT_INPUT_DEVICE_TYPE_FLAGS_POINTING_STICK;
++    }
++
++  if (test_bit (caps->props, INPUT_PROP_BUTTONPAD)
++      || test_bit (caps->props, INPUT_PROP_TOPBUTTONPAD))
++    {
++      g_debug ("INPUT_PROP_[TOP]BUTTONPAD => is touchpad");
++      flags |= SRT_INPUT_DEVICE_TYPE_FLAGS_TOUCHPAD;
++    }
++
++  /* Devices with a stylus or pen are assumed to be graphics tablets */
++  if (test_bit (caps->keys, BTN_STYLUS)
++      || test_bit (caps->keys, BTN_TOOL_PEN))
++    {
++      g_debug ("Stylus or pen => is tablet");
++      flags |= SRT_INPUT_DEVICE_TYPE_FLAGS_TABLET;
++    }
++
++  /* Devices that accept a finger touch are assumed to be touchpads or
++   * touchscreens.
++   *
++   * In Steam we mostly only care about these as a way to
++   * reject non-joysticks, so we're not very precise here yet.
++   *
++   * SDL assumes that TOUCH means a touchscreen and FINGER
++   * means a touchpad. */
++  if (flags == SRT_INPUT_DEVICE_TYPE_FLAGS_NONE
++      && (test_bit (caps->keys, BTN_TOOL_FINGER)
++          || test_bit (caps->keys, BTN_TOUCH)
++          || test_bit (caps->props, INPUT_PROP_SEMI_MT)))
++    {
++      g_debug ("Finger or touch or semi-MT => is touchpad or touchscreen");
++
++      if (test_bit (caps->props, INPUT_PROP_POINTER))
++        flags |= SRT_INPUT_DEVICE_TYPE_FLAGS_TOUCHPAD;
++      else
++        flags |= SRT_INPUT_DEVICE_TYPE_FLAGS_TOUCHSCREEN;
++    }
++
++  /* Devices with mouse buttons are ... probably mice? */
++  if (flags == SRT_INPUT_DEVICE_TYPE_FLAGS_NONE)
++    {
++      for (i = first_mouse_button; i <= last_mouse_button; i++)
++        {
++          if (test_bit (caps->keys, i))
++            {
++              g_debug ("Mouse button => mouse");
++              flags |= SRT_INPUT_DEVICE_TYPE_FLAGS_MOUSE;
++            }
++        }
++    }
++
++  if (flags == SRT_INPUT_DEVICE_TYPE_FLAGS_NONE)
++    {
++      for (i = ABS_X; i < ABS_Z; i++)
++        {
++          if (!test_bit (caps->abs, i))
++            break;
++        }
++
++      /* If it has 3 axes and no buttons it's probably an accelerometer. */
++      if (i == ABS_Z && !test_bit (caps->ev, EV_KEY))
++        {
++          g_debug ("3 left axes and no buttons => accelerometer");
++          flags |= SRT_INPUT_DEVICE_TYPE_FLAGS_ACCELEROMETER;
++        }
++
++      /* Same for RX..RZ (e.g. Wiimote) */
++      for (i = ABS_RX; i < ABS_RZ; i++)
++        {
++          if (!test_bit (caps->abs, i))
++            break;
++        }
++
++      if (i == ABS_RZ && !test_bit (caps->ev, EV_KEY))
++        {
++          g_debug ("3 right axes and no buttons => accelerometer");
++          flags |= SRT_INPUT_DEVICE_TYPE_FLAGS_ACCELEROMETER;
++        }
++    }
++
++  /* Bits 1 to 31 are ESC, numbers and Q to D, which SDL and udev both
++   * consider to be enough to count as a fully-functioned keyboard. */
++  if ((caps->keys[0] & 0xfffffffe) == 0xfffffffe)
++    {
++      g_debug ("First few keys => keyboard");
++      flags |= SRT_INPUT_DEVICE_TYPE_FLAGS_KEYBOARD;
++    }
++
++  /* If we have *any* keys, consider it to be something a bit
++   * keyboard-like. Bits 0 to 63 are all keyboard keys.
++   * Make sure we stop before reaching KEY_UP which is sometimes
++   * used on game controller mappings, e.g. for the Wiimote. */
++  for (i = 0; i < (64 / BITS_PER_LONG); i++)
++    {
++      if (caps->keys[i] != 0)
++        flags |= SRT_INPUT_DEVICE_TYPE_FLAGS_HAS_KEYS;
++    }
++
++  if (caps->abs[0] & JOYSTICK_ABS_AXES)
++    has_joystick_axes = TRUE;
++
++  /* Flight stick buttons */
++  for (i = first_joystick_button; i <= last_joystick_button; i++)
++    {
++      if (test_bit (caps->keys, i))
++        has_joystick_buttons = TRUE;
++    }
++
++  /* Gamepad buttons (Xbox, PS3, etc.) */
++  for (i = first_gamepad_button; i <= last_gamepad_button; i++)
++    {
++      if (test_bit (caps->keys, i))
++        has_joystick_buttons = TRUE;
++    }
++
++  /* Gamepad digital dpad */
++  for (i = first_dpad_button; i <= last_dpad_button; i++)
++    {
++      if (test_bit (caps->keys, i))
++        has_joystick_buttons = TRUE;
++    }
++
++  /* Steering wheel gear-change buttons */
++  for (i = BTN_GEAR_DOWN; i <= BTN_GEAR_UP; i++)
++    {
++      if (test_bit (caps->keys, i))
++        has_joystick_buttons = TRUE;
++    }
++
++  /* Reserved space for extra game-controller buttons, e.g. on Corsair
++   * gaming keyboards */
++  for (i = first_extra_joystick_button; i <= last_extra_joystick_button; i++)
++    {
++      if (test_bit (caps->keys, i))
++        has_joystick_buttons = TRUE;
++    }
++
++  if (test_bit (caps->keys, last_mouse_button))
++    {
++      /* Mice with a very large number of buttons can apparently
++       * overflow into the joystick-button space, but they're still not
++       * joysticks. */
++      has_joystick_buttons = FALSE;
++    }
++
++  /* TODO: Do we want to consider BTN_0 up to BTN_9 to be joystick buttons?
++   * libmanette and SDL look for BTN_1, udev does not.
++   *
++   * They're used by some game controllers, like BTN_1 and BTN_2 for the
++   * Wiimote, BTN_1..BTN_9 for the SpaceTec SpaceBall and BTN_0..BTN_3
++   * for Playstation dance pads, but they're also used by
++   * non-game-controllers like Logitech mice. For now we entirely ignore
++   * these buttons: they are not evidence that it's a joystick, but
++   * neither are they evidence that it *isn't* a joystick. */
++
++  /* We consider it to be a joystick if there is some evidence that it is,
++   * and no evidence that it's something else.
++   *
++   * Unlike SDL, we accept devices with only axes and no buttons as a
++   * possible joystick, unless they have X/Y/Z axes in which case we
++   * assume they're accelerometers. */
++  if ((has_joystick_buttons || has_joystick_axes)
++      && (flags == SRT_INPUT_DEVICE_TYPE_FLAGS_NONE))
++    {
++      g_debug ("Looks like a joystick");
++      flags |= SRT_INPUT_DEVICE_TYPE_FLAGS_JOYSTICK;
++    }
++
++  /* If we have *any* keys below BTN_MISC, consider it to be something
++   * a bit keyboard-like, but don't rule out *also* being considered
++   * to be a joystick (again for e.g. the Wiimote). */
++  for (i = 0; i < (BTN_MISC / BITS_PER_LONG); i++)
++    {
++      if (caps->keys[i] != 0)
++        flags |= SRT_INPUT_DEVICE_TYPE_FLAGS_HAS_KEYS;
++    }
++
++  /* Also non-exclusive: don't rule out a device being a joystick and
++   * having a switch */
++  if (test_bit (caps->ev, EV_SW))
++    flags |= SRT_INPUT_DEVICE_TYPE_FLAGS_SWITCH;
++
++  return flags;
++}
++
+ static const USAGE_AND_PAGE *what_am_I(struct udev_device *dev, int fd)
+ {
+     static const USAGE_AND_PAGE Unknown     = {.UsagePage = HID_USAGE_PAGE_GENERIC, .Usage = 0};
+@@ -487,6 +784,7 @@ static const USAGE_AND_PAGE *what_am_I(struct udev_device *dev, int fd)
+     static const USAGE_AND_PAGE Tablet      = {.UsagePage = HID_USAGE_PAGE_DIGITIZER, .Usage = HID_USAGE_DIGITIZER_PEN};
+     static const USAGE_AND_PAGE Touchscreen = {.UsagePage = HID_USAGE_PAGE_DIGITIZER, .Usage = HID_USAGE_DIGITIZER_TOUCH_SCREEN};
+     static const USAGE_AND_PAGE Touchpad    = {.UsagePage = HID_USAGE_PAGE_DIGITIZER, .Usage = HID_USAGE_DIGITIZER_TOUCH_PAD};
++    SrtEvdevCapabilities caps;
+ 
+     struct udev_device *parent = dev;
+ 
+@@ -511,6 +809,33 @@ static const USAGE_AND_PAGE *what_am_I(struct udev_device *dev, int fd)
+         parent = udev_device_get_parent_with_subsystem_devtype(parent, "input", NULL);
+     }
+ 
++    /* In a container, udev properties might not be available. Fall back to deriving the device
++     * type from the fd's evdev capabilities. */
++    if (_srt_evdev_capabilities_set_from_evdev (&caps, fd))
++    {
++        SrtInputDeviceTypeFlags guessed_type;
++
++        guessed_type = _srt_evdev_capabilities_guess_type (&caps);
++
++        if (guessed_type & (SRT_INPUT_DEVICE_TYPE_FLAGS_MOUSE
++                            | SRT_INPUT_DEVICE_TYPE_FLAGS_POINTING_STICK))
++            return &Mouse;
++        else if (guessed_type & SRT_INPUT_DEVICE_TYPE_FLAGS_KEYBOARD)
++            return &Keyboard;
++        else if (guessed_type & SRT_INPUT_DEVICE_TYPE_FLAGS_JOYSTICK)
++            return &Gamepad;
++        else if (guessed_type & SRT_INPUT_DEVICE_TYPE_FLAGS_HAS_KEYS)
++            return &Keypad;
++        else if (guessed_type & SRT_INPUT_DEVICE_TYPE_FLAGS_TOUCHPAD)
++            return &Touchpad;
++        else if (guessed_type & SRT_INPUT_DEVICE_TYPE_FLAGS_TOUCHSCREEN)
++            return &Touchscreen;
++        else if (guessed_type & SRT_INPUT_DEVICE_TYPE_FLAGS_TABLET)
++            return &Tablet;
++
++        /* Mapped to Unknown: ACCELEROMETER, TABLET_PAD, SWITCH. */
++    }
++
+     return &Unknown;
+ }
+ 
+@@ -1806,6 +2131,12 @@ NTSTATUS udev_bus_init(void *args)
+         goto error;
+     }
+ 
++    if (access("/run/pressure-vessel", R_OK) || access("/.flatpak-info", R_OK))
++    {
++        TRACE("Container detected, bypassing udevd by default\n");
++        disable_udevd = TRUE;
++    }
++
+ #ifdef HAVE_SYS_INOTIFY_H
+     if (disable_udevd) monitor_fd = create_inotify();
+     if (monitor_fd < 0) disable_udevd = FALSE;
+diff --git a/dlls/winebus.sys/main.c b/dlls/winebus.sys/main.c
+index 868768d0258..3e7d430157e 100644
+--- a/dlls/winebus.sys/main.c
++++ b/dlls/winebus.sys/main.c
+@@ -498,18 +498,49 @@ static DWORD check_bus_option(const WCHAR *option, DWORD default_value)
+     return default_value;
+ }
+ 
++static const WCHAR *wcscasestr(const WCHAR *search, const WCHAR *needle)
++{
++    UNICODE_STRING search_str, needle_str;
++
++    RtlInitUnicodeString(&search_str, search);
++    RtlInitUnicodeString(&needle_str, needle);
++
++    while (needle_str.Length <= search_str.Length)
++    {
++        UNICODE_STRING tmp;
++
++        tmp.Buffer = search_str.Buffer;
++        tmp.Length = tmp.MaximumLength = needle_str.Length;
++
++        if (!RtlCompareUnicodeString(&tmp, &needle_str, TRUE)) return search_str.Buffer;
++        search_str.Length -= sizeof(WCHAR);
++        search_str.Buffer += 1;
++    }
++
++    return NULL;
++}
++
+ static BOOL is_hidraw_enabled(WORD vid, WORD pid, const USAGE_AND_PAGE *usages, UINT buttons)
+ {
+     char buffer[FIELD_OFFSET(KEY_VALUE_PARTIAL_INFORMATION, Data[1024])];
+     KEY_VALUE_PARTIAL_INFORMATION *info = (KEY_VALUE_PARTIAL_INFORMATION *)buffer;
+     struct device_options *device;
+-    WCHAR vidpid[MAX_PATH], *tmp;
++    WCHAR vidpid[MAX_PATH], *tmp, value[1024];
+     BOOL prefer_hidraw = FALSE;
+     UNICODE_STRING str;
++    SIZE_T len;
+     DWORD size;
+ 
+     if (options.disable_hidraw) return FALSE;
+ 
++    if (!RtlQueryEnvironmentVariable(NULL, L"PROTON_DISABLE_HIDRAW", 21, value, ARRAY_SIZE(value) - 1, &len))
++    {
++        value[len] = 0;
++        if (!wcscmp(value, L"1")) return FALSE;
++        swprintf(vidpid, ARRAY_SIZE(vidpid), L"0x%04X/0x%04X", vid, pid);
++        if (wcscasestr(value, vidpid)) return FALSE;
++    }
++
+     LIST_FOR_EACH_ENTRY(device, &options.devices, struct device_options, entry)
+     {
+         if (device->vid != vid) continue;
+@@ -518,6 +549,20 @@ static BOOL is_hidraw_enabled(WORD vid, WORD pid, const USAGE_AND_PAGE *usages,
+         return !!device->hidraw;
+     }
+ 
++    if (usages->UsagePage == HID_USAGE_PAGE_DIGITIZER)
++    {
++        WARN("Ignoring unsupported %04X:%04X hidraw touchscreen\n", vid, pid);
++        return FALSE;
++    }
++
++    if (!RtlQueryEnvironmentVariable(NULL, L"PROTON_ENABLE_HIDRAW", 20, value, ARRAY_SIZE(value) - 1, &len))
++    {
++        value[len] = 0;
++        if (!wcscmp(value, L"1")) return TRUE;
++        swprintf(vidpid, ARRAY_SIZE(vidpid), L"0x%04X/0x%04X", vid, pid);
++        if (wcscasestr(value, vidpid)) return TRUE;
++    }
++
+     if (usages->UsagePage == HID_USAGE_PAGE_DIGITIZER)
+     {
+         WARN("Ignoring unsupported %04X:%04X hidraw touchscreen\n", vid, pid);
+@@ -551,6 +596,15 @@ static BOOL is_hidraw_enabled(WORD vid, WORD pid, const USAGE_AND_PAGE *usages,
+     case 0x0eb7:
+         if (pid == 0x183b) prefer_hidraw = TRUE; /* Fanatec ClubSport Pedals v3 */
+         if (pid == 0x1839) prefer_hidraw = TRUE; /* Fanatec ClubSport Pedals v1/v2 */
++        if (pid == 0x0e03) prefer_hidraw = TRUE; /* Fanatec CSL Elite */
++        if (pid == 0x0005) prefer_hidraw = TRUE; /* Fanatec CSL Elite PS4 */
++        if (pid == 0x0020) prefer_hidraw = TRUE; /* Fanatec CSL DD / DD Pro / ClubSport DD */
++        if (pid == 0x0001) prefer_hidraw = TRUE; /* Fanatec ClubSport V2 */
++        if (pid == 0x0004) prefer_hidraw = TRUE; /* Fanatec ClubSport V2.5 */
++        if (pid == 0x0006) prefer_hidraw = TRUE; /* Fanatec Podium DD1 */
++        if (pid == 0x0007) prefer_hidraw = TRUE; /* Fanatec Podium DD2 */
++        if (pid == 0x0011) prefer_hidraw = TRUE; /* Fanatec CSR Elite / Forza Motorsport */
++        if (pid == 0xe0fe) prefer_hidraw = TRUE; /* CS-WB-DD (FW update mode) */
+         break;
+     case 0x231d:
+         /* all vkb devices require hidraw, vkb pid & button/axis count are variable by user & modular hardware config */
+@@ -971,6 +1025,23 @@ struct bus_main_params
+     struct bus_event *bus_event;
+ };
+ 
++/* device_list_cs must be held */
++static DEVICE_OBJECT *bus_find_same_device(BOOL is_hidraw, const struct device_desc *desc, const USAGE_AND_PAGE *usages)
++{
++    struct device_extension *ext;
++    USAGE_AND_PAGE found;
++    UINT buttons;
++
++    LIST_FOR_EACH_ENTRY(ext, &device_list, struct device_extension, entry)
++    {
++        if (!ext->desc.is_hidraw != !is_hidraw || ext->desc.vid != desc->vid || ext->desc.pid != desc->pid) continue;
++        found = get_device_usages(ext->unix_device, &buttons);
++        if (found.UsagePage == usages->UsagePage && found.Usage == usages->Usage) return ext->device;
++    }
++
++    return NULL;
++}
++
+ static DWORD CALLBACK bus_main_thread(void *args)
+ {
+     struct bus_main_params bus = *(struct bus_main_params *)args;
+@@ -1003,10 +1074,12 @@ static DWORD CALLBACK bus_main_thread(void *args)
+         {
+             struct device_desc desc = event->device_created.desc;
+             USAGE_AND_PAGE usages;
++            BOOL hidraw_enabled;
+             UINT buttons;
+ 
+             usages = get_device_usages(event->device, &buttons);
+-            if (!desc.is_hidraw != !is_hidraw_enabled(desc.vid, desc.pid, &usages, buttons))
++            hidraw_enabled = is_hidraw_enabled(desc.vid, desc.pid, &usages, buttons);
++            if (desc.is_hidraw && !hidraw_enabled)
+             {
+                 struct device_remove_params params = {.device = event->device};
+                 WARN("ignoring %shidraw device %04x:%04x with usages %04x:%04x\n", desc.is_hidraw ? "" : "non-",
+@@ -1018,6 +1091,20 @@ static DWORD CALLBACK bus_main_thread(void *args)
+             TRACE("creating %shidraw device %04x:%04x with usages %04x:%04x\n", desc.is_hidraw ? "" : "non-",
+                   desc.vid, desc.pid, usages.UsagePage, usages.Usage);
+ 
++            /* The hidraw node may be missing or closed for the user: the other backend is used
++             * then, and replaced if the hidraw device comes later. */
++            RtlEnterCriticalSection(&device_list_cs);
++            if (!desc.is_hidraw && hidraw_enabled && bus_find_same_device(TRUE, &desc, &usages))
++            {
++                struct device_remove_params params = {.device = event->device};
++                RtlLeaveCriticalSection(&device_list_cs);
++                TRACE("already have the hidraw device\n");
++                winebus_call(device_remove, &params);
++                break;
++            }
++            if (desc.is_hidraw && (device = bus_find_same_device(FALSE, &desc, &usages))) bus_unlink_hid_device(device);
++            RtlLeaveCriticalSection(&device_list_cs);
++
+             device = bus_create_hid_device(&event->device_created.desc, event->device);
+             if (device) IoInvalidateDeviceRelations(bus_pdo, BusRelations);
+             else
+diff --git a/dlls/winewayland.drv/Makefile.in b/dlls/winewayland.drv/Makefile.in
+index f4b2fa3195e..01e58cf4aec 100644
+--- a/dlls/winewayland.drv/Makefile.in
++++ b/dlls/winewayland.drv/Makefile.in
+@@ -28,6 +28,7 @@ SOURCES = \
+ 	wayland_pointer.c \
+ 	wayland_surface.c \
+ 	wayland_text_input.c \
++	wayland_touch.c \
+ 	waylanddrv_main.c \
+ 	window.c \
+ 	window_surface.c \
+diff --git a/dlls/winewayland.drv/wayland.c b/dlls/winewayland.drv/wayland.c
+index 31cd60c09ef..0114b9a6f41 100644
+--- a/dlls/winewayland.drv/wayland.c
++++ b/dlls/winewayland.drv/wayland.c
+@@ -70,6 +70,11 @@ static void wl_seat_handle_capabilities(void *data, struct wl_seat *seat,
+     else if (!(caps & WL_SEAT_CAPABILITY_POINTER) && process_wayland.pointer.wl_pointer)
+         wayland_pointer_deinit();
+ 
++    if ((caps & WL_SEAT_CAPABILITY_TOUCH) && !process_wayland.wl_touch)
++        wayland_touch_init(wl_seat_get_touch(seat));
++    else if (!(caps & WL_SEAT_CAPABILITY_TOUCH) && process_wayland.wl_touch)
++        wayland_touch_deinit();
++
+     if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && !process_wayland.keyboard.wl_keyboard)
+         wayland_keyboard_init(wl_seat_get_keyboard(seat));
+     else if (!(caps & WL_SEAT_CAPABILITY_KEYBOARD) && process_wayland.keyboard.wl_keyboard)
+@@ -268,6 +273,7 @@ static void registry_handle_global_remove(void *data, struct wl_registry *regist
+     {
+         TRACE("removing seat\n");
+         if (process_wayland.pointer.wl_pointer) wayland_pointer_deinit();
++        if (process_wayland.wl_touch) wayland_touch_deinit();
+         if (process_wayland.text_input.zwp_text_input_v3) wayland_text_input_deinit();
+         pthread_mutex_lock(&seat->mutex);
+         wl_seat_release(seat->wl_seat);
+diff --git a/dlls/winewayland.drv/wayland_touch.c b/dlls/winewayland.drv/wayland_touch.c
+new file mode 100644
+index 00000000000..d019ad48f42
+--- /dev/null
++++ b/dlls/winewayland.drv/wayland_touch.c
+@@ -0,0 +1,212 @@
++/*
++ * Wayland touch screen handling
++ *
++ * Copyright 2026 FavorOS
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++#if 0
++#pragma makedep unix
++#endif
++
++#include "config.h"
++
++#include <stdlib.h>
++
++#include "waylanddrv.h"
++#include "wine/debug.h"
++
++WINE_DEFAULT_DEBUG_CHANNEL(waylanddrv);
++
++/* pointer id 1 is the mouse, 0 is not valid */
++#define FIRST_POINTER_ID 2
++
++/* The events come from the only thread that dispatches the seat. */
++static struct touch_point
++{
++    BOOL down;
++    BOOL moved;
++    int32_t id;
++    HWND hwnd;
++    LPARAM pos;
++} touch_points[10];
++
++static struct touch_point *find_touch_point(int32_t id)
++{
++    unsigned int i;
++
++    for (i = 0; i < ARRAY_SIZE(touch_points); i++)
++        if (touch_points[i].down && touch_points[i].id == id) return &touch_points[i];
++    return NULL;
++}
++
++/* The position on the virtual screen, in units of 1/65535 of its size. */
++static BOOL get_touch_position(HWND hwnd, wl_fixed_t sx, wl_fixed_t sy, LPARAM *pos)
++{
++    RECT virtual = NtUserGetVirtualScreenRect(MDT_RAW_DPI);
++    int width = virtual.right - virtual.left, height = virtual.bottom - virtual.top;
++    POINT screen = { wl_fixed_to_double(sx), wl_fixed_to_double(sy) };
++    struct wayland_surface *surface;
++    struct wayland_win_data *data;
++    RECT rect;
++
++    if (width <= 0 || height <= 0) return FALSE;
++    if (!(data = wayland_win_data_get(hwnd))) return FALSE;
++    if (!(surface = data->wayland_surface))
++    {
++        wayland_win_data_release(data);
++        return FALSE;
++    }
++    rect = surface->window.rect;
++    screen = map_point_from_surface(surface, screen);
++    wayland_win_data_release(data);
++
++    screen.x = max(rect.left, min(screen.x + rect.left, rect.right - 1));
++    screen.y = max(rect.top, min(screen.y + rect.top, rect.bottom - 1));
++    screen.x = max(0, min(screen.x - virtual.left, width - 1));
++    screen.y = max(0, min(screen.y - virtual.top, height - 1));
++
++    /* the server rounds down, the half keeps the pixel */
++    *pos = MAKELPARAM((screen.x * 2 + 1) * 65535ll / (width * 2),
++                      (screen.y * 2 + 1) * 65535ll / (height * 2));
++    return TRUE;
++}
++
++static void send_touch_point(struct touch_point *point, UINT msg, UINT flags)
++{
++    INPUT input = {.type = INPUT_HARDWARE};
++
++    TRACE("hwnd=%p id=%d msg=%#x pos=%#lx\n", point->hwnd, point->id, msg, (long)point->pos);
++
++    input.hi.uMsg = msg;
++    input.hi.wParamL = FIRST_POINTER_ID + (point - touch_points);
++    input.hi.wParamH = flags;
++    NtUserSendHardwareInput(point->hwnd, 0, &input, point->pos);
++}
++
++static void touch_handle_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
++                              uint32_t time, struct wl_surface *wl_surface, int32_t id,
++                              wl_fixed_t sx, wl_fixed_t sy)
++{
++    struct touch_point *point;
++    unsigned int i;
++    LPARAM pos;
++    HWND hwnd;
++
++    InterlockedExchange(&process_wayland.input_serial, serial);
++
++    if (!wl_surface) return;
++    /* The wl_surface user data remains valid and immutable for the whole
++     * lifetime of the object, so it's safe to access without locking. */
++    hwnd = wl_surface_get_user_data(wl_surface);
++    if (!get_touch_position(hwnd, sx, sy, &pos)) return;
++
++    for (i = 0; i < ARRAY_SIZE(touch_points); i++) if (!touch_points[i].down) break;
++    if (i == ARRAY_SIZE(touch_points)) return;
++
++    point = &touch_points[i];
++    point->down = TRUE;
++    point->moved = FALSE;
++    point->id = id;
++    point->hwnd = hwnd;
++    point->pos = pos;
++    send_touch_point(point, WM_POINTERDOWN, POINTER_MESSAGE_FLAG_NEW | POINTER_MESSAGE_FLAG_INRANGE |
++                                            POINTER_MESSAGE_FLAG_INCONTACT);
++}
++
++static void touch_handle_up(void *data, struct wl_touch *wl_touch, uint32_t serial,
++                            uint32_t time, int32_t id)
++{
++    struct touch_point *point;
++
++    InterlockedExchange(&process_wayland.input_serial, serial);
++
++    if (!(point = find_touch_point(id))) return;
++    point->down = FALSE;
++    send_touch_point(point, WM_POINTERUP, 0);
++}
++
++static void touch_handle_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
++                                int32_t id, wl_fixed_t sx, wl_fixed_t sy)
++{
++    struct touch_point *point;
++
++    if ((point = find_touch_point(id)) && get_touch_position(point->hwnd, sx, sy, &point->pos))
++        point->moved = TRUE;
++}
++
++static void touch_handle_frame(void *data, struct wl_touch *wl_touch)
++{
++    unsigned int i;
++
++    for (i = 0; i < ARRAY_SIZE(touch_points); i++)
++    {
++        if (!touch_points[i].down || !touch_points[i].moved) continue;
++        touch_points[i].moved = FALSE;
++        send_touch_point(&touch_points[i], WM_POINTERUPDATE,
++                         POINTER_MESSAGE_FLAG_INRANGE | POINTER_MESSAGE_FLAG_INCONTACT);
++    }
++}
++
++static void touch_handle_cancel(void *data, struct wl_touch *wl_touch)
++{
++    unsigned int i;
++
++    /* the compositor took the touches for a gesture of its own */
++    for (i = 0; i < ARRAY_SIZE(touch_points); i++)
++    {
++        if (!touch_points[i].down) continue;
++        touch_points[i].down = FALSE;
++        send_touch_point(&touch_points[i], WM_POINTERUP, POINTER_MESSAGE_FLAG_CANCELED);
++    }
++}
++
++static void touch_handle_shape(void *data, struct wl_touch *wl_touch, int32_t id,
++                               wl_fixed_t major, wl_fixed_t minor)
++{
++}
++
++static void touch_handle_orientation(void *data, struct wl_touch *wl_touch, int32_t id,
++                                     wl_fixed_t orientation)
++{
++}
++
++static const struct wl_touch_listener touch_listener =
++{
++    touch_handle_down,
++    touch_handle_up,
++    touch_handle_motion,
++    touch_handle_frame,
++    touch_handle_cancel,
++    touch_handle_shape,
++    touch_handle_orientation
++};
++
++void wayland_touch_init(struct wl_touch *wl_touch)
++{
++    process_wayland.wl_touch = wl_touch;
++    wl_touch_add_listener(wl_touch, &touch_listener, NULL);
++}
++
++void wayland_touch_deinit(void)
++{
++    touch_handle_cancel(NULL, process_wayland.wl_touch);
++    if (wl_touch_get_version(process_wayland.wl_touch) >= WL_TOUCH_RELEASE_SINCE_VERSION)
++        wl_touch_release(process_wayland.wl_touch);
++    else
++        wl_touch_destroy(process_wayland.wl_touch);
++    process_wayland.wl_touch = NULL;
++}
+diff --git a/dlls/winewayland.drv/waylanddrv.h b/dlls/winewayland.drv/waylanddrv.h
+index 54644da0963..b4e62fe20ab 100644
+--- a/dlls/winewayland.drv/waylanddrv.h
++++ b/dlls/winewayland.drv/waylanddrv.h
+@@ -193,6 +193,7 @@ struct wayland
+     struct wayland_seat seat;
+     struct wayland_keyboard keyboard;
+     struct wayland_pointer pointer;
++    struct wl_touch *wl_touch;
+     struct wayland_text_input text_input;
+     struct wayland_data_device data_device;
+ #ifdef WL_FIXES_ACK_GLOBAL_REMOVE
+@@ -428,6 +429,13 @@ const KBDTABLES *WAYLAND_KbdLayerDescriptor(HKL hkl);
+ void WAYLAND_ReleaseKbdTables(const KBDTABLES *);
+ void activate_keyboard_hkl(HWND hwnd, BOOL ime);
+ 
++/**********************************************************************
++ *          Wayland touch
++ */
++
++void wayland_touch_init(struct wl_touch *wl_touch);
++void wayland_touch_deinit(void);
++
+ /**********************************************************************
+  *          Wayland pointer
+  */
+diff --git a/dlls/winex11.drv/mouse.c b/dlls/winex11.drv/mouse.c
+index a01dd5b124b..5435030bb8f 100644
+--- a/dlls/winex11.drv/mouse.c
++++ b/dlls/winex11.drv/mouse.c
+@@ -1820,8 +1820,8 @@ static BOOL X11DRV_TouchEvent( HWND hwnd, XGenericEventCookie *xev )
+     POINT pos;
+ 
+     pt = map_event_coords( hwnd, event->event, event->root, root, pt );
+-    pos.x = pt.x * 65535 / (virtual.right - virtual.left);
+-    pos.y = pt.y * 65535 / (virtual.bottom - virtual.top);
++    pos.x = (pt.x - virtual.left) * 65535 / (virtual.right - virtual.left);
++    pos.y = (pt.y - virtual.top) * 65535 / (virtual.bottom - virtual.top);
+ 
+     switch (event->evtype)
+     {
+diff --git a/dlls/wow64win/user.c b/dlls/wow64win/user.c
+index 0d549da8953..aacf2d8f2cf 100644
+--- a/dlls/wow64win/user.c
++++ b/dlls/wow64win/user.c
+@@ -31,6 +31,20 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(wow);
+ 
++typedef struct
++{
++    LONG  x;
++    LONG  y;
++    ULONG hSource;
++    DWORD dwID;
++    DWORD dwFlags;
++    DWORD dwMask;
++    DWORD dwTime;
++    ULONG dwExtraInfo;
++    DWORD cxContact;
++    DWORD cyContact;
++} TOUCHINPUT32;
++
+ typedef struct
+ {
+     DWORD cbSize;
+@@ -3322,6 +3336,40 @@ NTSTATUS WINAPI wow64_NtUserGetTitleBarInfo( UINT *args )
+     return NtUserGetTitleBarInfo( hwnd, info );
+ }
+ 
++NTSTATUS WINAPI wow64_NtUserGetTouchInputInfo( UINT *args )
++{
++    HTOUCHINPUT handle = get_handle( &args );
++    UINT count = get_ulong( &args );
++    TOUCHINPUT32 *ptr32 = get_ptr( &args );
++    int size = get_ulong( &args );
++    TOUCHINPUT touches[10] = {{0}};
++    UINT i;
++
++    if (size != sizeof(*ptr32) || !count || !ptr32)
++    {
++        set_last_error32( ERROR_INVALID_PARAMETER );
++        return FALSE;
++    }
++
++    count = min( count, ARRAY_SIZE(touches) );
++    if (!NtUserGetTouchInputInfo( handle, count, touches, sizeof(*touches) )) return FALSE;
++
++    for (i = 0; i < count; i++)
++    {
++        ptr32[i].x = touches[i].x;
++        ptr32[i].y = touches[i].y;
++        ptr32[i].hSource = HandleToUlong( touches[i].hSource );
++        ptr32[i].dwID = touches[i].dwID;
++        ptr32[i].dwFlags = touches[i].dwFlags;
++        ptr32[i].dwMask = touches[i].dwMask;
++        ptr32[i].dwTime = touches[i].dwTime;
++        ptr32[i].dwExtraInfo = touches[i].dwExtraInfo;
++        ptr32[i].cxContact = touches[i].cxContact;
++        ptr32[i].cyContact = touches[i].cyContact;
++    }
++    return TRUE;
++}
++
+ NTSTATUS WINAPI wow64_NtUserGetUpdateRect( UINT *args )
+ {
+     HWND hwnd = get_handle( &args );
+@@ -3469,6 +3517,14 @@ NTSTATUS WINAPI wow64_NtUserIsMouseInPointerEnabled( UINT *args )
+     return NtUserIsMouseInPointerEnabled();
+ }
+ 
++NTSTATUS WINAPI wow64_NtUserIsTouchWindow( UINT *args )
++{
++    HWND hwnd = get_handle( &args );
++    ULONG *flags = get_ptr( &args );
++
++    return NtUserIsTouchWindow( hwnd, flags );
++}
++
+ NTSTATUS WINAPI wow64_NtUserKillSystemTimer( UINT *args )
+ {
+     HWND hwnd = get_handle( &args );
+diff --git a/dlls/xinput1_1/Makefile.in b/dlls/xinput1_1/Makefile.in
+index d68c4cd8166..e5d376a4b3c 100644
+--- a/dlls/xinput1_1/Makefile.in
++++ b/dlls/xinput1_1/Makefile.in
+@@ -1,3 +1,4 @@
++EXTRADEFS = -DXINPUT_VER=1
+ MODULE    = xinput1_1.dll
+ IMPORTS   = hid setupapi advapi32 user32
+ PARENTSRC = ../xinput1_3
+diff --git a/dlls/xinput1_2/Makefile.in b/dlls/xinput1_2/Makefile.in
+index 308e0c821c9..0abc6d89741 100644
+--- a/dlls/xinput1_2/Makefile.in
++++ b/dlls/xinput1_2/Makefile.in
+@@ -1,3 +1,4 @@
++EXTRADEFS = -DXINPUT_VER=2
+ MODULE    = xinput1_2.dll
+ IMPORTS   = hid setupapi advapi32 user32
+ PARENTSRC = ../xinput1_3
+diff --git a/dlls/xinput1_3/Makefile.in b/dlls/xinput1_3/Makefile.in
+index ade51bb5d29..5e39c448df2 100644
+--- a/dlls/xinput1_3/Makefile.in
++++ b/dlls/xinput1_3/Makefile.in
+@@ -1,3 +1,4 @@
++EXTRADEFS = -DXINPUT_VER=3
+ MODULE    = xinput1_3.dll
+ IMPORTLIB = xinput
+ IMPORTS   = hid setupapi advapi32 user32
+diff --git a/dlls/xinput1_3/main.c b/dlls/xinput1_3/main.c
+index 5b8b74963f7..d48984de382 100644
+--- a/dlls/xinput1_3/main.c
++++ b/dlls/xinput1_3/main.c
+@@ -53,7 +53,6 @@ WINE_DEFAULT_DEBUG_CHANNEL(xinput);
+ 
+ struct xinput_controller
+ {
+-    XINPUT_CAPABILITIES caps;
+     XINPUT_VIBRATION vibration;
+     HANDLE device;
+     WCHAR device_path[MAX_PATH];
+@@ -198,7 +197,6 @@ static void check_waveform_caps(struct xinput_controller *controller, HANDLE dev
+ static BOOL controller_check_caps(struct xinput_controller *controller, HANDLE device, PHIDP_PREPARSED_DATA preparsed)
+ {
+     USHORT caps_count = 0, waveform_caps_count = 0;
+-    XINPUT_CAPABILITIES *caps = &controller->caps;
+     HIDP_LINK_COLLECTION_NODE *collections;
+     HIDP_VALUE_CAPS waveform_caps[8];
+     HIDP_BUTTON_CAPS *button_caps;
+@@ -207,9 +205,6 @@ static BOOL controller_check_caps(struct xinput_controller *controller, HANDLE d
+     int i, u, button_count = 0;
+     NTSTATUS status;
+ 
+-    /* Count buttons */
+-    memset(caps, 0, sizeof(XINPUT_CAPABILITIES));
+-
+     if (!(button_caps = malloc(sizeof(*button_caps) * controller->hid.caps.NumberInputButtonCaps))) return FALSE;
+     status = HidP_GetButtonCaps(HidP_Input, button_caps, &controller->hid.caps.NumberInputButtonCaps, preparsed);
+     if (status != HIDP_STATUS_SUCCESS) WARN("HidP_GetButtonCaps returned %#lx\n", status);
+@@ -225,7 +220,6 @@ static BOOL controller_check_caps(struct xinput_controller *controller, HANDLE d
+     free(button_caps);
+     if (button_count < 11)
+         WARN("Too few buttons, continuing anyway\n");
+-    caps->Gamepad.wButtons = 0xffff;
+ 
+     if (!(value_caps = malloc(sizeof(*value_caps) * controller->hid.caps.NumberInputValueCaps))) return FALSE;
+     status = HidP_GetValueCaps(HidP_Input, value_caps, &controller->hid.caps.NumberInputValueCaps, preparsed);
+@@ -240,20 +234,11 @@ static BOOL controller_check_caps(struct xinput_controller *controller, HANDLE d
+     free(value_caps);
+ 
+     if (!controller->hid.lt_caps.UsagePage) WARN("Missing axis LeftTrigger\n");
+-    else caps->Gamepad.bLeftTrigger = (1u << (sizeof(caps->Gamepad.bLeftTrigger) + 1)) - 1;
+     if (!controller->hid.rt_caps.UsagePage) WARN("Missing axis RightTrigger\n");
+-    else caps->Gamepad.bRightTrigger = (1u << (sizeof(caps->Gamepad.bRightTrigger) + 1)) - 1;
+     if (!controller->hid.lx_caps.UsagePage) WARN("Missing axis ThumbLX\n");
+-    else caps->Gamepad.sThumbLX = (1u << (sizeof(caps->Gamepad.sThumbLX) + 1)) - 1;
+     if (!controller->hid.ly_caps.UsagePage) WARN("Missing axis ThumbLY\n");
+-    else caps->Gamepad.sThumbLY = (1u << (sizeof(caps->Gamepad.sThumbLY) + 1)) - 1;
+     if (!controller->hid.rx_caps.UsagePage) WARN("Missing axis ThumbRX\n");
+-    else caps->Gamepad.sThumbRX = (1u << (sizeof(caps->Gamepad.sThumbRX) + 1)) - 1;
+     if (!controller->hid.ry_caps.UsagePage) WARN("Missing axis ThumbRY\n");
+-    else caps->Gamepad.sThumbRY = (1u << (sizeof(caps->Gamepad.sThumbRY) + 1)) - 1;
+-
+-    caps->Type = XINPUT_DEVTYPE_GAMEPAD;
+-    caps->SubType = XINPUT_DEVSUBTYPE_GAMEPAD;
+ 
+     collections_count = controller->hid.caps.NumberLinkCollectionNodes;
+     if (!(collections = malloc(sizeof(*collections) * controller->hid.caps.NumberLinkCollectionNodes))) return FALSE;
+@@ -273,14 +258,6 @@ static BOOL controller_check_caps(struct xinput_controller *controller, HANDLE d
+     for (i = 0; i < waveform_caps_count; ++i) check_waveform_caps(controller, device, preparsed, collections, waveform_caps + i);
+     free(collections);
+ 
+-    if (controller->hid.haptics_rumble_caps.UsagePage ||
+-        controller->hid.haptics_buzz_caps.UsagePage)
+-    {
+-        caps->Flags |= XINPUT_CAPS_FFB_SUPPORTED;
+-        caps->Vibration.wLeftMotorSpeed = 255;
+-        caps->Vibration.wRightMotorSpeed = 255;
+-    }
+-
+     return TRUE;
+ }
+ 
+@@ -294,7 +271,7 @@ static DWORD HID_set_state(struct xinput_controller *controller, XINPUT_VIBRATIO
+     NTSTATUS status;
+     BYTE report_id;
+ 
+-    if (!(controller->caps.Flags & XINPUT_CAPS_FFB_SUPPORTED)) return ERROR_SUCCESS;
++    if (!controller->hid.haptics_rumble_caps.UsagePage && !controller->hid.haptics_buzz_caps.UsagePage) return ERROR_SUCCESS;
+ 
+     update_rumble = (controller->vibration.wLeftMotorSpeed != state->wLeftMotorSpeed);
+     controller->vibration.wLeftMotorSpeed = state->wLeftMotorSpeed;
+@@ -335,7 +312,7 @@ static BOOL controller_enable(struct xinput_controller *controller)
+     BOOL ret;
+ 
+     if (controller->enabled) return TRUE;
+-    if (controller->caps.Flags & XINPUT_CAPS_FFB_SUPPORTED) HID_set_state(controller, &state);
++    HID_set_state(controller, &state);
+ 
+     memset(&controller->hid.read_ovl, 0, sizeof(controller->hid.read_ovl));
+     controller->hid.read_ovl.hEvent = controller->read_event;
+@@ -353,7 +330,7 @@ static void controller_disable(struct xinput_controller *controller)
+     XINPUT_VIBRATION state = {0};
+ 
+     if (!controller->enabled) return;
+-    if (controller->caps.Flags & XINPUT_CAPS_FFB_SUPPORTED) HID_set_state(controller, &state);
++    HID_set_state(controller, &state);
+     controller->enabled = FALSE;
+ 
+     if (CancelIoEx(controller->device, &controller->hid.read_ovl))
+@@ -1187,6 +1164,10 @@ DWORD WINAPI DECLSPEC_HOTPATCH XInputGetBatteryInformation(DWORD index, BYTE typ
+ 
+ DWORD WINAPI DECLSPEC_HOTPATCH XInputGetCapabilitiesEx(DWORD unk, DWORD index, DWORD flags, XINPUT_CAPABILITIES_EX *caps)
+ {
++    static const UINT XINPUT_BUTTONS_ALL = XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_DPAD_RIGHT
++                                         | XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB
++                                         | XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER
++                                         | XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y;
+     HIDD_ATTRIBUTES attr;
+     DWORD ret = ERROR_SUCCESS;
+ 
+@@ -1200,13 +1181,30 @@ DWORD WINAPI DECLSPEC_HOTPATCH XInputGetCapabilitiesEx(DWORD unk, DWORD index, D
+     if (!controllers[index].device) update_controller_list();
+     if (!controllers[index].device)
+         ret = ERROR_DEVICE_NOT_CONNECTED;
+-    else if (flags & XINPUT_FLAG_GAMEPAD && controllers[index].caps.SubType != XINPUT_DEVSUBTYPE_GAMEPAD)
+-        ret = ERROR_DEVICE_NOT_CONNECTED;
+     else if (!HidD_GetAttributes(controllers[index].device, &attr))
+         ret = ERROR_DEVICE_NOT_CONNECTED;
+     else
+     {
+-        caps->Capabilities = controllers[index].caps;
++        memset(caps, 0, sizeof(*caps));
++
++#if XINPUT_VER >= 4
++        caps->Capabilities.Type = XINPUT_DEVTYPE_GAMEPAD;
++        caps->Capabilities.Flags |= XINPUT_CAPS_PMD_SUPPORTED;
++#endif
++#if XINPUT_VER >= 3
++        caps->Capabilities.Flags |= XINPUT_CAPS_VOICE_SUPPORTED;
++#endif
++        caps->Capabilities.SubType = XINPUT_DEVSUBTYPE_GAMEPAD;
++        caps->Capabilities.Gamepad.wButtons = XINPUT_BUTTONS_ALL;
++        caps->Capabilities.Gamepad.bLeftTrigger = 0xff;
++        caps->Capabilities.Gamepad.bRightTrigger = 0xff;
++        caps->Capabilities.Gamepad.sThumbLX = ~0x3f;
++        caps->Capabilities.Gamepad.sThumbLY = ~0x3f;
++        caps->Capabilities.Gamepad.sThumbRX = ~0x3f;
++        caps->Capabilities.Gamepad.sThumbRY = ~0x3f;
++        caps->Capabilities.Vibration.wLeftMotorSpeed = 0xff;
++        caps->Capabilities.Vibration.wRightMotorSpeed = 0xff;
++
+         caps->VendorId = attr.VendorID;
+         caps->ProductId = attr.ProductID;
+         caps->VersionNumber = attr.VersionNumber;
+diff --git a/dlls/xinput1_4/Makefile.in b/dlls/xinput1_4/Makefile.in
+index 3d369d445b9..568996576e5 100644
+--- a/dlls/xinput1_4/Makefile.in
++++ b/dlls/xinput1_4/Makefile.in
+@@ -1,3 +1,4 @@
++EXTRADEFS = -DXINPUT_VER=4
+ MODULE    = xinput1_4.dll
+ IMPORTS   = hid setupapi advapi32 user32
+ PARENTSRC = ../xinput1_3
+diff --git a/dlls/xinput9_1_0/main.c b/dlls/xinput9_1_0/main.c
+index 8c0259d1c60..dc3c54e6498 100644
+--- a/dlls/xinput9_1_0/main.c
++++ b/dlls/xinput9_1_0/main.c
+@@ -70,12 +70,27 @@ static BOOL WINAPI init_xinput1_4_funcs(INIT_ONCE *once, void *param, void **con
+     return TRUE;
+ }
+ 
+-DWORD WINAPI DECLSPEC_HOTPATCH XInputGetCapabilities(DWORD index, DWORD flags, XINPUT_CAPABILITIES *capabilities)
++DWORD WINAPI DECLSPEC_HOTPATCH XInputGetCapabilities(DWORD index, DWORD flags, XINPUT_CAPABILITIES *caps)
+ {
++    DWORD ret;
++
+     InitOnceExecuteOnce(&init_xinput1_4_once, init_xinput1_4_funcs, NULL, NULL);
+ 
+     if (!pXInputGetCapabilities) return ERROR_DEVICE_NOT_CONNECTED;
+-    return pXInputGetCapabilities(index, flags, capabilities);
++    if (!(ret = pXInputGetCapabilities(index, flags, caps)))
++    {
++        caps->Flags = XINPUT_CAPS_VOICE_SUPPORTED;
++        caps->Gamepad.bLeftTrigger = !!caps->Gamepad.bLeftTrigger;
++        caps->Gamepad.bRightTrigger = !!caps->Gamepad.bRightTrigger;
++        caps->Gamepad.sThumbLX = !!caps->Gamepad.sThumbLX;
++        caps->Gamepad.sThumbLY = !!caps->Gamepad.sThumbLY;
++        caps->Gamepad.sThumbRX = !!caps->Gamepad.sThumbRX;
++        caps->Gamepad.sThumbRY = !!caps->Gamepad.sThumbRY;
++        caps->Vibration.wLeftMotorSpeed = !!caps->Vibration.wLeftMotorSpeed;
++        caps->Vibration.wRightMotorSpeed = !!caps->Vibration.wRightMotorSpeed;
++    }
++
++    return ret;
+ }
+ 
+ DWORD WINAPI DECLSPEC_HOTPATCH XInputGetDSoundAudioDeviceGuids(DWORD index, GUID *render_guid, GUID *capture_guid)
+diff --git a/include/ntuser.h b/include/ntuser.h
+index 85cbf2b9716..173f4510073 100644
+--- a/include/ntuser.h
++++ b/include/ntuser.h
+@@ -644,6 +644,8 @@ enum wine_internal_message
+     WM_WINE_SWAPCHAIN_DESTROY,
+     WM_WINE_SWAPCHAIN_INVALIDATE,
+     WM_WINE_SETPIXELFORMAT,
++    WM_WINE_GETSCROLLBARINFO,
++    WM_WINE_GETSCROLLINFO,
+     WM_WINE_FIRST_DRIVER_MSG = 0x80001000,  /* range of messages reserved for the USER driver */
+     WM_WINE_CLIPCURSOR = 0x80001ff0, /* internal driver notification messages */
+     WM_WINE_SETCURSOR,
+@@ -904,6 +906,7 @@ W32KAPI HMENU   WINAPI NtUserGetSystemMenu( HWND hwnd, BOOL revert );
+ W32KAPI HDESK   WINAPI NtUserGetThreadDesktop( DWORD thread );
+ W32KAPI ULONG_PTR WINAPI NtUserGetThreadState( USERTHREADSTATECLASS cls );
+ W32KAPI BOOL    WINAPI NtUserGetTitleBarInfo( HWND hwnd, TITLEBARINFO *info );
++W32KAPI BOOL    WINAPI NtUserGetTouchInputInfo( HTOUCHINPUT handle, UINT count, TOUCHINPUT *ptr, int size );
+ W32KAPI INT     WINAPI NtUserGetUpdateRgn( HWND hwnd, HRGN hrgn, BOOL erase );
+ W32KAPI BOOL    WINAPI NtUserGetUpdatedClipboardFormats( UINT *formats, UINT size, UINT *out_size );
+ W32KAPI BOOL    WINAPI NtUserGetUpdateRect( HWND hwnd, RECT *rect, BOOL erase );
+@@ -925,6 +928,7 @@ W32KAPI BOOL    WINAPI NtUserIsClipboardFormatAvailable( UINT format );
+ W32KAPI BOOL    WINAPI NtUserIsMouseInPointerEnabled(void);
+ W32KAPI BOOL    WINAPI NtUserInvalidateRect( HWND hwnd, const RECT *rect, BOOL erase );
+ W32KAPI BOOL    WINAPI NtUserInvalidateRgn( HWND hwnd, HRGN hrgn, BOOL erase );
++W32KAPI BOOL    WINAPI NtUserIsTouchWindow( HWND hwnd, ULONG *flags );
+ W32KAPI BOOL    WINAPI NtUserKillSystemTimer( HWND hwnd, UINT_PTR id );
+ W32KAPI BOOL    WINAPI NtUserKillTimer( HWND hwnd, UINT_PTR id );
+ W32KAPI BOOL    WINAPI NtUserLockWindowUpdate( HWND hwnd );
+@@ -1127,6 +1131,7 @@ enum
+     NtUserCallOneParam_SetThreadDpiAwarenessContext,
+     NtUserCallOneParam_D3DKMTOpenAdapterFromGdiDisplayName,
+     NtUserCallOneParam_GetAsyncKeyboardState,
++    NtUserCallOneParam_UnregisterTouchWindow,
+     /* temporary exports */
+     NtUserGetDeskPattern,
+ };
+@@ -1215,6 +1220,7 @@ enum
+     NtUserCallTwoParam_GetMonitorInfo,
+     NtUserCallTwoParam_GetSystemMetricsForDpi,
+     NtUserCallTwoParam_MonitorFromRect,
++    NtUserCallTwoParam_RegisterTouchWindow,
+     NtUserCallTwoParam_SetIconParam,
+     NtUserCallTwoParam_SetIMECompositionRect,
+     NtUserCallTwoParam_AdjustWindowRect,
+diff --git a/programs/services/services.c b/programs/services/services.c
+index 127332c57f1..0883a9e7285 100644
+--- a/programs/services/services.c
++++ b/programs/services/services.c
+@@ -1064,15 +1064,24 @@ found:
+ 
+     if (!environment && OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &token))
+     {
+-        WCHAR val[16];
+-        CreateEnvironmentBlock(&environment, token, FALSE);
+-        if (GetEnvironmentVariableW( L"WINEBOOTSTRAPMODE", val, ARRAY_SIZE(val) ))
++        static const WCHAR *preserve[] =
+         {
+-            UNICODE_STRING name = RTL_CONSTANT_STRING(L"WINEBOOTSTRAPMODE");
+-            UNICODE_STRING value;
++            L"WINEBOOTSTRAPMODE",
++            L"PROTON_DISABLE_HIDRAW",
++            L"PROTON_ENABLE_HIDRAW",
++        };
++        WCHAR buffer[1024];
+ 
+-            RtlInitUnicodeString( &value, val );
+-            RtlSetEnvironmentVariable( (WCHAR **)&environment, &name, &value );
++        CreateEnvironmentBlock(&environment, token, FALSE);
++        for (size_t i = 0; i < ARRAY_SIZE(preserve); i++)
++        {
++            if (GetEnvironmentVariableW( preserve[i], buffer, ARRAY_SIZE(buffer) ))
++            {
++                UNICODE_STRING value, name;
++                RtlInitUnicodeString( &name, preserve[i] );
++                RtlInitUnicodeString( &value, buffer );
++                RtlSetEnvironmentVariable( (WCHAR **)&environment, &name, &value );
++            }
+         }
+         CloseHandle(token);
+     }
+diff --git a/server/protocol.def b/server/protocol.def
+index efb1c073646..44559a9b91e 100644
+--- a/server/protocol.def
++++ b/server/protocol.def
+@@ -2502,6 +2502,16 @@ enum message_type
+ #define SEND_HWMSG_RAWINPUT    0x02  /* don't generate WM_INPUT x / y updates */
+ 
+ 
++/* Control generating of mouse events from pointer events. */
++@REQ(track_mouse_from_pointer)
++    user_handle_t   win;        /* window handle */
++    unsigned int    msg;        /* message code */
++    unsigned int    pointer_id; /* pointer id */
++@REPLY
++    int             cursor_pos_updated; /* cursor position updated */
++@END
++
++
+ /* Get a message from the current queue */
+ @REQ(get_message)
+     unsigned int    flags;     /* PM_* flags */
+diff --git a/server/queue.c b/server/queue.c
+index 1d1a446a9ce..f6be6e54326 100644
+--- a/server/queue.c
++++ b/server/queue.c
+@@ -91,7 +91,7 @@ struct message
+     unsigned int           data_size; /* size of message data */
+     unsigned int           unique_id; /* unique id for nested hw message waits */
+     struct message_result *result;    /* result in sender queue */
+-    bool                   mergeable; /* message can be coalesced if eligible for that */
++    int                    mergeable; /* message can be coalesced if eligible for that */
+ };
+ 
+ struct timer
+@@ -112,6 +112,16 @@ struct attachment
+     struct msg_queue *queue_to;
+ };
+ 
++struct pointer_state
++{
++    unsigned int pointer_id;    /* id of pointer currently tracked, ~0u if none */
++    user_handle_t pointer_win;  /* pointer window */
++    int button_msg_sent;        /* mouse button message was already sent */
++    int x;                      /* last seen pointer x coordinate */
++    int y;                      /* last seen pointer y coordinate */
++    int cursor_pos_updated;     /* updated mouse cursor position since last client tracking request */
++};
++
+ struct thread_input
+ {
+     struct object          obj;           /* object header */
+@@ -122,6 +132,7 @@ struct thread_input
+     struct list            attachments;
+     timeout_t              user_time;     /* time of last user input */
+     unsigned char          desktop_keystate[256]; /* desktop keystate when keystate was synced */
++    struct pointer_state   pointer_state;
+     input_shm_t           *shared;        /* thread input in session shared memory */
+ };
+ 
+@@ -196,7 +207,8 @@ static unsigned int last_input_time;
+ static struct cursor_pos cursor_history[64];
+ static unsigned int cursor_history_latest;
+ 
+-static void queue_hardware_message( struct desktop *desktop, struct message *msg, int always_queue );
++static void prepend_cursor_history( int x, int y, unsigned int time, lparam_t info );
++static void queue_hardware_message( struct desktop *desktop, struct message *msg, int always_queue, int skip_history );
+ static void free_message( struct message *msg );
+ static void stop_key_repeat( struct desktop *desktop );
+ 
+@@ -227,6 +239,7 @@ static struct thread_input *create_thread_input( struct desktop *desktop )
+         list_init( &input->attachments );
+         input->user_time = 0;
+         input->shared = NULL;
++        input->pointer_state.pointer_id = ~0u;
+ 
+         memcpy( input->desktop_keystate, (const void *)input->desktop->shared->keystate,
+                 sizeof(input->desktop_keystate) );
+@@ -489,7 +502,7 @@ static void queue_cursor_message( struct desktop *desktop, user_handle_t win, un
+     msg->x = desktop_shm->cursor.x;
+     msg->y = desktop_shm->cursor.y;
+     if (!(msg->win = win) && (input = desktop->foreground_input)) msg->win = input->shared->active;
+-    queue_hardware_message( desktop, msg, 1 );
++    queue_hardware_message( desktop, msg, 1, 0 );
+ }
+ 
+ static struct thread_input *get_desktop_cursor_thread_input( struct desktop *desktop )
+@@ -560,25 +573,38 @@ static void update_desktop_cursor_handle( struct desktop *desktop, struct thread
+     }
+ }
+ 
+-/* set the cursor position and queue the corresponding mouse message */
+-static void set_cursor_pos( struct desktop *desktop, int x, int y )
++static void set_cursor_pos_queue_message( void *private )
+ {
+     static const struct hw_msg_source source = { IMDT_UNAVAILABLE, IMO_SYSTEM };
+-    const struct rawinput_device *device;
++    struct desktop *desktop = private;
+     struct message *msg;
+ 
+-    if ((device = current->process->rawinput_mouse) && (device->flags & RIDEV_NOLEGACY))
+-    {
+-        update_desktop_cursor_pos( desktop, 0, x, y );
+-        return;
+-    }
++    desktop->update_cursor_pos_timeout = NULL;
+ 
+     if (!(msg = alloc_hardware_message( 0xff515700, source, get_tick_count(), 0 ))) return;
+ 
+     msg->msg = WM_MOUSEMOVE;
+-    msg->x   = x;
+-    msg->y   = y;
+-    queue_hardware_message( desktop, msg, 1 );
++    msg->x   = desktop->update_cursor_pos_x;
++    msg->y   = desktop->update_cursor_pos_y;
++    queue_hardware_message( desktop, msg, 1, 1 );
++}
++
++/* set the cursor position and queue the corresponding mouse message */
++static void set_cursor_pos( struct desktop *desktop, int x, int y )
++{
++    const struct rawinput_device *device;
++    static const timeout_t interval = TICKS_PER_SEC / 240;
++
++    update_desktop_cursor_pos( desktop, 0, x, y );
++    if ((device = current->process->rawinput_mouse) && (device->flags & RIDEV_NOLEGACY))
++        return;
++
++    prepend_cursor_history( x, y, get_tick_count(), 0xff515700 );
++    desktop->update_cursor_pos_x = x;
++    desktop->update_cursor_pos_y = y;
++    if (!desktop->update_cursor_pos_timeout)
++        desktop->update_cursor_pos_timeout = add_timeout_user( (current_time / interval + 1) * interval,
++                                                               set_cursor_pos_queue_message, desktop );
+ }
+ 
+ /* sync cursor position after window change */
+@@ -908,6 +934,35 @@ static int merge_unique_message( struct thread_input *input, unsigned int messag
+     return 1;
+ }
+ 
++/* try to merge pointer update message with the last in the list; return 1 if successful */
++static int merge_pointerupdate( struct thread_input *input, const struct message *msg )
++{
++    struct message *prev;
++
++    LIST_FOR_EACH_ENTRY_REV( prev, &input->msg_list, struct message, entry )
++    {
++        if (prev->msg == msg->msg) break;
++        if (prev->msg >= WM_POINTERUPDATE && prev->msg <= WM_POINTERLEAVE) return 0;
++    }
++
++    if (&prev->entry == &input->msg_list) return 0;
++
++    if (prev->result) return 0;
++    if (prev->win != msg->win) return 0;
++    if (prev->type != msg->type) return 0;
++    if (prev->wparam != msg->wparam) return 0;
++    if (prev->lparam != msg->lparam) return 0;
++
++    /* now we can merge it */
++    prev->x       = msg->x;
++    prev->y       = msg->y;
++    prev->time    = msg->time;
++    list_remove( &prev->entry );
++    list_add_tail( &input->msg_list, &prev->entry );
++
++    return 1;
++}
++
+ /* try to merge a message with the messages in the list; return 1 if successful */
+ static int merge_message( struct thread_input *input, const struct message *msg )
+ {
+@@ -915,6 +970,7 @@ static int merge_message( struct thread_input *input, const struct message *msg
+     if (msg->msg == WM_MOUSEMOVE) return merge_mousemove( input, msg );
+     if (msg->msg == WM_WINE_CLIPCURSOR) return merge_unique_message( input, WM_WINE_CLIPCURSOR, msg );
+     if (msg->msg == WM_WINE_SETCURSOR) return merge_unique_message( input, WM_WINE_SETCURSOR, msg );
++    if (msg->msg == WM_POINTERUPDATE) return merge_pointerupdate( input, msg );
+     return 0;
+ }
+ 
+@@ -956,7 +1012,7 @@ static void store_message_result( struct message_result *res, lparam_t result, u
+         if (!error && result)  /* rejected by the hook */
+             free_message( res->hardware_msg );
+         else
+-            queue_hardware_message( res->desktop, res->hardware_msg, 0 );
++            queue_hardware_message( res->desktop, res->hardware_msg, 0, 0 );
+ 
+         res->hardware_msg = NULL;
+     }
+@@ -1835,7 +1891,7 @@ static unsigned int get_rawinput_device_flags( struct process *process, struct m
+ }
+ 
+ /* queue a hardware message into a given thread input */
+-static void queue_hardware_message( struct desktop *desktop, struct message *msg, int always_queue )
++static void queue_hardware_message( struct desktop *desktop, struct message *msg, int always_queue, int skip_history )
+ {
+     desktop_shm_t *desktop_shm = desktop->shared;
+     user_handle_t win;
+@@ -1847,6 +1903,11 @@ static void queue_hardware_message( struct desktop *desktop, struct message *msg
+ 
+     update_desktop_key_state( desktop, msg->msg, msg->wparam );
+     last_input_time = get_tick_count();
++    if (msg->msg == WM_MOUSEMOVE && desktop->update_cursor_pos_timeout)
++    {
++        remove_timeout_user( desktop->update_cursor_pos_timeout );
++        desktop->update_cursor_pos_timeout = NULL;
++    }
+     if (msg->msg != WM_MOUSEMOVE) always_queue = 1;
+ 
+     switch ((msg_bit = get_hardware_msg_bit( msg->msg )))
+@@ -1858,7 +1919,7 @@ static void queue_hardware_message( struct desktop *desktop, struct message *msg
+             msg->lparam &= ~(KF_EXTENDED << 16);
+         break;
+     case QS_MOUSEMOVE:
+-        prepend_cursor_history( msg->x, msg->y, msg->time, msg_data->info );
++        if (!skip_history) prepend_cursor_history( msg->x, msg->y, msg->time, msg_data->info );
+         /* fallthrough */
+     case QS_MOUSEBUTTON:
+         if (update_desktop_cursor_pos( desktop, msg->win, msg->x, msg->y )) always_queue = 1;
+@@ -2149,7 +2210,7 @@ static void queue_rawinput_message( struct desktop *desktop, struct process *pro
+         msg->lparam = raw_msg->rawinput.device;
+     }
+ 
+-    queue_hardware_message( desktop, msg, 1 );
++    queue_hardware_message( desktop, msg, 1, 0 );
+ }
+ 
+ static void dispatch_rawinput_message( struct desktop *desktop, const struct rawinput_message *raw_msg )
+@@ -2290,10 +2351,10 @@ static int queue_mouse_message( struct desktop *desktop, user_handle_t win, cons
+         if (!(flags & ((1 << ARRAY_SIZE( messages )) - 1)))
+         {
+             if (!(wait = send_hook_ll_message( desktop, msg, WH_MOUSE_LL, wparam, sender )))
+-                queue_hardware_message( desktop, msg, 0 );
++                queue_hardware_message( desktop, msg, 0, 0 );
+         }
+         else if (!send_hook_ll_message( desktop, msg, WH_MOUSE_LL, wparam, NULL ))
+-            queue_hardware_message( desktop, msg, 0 );
++            queue_hardware_message( desktop, msg, 0, 0 );
+     }
+     return wait;
+ }
+@@ -2479,7 +2540,7 @@ static int queue_keyboard_message( struct desktop *desktop, user_handle_t win, c
+     msg->lparam = (flags << 16) | lparam | 1u /* repeat count */;
+ 
+     if (!(wait = send_hook_ll_message( desktop, msg, WH_KEYBOARD_LL, lparam | hook_vkey, sender )))
+-        queue_hardware_message( desktop, msg, 1 );
++        queue_hardware_message( desktop, msg, 1, 0 );
+ 
+     return wait;
+ }
+@@ -2492,8 +2553,137 @@ struct pointer
+     user_handle_t win;
+     int primary;
+     union hw_input input;
++    int x;
++    int y;
+ };
+ 
++/* the last pointer that went down: a short tap may be over before the program sees it */
++static struct
++{
++    struct desktop *desktop;
++    unsigned int    id;
++    user_handle_t   win;
++    int             x;
++    int             y;
++} last_pointer_down;
++
++static struct pointer *find_pointer_from_id( struct desktop *desktop, unsigned int id, int create )
++{
++    struct pointer *pointer;
++
++    LIST_FOR_EACH_ENTRY( pointer, &desktop->pointers, struct pointer, entry )
++        if (LOWORD(pointer->input.hw.wparam) == id) return pointer;
++
++    if (!create) return NULL;
++
++    pointer = mem_alloc( sizeof(struct pointer) );
++    pointer->timeout = NULL;
++    pointer->desktop = desktop;
++    pointer->primary = list_empty( &desktop->pointers );
++    pointer->x = 0;
++    pointer->y = 0;
++    list_add_tail( &desktop->pointers, &pointer->entry );
++
++    return pointer;
++}
++
++static void queue_mouse_message_from_pointer( struct desktop *desktop, unsigned int message, int x, int y,
++                                              user_handle_t pointer_win, unsigned int time )
++{
++    const struct hw_msg_source source = { IMDT_TOUCH, IMO_HARDWARE };
++    struct message *msg;
++
++    if (!(msg = alloc_hardware_message( 0xff515700, source, time, 0 ))) return;
++
++    msg->win       = get_user_full_handle( pointer_win );
++    msg->msg       = message;
++    msg->wparam    = 0;
++    msg->lparam    = 0;
++    msg->x         = x;
++    msg->y         = y;
++
++    if (!send_hook_ll_message( desktop, msg, WH_MOUSE_LL, 0, NULL ))
++        queue_hardware_message( desktop, msg, 1, 0 );
++}
++
++static int track_mouse_message_from_pointer( struct thread_input *input, unsigned int pointer_id,
++                                              unsigned int input_message )
++{
++    struct pointer_state *state = &input->pointer_state;
++    struct desktop *desktop = input->desktop;
++    unsigned int time = get_tick_count();
++    const desktop_shm_t *desktop_shm = desktop->shared;
++    struct pointer *pointer;
++    int pointer_moved;
++
++    if (input_message == WM_POINTERUP)
++    {
++        /* hardware pointer might be destroyed at this moment so don't rely on its presence */
++        if (pointer_id != state->pointer_id) return 0;
++        if (!state->button_msg_sent)
++        {
++            queue_mouse_message_from_pointer( desktop, WM_MOUSEMOVE, state->x, state->y, state->pointer_win, time );
++            queue_mouse_message_from_pointer( desktop, WM_LBUTTONDOWN, state->x, state->y, state->pointer_win, time );
++            state->cursor_pos_updated = 1;
++        }
++        else if (state->x != desktop_shm->cursor.x || state->y != desktop_shm->cursor.y)
++        {
++            queue_mouse_message_from_pointer( desktop, WM_MOUSEMOVE, state->x, state->y, state->pointer_win, time );
++            state->cursor_pos_updated = 1;
++        }
++        queue_mouse_message_from_pointer( desktop, WM_LBUTTONUP, state->x, state->y, state->pointer_win, time );
++        state->pointer_id = ~0u;
++        return 1;
++    }
++
++    if (input_message != WM_POINTERDOWN && state->pointer_id != pointer_id) return 0;
++
++    pointer = find_pointer_from_id( desktop, pointer_id, 0 );
++    if (input_message == WM_POINTERDOWN)
++    {
++        /* only the first finger works as the mouse */
++        if (state->pointer_id != pointer_id && list_count( &desktop->pointers ) > !!pointer) return 0;
++        if (last_pointer_down.desktop != desktop || last_pointer_down.id != pointer_id) return 0;
++
++        state->pointer_id = pointer_id;
++        state->pointer_win = last_pointer_down.win;
++        state->x = last_pointer_down.x;
++        state->y = last_pointer_down.y;
++        queue_mouse_message_from_pointer( desktop, WM_MOUSEMOVE, state->x, state->y, state->pointer_win, time );
++        queue_mouse_message_from_pointer( desktop, WM_LBUTTONDOWN, state->x, state->y, state->pointer_win, time );
++        state->button_msg_sent = 1;
++        state->cursor_pos_updated = 1;
++        return 1;
++    }
++    if (!pointer) return 0;
++
++    if (input_message != WM_POINTERUPDATE) return 0;
++    state->pointer_win = pointer->win;
++
++    pointer_moved = state->x != pointer->x || state->y != pointer->y;
++
++    if (pointer_moved)
++    {
++        if (!state->button_msg_sent)
++        {
++            queue_mouse_message_from_pointer( desktop, WM_MOUSEMOVE, state->x, state->y, state->pointer_win, time );
++            /* TODO: emulate right button and double clicks. */
++            queue_mouse_message_from_pointer( desktop, WM_LBUTTONDOWN, state->x, state->y, state->pointer_win, time );
++            state->button_msg_sent = 1;
++            state->cursor_pos_updated = 1;
++        }
++        state->x = pointer->x;
++        state->y = pointer->y;
++    }
++    if (pointer_moved || (state->button_msg_sent
++                          && (state->x != desktop_shm->cursor.x || state->y != desktop_shm->cursor.y)))
++    {
++        queue_mouse_message_from_pointer( desktop, WM_MOUSEMOVE, state->x, state->y, state->pointer_win, time );
++        state->cursor_pos_updated = 1;
++    }
++    return 1;
++}
++
+ static void queue_pointer_message( struct pointer *pointer, int repeated );
+ 
+ static void pointer_message_timeout( void *private )
+@@ -2515,48 +2705,42 @@ static void queue_pointer_message( struct pointer *pointer, int repeated )
+     desktop_shm_t *desktop_shm = desktop->shared;
+     const union hw_input *input = &pointer->input;
+     unsigned int i, wparam = input->hw.wparam;
+-    timeout_t time = get_tick_count();
+-    user_handle_t win = pointer->win;
+     struct rectangle top_rect;
+     struct message *msg;
+-    int x, y;
+ 
+     get_virtual_screen_rect( desktop, &top_rect, 0 );
+-    x = LOWORD(input->hw.lparam) * (top_rect.right - top_rect.left) / 65535;
+-    y = HIWORD(input->hw.lparam) * (top_rect.bottom - top_rect.top) / 65535;
++    pointer->x = top_rect.left + LOWORD(input->hw.lparam) * (top_rect.right - top_rect.left) / 65535;
++    pointer->y = top_rect.top + HIWORD(input->hw.lparam) * (top_rect.bottom - top_rect.top) / 65535;
+ 
+     if (pointer->primary) wparam |= POINTER_MESSAGE_FLAG_PRIMARY << 16;
+ 
++    if (input->hw.msg == WM_POINTERDOWN)
++    {
++        last_pointer_down.desktop = desktop;
++        last_pointer_down.id = LOWORD(wparam);
++        last_pointer_down.win = pointer->win;
++        last_pointer_down.x = pointer->x;
++        last_pointer_down.y = pointer->y;
++    }
++
+     for (i = 0; i < 2 && messages[input->hw.msg - WM_POINTERUPDATE][i]; i++)
+     {
+-        if (!(msg = alloc_hardware_message( 0, source, time, 0 ))) return;
++        if (!(msg = alloc_hardware_message( 0, source, get_tick_count(), 0 ))) return;
+ 
+-        msg->win       = get_user_full_handle( win );
++        msg->win       = get_user_full_handle( pointer->win );
+         msg->msg       = messages[input->hw.msg - WM_POINTERUPDATE][i];
+         msg->wparam    = wparam;
+-        msg->lparam    = MAKELONG(x, y);
++        msg->lparam    = MAKELONG(pointer->x, pointer->y);
+         msg->x         = desktop_shm->cursor.x;
+         msg->y         = desktop_shm->cursor.y;
+ 
+-        queue_hardware_message( desktop, msg, 1 );
++        queue_hardware_message( desktop, msg, 1, 0 );
+     }
+ 
+-    if (!repeated && pointer->primary && (msg = alloc_hardware_message( 0xff515700, source, time, 0 )))
+-    {
+-        unsigned int message = WM_MOUSEMOVE;
+-        if (input->hw.msg == WM_POINTERDOWN) message = WM_LBUTTONDOWN;
+-        else if (input->hw.msg == WM_POINTERUP) message = WM_LBUTTONUP;
+-
+-        msg->win       = get_user_full_handle( win );
+-        msg->msg       = message;
+-        msg->wparam    = 0;
+-        msg->lparam    = 0;
+-        msg->x         = x;
+-        msg->y         = y;
+-
+-        if (!send_hook_ll_message( desktop, msg, WH_MOUSE_LL, 0, NULL ))
+-            queue_hardware_message( desktop, msg, 0 );
+-    }
++    if (desktop->foreground_input
++        && desktop->foreground_input->pointer_state.pointer_id == LOWORD(pointer->input.hw.wparam)
++        && desktop->foreground_input->pointer_state.button_msg_sent)
++        track_mouse_message_from_pointer( desktop->foreground_input, LOWORD(pointer->input.hw.wparam), input->hw.msg );
+ 
+     if (input->hw.msg != WM_POINTERUP)
+     {
+@@ -2571,22 +2755,6 @@ static void queue_pointer_message( struct pointer *pointer, int repeated )
+     }
+ }
+ 
+-static struct pointer *find_pointer_from_id( struct desktop *desktop, unsigned int id )
+-{
+-    struct pointer *pointer;
+-
+-    LIST_FOR_EACH_ENTRY( pointer, &desktop->pointers, struct pointer, entry )
+-        if (LOWORD(pointer->input.hw.wparam) == id) return pointer;
+-
+-    pointer = mem_alloc( sizeof(struct pointer) );
+-    pointer->timeout = NULL;
+-    pointer->desktop = desktop;
+-    pointer->primary = list_empty( &desktop->pointers );
+-    list_add_tail( &desktop->pointers, &pointer->entry );
+-
+-    return pointer;
+-}
+-
+ /* queue a hardware message for a custom type of event */
+ static void queue_custom_hardware_message( struct desktop *desktop, user_handle_t win,
+                                            unsigned int origin, const union hw_input *input )
+@@ -2621,7 +2789,7 @@ static void queue_custom_hardware_message( struct desktop *desktop, user_handle_
+ 
+     if (input->hw.msg == WM_POINTERDOWN || input->hw.msg == WM_POINTERUP || input->hw.msg == WM_POINTERUPDATE)
+     {
+-        pointer = find_pointer_from_id( desktop, LOWORD(input->hw.wparam) );
++        pointer = find_pointer_from_id( desktop, LOWORD(input->hw.wparam), 1 );
+         if (pointer->timeout) remove_timeout_user( pointer->timeout );
+         pointer->input = *input;
+         pointer->win = win;
+@@ -2639,7 +2807,7 @@ static void queue_custom_hardware_message( struct desktop *desktop, user_handle_
+     msg->x         = desktop_shm->cursor.x;
+     msg->y         = desktop_shm->cursor.y;
+ 
+-    queue_hardware_message( desktop, msg, 1 );
++    queue_hardware_message( desktop, msg, 1, 0 );
+ }
+ 
+ /* check message filter for a hardware message */
+@@ -4202,3 +4370,15 @@ DECL_HANDLER(set_keyboard_repeat)
+ 
+     release_object( desktop );
+ }
++
++DECL_HANDLER(track_mouse_from_pointer)
++{
++    struct msg_queue *queue = get_current_queue();
++
++    if (queue && check_queue_input_window( queue, req->win )
++        && track_mouse_message_from_pointer( queue->input, req->pointer_id, req->msg ))
++    {
++        reply->cursor_pos_updated = queue->input->pointer_state.cursor_pos_updated;
++        queue->input->pointer_state.cursor_pos_updated = 0;
++    }
++}
+diff --git a/server/user.h b/server/user.h
+index b0746a1666b..74ef2b0ff51 100644
+--- a/server/user.h
++++ b/server/user.h
+@@ -86,6 +86,9 @@ struct desktop
+     unsigned int         clip_flags;       /* last cursor clip flags */
+     user_handle_t        cursor_win;       /* window that contains the cursor */
+     desktop_shm_t       *shared;           /* desktop session shared memory */
++    struct timeout_user *update_cursor_pos_timeout; /* timeout for queueing WM_MOUSEMOVE for cursor pos change. */
++    int                  update_cursor_pos_x;       /* x of the last cursor pos update */
++    int                  update_cursor_pos_y;       /* y of the last cursor pos update */
+ };
+ 
+ /* user handles functions */
+diff --git a/server/winstation.c b/server/winstation.c
+index e2aad1edeb1..7154c2ca0fb 100644
+--- a/server/winstation.c
++++ b/server/winstation.c
+@@ -277,6 +277,7 @@ static bool desktop_init( struct object *obj, const void *init_data )
+     desktop->taskman_window = NULL;
+     desktop->global_hooks = NULL;
+     desktop->close_timeout = NULL;
++    desktop->update_cursor_pos_timeout = NULL;
+     desktop->foreground_input = NULL;
+     desktop->foreground_pid = 0;
+     desktop->users = 0;
+@@ -372,6 +373,7 @@ static void desktop_destroy( struct object *obj )
+     if (desktop->top_window) free_window_handle( desktop->top_window );
+     if (desktop->msg_window) free_window_handle( desktop->msg_window );
+     if (desktop->global_hooks) release_object( desktop->global_hooks );
++    if (desktop->update_cursor_pos_timeout) remove_timeout_user( desktop->update_cursor_pos_timeout );
+     if (desktop->close_timeout) remove_timeout_user( desktop->close_timeout );
+     if (desktop->key_repeat.timeout) remove_timeout_user( desktop->key_repeat.timeout );
+     release_object( desktop->winstation );

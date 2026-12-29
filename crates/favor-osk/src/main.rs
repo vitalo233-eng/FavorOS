@@ -7,7 +7,10 @@
 
 mod board;
 mod emoji;
+mod glide;
 mod layouts;
+mod typing;
+mod words;
 
 use std::cell::RefCell;
 use std::io::{BufRead, BufReader, Write};
@@ -157,6 +160,7 @@ struct App {
     keyboard: Option<wl_keyboard::WlKeyboard>,
     keys: Keys,
     board: Rc<RefCell<Board>>,
+    settings: favor_config::Watcher,
 }
 
 impl App {
@@ -189,7 +193,12 @@ impl App {
                 self.keys.short = short.to_string();
                 self.show_layout();
             }
+            ["cursor"] => self.board.borrow_mut().cursor_moved(),
             ["field", kind, sentence] => {
+                if self.settings.changed() {
+                    let a = favor_config::Settings::load(&favor_config::favor_root()).accessibility;
+                    self.board.borrow_mut().set_words(a.keyboard_suggestions, a.keyboard_correction, a.keyboard_glide);
+                }
                 let field = match kind {
                     "text" => Field::Text,
                     "number" => Field::Number,
@@ -497,6 +506,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     favor_ui::follow_settings!(ui, Theme);
     let mut comp = Comp { stream: None };
     let board = Board::new(&ui, Box::new(move |line| comp.send(line)));
+    let a = &settings.accessibility;
+    board.borrow_mut().set_words(a.keyboard_suggestions, a.keyboard_correction, a.keyboard_glide);
     ui.show()?;
 
     // Layout changes come from the compositor's event stream.
@@ -533,6 +544,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         keyboard: None,
         keys: Keys::default(),
         board,
+        settings: favor_config::Watcher::new(&favor_config::favor_root()),
     };
 
     let wl_fd = conn.backend().poll_fd().as_raw_fd();

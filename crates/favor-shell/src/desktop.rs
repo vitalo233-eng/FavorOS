@@ -41,10 +41,13 @@ use favor_sysroot::WinSysroot;
 use crate::apps as shell_apps;
 use crate::clock;
 use crate::context_menu::MenuActivation;
+use crate::desktop_folder::{self, OpenFolder, Room};
+use crate::desktop_pages::{Pages, Shrink, MOST_PAGES, PAGE_COLS};
+use crate::desktop_room::{self, Carry, Glide};
 use crate::gl_layer::GlLayer;
 use crate::platform::{init_platform, with_prepared_adapter, LayerWindowAdapter};
 use crate::topbar::{SoftwareFrame, TOP_BAR_HEIGHT};
-use crate::ui::{DesktopItem, DesktopWindow, Greeting, Icons, MenuItem, Theme};
+use crate::ui::{DesktopFrame, DesktopItem, DesktopWindow, FolderProgram, Greeting, Icons, MenuItem, Theme};
 
 /// Default (Medium) desktop icon cell dimensions in logical pixels.
 pub const ICON_CELL_W: f32 = 96.0;
@@ -60,6 +63,8 @@ pub const TRASH_LAYOUT_KEY: &str = "::favor-trash::";
 const LAYOUT_FILE_NAME: &str = ".favor-layout.toml";
 /// Narrower than this the screen is that of a phone.
 const NARROW: f32 = 600.0;
+/// A page of a low screen holds so many icons, if need be smaller ones.
+const PAGE_AT_LEAST: usize = 16;
 const DRAG_THRESHOLD_PX: f32 = 6.0;
 const BAND_THRESHOLD_PX: f32 = 4.0;
 const DOUBLE_CLICK_MAX_MS: u64 = 400;
@@ -533,6 +538,34 @@ pub fn sort_desktop_entries(entries: &mut [DesktopEntry], sort_by: DesktopSort, 
     });
 }
 
+/// The programs in `dir`, in their order; nothing when there is anything else in it.
+fn programs_only(dir: &Path) -> Vec<DesktopEntry> {
+    let Ok(all) = fs::read_dir(dir) else { return Vec::new() };
+    for path in all.flatten().map(|e| e.path()) {
+        if path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) {
+            continue;
+        }
+        if path.extension().is_none_or(|x| x != "desktop") {
+            return Vec::new();
+        }
+    }
+    let mut apps = scan_desktop_dir(dir);
+    if apps.iter().any(|a| !a.is_desktop_file) {
+        return Vec::new();
+    }
+    let order = SavedLayout::load(dir).positions;
+    apps.sort_by_key(|a| order.get(&a.name).map_or(u32::MAX, |c| c.col));
+    apps
+}
+
+fn shortcut_picture(data_dirs: &[PathBuf], sc: &DesktopShortcut) -> Option<Image> {
+    if sc.icon.is_empty() {
+        return None;
+    }
+    let path = if Path::new(&sc.icon).is_absolute() { Some(PathBuf::from(&sc.icon)) } else { shell_apps::find_icon(data_dirs, &sc.icon) };
+    path.and_then(|p| Image::load_from_path(&p).ok())
+}
+
 /// Picks the first unused folder path `base`, `base (2)`, `base (3)`… inside `dir`.
 pub fn unique_folder_path(dir: &Path, base: &str) -> PathBuf {
     let base = if base.trim().is_empty() {
@@ -651,6 +684,48 @@ pub struct GridBounds {
     pub rows_first: bool,
     pub gap_x: f32,
     pub gap_y: f32,
+    pub paged: Option<Paged>,
+    /// Places under the widgets, in the order of the saved ones: no icon lies there.
+    pub blocks: [Option<Block>; MAX_WIDGETS],
+}
+
+/// Most widgets on the desktop.
+pub const MAX_WIDGETS: usize = 24;
+
+/// The places a widget covers: `cell` is the first one, the others go on from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Block {
+    pub cell: GridCell,
+    pub cols: u32,
+    pub rows: u32,
+}
+
+impl Block {
+    pub fn contains(&self, c: GridCell) -> bool {
+        (self.cell.col..self.cell.col + self.cols).contains(&c.col) && (self.cell.row..self.cell.row + self.rows).contains(&c.row)
+    }
+
+    pub fn cells(self) -> impl Iterator<Item = GridCell> {
+        (0..self.rows).flat_map(move |r| (0..self.cols).map(move |c| GridCell { col: self.cell.col + c, row: self.cell.row + r }))
+    }
+}
+
+/// A place over the desktop for a carried icon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DropPlace {
+    Remove = 1,
+    Uninstall = 2,
+}
+
+/// The main monitor has pages (see [`PAGE_COLS`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Paged {
+    pub count: u32,
+    /// The one that is shown.
+    pub shown: u32,
+    pub width: f32,
+    /// The icon area of the pages after the first, which have no greeting.
+    pub area: RectF,
 }
 
 /// Most monitors besides the main one that get desktop icons.
@@ -703,6 +778,8 @@ impl GridBounds {
             rows_first: false,
             gap_x: ICON_GAP_X,
             gap_y: ICON_GAP_Y,
+            paged: None,
+            blocks: [None; MAX_WIDGETS],
         }
     }
 
@@ -737,10 +814,24 @@ impl GridBounds {
     fn area_of(&self, cell: GridCell) -> Option<(RectF, u32)> {
         let screen = cell.col / SCREEN_COL_STRIDE;
         if screen == 0 {
-            return Some((self.area, cell.col));
+            let Some(p) = self.paged else { return Some((self.area, cell.col)) };
+            let page = cell.col / PAGE_COLS;
+            let area = if page == 0 { self.area } else { p.area };
+            let x = area.x + (page as f32 - p.shown as f32) * p.width;
+            return (page < p.count).then_some((RectF { x, ..area }, cell.col % PAGE_COLS));
         }
         let area = (*self.others.get(screen as usize - 1)?)?;
         Some((area, cell.col % SCREEN_COL_STRIDE))
+    }
+
+    /// It lies on the page that is shown.
+    pub fn is_seen(&self, cell: GridCell) -> bool {
+        self.paged.is_none_or(|p| cell.col / PAGE_COLS == p.shown)
+    }
+
+    /// How many icons the first page holds, and each of the others.
+    fn page_holds(&self, area: RectF) -> u32 {
+        self.cols_in(area) * self.rows_in(area)
     }
 
     fn cols_in(&self, area: RectF) -> u32 {
@@ -767,7 +858,7 @@ impl GridBounds {
     pub fn cell_rect(&self, cell: GridCell) -> RectF {
         let step_x = self.cell_w + self.gap_x;
         let step_y = self.cell_h + self.gap_y;
-        let (area, col) = self.area_of(cell).unwrap_or((self.area, cell.col % SCREEN_COL_STRIDE));
+        let (area, col) = self.area_of(cell).unwrap_or((self.area, cell.col % if self.paged.is_some() { PAGE_COLS } else { SCREEN_COL_STRIDE }));
         let x = if self.from_right {
             area.right() - self.cell_w - (col as f32) * step_x
         } else {
@@ -781,8 +872,20 @@ impl GridBounds {
         RectF::new(x, y, self.cell_w, self.cell_h)
     }
 
-    /// True if `cell` lies within the grid bounds and does not overlap the greeting zone.
+    /// True if an icon can lie at `cell`: it is within the grid, beside the greeting and the widgets.
     pub fn is_valid_cell(&self, cell: GridCell) -> bool {
+        self.has_cell(cell) && !self.blocks.iter().flatten().any(|b| b.contains(cell))
+    }
+
+    /// What a widget over these places fills.
+    pub fn block_rect(&self, b: Block) -> RectF {
+        let a = self.cell_rect(b.cell);
+        let z = self.cell_rect(GridCell { col: b.cell.col + b.cols - 1, row: b.cell.row + b.rows - 1 });
+        let (x, y) = (a.x.min(z.x), a.y.min(z.y));
+        RectF::new(x, y, a.right().max(z.right()) - x, a.bottom().max(z.bottom()) - y)
+    }
+
+    fn has_cell(&self, cell: GridCell) -> bool {
         let Some((area, col)) = self.area_of(cell) else {
             return false;
         };
@@ -809,10 +912,10 @@ impl GridBounds {
     /// The main monitor's cells come first, then each other monitor's.
     pub fn valid_cells_in_order(&self) -> Vec<GridCell> {
         let mut out = Vec::new();
-        let areas = std::iter::once(Some(self.area)).chain(self.others.iter().copied());
-        for (screen, area) in areas.enumerate() {
-            let Some(area) = area else { continue };
-            let base = SCREEN_COL_STRIDE * screen as u32;
+        let pages = (0..self.paged.map_or(1, |p| p.count)).map(|p| PAGE_COLS * p);
+        let screens = (1..=MAX_OTHER_SCREENS as u32).map(|s| SCREEN_COL_STRIDE * s);
+        for base in pages.chain(screens) {
+            let Some((area, _)) = self.area_of(GridCell { col: base, row: 0 }) else { continue };
             let (cols, rows) = (self.cols_in(area).min(SCREEN_COL_STRIDE), self.rows_in(area));
             let mut push = |col: u32, row: u32| {
                 let cell = GridCell { col: base + col, row };
@@ -847,7 +950,12 @@ impl GridBounds {
         let target_cx = x + self.cell_w * 0.5;
         let target_cy = y + self.cell_h * 0.5;
         let mut best: Option<(GridCell, f32)> = None;
-        for cell in self.valid_cells_in_order() {
+        let mut cells = self.valid_cells_in_order();
+        // Another page only when the shown one is full.
+        if cells.iter().any(|c| self.is_seen(*c) && !occupied.contains(c)) {
+            cells.retain(|c| self.is_seen(*c));
+        }
+        for cell in cells {
             if occupied.contains(&cell) {
                 continue;
             }
@@ -863,6 +971,10 @@ impl GridBounds {
     }
 }
 
+#[path = "desktop_widgets.rs"]
+mod widgets;
+pub use widgets::{Kind as WidgetKind, Widget};
+
 /// Persisted desktop layout & preferences (`[desktop]` + `[positions]`) in `.favor-layout.toml`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SavedLayout {
@@ -875,6 +987,8 @@ pub struct SavedLayout {
     /// The positions were filled in row by row (else column by column): what their order is when
     /// they are read for another grid.
     pub by_rows: Option<bool>,
+    /// Widgets of the home screen (tablet mode).
+    pub widgets: Vec<Widget>,
 }
 
 impl SavedLayout {
@@ -918,6 +1032,12 @@ impl SavedLayout {
                 out.push_str(&format!("\" = [{}, {}]\n", cell.col, cell.row));
             }
         }
+        if !self.widgets.is_empty() {
+            out.push_str("\n# kind, column, row, columns, rows\n[widgets]\n");
+            for (i, w) in self.widgets.iter().enumerate() {
+                out.push_str(&format!("{i} = \"{}\"\n", w.to_line()));
+            }
+        }
         out
     }
 
@@ -940,6 +1060,10 @@ impl SavedLayout {
                             out.positions.insert(key, GridCell { col, row });
                         }
                     }
+                }
+                "[widgets]" => {
+                    let w = split_toml_kv(trimmed).and_then(|(_, val)| Widget::parse(val.trim_matches('"')));
+                    out.widgets.extend(w);
                 }
                 "[desktop]" => {
                     if let Some((key, val)) = split_toml_kv(trimmed) {
@@ -1056,6 +1180,18 @@ pub fn layout_desktop_icons(
         }
     }
 
+    // The screen was turned and the place is not there: another one on its page.
+    if bounds.paged.is_some() {
+        for (idx, name) in names.iter().enumerate().filter(|(i, _)| assigned[*i].is_none()).collect::<Vec<_>>() {
+            let Some(page) = saved.positions.get(name).map(|c| c.col / PAGE_COLS) else { continue };
+            let free = valid_cells.iter().find(|c| c.col / PAGE_COLS == page && !occupied.contains(*c)).copied();
+            if let Some(cell) = free {
+                occupied.insert(cell);
+                assigned[idx] = Some(cell);
+            }
+        }
+    }
+
     // Pass 2: new entries go to the first free cell after the last placed icon (in grid
     // order), then into any gap from the start.
     let last = valid_cells.iter().rposition(|c| occupied.contains(c)).map_or(0, |i| i + 1);
@@ -1127,7 +1263,7 @@ pub fn packed_positions(names: &[String], saved: &SavedLayout, bounds: &GridBoun
     let by_rows = saved.by_rows.unwrap_or(bounds.rows_first);
     let rank = |c: &GridCell| {
         let (screen, col) = (c.col / SCREEN_COL_STRIDE, c.col % SCREEN_COL_STRIDE);
-        if by_rows { (screen, c.row, col) } else { (screen, col, c.row) }
+        if by_rows { (c.col / PAGE_COLS, c.row, c.col % PAGE_COLS) } else { (screen * (SCREEN_COL_STRIDE / PAGE_COLS), col, c.row) }
     };
     let last = (u32::MAX, u32::MAX, u32::MAX);
     let mut order: Vec<((u32, u32, u32), usize, &String)> =
@@ -1216,6 +1352,10 @@ pub enum DesktopAction {
     OpenTrash,
     /// Two taps or clicks on an empty place.
     TappedTwice,
+    /// The carried icon came over another place.
+    OverPlace,
+    /// A button of the music widget: the program and what it is to do.
+    Player { name: String, command: String },
     /// Open Terminal at Desktop directory.
     OpenTerminal(PathBuf),
     /// Open Wallpaper settings.
@@ -1239,6 +1379,12 @@ pub enum DesktopAction {
         dest: PathBuf,
         sources: Vec<PathBuf>,
     },
+    /// The page of a program in Settings.
+    AppInfo(String),
+    /// The program of this shortcut takes a half of the screen.
+    Split { entry: DesktopEntry, app: String },
+    /// The program is to be taken off the system.
+    Uninstall(String),
     /// Files were left as they are: the person has no rights to them.
     Refused,
 }
@@ -1285,6 +1431,12 @@ pub enum DesktopContextCmd {
     MoveToTrash,
     DeletePermanently,
     Properties,
+    // Menu of a program for a finger. It may lie in a folder, where nothing is selected.
+    ProgramAction(Vec<String>),
+    ProgramOn(PathBuf, String),
+    AppInfo(String),
+    SplitProgram(PathBuf, String),
+    RemoveProgram(PathBuf),
     // Trash menu actions
     OpenTrash,
     EmptyTrash,
@@ -1303,6 +1455,7 @@ pub enum DesktopContextCmd {
     OpenDesktopInFiles,
     OpenTerminalHere,
     ChangeWallpaper,
+    Widgets,
     DesktopSettings,
     Noop,
 }
@@ -1478,9 +1631,20 @@ fn next_char_boundary(s: &str, idx: usize) -> usize {
     s.len()
 }
 
+fn action_of(ctrl: bool, alt: bool) -> DragAction {
+    if ctrl {
+        DragAction::Copy
+    } else if alt {
+        DragAction::Link
+    } else {
+        DragAction::Move
+    }
+}
+
 #[derive(Debug, Clone)]
 enum DragState {
     None,
+    Widget(widgets::Drag),
     PendingIcon {
         idx: usize,
         start_x: f32,
@@ -1928,12 +2092,31 @@ pub struct DesktopLayer {
     confirm_event: Rc<RefCell<Option<bool>>>,
     trash_count: usize,
     icon_appear: HashMap<String, Instant>,
+    /// Tablet mode: the icons make room for the carried one, and those on their way to a place.
+    carry: Carry,
+    /// Folders with nothing but programs: when they changed, and the first of these.
+    app_folders: HashMap<PathBuf, (Option<SystemTime>, Vec<DesktopEntry>)>,
+    folder: Option<OpenFolder>,
+    pages: Pages,
+    widgets: widgets::Widgets,
+    /// A program was carried out of this folder: when it lies, the last one leaves it too.
+    left_folder: Option<PathBuf>,
+    glides: HashMap<String, Glide>,
     initial_scan_done: bool,
     animations_enabled: bool,
     typeahead_buf: String,
     typeahead_last: Option<Instant>,
     drag: DragState,
     last_pointer: (f32, f32),
+    shrink: Shrink,
+    /// The place over the desktop a carried icon is held at.
+    over_target: Option<DropPlace>,
+    /// Icons that fly into it: from where and since when.
+    leaving: HashMap<PathBuf, Glide>,
+    /// The icon a window flies into (its path): its place is empty until the window lands.
+    flying: Option<PathBuf>,
+    /// Without a graphics card nothing is drawn smaller: Slint cannot do it there.
+    shrinks: bool,
     pointer_inside: bool,
     last_click: Option<(usize, Instant, f32, f32)>,
     /// The last click on an empty place.
@@ -2016,6 +2199,7 @@ impl DesktopLayer {
     ) -> Result<Self, String> {
         let component = with_prepared_adapter(adapter.clone(), DesktopWindow::new)
             .map_err(|e| format!("DesktopWindow::new failed: {e}"))?;
+        let shrinks = adapter.gl_layer().is_some();
         let confirm_event = Rc::new(RefCell::new(None));
         {
             let slot = confirm_event.clone();
@@ -2102,12 +2286,24 @@ impl DesktopLayer {
             confirm_event,
             trash_count: 0,
             icon_appear: HashMap::new(),
+            carry: Carry::default(),
+            app_folders: HashMap::new(),
+            folder: None,
+            pages: Pages::default(),
+            widgets: widgets::Widgets::default(),
+            left_folder: None,
+            glides: HashMap::new(),
             initial_scan_done: false,
             animations_enabled: settings.appearance.animations,
             typeahead_buf: String::new(),
             typeahead_last: None,
             drag: DragState::None,
             last_pointer: (0.0, 0.0),
+            shrink: Shrink::default(),
+            over_target: None,
+            leaving: HashMap::new(),
+            flying: None,
+            shrinks,
             pointer_inside: false,
             last_click: None,
             last_empty: None,
@@ -2161,6 +2357,51 @@ impl DesktopLayer {
 
     pub fn entries(&self) -> &[DesktopEntry] {
         &self.entries
+    }
+
+    /// The icon of the program `id` that is seen now: itself, else the folder it lies in
+    /// (`Launcher.getFirstHomeElementForAppClose`). Its picture's place in the desktop's own
+    /// coordinates, and its path when it is not a folder.
+    pub fn icon_of_program(&self, id: &str) -> Option<(RectF, Option<PathBuf>)> {
+        let is = |e: &DesktopEntry| {
+            let stem = e.path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+            let copy = stem.strip_suffix(')').and_then(|s| s.rsplit_once(" (")).map_or(stem, |(s, _)| s);
+            e.is_desktop_file && (stem.eq_ignore_ascii_case(id) || copy.eq_ignore_ascii_case(id))
+        };
+        let alone = self.entries.iter().enumerate().filter(|(_, e)| is(e)).find_map(|(i, e)| Some((self.picture_rect(i)?, Some(e.path.clone()))));
+        alone.or_else(|| {
+            let folder = |e: &DesktopEntry| self.app_folders.get(&e.path).is_some_and(|(_, apps)| apps.iter().any(is));
+            self.entries.iter().enumerate().filter(|(_, e)| folder(e)).find_map(|(i, _)| Some((self.picture_rect(i)?, None)))
+        })
+    }
+
+    /// Where the picture of the icon at `path` is seen, or of the folder it lies in.
+    pub fn icon_at_path(&self, path: &Path) -> Option<RectF> {
+        let i = self.entries.iter().position(|e| e.path == path).or_else(|| self.entries.iter().position(|e| Some(e.path.as_path()) == path.parent()))?;
+        self.picture_rect(i)
+    }
+
+    /// The picture of icon `i`, when it is on the page that is shown.
+    fn picture_rect(&self, i: usize) -> Option<RectF> {
+        let p = self.placed.get(i)?;
+        if self.is_paged() && p.cell.col / PAGE_COLS != self.pages.page {
+            return None;
+        }
+        let m = self.icon_metrics();
+        Some(RectF::new(p.x + (m.cell_w - m.icon) / 2.0, p.y + 7.0, m.icon, m.icon))
+    }
+
+    /// A window flies into the icon at `path`.
+    pub fn set_flying(&mut self, path: Option<&Path>) {
+        if self.flying.as_deref() != path {
+            self.flying = path.map(Path::to_path_buf);
+            self.push_items_to_slint();
+            self.adapter.request_redraw_now();
+        }
+    }
+
+    pub fn flying(&self) -> Option<&Path> {
+        self.flying.as_deref()
     }
 
     pub fn placed(&self) -> &[PlacedIcon] {
@@ -2223,12 +2464,17 @@ impl DesktopLayer {
 
     /// True while the user is actively dragging desktop icons or a rubber-band selection box.
     pub fn is_dragging(&self) -> bool {
-        !matches!(self.drag, DragState::None)
+        !matches!(self.drag, DragState::None) || self.folder.as_ref().is_some_and(|f| f.pressed.is_some() || f.held.is_some())
     }
 
     /// True while dragging desktop icons specifically (not rubber-band).
     pub fn is_dragging_icons(&self) -> bool {
         matches!(self.drag, DragState::DraggingIcons { .. })
+    }
+
+    /// An icon or a widget is under the finger.
+    fn carries(&self) -> bool {
+        self.is_dragging_icons() || self.carried_widget().is_some()
     }
 
     /// Returns the paths currently being dragged, if an icon drag is active.
@@ -2482,8 +2728,8 @@ impl DesktopLayer {
         let user = if user.is_empty() { "User" } else { user };
         let date_str = clock::long_date(&dt, &settings.locale.language);
 
+        let mut changed = self.widgets_clock(settings);
         let g = self.component.global::<Greeting>();
-        let mut changed = false;
         if g.get_part_of_day() != part {
             g.set_part_of_day(part);
             changed = true;
@@ -2536,6 +2782,7 @@ impl DesktopLayer {
         let lift = TOP_BAR_HEIGHT as f32 - self.top_inset;
         b.area.y -= lift;
         b.area.h += lift;
+        let whole = b.area;
         if let Some(g) = greeting.filter(|_| self.home) {
             let down = (g.bottom() - b.area.y).clamp(0.0, (b.area.h - ch).max(0.0));
             b.area.y += down;
@@ -2549,6 +2796,13 @@ impl DesktopLayer {
         if self.touch {
             b.gap_x = 0.0;
         }
+        if self.is_paged() {
+            let area = RectF { x: b.area.x, w: b.area.w, ..whole };
+            b.paged = Some(Paged { count: 1, shown: self.pages.page, width: main.w, area });
+            let count = self.page_count(&b);
+            b.paged = b.paged.map(|p| Paged { count, ..p });
+        }
+        self.seat_widgets(&mut b);
         if !self.all_monitors {
             return b;
         }
@@ -2558,6 +2812,439 @@ impl DesktopLayer {
         let (bottom, left, right) = self.dock_insets;
         let free: Vec<RectF> = self.screen_others.iter().map(|r| RectF::new(r.x + left, r.y, r.w - left - right, r.h - bottom)).collect();
         b.with_other_screens(&free)
+    }
+
+    /// The home screen has pages. With several monitors the icons go on there instead.
+    fn is_paged(&self) -> bool {
+        self.touch && self.home && self.screen_others.is_empty()
+    }
+
+    /// The pages an icon has a place on, by where they were put.
+    fn saved_page(&self, name: &str) -> Option<u32> {
+        self.saved_layout.positions.get(name).filter(|c| c.col < SCREEN_COL_STRIDE).map(|c| c.col / PAGE_COLS)
+    }
+
+    /// As many as the icons need; while one is carried there is an empty one after them.
+    fn page_count(&self, b: &GridBounds) -> u32 {
+        let (first, other) = (b.page_holds(b.area), b.page_holds(b.paged.map_or(b.area, |p| p.area)));
+        let last = self.widget_pages().max().unwrap_or(0);
+        let under = |page: u32| -> u32 {
+            let there = self.widget_pages().zip(self.widgets()).filter(|(p, _)| *p == page);
+            there.map(|(_, w)| w.block.cols * w.block.rows).sum()
+        };
+        let (mut more, mut left) = (0, self.entries.len() as u32);
+        for page in 0..MOST_PAGES {
+            more = page;
+            let room = if page == 0 { first } else { other.max(1) };
+            let room = if page <= last { room.saturating_sub(under(page)) } else { room };
+            left = left.saturating_sub(room);
+            if left == 0 {
+                break;
+            }
+        }
+        let used = self.entries.iter().filter_map(|e| self.saved_page(&e.name)).max().unwrap_or(0).max(more).max(last);
+        let mut count = used.max(self.pages.page) + 1;
+        if let DragState::DraggingIcons { indices, .. } = &self.drag {
+            let stays = |(i, e): (usize, &DesktopEntry)| !indices.contains(&i) && self.saved_page(&e.name) == Some(count - 1);
+            if self.entries.iter().enumerate().any(stays) {
+                count += 1;
+            }
+        }
+        if self.carried_widget().is_some() {
+            let icons = self.entries.iter().any(|e| self.saved_page(&e.name) == Some(count - 1));
+            count += u32::from(icons || self.widget_pages().any(|p| p == count - 1));
+        }
+        count.min(MOST_PAGES)
+    }
+
+    /// There is another page to go to.
+    pub fn has_pages(&self) -> bool {
+        if self.is_folder_open() {
+            return self.folder_pages().is_some();
+        }
+        !self.is_picker_open() && self.is_paged() && self.grid_bounds().paged.is_some_and(|p| p.count > 1)
+    }
+
+    /// The open folder with its room and number of pages, if it has several.
+    fn folder_pages(&self) -> Option<(Room, u32)> {
+        let f = self.folder.as_ref().filter(|f| !f.closing)?;
+        let room = self.folder_room(&f.path)?;
+        Some((room, f.page_count(&room))).filter(|(_, n)| *n > 1)
+    }
+
+    pub fn page(&self) -> u32 {
+        self.pages.page
+    }
+
+    /// The finger took the page at `x`; what was open or being typed there is over.
+    pub fn pan_begin(&mut self, x: f32, time: u32) {
+        if self.rename.is_some() {
+            self.commit_rename();
+        }
+        if let Some(f) = self.folder.as_mut().filter(|f| !f.closing) {
+            f.pressed = None;
+            return f.pages.take(x, time);
+        }
+        self.pages.take(x, time);
+    }
+
+    pub fn pan_to(&mut self, x: f32, time: u32) {
+        if self.is_folder_open() {
+            if let (Some((room, count)), Some(f)) = (self.folder_pages(), self.folder.as_mut()) {
+                f.pages.pull(x, time, room.panel(f.apps.len()).w, count);
+                self.show_folder();
+            }
+            return;
+        }
+        if let Some(p) = self.grid_bounds().paged {
+            self.pages.pull(x, time, p.width, p.count);
+            self.show_pages();
+        }
+    }
+
+    pub fn pan_end(&mut self, time: u32, cancelled: bool) {
+        if self.is_folder_open() {
+            if let (Some((room, count)), Some(f)) = (self.folder_pages(), self.folder.as_mut()) {
+                let w = room.panel(f.apps.len()).w;
+                let to = if cancelled {
+                    f.pages.cancel(w, count).map(|to| (to, desktop_folder::TURNS))
+                } else {
+                    f.pages.let_go(time, w, count)
+                };
+                if let Some((to, takes)) = to {
+                    f.go_to(to, self.animations_enabled.then_some(takes), &room, Instant::now());
+                }
+                self.show_folder();
+            }
+            return;
+        }
+        let Some(p) = self.grid_bounds().paged else { return };
+        let to = if cancelled {
+            self.pages.cancel(p.width, p.count).map(|to| (to, Duration::from_millis(750)))
+        } else {
+            self.pages.let_go(time, p.width, p.count)
+        };
+        if let Some((to, takes)) = to {
+            self.go_to_page(to, takes);
+        }
+    }
+
+    /// Turns to page `to`: what lies on the desktop is counted from the page that is shown.
+    fn go_to_page(&mut self, to: u32, takes: Duration) {
+        let width = self.main_screen().w;
+        let by = (to as f32 - self.pages.page as f32) * width;
+        self.pages.go(to, width, self.animations_enabled.then_some(takes), Instant::now());
+        for p in &mut self.placed {
+            p.x -= by;
+        }
+        for g in self.glides.values_mut() {
+            g.from.0 -= by;
+        }
+        self.widgets_turn(by);
+        self.show_pages();
+        self.push_items_to_slint();
+    }
+
+    /// Home pressed at home (`Workspace.moveToDefaultScreen`).
+    pub fn to_first_page(&mut self) {
+        if self.is_paged() && self.pages.page != 0 {
+            self.go_to_page(0, Duration::from_millis(750));
+        }
+    }
+
+    fn show_pages(&self) {
+        let (paged, x) = (self.grid_bounds().paged, self.pages.x());
+        let c = &self.component;
+        let (count, at, greeting) = paged.map_or((1, 0.0, 0.0), |p| {
+            let shown = p.shown as f32;
+            (p.count, (shown - x / p.width).clamp(0.0, p.count as f32 - 1.0), x - shown * p.width)
+        });
+        c.set_pages(count as i32);
+        c.set_page_at(at);
+        c.set_page_x(x);
+        c.set_greeting_x(greeting);
+        let main = self.main_screen();
+        c.set_dots_y(main.bottom() - self.dock_insets.0 - DESKTOP_MARGIN_Y + 1.0);
+        self.adapter.request_redraw_now();
+    }
+
+    /// An empty page goes (`Workspace.stripEmptyScreens`); the first one stays.
+    fn empty_pages_go(&mut self) {
+        if !self.is_paged() {
+            self.pages = Pages::default();
+            return;
+        }
+        if (self.entries.is_empty() && self.widgets().is_empty()) || !self.initial_scan_done || self.carries() {
+            return;
+        }
+        let mut used: Vec<u32> = self.entries.iter().filter_map(|e| self.saved_page(&e.name)).collect();
+        used.extend(self.placed.iter().map(|p| p.cell.col / PAGE_COLS));
+        used.extend(self.widget_pages());
+        used.push(0);
+        used.sort_unstable();
+        used.dedup();
+        let new = |page: u32| used.partition_point(|u| *u < page) as u32;
+        let last = used.len() as u32 - 1;
+        let (was, now) = (self.pages.page, new(self.pages.page).min(last));
+        let stays = used.contains(&was);
+        if used.last() != Some(&last) {
+            for c in self.saved_layout.positions.values_mut().filter(|c| c.col < SCREEN_COL_STRIDE) {
+                c.col = new(c.col / PAGE_COLS).min(last) * PAGE_COLS + c.col % PAGE_COLS;
+            }
+            for c in self.saved_layout.widgets.iter_mut().map(|w| &mut w.block.cell) {
+                c.col = new(c.col / PAGE_COLS).min(last) * PAGE_COLS + c.col % PAGE_COLS;
+            }
+            let _ = self.saved_layout.save(&self.desktop_path);
+        } else if stays {
+            return;
+        }
+        let width = self.main_screen().w;
+        self.pages.page = now;
+        if !stays {
+            // The shown one is gone: its neighbour comes in from its side.
+            let side = if new(was) > last { -1.0 } else { 1.0 };
+            self.pages.comes_from(side * width, self.animations_enabled, Instant::now());
+        }
+        let names: Vec<String> = self.entries.iter().map(|e| e.name.clone()).collect();
+        self.placed = layout_desktop_icons(&names, &self.saved_layout, &self.grid_bounds());
+    }
+
+    /// One frame of the pages; the carried icon turns them at the sides.
+    fn tick_pages(&mut self, now: Instant) -> bool {
+        if !self.pages.moves() {
+            return false;
+        }
+        if let (Some(dir), Some(p)) = (self.pages.tick(now), self.grid_bounds().paged) {
+            let to = self.pages.page.checked_add_signed(dir).filter(|to| *to < p.count);
+            if let Some(to) = to.filter(|_| self.carries()) {
+                self.others_move(now, |s| s.carry.end(now));
+                self.go_to_page(to, Duration::from_millis(750));
+            }
+        }
+        self.show_pages();
+        if self.carries() {
+            self.push_items_to_slint();
+        }
+        self.pages.moves()
+    }
+
+    /// The point the pages shrink to, and their size now.
+    fn shrunk(&self) -> Option<((f32, f32), f32)> {
+        let p = self.grid_bounds().paged.filter(|_| self.shrink.at() > 0.0)?;
+        let (k, over) = self.shrink.scale(p.width, p.area.h);
+        Some(((self.main_screen().center().0, p.area.y + p.area.h * over), k))
+    }
+
+    /// The point of the desktop at its usual size that is seen at `(x, y)`.
+    pub fn under(&self, x: f32, y: f32) -> (f32, f32) {
+        self.shrunk().map_or((x, y), |((cx, cy), k)| (cx + (x - cx) / k, cy + (y - cy) / k))
+    }
+
+    /// What the places over the desktop do with the carried icons (`DropTargetBar`): files go to the
+    /// trash, a program only leaves the desktop, and one that was installed can go altogether.
+    fn show_targets(&mut self) {
+        let carried = match &self.drag {
+            DragState::DraggingIcons { indices, .. } if self.touch && self.home => indices.clone(),
+            _ => Vec::new(),
+        };
+        let all: Vec<&DesktopEntry> = carried.iter().filter_map(|i| self.entries.get(*i)).collect();
+        let widget = self.carried_widget().is_some();
+        let shown = widget || (!all.is_empty() && !all.iter().any(|e| e.is_trash));
+        let c = &self.component;
+        if shown {
+            let programs = all.iter().all(|e| e.is_desktop_file);
+            c.set_target_remove(if programs { c.get_tr_remove() } else { c.get_tr_move_to_trash() });
+            c.set_target_uninstall(all.len() == 1 && self.uninstallable(all[0]).is_some());
+            let main = self.main_screen();
+            // Between the top bar and the page when it is small.
+            let page = self.grid_bounds().paged.filter(|_| self.shrinks).map_or(0.0, |p| p.area.y);
+            c.set_target_y((page + 4.0).max(main.y + self.top_inset + 4.0));
+        }
+        c.set_targets_shown(shown);
+        self.adapter.request_redraw_now();
+    }
+
+    /// The program behind a shortcut, if the person installed it.
+    fn uninstallable(&self, entry: &DesktopEntry) -> Option<String> {
+        let id = self.program_id(entry).filter(|_| entry.is_desktop_file)?;
+        let dirs = shell_apps::data_dirs(&self.favor_root.join("flatpak"));
+        let text = fs::read_to_string(shell_apps::desktop_file_path(&dirs, &id)?).ok()?;
+        let exec = text.lines().find_map(|l| l.strip_prefix("Exec=")).map(shell_apps::parse_exec)?;
+        crate::overview::removable(&id, &exec).then_some(id)
+    }
+
+    /// Where the places over the desktop are.
+    pub fn target_rect(&self, place: DropPlace) -> Option<RectF> {
+        let c = &self.component;
+        if !c.get_targets_shown() || (place == DropPlace::Uninstall && !c.get_target_uninstall()) {
+            return None;
+        }
+        let (x, w) = match place {
+            DropPlace::Remove => (c.get_remove_x(), c.get_remove_w()),
+            DropPlace::Uninstall => (c.get_uninstall_x(), c.get_uninstall_w()),
+        };
+        Some(RectF::new(x, c.get_target_y(), w, c.get_target_h()))
+    }
+
+    fn target_at(&self, x: f32, y: f32) -> Option<DropPlace> {
+        // `drop_target_drag_padding`
+        const BELOW: f32 = 14.0;
+        [DropPlace::Remove, DropPlace::Uninstall].into_iter().find(|p| {
+            self.target_rect(*p).is_some_and(|r| RectF { h: r.h + BELOW, ..r }.contains(x, y))
+        })
+    }
+
+    /// The carried icon is at `(x, y)` of the screen; true if a place there will take it.
+    fn over_targets(&mut self, x: f32, y: f32) -> bool {
+        let at = self.target_at(x, y);
+        if at != self.over_target {
+            self.over_target = at;
+            self.component.set_target_at(at.map_or(0, |p| p as i32));
+            if at.is_some() {
+                let now = Instant::now();
+                self.others_move(now, |s| {
+                    s.carry.over(None, false, now);
+                });
+                self.carry.frame_at(None, now);
+                self.pages.held_at(0, now);
+                self.actions.borrow_mut().push(DesktopAction::OverPlace);
+            }
+        }
+        at.is_some()
+    }
+
+    /// Let go over a place that takes it away.
+    fn drop_on_target(&mut self, place: DropPlace, indices: &[usize], origins: &[(f32, f32)], d: (f32, f32)) {
+        let now = Instant::now();
+        self.over_target = None;
+        self.forget_removed_widget();
+        self.carry_ends();
+        clear_drag_handoff();
+        self.selected.clear();
+        match place {
+            DropPlace::Remove => {
+                let mut paths = Vec::new();
+                for (i, (ox, oy)) in indices.iter().zip(origins) {
+                    let Some(e) = self.entries.get(*i).filter(|e| !e.is_trash) else { continue };
+                    paths.push(e.path.clone());
+                    if self.animations_enabled {
+                        // `DRAG_VIEW_DROP_DURATION`
+                        let takes = Duration::from_millis(285);
+                        self.leaving.insert(e.path.clone(), Glide { from: (ox + d.0, oy + d.1), since: now, takes, drop: true });
+                    }
+                }
+                self.trash_paths(paths);
+            }
+            // The shortcut goes with the program, if the person says yes.
+            DropPlace::Uninstall => {
+                let id = indices.first().and_then(|i| self.entries.get(*i)).and_then(|e| self.uninstallable(e));
+                self.actions.borrow_mut().extend(id.map(DesktopAction::Uninstall));
+            }
+        }
+        self.push_items_to_slint();
+        self.adapter.request_redraw_now();
+    }
+
+    /// Icons on their way out; one that could not be taken away is seen again.
+    fn tick_leaving(&mut self, now: Instant) -> bool {
+        if self.leaving.is_empty() {
+            return false;
+        }
+        let there = &self.entries;
+        let busy = self.bg_in_flight > 0;
+        self.leaving.retain(|p, g| (busy || !g.is_over(now)) && there.iter().any(|e| e.path == *p));
+        self.push_items_to_slint();
+        self.adapter.request_redraw_now();
+        !self.leaving.is_empty()
+    }
+
+    /// Says that it was removed and offers to bring it back (`Snackbar`).
+    fn show_snack(&mut self) {
+        let main = self.main_screen();
+        self.component.set_snack_bottom(main.bottom() - self.dock_insets.0 - 30.0);
+        self.component.set_snack_shown(true);
+        self.adapter.request_redraw_now();
+    }
+
+    fn snack_gone(&mut self) {
+        if self.component.get_snack_shown() {
+            self.component.set_snack_shown(false);
+            self.adapter.request_redraw_now();
+        }
+    }
+
+    /// Where it says what was removed, and where in it the way back is.
+    pub fn snack_rects(&self) -> Option<(RectF, RectF)> {
+        let c = &self.component;
+        c.get_snack_shown().then(|| {
+            let all = RectF::new(c.get_snack_x(), c.get_snack_y(), c.get_snack_w(), c.get_snack_h());
+            let w = c.get_undo_w();
+            (all, RectF::new(all.right() - w, all.y, w, all.h))
+        })
+    }
+
+    /// A press on it; true if it goes no further.
+    fn snack_pressed(&mut self, x: f32, y: f32) -> bool {
+        let Some((all, undo)) = self.snack_rects().filter(|(all, _)| all.contains(x, y)) else { return false };
+        if undo.contains(x, y) {
+            self.snack_gone();
+            if !self.widget_comes_back() {
+                self.undo();
+            }
+        }
+        all.contains(x, y)
+    }
+
+    /// For tests, that have no graphics card.
+    pub fn set_shrinks(&mut self, shrinks: bool) {
+        self.shrinks = shrinks;
+    }
+
+    /// The pages get smaller while an icon is carried; it stays under the finger.
+    fn tick_shrink(&mut self, now: Instant) -> bool {
+        let small = self.shrinks && self.is_paged() && self.carries();
+        if !self.shrink.tick(small, self.animations_enabled, now) {
+            return false;
+        }
+        let ((cx, cy), k) = self.shrunk().unwrap_or_default();
+        let c = &self.component;
+        c.set_page_scale(if k > 0.0 { k } else { 1.0 });
+        c.set_page_shrink(self.shrink.at());
+        c.set_pivot_x(cx);
+        c.set_pivot_y(cy);
+        if let Some(p) = self.grid_bounds().paged {
+            c.set_panel_x(p.area.x);
+            c.set_panel_y(p.area.y);
+            c.set_panel_w(p.area.w);
+            c.set_panel_h(p.area.h);
+            c.set_page_w(p.width);
+        }
+        let (x, y) = self.under(self.last_pointer.0, self.last_pointer.1);
+        if let DragState::DraggingIcons { start_x, start_y, dx, dy, .. } = &mut self.drag {
+            (*dx, *dy) = (x - *start_x, y - *start_y);
+        }
+        if let DragState::Widget(widgets::Drag::Carry(c)) = &mut self.drag {
+            c.d = (x - c.start.0, y - c.start.1);
+        }
+        self.push_items_to_slint();
+        self.adapter.request_redraw_now();
+        self.shrink.moves()
+    }
+
+    /// An icon is carried at `x`: at a side the next page comes.
+    fn carried_at_side(&mut self, x: f32) {
+        let main = self.main_screen();
+        let side = (main.w * 0.06).max(24.0);
+        let dir = if !self.is_paged() || self.pages.is_turning() {
+            0
+        } else if x < main.x + side {
+            -1
+        } else if x > main.right() - side {
+            1
+        } else {
+            0
+        };
+        self.pages.held_at(dir, Instant::now());
     }
 
     /// The sizes of the cells now: by the mode, the settings and, for a finger, the screen.
@@ -2572,7 +3259,8 @@ impl DesktopLayer {
         let mut m = IconMetrics::new(size, true, elements, text).across(width);
         for k in [0.9, 0.8, 0.7, 0.6] {
             let grid = self.grid_for(m);
-            if (grid.cols() * grid.rows()) as usize >= self.entries.len() {
+            let all = if self.is_paged() { self.entries.len().min(PAGE_AT_LEAST) } else { self.entries.len() };
+            if (grid.cols() * grid.rows()) as usize >= all {
                 break;
             }
             m = IconMetrics::new(size, true, elements * k, 1.0 + (text - 1.0) * k).across(width);
@@ -2600,6 +3288,7 @@ impl DesktopLayer {
         if self.touch != theme.touch || self.sizes != sizes {
             self.touch = theme.touch;
             self.sizes = sizes;
+            self.find_app_folders();
             self.recompute_layout();
         }
     }
@@ -2714,6 +3403,7 @@ impl DesktopLayer {
 
         // Queue async thumbnails for eligible files & resolve `.desktop` app icons.
         self.queue_missing_thumbnails();
+        self.find_app_folders();
         self.recompute_layout();
         self.adapter.request_redraw_now();
     }
@@ -2746,18 +3436,8 @@ impl DesktopLayer {
                 continue;
             }
             if let Some(sc) = &entry.desktop_shortcut {
-                if !sc.icon.is_empty() {
-                    let icon_path = if Path::new(&sc.icon).is_absolute() {
-                        Some(PathBuf::from(&sc.icon))
-                    } else {
-                        shell_apps::find_icon(&data_dirs, &sc.icon)
-                    };
-                    if let Some(ip) = icon_path {
-                        if let Ok(img) = Image::load_from_path(&ip) {
-                            self.thumbs.insert(entry.path.clone(), (entry.modified, img));
-                            continue;
-                        }
-                    }
+                if let Some(img) = shortcut_picture(&data_dirs, sc) {
+                    self.thumbs.insert(entry.path.clone(), (entry.modified, img));
                 }
                 continue;
             }
@@ -2776,10 +3456,301 @@ impl DesktopLayer {
         }
     }
 
+    /// Tablet mode: looks which folders are folders of programs, and loads the pictures of these.
+    fn find_app_folders(&mut self) {
+        if !self.touch {
+            self.app_folders.clear();
+            self.folder = None;
+            return;
+        }
+        let dirs: Vec<(PathBuf, Option<SystemTime>)> =
+            self.entries.iter().filter(|e| e.is_dir && !e.is_trash).map(|e| (e.path.clone(), e.modified)).collect();
+        self.app_folders.retain(|p, _| dirs.iter().any(|(d, _)| d == p));
+        let data_dirs = shell_apps::data_dirs(&self.favor_root.join("flatpak"));
+        for (dir, modified) in dirs {
+            if self.app_folders.get(&dir).is_some_and(|(m, _)| *m == modified) {
+                continue;
+            }
+            let apps = programs_only(&dir);
+            for a in &apps {
+                let img = a.desktop_shortcut.as_ref().and_then(|sc| shortcut_picture(&data_dirs, sc)).unwrap_or_default();
+                self.thumbs.insert(a.path.clone(), (a.modified, img));
+            }
+            self.app_folders.insert(dir, (modified, apps));
+        }
+        // The open one shows what is in it now.
+        let room = self.folder.as_ref().and_then(|f| self.folder_room(&f.path));
+        if let Some(f) = self.folder.as_mut() {
+            match self.app_folders.get(&f.path).filter(|(_, a)| !a.is_empty()) {
+                Some((_, apps)) if !f.closing => f.set_apps(apps.clone(), room),
+                Some(_) => {}
+                None => self.folder = None,
+            }
+        }
+    }
+
+    /// The place of the icon of `folder` and the room it opens in.
+    fn folder_room(&self, folder: &Path) -> Option<Room> {
+        let i = self.entries.iter().position(|e| e.path == folder)?;
+        let p = self.placed.get(i)?;
+        let m = self.icon_metrics();
+        let top = desktop_folder::ICON_TOP;
+        let icon = RectF::new(p.x + (m.cell_w - m.icon) / 2.0, p.y + top, m.icon, m.icon);
+        let screen = self.main_screen();
+        let edge = self.margin_x();
+        let (bottom, left, right) = self.dock_insets;
+        let up = self.top_inset + edge;
+        let area = RectF::new(
+            screen.x + left + edge,
+            screen.y + up,
+            screen.w - left - right - 2.0 * edge,
+            screen.h - up - bottom - edge,
+        );
+        Some(Room { icon, area, cell: (m.cell_w, m.cell_h) })
+    }
+
+    /// Opens the folder of programs in its place. False: it is another folder, or too full.
+    fn open_folder(&mut self, entry: &DesktopEntry) -> bool {
+        let apps = self.app_folders.get(&entry.path).map(|(_, a)| a.clone()).unwrap_or_default();
+        if !self.touch || apps.is_empty() || self.folder_room(&entry.path).is_none() {
+            return false;
+        }
+        self.selected.clear();
+        self.folder = Some(OpenFolder::new(entry.path.clone(), entry.label().to_string(), apps, Instant::now()));
+        self.show_folder();
+        true
+    }
+
+    pub fn is_folder_open(&self) -> bool {
+        self.folder.as_ref().is_some_and(|f| !f.closing)
+    }
+
+    /// The page of the open folder.
+    pub fn folder_page(&self) -> Option<u32> {
+        self.folder.as_ref().filter(|f| !f.closing).map(|f| f.pages.page)
+    }
+
+    pub fn close_folder(&mut self) {
+        if let Some(f) = self.folder.as_mut() {
+            f.close(Instant::now());
+            if !self.animations_enabled {
+                self.folder = None;
+            }
+            self.show_folder();
+        }
+    }
+
+    /// Draws the folder as it is now.
+    fn show_folder(&mut self) {
+        let now = Instant::now();
+        if let Some((f, room)) = self.folder.as_ref().and_then(|f| Some((f, self.folder_room(&f.path)?))) {
+            let size = self.icon_metrics().icon;
+            // Without animations it is open at once.
+            let now = if self.animations_enabled { now } else { now + Duration::from_secs(1) };
+            let ((panel, round), k) = (f.shape(&room, now), f.open(now));
+            let c = &self.component;
+            c.set_folder_x(panel.x);
+            c.set_folder_y(panel.y);
+            c.set_folder_w(panel.w);
+            c.set_folder_h(panel.h);
+            c.set_folder_round(round);
+            c.set_folder_open(k);
+            c.set_folder_name(SharedString::from(f.name.as_str()));
+            let mut programs: Vec<FolderProgram> = Vec::with_capacity(f.apps.len());
+            let mut held = None;
+            c.set_folder_pages(f.page_count(&room) as i32);
+            c.set_folder_page_at(f.page_at(&room));
+            for (i, a) in f.apps.iter().enumerate() {
+                if !f.is_near(i, &room) && f.held.is_none_or(|h| h.index != i) {
+                    continue;
+                }
+                let r = f.picture(i, &room, size, now);
+                let is_held = f.held.is_some_and(|h| h.index == i);
+                let p = FolderProgram {
+                    name: a.label().into(),
+                    icon: self.thumbs.get(&a.path).map(|(_, i)| i.clone()).unwrap_or_default(),
+                    x: r.x,
+                    y: r.y,
+                    size: r.w,
+                    alpha: if i < 4 { 1.0 } else { ((k - 0.28) / 0.48).clamp(0.0, 1.0) },
+                    held: is_held,
+                };
+                if is_held { held = Some(p) } else { programs.push(p) }
+            }
+            programs.extend(held);
+            c.set_folder_programs(ModelRc::new(VecModel::from(programs)));
+            c.set_folder_shown(true);
+        } else {
+            self.component.set_folder_shown(false);
+        }
+        self.push_items_to_slint();
+        self.adapter.request_redraw_now();
+    }
+
+    /// The finger on the open folder. True: it is the folder's.
+    fn folder_motion(&mut self, x: f32, y: f32) -> bool {
+        let now = Instant::now();
+        let Some(room) = self.folder.as_ref().filter(|f| !f.closing).and_then(|f| self.folder_room(&f.path)) else { return false };
+        let Some(f) = self.folder.as_mut() else { return false };
+        if let (Some((desktop_folder::On::Program(i), sx, sy)), None) = (f.pressed, f.held) {
+            if (x - sx).hypot(y - sy) >= DRAG_THRESHOLD_PX {
+                f.take(i, &room, sx, sy);
+            }
+        }
+        if f.held.is_some() {
+            f.carry(&room, x, y, now);
+            self.show_folder();
+        }
+        true
+    }
+
+    fn folder_button(&mut self, pressed: bool, left: bool) -> bool {
+        use desktop_folder::On;
+        let (x, y) = self.last_pointer;
+        let now = Instant::now();
+        let Some(room) = self.folder.as_ref().filter(|f| !f.closing).and_then(|f| self.folder_room(&f.path)) else { return false };
+        let Some(f) = self.folder.as_mut() else { return false };
+        if !left {
+            if pressed && matches!(f.hit(&room, x, y), desktop_folder::On::Program(_)) {
+                f.pressed = None;
+                self.actions.borrow_mut().push(DesktopAction::OpenContextMenu { x, y, on_icon: true });
+            }
+            return true;
+        }
+        if pressed {
+            f.pressed = Some((f.hit(&room, x, y), x, y));
+            return true;
+        }
+        let was = f.pressed.take();
+        if f.held.is_some() {
+            f.put_down(&room, now);
+            if !self.animations_enabled {
+                f.settle();
+            }
+            if std::mem::take(&mut f.changed) {
+                let positions = f.apps.iter().enumerate().map(|(i, a)| (a.name.clone(), GridCell { col: i as u32, row: 0 })).collect();
+                let (path, apps) = (f.path.clone(), f.apps.clone());
+                let _ = SavedLayout { positions, ..SavedLayout::default() }.save(&path);
+                let modified = fs::metadata(&path).and_then(|m| m.modified()).ok();
+                self.app_folders.insert(path, (modified, apps));
+            }
+            self.show_folder();
+            return true;
+        }
+        let hit = f.hit(&room, x, y);
+        match was.map(|(on, ..)| on).filter(|on| *on == hit) {
+            Some(On::Program(i)) => {
+                let app = f.apps.get(i).cloned();
+                self.close_folder();
+                self.actions.borrow_mut().extend(app.map(DesktopAction::Open));
+            }
+            Some(On::Name) => {
+                let path = f.path.clone();
+                self.close_folder();
+                self.start_rename_for_path(&path);
+            }
+            Some(On::Beside) => self.close_folder(),
+            _ => {}
+        }
+        true
+    }
+
+    /// The held program was carried out of the folder: it lies on the desktop from now on, under
+    /// the finger, and the folder closes.
+    fn program_leaves_folder(&mut self) {
+        let Some((f, h)) = self.folder.as_ref().and_then(|f| Some((f, f.held?))) else { return };
+        let Some(path) = f.apps.get(h.index).map(|a| a.path.clone()) else { return };
+        let (dir, at) = (f.path.clone(), f.at);
+        let moved = unpriv::as_person().and_then(|_rights| {
+            if fsops::may_take_away(&path) { fsops::paste(&path, &self.desktop_path, true) } else { Err(io::ErrorKind::PermissionDenied.into()) }
+        });
+        self.close_folder();
+        let Ok(to) = moved else {
+            self.actions.borrow_mut().push(DesktopAction::Refused);
+            return;
+        };
+        self.undo_stack.push(UndoAction::Move { pairs: vec![(path, to.clone())] });
+        self.left_folder = Some(dir);
+        self.refresh_icons();
+        let Some(i) = self.entries.iter().position(|e| e.path == to) else { return };
+        self.icon_appear.remove(&self.entries[i].name);
+        let Some((px, py)) = self.placed.get(i).map(|p| (p.x, p.y)) else { return };
+        self.selected = HashSet::from([i]);
+        publish_drag_handoff(&[to], DragAction::Move);
+        self.drag = DragState::DraggingIcons {
+            indices: vec![i],
+            origins: vec![(px, py)],
+            start_x: px + h.grab.0,
+            start_y: py + h.grab.1,
+            dx: 0.0,
+            dy: 0.0,
+            drop_target: None,
+            drag_action: DragAction::Move,
+        };
+        self.show_targets();
+        self.on_pointer_motion(at.0, at.1);
+    }
+
+    /// One program is no folder: it takes the place of the folder it is alone in
+    /// (`Folder.replaceFolderWithFinalItem`).
+    fn last_program_leaves(&mut self) {
+        let Some(dir) = self.left_folder.take() else { return };
+        let Ok(all) = fs::read_dir(&dir) else { return };
+        let rest: Vec<PathBuf> = all.flatten().map(|e| e.path()).filter(|p| p.file_name().is_none_or(|n| n != LAYOUT_FILE_NAME)).collect();
+        if rest.len() > 1 || rest.iter().any(|p| p.extension().is_none_or(|x| x != "desktop")) {
+            return;
+        }
+        let cell = self.placed.iter().zip(&self.entries).find(|(_, e)| e.path == dir).map(|(p, _)| p.cell);
+        let Ok(rights) = unpriv::as_person() else { return };
+        let mut last = None;
+        if let Some(p) = rest.first() {
+            match fsops::paste(p, &self.desktop_path, true) {
+                Ok(to) => last = to.file_name().map(|n| n.to_string_lossy().into_owned()),
+                Err(_) => return,
+            }
+        }
+        let _ = fs::remove_file(dir.join(LAYOUT_FILE_NAME));
+        let _ = fs::remove_dir(&dir);
+        drop(rights);
+        if let Some(name) = dir.file_name() {
+            self.saved_layout.positions.remove(name.to_string_lossy().as_ref());
+        }
+        if let (Some(name), Some(cell)) = (last, cell) {
+            self.saved_layout.positions.insert(name, cell);
+        }
+        let _ = self.saved_layout.save(&self.desktop_path);
+        self.folder = None;
+        self.show_folder();
+        self.refresh_icons();
+    }
+
+    /// One frame of the open folder.
+    fn tick_folder(&mut self, now: Instant) -> bool {
+        let Some(f) = self.folder.as_ref().filter(|f| f.moves(now)) else { return false };
+        if f.leaves(now) {
+            self.program_leaves_folder();
+            return true;
+        }
+        let room = self.folder_room(&f.path);
+        if f.is_closed(now) || room.is_none() {
+            self.folder = None;
+        } else if let (Some(f), Some(room)) = (self.folder.as_mut(), room) {
+            f.tick(&room, now);
+        }
+        self.show_folder();
+        self.folder.as_ref().is_some_and(|f| f.moves(now))
+    }
+
+    /// The pictures on the folder at `path`.
+    fn minis_of(&self, path: &Path) -> Vec<Image> {
+        let apps = self.app_folders.get(path).map_or(&[][..], |(_, a)| a);
+        apps.iter().take(4).map(|a| self.thumbs.get(&a.path).map(|(_, i)| i.clone()).unwrap_or_default()).collect()
+    }
+
     /// Drains finished background thumbnail jobs and file operation results without blocking.
     /// Returns `true` if the desktop state changed and requires a repaint.
     pub fn poll_background(&mut self) -> bool {
-        let mut dirty = false;
+        let mut dirty = self.poll_news();
 
         // Empty the Trash of old items: at start, when the setting changes, then hourly; on a
         // thread of its own, so deleting big folders never holds the desktop.
@@ -2831,6 +3802,14 @@ impl DesktopLayer {
         let mut need_refresh = false;
         while let Ok(res) = self.bg_rx.try_recv() {
             self.bg_in_flight = self.bg_in_flight.saturating_sub(1);
+            if let Some(UndoAction::Trash { items }) = &res.undo_push {
+                // Taken out of a folder of programs: the last one does not stay alone.
+                let from = items.iter().filter_map(|t| t.original.parent()).find(|d| self.app_folders.contains_key(*d));
+                self.left_folder = from.map(Path::to_path_buf).or(self.left_folder.take());
+                if self.touch && self.home {
+                    self.show_snack();
+                }
+            }
             if let Some(act) = res.undo_push {
                 self.undo_stack.push(act);
             }
@@ -2857,6 +3836,9 @@ impl DesktopLayer {
         }
         if need_refresh {
             self.refresh_icons();
+            if !self.is_dragging() {
+                self.last_program_leaves();
+            }
         }
 
         // 3. Handle permanent-delete modal button callbacks (clicked via pointer).
@@ -2886,7 +3868,7 @@ impl DesktopLayer {
 
     /// Advances icon appear animations. Returns `true` if another frame is needed.
     pub fn tick_animations(&mut self, now: Instant) -> bool {
-        let gliding = self.tick_inset_glide(now);
+        let gliding = self.tick_inset_glide(now) | self.tick_carry(now) | self.tick_folder(now) | self.tick_pages(now) | self.tick_shrink(now) | self.tick_leaving(now) | self.tick_widgets(now);
         if self.icon_appear.is_empty() {
             return gliding;
         }
@@ -2915,7 +3897,7 @@ impl DesktopLayer {
     }
 
     fn place_new_names_near(&mut self, names: &[String], near_x: f32, near_y: f32) {
-        if self.auto_arrange {
+        if self.auto_arrange && !self.free_places() {
             // They join the end of the row (after the last icon).
             return;
         }
@@ -3049,6 +4031,9 @@ impl DesktopLayer {
 
     /// Builds the full context menu (either icon menu or background menu) for `(x, y)`.
     pub fn build_context_menu(&self, x: f32, y: f32, can_paste_external: bool) -> DesktopMenuSpec {
+        if let Some(program) = self.program_in_folder(x, y) {
+            return self.build_program_menu(program, x, y);
+        }
         let on_icon = self.icon_at(x, y).is_some() && !self.selected.is_empty();
         if on_icon {
             self.build_icon_context_menu(x, y)
@@ -3056,6 +4041,99 @@ impl DesktopLayer {
             let can_paste = can_paste_external || self.has_internal_clipboard();
             self.build_background_context_menu(x, y, can_paste)
         }
+    }
+
+    /// The program of the open folder at `(x, y)`.
+    fn program_in_folder(&self, x: f32, y: f32) -> Option<&DesktopEntry> {
+        let f = self.folder.as_ref().filter(|f| !f.closing)?;
+        match f.hit(&self.folder_room(&f.path)?, x, y) {
+            desktop_folder::On::Program(i) => f.apps.get(i),
+            _ => None,
+        }
+    }
+
+    /// The picture a menu asked for at `(x, y)` with a finger stands by.
+    pub fn menu_icon(&self, x: f32, y: f32) -> Option<RectF> {
+        let m = self.icon_metrics();
+        let in_folder = self.folder.as_ref().filter(|f| self.touch && !f.closing).and_then(|f| {
+            let room = self.folder_room(&f.path)?;
+            match f.hit(&room, x, y) {
+                desktop_folder::On::Program(i) => Some(f.cell(i, &room)),
+                _ => None,
+            }
+        });
+        let cell = in_folder.or_else(|| {
+            let p = self.placed.get(self.icon_at(x, y).filter(|_| self.touch)?)?;
+            Some(RectF::new(p.x, p.y, m.cell_w, m.cell_h))
+        })?;
+        Some(RectF::new(cell.x + (m.cell_w - m.icon) / 2.0, cell.y + desktop_folder::ICON_TOP, m.icon, m.icon))
+    }
+
+    fn program_at(&self, path: &Path) -> Option<DesktopEntry> {
+        let inside = self.folder.iter().flat_map(|f| f.apps.iter());
+        self.entries.iter().chain(inside).find(|e| e.path == path).cloned()
+    }
+
+    /// The menu of a program for a finger (`QuickstepLauncher.getSupportedShortcuts`): what the
+    /// program itself offers, then its page, the split screen and taking the shortcut away.
+    fn build_program_menu(&self, entry: &DesktopEntry, x: f32, y: f32) -> DesktopMenuSpec {
+        // `PopupPopulator.MAX_SHORTCUTS`
+        const MOST_ACTIONS: usize = 4;
+        let icons = self.component.global::<Icons>();
+        let c = &self.component;
+        let mut spec = DesktopMenuSpec {
+            items: Vec::new(),
+            submenus: HashMap::new(),
+            primary_cmds: Vec::new(),
+            submenu_cmds: HashMap::new(),
+            anchor_x: x,
+            anchor_y: y,
+            is_icon_menu: true,
+        };
+        let text = fs::read_to_string(&entry.path).unwrap_or_default();
+        for action in shell_apps::parse_actions(&text, &self.lang).into_iter().take(MOST_ACTIONS) {
+            let document = action.exec.get(2).is_some_and(|a| a.starts_with('/'));
+            let icon = if document { icons.get_file_text() } else { icons.get_external() };
+            spec.items.push(menu_item(action.name.into(), icon, "", false, false, true, false, false));
+            spec.primary_cmds.push(DesktopContextCmd::ProgramAction(action.exec));
+        }
+        // Ours: the graphics card, the phone model and the cores.
+        let path = entry.path.to_string_lossy();
+        let keys = [path.as_ref(), entry.name.as_str()];
+        let auto = c.get_tr_gpu_auto();
+        let rows = [
+            crate::context_menu::gpu_menu(c.get_tr_run_on_gpu(), auto.clone(), icons.get_gpu(), false, &keys),
+            crate::context_menu::device_menu(c.get_tr_show_device(), auto, c.get_tr_device_real(), icons.get_phone(), false, &keys[..1]),
+            crate::context_menu::cores_menu(c.get_tr_cores(), c.get_tr_cores_all(), icons.get_cpu(), false, &keys[..1]),
+        ];
+        for mut row in rows.into_iter().flatten() {
+            let idx = spec.items.len();
+            row.item.separator_before = idx > 0 && spec.submenus.is_empty();
+            spec.items.push(row.item);
+            spec.primary_cmds.push(DesktopContextCmd::Noop);
+            spec.submenus.insert(idx, row.sub);
+            let cmds = row.ids.into_iter().map(|id| DesktopContextCmd::ProgramOn(entry.path.clone(), id)).collect();
+            spec.submenu_cmds.insert(idx, cmds);
+        }
+        let first = spec.items.len();
+        if let Some(id) = self.program_id(entry) {
+            spec.items.push(menu_item(c.get_tr_app_info(), icons.get_info(), "", false, first > 0, true, false, false));
+            spec.primary_cmds.push(DesktopContextCmd::AppInfo(id.clone()));
+            spec.items.push(menu_item(c.get_tr_split(), icons.get_columns(), "", false, false, true, false, false));
+            spec.primary_cmds.push(DesktopContextCmd::SplitProgram(entry.path.clone(), id));
+        }
+        let separate = first > 0 && spec.items.len() == first;
+        spec.items.push(menu_item(c.get_tr_remove(), icons.get_trash(), "", false, separate, true, false, false));
+        spec.primary_cmds.push(DesktopContextCmd::RemoveProgram(entry.path.clone()));
+        spec
+    }
+
+    /// The installed program a shortcut was made from: it has its file name, "(2)" aside.
+    pub fn program_id(&self, entry: &DesktopEntry) -> Option<String> {
+        let stem = entry.path.file_stem()?.to_str()?;
+        let dirs = shell_apps::data_dirs(&self.favor_root.join("flatpak"));
+        let copy = stem.strip_suffix(')').and_then(|s| s.rsplit_once(" (")).filter(|(_, n)| n.parse::<u32>().is_ok()).map(|(s, _)| s);
+        [Some(stem), copy].into_iter().flatten().find(|id| shell_apps::desktop_file_path(&dirs, id).is_some()).map(str::to_string)
     }
 
     /// Builds the context menu for currently selected icon(s) (or virtual Trash icon).
@@ -3122,6 +4200,9 @@ impl DesktopLayer {
         }
 
         let single = (selected_entries.len() == 1).then(|| selected_entries[0]);
+        if let Some(program) = single.filter(|e| self.touch && e.is_desktop_file) {
+            return self.build_program_menu(program, x, y);
+        }
 
         // 1. Primary Open / Run / Run with FavorOS.
         let (open_title, open_icon) = match single {
@@ -3706,6 +4787,12 @@ impl DesktopLayer {
         ));
         primary_cmds.push(DesktopContextCmd::ChangeWallpaper);
 
+        // `OptionsPopupView`: wallpaper, widgets, settings of the home screen.
+        if self.touch && self.home {
+            items.push(menu_item(self.component.get_tr_widgets(), icons.get_grid(), "", false, false, true, false, false));
+            primary_cmds.push(DesktopContextCmd::Widgets);
+        }
+
         items.push(menu_item(
             self.component.get_tr_desktop_settings(),
             icons.get_settings(),
@@ -3778,6 +4865,28 @@ impl DesktopLayer {
                     self.actions.borrow_mut().push(DesktopAction::OpenOnGpu { entry, gpu });
                 }
             }
+            DesktopContextCmd::ProgramAction(exec) => {
+                self.close_folder();
+                if let Some((program, args)) = exec.split_first() {
+                    let (program, args) = (program.clone(), args.to_vec());
+                    self.actions.borrow_mut().push(DesktopAction::LaunchCommand { program, args });
+                }
+            }
+            DesktopContextCmd::ProgramOn(path, gpu) => {
+                let entry = self.program_at(&path);
+                self.close_folder();
+                self.actions.borrow_mut().extend(entry.map(|entry| DesktopAction::OpenOnGpu { entry, gpu }));
+            }
+            DesktopContextCmd::AppInfo(id) => {
+                self.close_folder();
+                self.actions.borrow_mut().push(DesktopAction::AppInfo(id));
+            }
+            DesktopContextCmd::SplitProgram(path, app) => {
+                let entry = self.program_at(&path);
+                self.close_folder();
+                self.actions.borrow_mut().extend(entry.map(|entry| DesktopAction::Split { entry, app }));
+            }
+            DesktopContextCmd::RemoveProgram(path) => self.trash_paths(vec![path]),
             DesktopContextCmd::Cut => self.copy_or_cut_selected(true),
             DesktopContextCmd::Copy => self.copy_or_cut_selected(false),
             DesktopContextCmd::Duplicate => self.duplicate_selected(None),
@@ -3880,6 +4989,7 @@ impl DesktopLayer {
                     .borrow_mut()
                     .push(DesktopAction::ChangeWallpaper);
             }
+            DesktopContextCmd::Widgets => self.open_picker(),
             DesktopContextCmd::DesktopSettings => {
                 self.actions
                     .borrow_mut()
@@ -4200,6 +5310,56 @@ impl DesktopLayer {
         }
     }
 
+    /// Programs carried onto a folder go into it, onto another program they make a folder with it
+    /// in its place (`Workspace.createUserFolderIfNecessary`). At once: they must not be seen
+    /// where they came from meanwhile.
+    fn put_together(&mut self, programs: &[PathBuf], target: &DesktopEntry) -> io::Result<()> {
+        let refused = || io::Error::from(io::ErrorKind::PermissionDenied);
+        let new = !target.is_dir;
+        let cell = self.placed.iter().find(|p| p.name == target.name).map(|p| p.cell);
+        let mut all: Vec<PathBuf> = new.then(|| target.path.clone()).into_iter().collect();
+        all.extend(programs.iter().cloned());
+        let rights = unpriv::as_person()?;
+        if !all.iter().all(|p| fsops::may_take_away(p)) {
+            return Err(refused());
+        }
+        let folder = if new {
+            let f = unique_folder_path(&self.desktop_path, self.component.get_tr_folder().as_str());
+            fs::create_dir(&f)?;
+            f
+        } else {
+            target.path.clone()
+        };
+        let mut moved = Vec::new();
+        let mut failed = None;
+        for p in all {
+            match fsops::paste(&p, &folder, true) {
+                Ok(to) => moved.push((p, to)),
+                Err(e) => failed = Some(e),
+            }
+        }
+        if new && moved.is_empty() {
+            let _ = fs::remove_dir(&folder);
+        }
+        drop(rights);
+        if let (true, Some(cell), Some(name)) = (new, cell, folder.file_name()) {
+            self.saved_layout.positions.insert(name.to_string_lossy().into_owned(), cell);
+        }
+        for (from, _) in &moved {
+            if let Some(name) = from.file_name() {
+                self.saved_layout.positions.remove(name.to_string_lossy().as_ref());
+            }
+        }
+        self.saved_layout.save(&self.desktop_path)?;
+        if !moved.is_empty() {
+            let undo = if new { UndoAction::GroupIntoFolder { folder, moved } } else { UndoAction::Move { pairs: moved } };
+            self.undo_stack.push(undo);
+        }
+        self.selected.clear();
+        self.refresh_icons();
+        failed.map_or(Ok(()), Err)
+    }
+
     /// Undoes the last desktop file operation (Ctrl+Z).
     pub fn undo(&mut self) -> bool {
         let Some(action) = self.undo_stack.pop_for_undo() else {
@@ -4348,7 +5508,10 @@ impl DesktopLayer {
         self.sync_icon_metrics_to_slint();
         let bounds = self.grid_bounds();
         let names: Vec<String> = self.entries.iter().map(|e| e.name.clone()).collect();
-        if self.auto_arrange {
+        // On a home screen the icons stay where they were put, gaps and all; only an order made for
+        // another grid is laid out anew.
+        let free = self.free_places();
+        if self.auto_arrange && !(free && self.saved_layout.by_rows == Some(bounds.rows_first)) {
             // Files of the systems before this key: tablet mode had the order of the mouse.
             if self.home && self.saved_layout.by_rows.is_none() {
                 self.saved_layout.by_rows = Some(false);
@@ -4364,10 +5527,217 @@ impl DesktopLayer {
             }
         }
         self.placed = layout_desktop_icons(&names, &self.saved_layout, &bounds);
+        if free && self.auto_arrange {
+            self.keep_new_places();
+        }
+        self.empty_pages_go();
+        self.show_pages();
         if self.rename.is_some() {
             self.sync_rename_to_slint();
         }
         self.push_items_to_slint();
+    }
+
+    /// Tablet mode: every icon has a place of its own choice, as on the home screen of Android.
+    fn free_places(&self) -> bool {
+        self.touch && (self.home || !self.auto_arrange)
+    }
+
+    /// A new icon keeps the place it got: the next one must not move it.
+    fn keep_new_places(&mut self) {
+        let before = self.saved_layout.positions.len();
+        for p in &self.placed {
+            self.saved_layout.positions.entry(p.name.clone()).or_insert(p.cell);
+        }
+        if self.saved_layout.positions.len() != before && self.initial_scan_done {
+            let _ = self.saved_layout.save(&self.desktop_path);
+        }
+    }
+
+    /// Where icon `i`, that nobody carries, belongs now.
+    fn place_of(&self, i: usize, bounds: &GridBounds) -> (f32, f32) {
+        if let Some(cell) = self.carry.aside.get(&i) {
+            let r = bounds.cell_rect(*cell);
+            return (r.x, r.y);
+        }
+        self.placed.get(i).map_or((0.0, 0.0), |p| (p.x, p.y))
+    }
+
+    /// Where it is seen, on its way there or swaying beside it.
+    fn seen_at(&self, i: usize, bounds: &GridBounds, icon: f32, now: Instant) -> (f32, f32) {
+        let to = self.place_of(i, bounds);
+        let glide = self.entries.get(i).and_then(|e| self.glides.get(&e.name));
+        let (x, y) = glide.map_or(to, |g| g.at(to, now));
+        let (sx, sy) = self.carry.sway(i, icon, now);
+        (x + sx, y + sy)
+    }
+
+    /// Changes what is carried over what; whoever gets another place goes there.
+    fn others_move(&mut self, now: Instant, change: impl FnOnce(&mut Self)) {
+        let (bounds, icon) = (self.grid_bounds(), self.icon_metrics().icon);
+        let all = self.entries.len();
+        let was: Vec<_> = (0..all).map(|i| (self.place_of(i, &bounds), self.seen_at(i, &bounds, icon, now))).collect();
+        change(self);
+        if !self.animations_enabled {
+            return;
+        }
+        for (i, (place, seen)) in was.into_iter().enumerate() {
+            let sway = self.carry.sway(i, icon, now);
+            let from = (seen.0 - sway.0, seen.1 - sway.1);
+            let to = self.place_of(i, &bounds);
+            if place == to && (from.0 - to.0).hypot(from.1 - to.1) < 0.5 {
+                continue;
+            }
+            // On its way there already.
+            let same = place == to && self.entries.get(i).is_some_and(|e| self.glides.contains_key(&e.name));
+            if let Some(e) = self.entries.get(i).filter(|_| !same) {
+                self.glides.insert(e.name.clone(), Glide { from, since: now, takes: desktop_room::STEP_ASIDE, drop: false });
+            }
+        }
+    }
+
+    /// The places of all that are not carried.
+    fn places_beside(&self, carried: &[usize]) -> HashMap<usize, GridCell> {
+        self.placed.iter().enumerate().filter(|(i, _)| !carried.contains(i)).map(|(i, p)| (i, p.cell)).collect()
+    }
+
+    /// The carried icon is at `(x, y)` (`Workspace.onDragOver`). Returns the folder it would go into.
+    fn carry_over(&mut self, carried: &[usize], x: f32, y: f32, now: Instant) -> Option<usize> {
+        let bounds = self.grid_bounds();
+        let icon = self.icon_metrics().icon;
+        let mid = (x + bounds.cell_w * 0.5, y + bounds.cell_h * 0.5);
+        let target = bounds.nearest_free_cell(x, y, &HashSet::new())?;
+        let places = self.places_beside(carried);
+        let there = places.iter().find(|(_, c)| **c == target).map(|(i, _)| *i);
+        let program = |i: &usize| self.entries.get(*i).is_some_and(|e| e.is_desktop_file);
+        let programs = carried.iter().all(program);
+        // Two programs make a folder; files do not, there would be no telling what became of them.
+        let folder = there.filter(|i| self.entries.get(*i).is_some_and(|e| e.is_dir || e.is_trash || (programs && e.is_desktop_file)));
+        if let Some(i) = folder.filter(|_| self.carry.aside.is_empty()) {
+            let (cx, cy) = bounds.cell_rect(target).center();
+            let far = (cx - mid.0).hypot(cy - mid.1);
+            if far >= desktop_room::folder_moves(&bounds) {
+                return None;
+            }
+            if far < desktop_room::folder_reach(&bounds, icon) {
+                self.others_move(now, |s| {
+                    s.carry.over(None, false, now);
+                });
+                self.carry.frame_at(None, now);
+                return Some(i);
+            }
+        }
+        let mut other = false;
+        self.others_move(now, |s| other = s.carry.over(Some(target), there.is_some(), now));
+        if !other {
+            return None;
+        }
+        if there.is_none() {
+            self.frame_over(target, now);
+        } else if let Some(room) = desktop_room::make_room(&bounds, &places, target, mid) {
+            self.carry.hint(&bounds, &places, &room);
+        }
+        None
+    }
+
+    fn frame_over(&mut self, cell: GridCell, now: Instant) {
+        if self.carry.frame_at(Some(cell), now) {
+            self.actions.borrow_mut().push(DesktopAction::OverPlace);
+        }
+    }
+
+    /// The icon has been over a taken place for long enough: the others go.
+    fn carried_makes_room(&mut self, now: Instant) {
+        if self.carried_widget().is_some() {
+            return self.widget_makes_room(now);
+        }
+        let DragState::DraggingIcons { indices, origins, dx, dy, .. } = &self.drag else {
+            self.carry.end(now);
+            return;
+        };
+        let Some((ox, oy)) = origins.first() else { return };
+        let (x, y) = (ox + dx, oy + dy);
+        let places = self.places_beside(indices);
+        let bounds = self.grid_bounds();
+        let mid = (x + bounds.cell_w * 0.5, y + bounds.cell_h * 0.5);
+        let Some(target) = bounds.nearest_free_cell(x, y, &HashSet::new()) else { return };
+        let room = desktop_room::make_room(&bounds, &places, target, mid);
+        let made = room.is_some();
+        self.others_move(now, |s| {
+            if let Some(room) = &room {
+                s.carry.hint(&bounds, &places, room);
+            }
+            s.carry.make(room, now);
+        });
+        if made {
+            self.frame_over(target, now);
+        }
+    }
+
+    /// One frame of icons on their way.
+    fn tick_carry(&mut self, now: Instant) -> bool {
+        if self.glides.is_empty() && !self.carry.moves(now) {
+            return false;
+        }
+        if self.carry.is_due(now) {
+            self.carried_makes_room(now);
+        }
+        self.glides.retain(|_, g| !g.is_over(now));
+        let moves = self.carry.tick(now);
+        self.push_items_to_slint();
+        self.adapter.request_redraw_now();
+        moves || !self.glides.is_empty()
+    }
+
+    /// The finger lets go of the icons: the first lies down where the frame is, the others that
+    /// were carried with it beside it.
+    fn put_down(&mut self, indices: &[usize], origins: &[(f32, f32)], dx: f32, dy: f32) {
+        let now = Instant::now();
+        let bounds = self.grid_bounds();
+        let mut places = self.places_beside(indices);
+        let Some(&(ox, oy)) = origins.first() else { return };
+        let (x, y) = (ox + dx, oy + dy);
+        let Some(target) = bounds.nearest_free_cell(x, y, &HashSet::new()) else { return };
+        let room = if self.carry.aside.is_empty() {
+            let mid = (x + bounds.cell_w * 0.5, y + bounds.cell_h * 0.5);
+            desktop_room::make_room(&bounds, &places, target, mid)
+        } else {
+            Some(self.carry.aside.clone())
+        };
+        self.others_move(now, |s| {
+            if let Some(room) = room {
+                places.extend(room);
+                let mut taken: HashSet<GridCell> = places.values().copied().collect();
+                for (&i, &(ox, oy)) in indices.iter().zip(origins) {
+                    if let Some(cell) = bounds.nearest_free_cell(ox + dx, oy + dy, &taken) {
+                        taken.insert(cell);
+                        places.insert(i, cell);
+                    }
+                }
+                for (i, cell) in places {
+                    if let Some(e) = s.entries.get(i) {
+                        s.saved_layout.positions.insert(e.name.clone(), cell);
+                    }
+                }
+                if s.auto_arrange {
+                    s.saved_layout.by_rows = Some(bounds.rows_first);
+                }
+                let _ = s.saved_layout.save(&s.desktop_path);
+            }
+            s.carry.end(now);
+            s.pages.held_at(0, now);
+            s.selected.clear();
+            s.recompute_layout();
+        });
+        for (&i, &(ox, oy)) in indices.iter().zip(origins) {
+            let (from, to) = ((ox + dx, oy + dy), self.place_of(i, &bounds));
+            if let Some(e) = self.entries.get(i).filter(|_| self.animations_enabled) {
+                let takes = desktop_room::drop_time((to.0 - from.0).hypot(to.1 - from.1));
+                self.glides.insert(e.name.clone(), Glide { from, since: now, takes, drop: true });
+            }
+        }
+        self.push_items_to_slint();
+        self.adapter.request_redraw_now();
     }
 
     fn push_items_to_slint(&mut self) {
@@ -4394,13 +5764,34 @@ impl DesktopLayer {
 
         let renaming_idx = self.rename.as_ref().map(|r| r.entry_idx);
         let mut items = Vec::with_capacity(self.entries.len());
+        let (bounds, icon) = (self.grid_bounds(), self.icon_metrics().icon);
+        let frames: Vec<DesktopFrame> = self
+            .carry
+            .frames
+            .iter()
+            .map(|f| {
+                let r = bounds.block_rect(Block { cell: f.cell, cols: f.span.0.max(1), rows: f.span.1.max(1) });
+                DesktopFrame { x: r.x, y: r.y, w: r.w, h: r.h, alpha: f.alpha(now) }
+            })
+            .collect();
+        if let DragState::DraggingIcons { origins, start_x, start_y, .. } = &self.drag {
+            let (ox, oy) = origins.first().copied().unwrap_or((*start_x, *start_y));
+            self.component.set_grab_x(start_x - ox);
+            self.component.set_grab_y(start_y - oy);
+        }
+        self.component.set_frames(ModelRc::new(VecModel::from(frames)));
+        // What is carried or flies to its place is drawn above the rest.
+        let above = |i: usize| {
+            dragged_set.contains(&i) || self.entries.get(i).and_then(|e| self.glides.get(&e.name)).is_some_and(|g| g.drop)
+        };
+        let mut order: Vec<usize> = (0..self.entries.len()).collect();
+        order.sort_by_key(|i| above(*i));
 
-        for (i, entry) in self.entries.iter().enumerate() {
-            let (x, y) = drag_offsets
-                .get(&i)
-                .copied()
-                .or_else(|| self.placed.get(i).map(|p| (p.x, p.y)))
-                .unwrap_or((0.0, 0.0));
+        for i in order {
+            let entry = &self.entries[i];
+            // The carried one stays under the finger when the page moves.
+            let carried = drag_offsets.get(&i).map(|(x, y)| (x - self.pages.x(), *y));
+            let (x, y) = carried.unwrap_or_else(|| self.seen_at(i, &bounds, icon, now));
             let thumb = self
                 .thumbs
                 .get(&entry.path)
@@ -4429,7 +5820,19 @@ impl DesktopLayer {
                 entry.kind.key()
             };
 
-            let hidden_progress = if let Some(&started) = self.icon_appear.get(&entry.name) {
+            let is_open = self.folder.as_ref().is_some_and(|f| f.path == entry.path);
+            let leaves = self.leaving.get(&entry.path).map(|g| {
+                let place = self.component.get_remove_x() + 16.0;
+                let to = self.under(place - (bounds.cell_w - icon) / 2.0, self.component.get_target_y());
+                let t = now.saturating_duration_since(g.since).as_secs_f32() / g.takes.as_secs_f32();
+                (g.at(to, now), t.clamp(0.0, 1.0))
+            });
+            let (x, y) = leaves.map_or((x, y), |(at, _)| at);
+            let hidden_progress = if let Some((_, t)) = leaves {
+                t
+            } else if is_open {
+                1.0
+            } else if let Some(&started) = self.icon_appear.get(&entry.name) {
                 let elapsed_ms = now.saturating_duration_since(started).as_secs_f32() * 1000.0;
                 (1.0 - (elapsed_ms / ICON_APPEAR_MS).clamp(0.0, 1.0)).clamp(0.0, 1.0)
             } else {
@@ -4449,19 +5852,23 @@ impl DesktopLayer {
                 }
             }
 
+            let minis = if entry.is_dir { self.minis_of(&entry.path) } else { Vec::new() };
             items.push(DesktopItem {
+                minis: ModelRc::new(VecModel::from(minis)),
                 name: SharedString::from(label),
                 full_name,
                 kind: SharedString::from(kind_key),
                 thumb,
                 x,
                 y,
-                selected: self.selected.contains(&i),
+                selected: self.selected.contains(&i) && !(self.touch && dragged_set.contains(&i)),
                 hovered: self.hovered_idx == Some(i),
                 is_cut: !entry.is_trash && self.cut_paths.contains(&entry.path),
                 is_shortcut: entry.is_desktop_file || entry.is_symlink,
                 drop_target: drop_target_idx == Some(i),
                 dragging: dragged_set.contains(&i),
+                flying: self.flying.as_ref() == Some(&entry.path),
+                carried: above(i) || leaves.is_some(),
                 is_renaming: renaming_idx == Some(i),
                 hidden_progress,
                 tag_count,
@@ -4476,6 +5883,7 @@ impl DesktopLayer {
             });
         }
         self.component.set_items(ModelRc::new(VecModel::from(items)));
+        self.push_widgets(&bounds, now);
     }
 
     fn update_drag_badge(&self) {
@@ -4485,7 +5893,7 @@ impl DesktopLayer {
             ..
         } = &self.drag
         {
-            let (px, py) = self.last_pointer;
+            let (px, py) = self.under(self.last_pointer.0, self.last_pointer.1);
             let (text, kind) = match drag_action {
                 DragAction::Copy => (self.component.get_tr_copy_badge(), 1),
                 DragAction::Link => (self.component.get_tr_link_badge(), 2),
@@ -4551,6 +5959,10 @@ impl DesktopLayer {
             return;
         }
 
+        if self.folder_motion(x, y) || self.widget_motion(x, y) {
+            return;
+        }
+
         let desired_action = if ctrl {
             DragAction::Copy
         } else if alt {
@@ -4561,6 +5973,7 @@ impl DesktopLayer {
 
         let IconMetrics { cell_w: cw, cell_h: ch, .. } = self.icon_metrics();
         match &mut self.drag {
+            DragState::Widget(_) => {}
             DragState::None => {
                 let prev_hov = self.hovered_idx;
                 self.hovered_idx = self.icon_at(x, y);
@@ -4596,7 +6009,13 @@ impl DesktopLayer {
                         .iter()
                         .map(|&i| self.placed.get(i).map(|p| (p.x, p.y)).unwrap_or((0.0, 0.0)))
                         .collect();
-                    let drop_target = self.drop_target_at(x, y, &indices);
+                    let first = origins.first().map_or((x, y), |(ox, oy)| (ox + dx, oy + dy));
+                    let drop_target = if self.free_places() {
+                        self.glides.clear();
+                        self.carry_over(&indices, first.0, first.1, Instant::now())
+                    } else {
+                        self.drop_target_at(x, y, &indices)
+                    };
                     let drag_paths: Vec<PathBuf> = indices
                         .iter()
                         .filter_map(|&i| self.entries.get(i))
@@ -4616,17 +6035,30 @@ impl DesktopLayer {
                         drop_target,
                         drag_action: desired_action,
                     };
+                    self.show_pages();
+                    self.show_targets();
                     self.update_drag_badge();
                     self.push_items_to_slint();
                     self.adapter.request_redraw_now();
                 }
             }
             DragState::DraggingIcons { .. } => {
-                let indices_clone = match &self.drag {
-                    DragState::DraggingIcons { indices, .. } => indices.clone(),
-                    _ => Vec::new(),
+                let taken = self.over_targets(x, y);
+                let (seen_x, (x, y)) = (x, self.under(x, y));
+                let (indices_clone, first) = match &self.drag {
+                    DragState::DraggingIcons { indices, origins, start_x, start_y, .. } => {
+                        let (ox, oy) = origins.first().copied().unwrap_or((x, y));
+                        (indices.clone(), (ox + x - start_x, oy + y - start_y))
+                    }
+                    _ => (Vec::new(), (x, y)),
                 };
-                let new_target = self.drop_target_at(x, y, &indices_clone);
+                let new_target = if taken {
+                    None
+                } else if self.free_places() {
+                    self.carry_over(&indices_clone, first.0, first.1, Instant::now())
+                } else {
+                    self.drop_target_at(x, y, &indices_clone)
+                };
                 let mut action_changed = false;
                 if let DragState::DraggingIcons {
                     start_x,
@@ -4652,6 +6084,10 @@ impl DesktopLayer {
                         publish_drag_handoff(&paths, desired_action);
                     }
                 }
+                if !taken {
+                    self.carried_at_side(seen_x);
+                }
+                self.tick_shrink(Instant::now());
                 self.update_drag_badge();
                 self.push_items_to_slint();
                 self.adapter.request_redraw_now();
@@ -4700,6 +6136,11 @@ impl DesktopLayer {
 
     /// Delivers pointer exit from the desktop layer.
     pub fn on_pointer_leave(&mut self) {
+        self.widget_left();
+        // Let go elsewhere, or held long enough for the menu: the program is not opened.
+        if let Some(f) = self.folder.as_mut() {
+            f.pressed = None;
+        }
         if self.hovered_idx.take().is_some() {
             self.push_items_to_slint();
             self.adapter.request_redraw_now();
@@ -4712,6 +6153,26 @@ impl DesktopLayer {
 
     /// Handles Ctrl + scroll wheel to resize desktop icons (Small ↔ Medium ↔ Large).
     pub fn on_scroll(&mut self, delta_y: f32, ctrl: bool) -> bool {
+        // The wheel turns the pages.
+        if !ctrl && delta_y.abs() >= 0.01 && self.is_folder_open() {
+            if let (Some((room, count)), Some(f)) = (self.folder_pages(), self.folder.as_mut()) {
+                let to = f.pages.page.checked_add_signed(if delta_y > 0.0 { 1 } else { -1 }).filter(|to| *to < count);
+                if let Some(to) = to.filter(|_| !f.pages.is_turning()) {
+                    f.go_to(to, self.animations_enabled.then_some(desktop_folder::TURNS), &room, Instant::now());
+                    self.show_folder();
+                }
+            }
+            return true;
+        }
+        if !ctrl && delta_y.abs() >= 0.01 && !self.pages.is_turning() {
+            if let Some(p) = self.grid_bounds().paged {
+                let to = self.pages.page.checked_add_signed(if delta_y > 0.0 { 1 } else { -1 }).filter(|to| *to < p.count);
+                if let Some(to) = to {
+                    self.go_to_page(to, Duration::from_millis(750));
+                    return true;
+                }
+            }
+        }
         if !ctrl || delta_y.abs() < 0.01 {
             return false;
         }
@@ -4765,12 +6226,20 @@ impl DesktopLayer {
             return;
         }
 
+        if self.folder_button(pressed, evdev_button == BTN_LEFT) {
+            return;
+        }
+
         // Clicking anywhere while renaming commits or cancels the inline rename.
         if pressed && self.rename.is_some() {
             self.commit_rename();
             if self.rename.is_some() {
                 self.cancel_rename();
             }
+        }
+
+        if self.widget_button(pressed, evdev_button == BTN_LEFT, evdev_button == BTN_RIGHT) {
+            return;
         }
 
         if evdev_button == BTN_RIGHT && pressed {
@@ -4804,6 +6273,9 @@ impl DesktopLayer {
         }
 
         if pressed {
+            if self.snack_pressed(x, y) {
+                return;
+            }
             if let Some(idx) = self.icon_at(x, y) {
                 let was_selected = self.selected.contains(&idx);
                 if shift_held {
@@ -4848,6 +6320,7 @@ impl DesktopLayer {
 
         // Left button released.
         self.finish_pointer_release(ctrl_held, alt_held, false);
+        self.last_program_leaves();
     }
 
     /// Cancels an active desktop icon drag because an external target (e.g. Dock Trash or
@@ -4857,17 +6330,27 @@ impl DesktopLayer {
             clear_drag_handoff();
         }
         self.drag = DragState::None;
+        self.over_target = None;
+        self.show_targets();
+        self.carry_ends();
         self.component.set_band(false);
         self.update_drag_badge();
         self.push_items_to_slint();
         self.adapter.request_redraw_now();
+        self.last_program_leaves();
     }
 
     fn finish_pointer_release(&mut self, ctrl_held: bool, alt_held: bool, external_handled: bool) {
         let prev = std::mem::replace(&mut self.drag, DragState::None);
+        self.show_targets();
+        let place = self.over_target.take().filter(|_| !external_handled);
+        if let (Some(place), DragState::DraggingIcons { indices, origins, dx, dy, .. }) = (place, &prev) {
+            self.update_drag_badge();
+            return self.drop_on_target(place, indices, origins, (*dx, *dy));
+        }
         self.update_drag_badge();
         match prev {
-            DragState::None => {}
+            DragState::None | DragState::Widget(_) => {}
             DragState::PendingIcon {
                 idx,
                 start_x,
@@ -4899,7 +6382,7 @@ impl DesktopLayer {
                     });
                     if is_double || self.touch {
                         self.last_click = None;
-                        if let Some(entry) = self.entries.get(idx).cloned() {
+                        if let Some(entry) = self.entries.get(idx).cloned().filter(|e| !(e.is_dir && self.open_folder(e))) {
                             self.actions.borrow_mut().push(DesktopAction::Open(entry));
                         }
                     } else {
@@ -4923,19 +6406,16 @@ impl DesktopLayer {
                 ..
             } => {
                 self.last_click = None;
+                if external_handled || drop_target.is_some() || action_of(ctrl_held, alt_held) != DragAction::Move {
+                    self.carry_ends();
+                }
                 if external_handled {
                     self.push_items_to_slint();
                     self.adapter.request_redraw_now();
                     return;
                 }
                 clear_drag_handoff();
-                let action = if ctrl_held {
-                    DragAction::Copy
-                } else if alt_held {
-                    DragAction::Link
-                } else {
-                    DragAction::Move
-                };
+                let action = action_of(ctrl_held, alt_held);
                 if let Some(target_idx) = drop_target {
                     let sources: Vec<PathBuf> = indices
                         .iter()
@@ -4950,6 +6430,15 @@ impl DesktopLayer {
                             self.adapter.request_redraw_now();
                             return;
                         }
+                        let programs = indices.iter().all(|&i| self.entries.get(i).is_some_and(|e| e.is_desktop_file));
+                        if self.free_places() && programs && action == DragAction::Move && (target.is_dir || target.is_desktop_file) {
+                            if let Err(e) = self.put_together(&sources, &target) {
+                                eprintln!("desktop: the programs do not go into a folder: {e}");
+                                self.actions.borrow_mut().push(DesktopAction::Refused);
+                                self.refresh_icons();
+                            }
+                            return;
+                        }
                         if target.is_dir {
                             self.drop_into_folder(sources, target.path, action);
                             self.push_items_to_slint();
@@ -4958,7 +6447,7 @@ impl DesktopLayer {
                         }
                     }
                 }
-                let (px, py) = self.last_pointer;
+                let (px, py) = self.under(self.last_pointer.0, self.last_pointer.1);
                 match action {
                     DragAction::Copy => {
                         let sources: Vec<PathBuf> = indices
@@ -5033,7 +6522,22 @@ impl DesktopLayer {
         self.adapter.request_redraw_now();
     }
 
+    /// Nothing is carried any more: those who made room come back.
+    fn carry_ends(&mut self) {
+        let now = Instant::now();
+        self.others_move(now, |s| s.carry.end(now));
+        self.pages.held_at(0, now);
+        // The empty page that was there for the carried icon.
+        if self.is_paged() {
+            self.recompute_layout();
+        }
+    }
+
     fn commit_icon_drag(&mut self, indices: &[usize], origins: &[(f32, f32)], dx: f32, dy: f32) {
+        if self.free_places() {
+            self.put_down(indices, origins, dx, dy);
+            return;
+        }
         let bounds = self.grid_bounds();
         if self.auto_arrange {
             // The dropped icons take their place in the order; the rest move up or down.
@@ -5287,7 +6791,9 @@ impl DesktopLayer {
                 self.refresh_icons();
             }
             KEY_ESCAPE => {
-                if self.is_dragging() {
+                if self.is_folder_open() {
+                    self.close_folder();
+                } else if self.is_dragging() {
                     self.cancel_icon_drag_external(false);
                 } else if !self.selected.is_empty() {
                     self.selected.clear();
@@ -5328,6 +6834,10 @@ impl DesktopLayer {
         }
         self.selected.insert(next);
         self.selection_anchor = Some(next);
+        let page = self.placed.get(next).map(|p| p.cell.col / PAGE_COLS);
+        if let Some(page) = page.filter(|p| self.is_paged() && *p != self.pages.page) {
+            self.go_to_page(page, Duration::from_millis(750));
+        }
         self.push_items_to_slint();
         self.adapter.request_redraw_now();
     }
@@ -5378,7 +6888,13 @@ impl DesktopLayer {
     }
 
     pub fn has_active_animations(&self) -> bool {
-        !self.icon_appear.is_empty() || self.inset_glide.is_some() || self.adapter.has_active_animations()
+        !self.icon_appear.is_empty()
+            || !self.glides.is_empty()
+            || self.carry.moves(Instant::now())
+            || self.pages.moves()
+            || self.folder.as_ref().is_some_and(|f| f.moves(Instant::now()))
+            || self.inset_glide.is_some()
+            || self.adapter.has_active_animations()
     }
 
     pub fn force_redraw(&self) {
@@ -5727,6 +7243,391 @@ mod tests {
         assert!(layer.inset_glide.is_none());
         assert_eq!(layer.component.get_shown_inset(), TOP_BAR_HEIGHT as f32);
         assert!((layer.grid_bounds().area.y - top).abs() < 0.5);
+    }
+
+    #[test]
+    fn on_a_home_screen_icons_stay_where_they_are_put_and_make_room() {
+        let (_dir, desk, mut layer) = make_test_desktop("home");
+        for n in ["a.txt", "b.txt", "c.txt"] {
+            fs::write(desk.join(n), n).expect("write file");
+        }
+        (layer.touch, layer.home, layer.animations_enabled) = (true, true, true);
+        layer.arrangement = (false, true, true, 1);
+        layer.refresh_icons();
+        let cell = |l: &DesktopLayer, n: &str| l.placed.iter().find(|p| p.name == n).map(|p| (p.cell.col, p.cell.row)).unwrap();
+        assert_eq!([cell(&layer, "a.txt"), cell(&layer, "b.txt"), cell(&layer, "c.txt")], [(0, 0), (1, 0), (2, 0)]);
+        let step = layer.grid_bounds().cell_w + layer.grid_bounds().gap_x;
+        let (x, y) = (layer.placed[0].x + 40.0, layer.placed[0].y + 40.0);
+        let drag = |l: &mut DesktopLayer, from: f32, to: f32| {
+            l.on_pointer_motion(from, y);
+            l.on_pointer_button(0x110, true, false);
+            l.on_pointer_motion((from + to) * 0.5, y);
+            l.on_pointer_motion(to, y);
+        };
+
+        // Far to the right: there is a gap, and it stays.
+        drag(&mut layer, x + 2.0 * step, x + 4.0 * step);
+        assert!(layer.take_actions().contains(&DesktopAction::OverPlace));
+        layer.on_pointer_button(0x110, false, false);
+        assert_eq!(cell(&layer, "c.txt"), (4, 0));
+        layer.refresh_icons();
+        assert_eq!(cell(&layer, "c.txt"), (4, 0));
+
+        // Over another one: it asks, then goes aside, and comes back when the finger goes on.
+        drag(&mut layer, x + 4.0 * step, x + step + 4.0);
+        assert!(layer.carry.waits() && layer.carry.aside.is_empty() && layer.has_active_animations());
+        layer.tick_animations(Instant::now() + Duration::from_millis(700));
+        assert_eq!(layer.carry.aside.len(), 1, "{:?}", layer.carry);
+        layer.on_pointer_motion(x + 3.0 * step, y);
+        assert!(layer.carry.aside.is_empty());
+        layer.on_pointer_motion(x + step - 4.0, y);
+        layer.tick_animations(Instant::now() + Duration::from_millis(700));
+        layer.on_pointer_button(0x110, false, false);
+        assert_eq!([cell(&layer, "a.txt"), cell(&layer, "c.txt"), cell(&layer, "b.txt")], [(0, 0), (1, 0), (2, 0)]);
+        assert_eq!(SavedLayout::load(&desk).positions["b.txt"], GridCell { col: 2, row: 0 });
+        // Everything comes to rest.
+        layer.tick_animations(Instant::now() + Duration::from_secs(2));
+        assert!(layer.glides.is_empty() && layer.carry.frames.is_empty() && !layer.carry.moves(Instant::now()));
+    }
+
+    #[test]
+    fn an_icon_is_removed_over_the_desktop_and_comes_back() {
+        let (_dir, desk, mut layer) = make_test_desktop("drop-places");
+        fs::write(desk.join("a.desktop"), "[Desktop Entry]\nType=Application\nName=a\nExec=a\n").expect("write program");
+        fs::write(desk.join("b.txt"), "b").expect("write file");
+        let at = |l: &DesktopLayer, n: &str| l.placed.iter().find(|p| p.name == n).map(|p| (p.x + 40.0, p.y + 30.0)).unwrap();
+        let carry = |l: &mut DesktopLayer, n: &str| {
+            let (x, y) = at(l, n);
+            l.on_pointer_motion(x, y);
+            l.on_pointer_button(0x110, true, false);
+            l.on_pointer_motion(x + 20.0, y + 60.0);
+        };
+        // With a mouse there are no such places.
+        layer.refresh_icons();
+        carry(&mut layer, "a.desktop");
+        assert!(layer.target_rect(DropPlace::Remove).is_none());
+        layer.on_pointer_button(0x110, false, false);
+
+        (layer.touch, layer.home) = (true, true);
+        layer.arrangement = (false, true, true, 1);
+        layer.refresh_icons();
+        for name in ["a.desktop", "b.txt"] {
+            carry(&mut layer, name);
+            assert!(layer.target_rect(DropPlace::Uninstall).is_none(), "{name} was not installed");
+            let (x, y) = layer.target_rect(DropPlace::Remove).unwrap().center();
+            layer.on_pointer_motion(x, y);
+            assert_eq!(layer.over_target, Some(DropPlace::Remove));
+            layer.on_pointer_button(0x110, false, false);
+            layer.flush_background_ops();
+            assert!(!desk.join(name).exists() && layer.target_rect(DropPlace::Remove).is_none());
+            let cell = layer.saved_layout.positions.get(name).copied();
+            let (_, undo) = layer.snack_rects().unwrap();
+            layer.on_pointer_motion(undo.center().0, undo.center().1);
+            layer.on_pointer_button(0x110, true, false);
+            layer.on_pointer_button(0x110, false, false);
+            layer.flush_background_ops();
+            assert!(desk.join(name).exists() && layer.snack_rects().is_none());
+            assert_eq!(layer.placed.iter().find(|p| p.name == name).map(|p| p.cell), cell, "in its old place");
+        }
+        // Past them it lies down as always.
+        carry(&mut layer, "a.desktop");
+        let (x, y) = layer.target_rect(DropPlace::Remove).unwrap().center();
+        layer.on_pointer_motion(x, y);
+        layer.on_pointer_motion(x, y + 300.0);
+        layer.on_pointer_button(0x110, false, false);
+        layer.flush_background_ops();
+        assert!(desk.join("a.desktop").exists());
+    }
+
+    #[test]
+    fn a_full_folder_has_pages() {
+        let (_dir, desk, mut layer) = make_test_desktop("folder-pages");
+        let folder = desk.join("Games");
+        fs::create_dir(&folder).expect("create folder");
+        for i in 0..20 {
+            fs::write(folder.join(format!("p{i:02}.desktop")), format!("[Desktop Entry]\nType=Application\nName=p{i:02}\nExec=p\n")).expect("write program");
+        }
+        (layer.touch, layer.home) = (true, true);
+        layer.arrangement = (false, true, true, 1);
+        layer.refresh_icons();
+        let (x, y) = layer.placed.first().map(|p| (p.x + 40.0, p.y + 30.0)).unwrap();
+        layer.on_pointer_motion(x, y);
+        layer.on_pointer_button(0x110, true, false);
+        layer.on_pointer_button(0x110, false, false);
+        assert!(layer.is_folder_open() && layer.has_pages());
+        let pan = |l: &mut DesktopLayer, steps: &[(u32, f32)]| {
+            l.pan_begin(steps[0].1, steps[0].0);
+            steps.iter().for_each(|(t, x)| l.pan_to(*x, *t));
+            l.pan_end(steps.last().unwrap().0, false);
+        };
+        pan(&mut layer, &[(0, 500.0), (16, 460.0), (32, 400.0)]);
+        let page = |l: &DesktopLayer| l.folder.as_ref().unwrap().pages.page;
+        assert_eq!((page(&layer), layer.page()), (1, 0), "the folder's page, not the desktop's");
+        // What is pressed there is of the second page; carried to the side it goes to the first.
+        let room = layer.folder_room(&folder).unwrap();
+        let per = 20 - (0..20).filter(|i| layer.folder.as_ref().unwrap().cell(*i, &room).x >= room.panel(20).x).count();
+        let c = layer.folder.as_ref().unwrap().cell(per, &room);
+        layer.on_pointer_motion(c.x + 40.0, c.y + 30.0);
+        layer.on_pointer_button(0x110, true, false);
+        let name = layer.folder.as_ref().unwrap().apps[per].name.clone();
+        layer.on_pointer_motion(room.panel(20).x + 6.0, c.y + 40.0);
+        layer.tick_folder(Instant::now() + Duration::from_millis(520));
+        assert_eq!(page(&layer), 0);
+        layer.folder.as_mut().unwrap().pages.tick(Instant::now() + Duration::from_secs(3));
+        layer.on_pointer_button(0x110, false, false);
+        let at = layer.folder.as_ref().unwrap().apps.iter().position(|a| a.name == name).unwrap();
+        assert!(at < per, "it stays on the page it was carried to: {at}");
+        layer.close_folder();
+        pan(&mut layer, &[(100, 500.0), (116, 460.0), (132, 400.0)]);
+        assert_eq!(layer.page(), 0);
+    }
+
+    #[test]
+    fn a_program_has_the_menu_of_a_home_screen() {
+        let (_dir, desk, mut layer) = make_test_desktop("program-menu");
+        let folder = desk.join("Games");
+        fs::create_dir(&folder).expect("create folder");
+        let text = |n: &str| {
+            format!("[Desktop Entry]\nType=Application\nName={n}\nExec={n}\nActions=new;\n\n[Desktop Action new]\nName=New {n}\nExec={n} --new\n")
+        };
+        for n in ["a", "b"] {
+            fs::write(folder.join(format!("{n}.desktop")), text(n)).expect("write program");
+        }
+        fs::write(desk.join("c.desktop"), text("c")).expect("write program");
+        let menu = |l: &mut DesktopLayer, x: f32, y: f32| {
+            l.on_pointer_motion(x, y);
+            l.on_pointer_button(0x111, true, false);
+            l.on_pointer_button(0x111, false, false);
+            assert!(l.take_actions().iter().any(|a| matches!(a, DesktopAction::OpenContextMenu { .. })));
+            l.build_context_menu(x, y, false).primary_cmds
+        };
+        let at = |l: &DesktopLayer, n: &str| l.placed.iter().find(|p| p.name == n).map(|p| (p.x + 40.0, p.y + 30.0)).unwrap();
+        // With a mouse it is the menu of a file.
+        layer.refresh_icons();
+        let c = at(&layer, "c.desktop");
+        assert!(menu(&mut layer, c.0, c.1).contains(&DesktopContextCmd::Cut));
+
+        (layer.touch, layer.home) = (true, true);
+        layer.arrangement = (false, true, true, 1);
+        layer.refresh_icons();
+        let c = at(&layer, "c.desktop");
+        let cmds = menu(&mut layer, c.0, c.1);
+        assert_eq!(cmds.first(), Some(&DesktopContextCmd::ProgramAction(vec!["c".into(), "--new".into()])));
+        assert_eq!(cmds.last(), Some(&DesktopContextCmd::RemoveProgram(desk.join("c.desktop"))));
+        assert!(!cmds.contains(&DesktopContextCmd::Cut));
+
+        // In an open folder: the folder stays, and with one program left it goes.
+        let g = at(&layer, "Games");
+        layer.on_pointer_motion(g.0, g.1);
+        layer.on_pointer_button(0x110, true, false);
+        layer.on_pointer_button(0x110, false, false);
+        let room = layer.folder_room(&folder).unwrap();
+        let cell = room.cell_of(0, 2);
+        let cmds = menu(&mut layer, cell.x + 40.0, cell.y + 30.0);
+        assert!(layer.is_folder_open());
+        let remove = DesktopContextCmd::RemoveProgram(folder.join("a.desktop"));
+        assert_eq!(cmds.last(), Some(&remove));
+        layer.execute_context_cmd(remove, 0.0, 0.0);
+        for _ in 0..200 {
+            layer.poll_background();
+            if !folder.exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!folder.exists() && desk.join("b.desktop").exists() && !desk.join("a.desktop").exists());
+    }
+
+    #[test]
+    fn the_desktop_has_pages_and_icons_are_carried_between_them() {
+        let (_dir, desk, mut layer) = make_test_desktop("pages");
+        for i in 0..4 {
+            fs::write(desk.join(format!("f{i}.txt")), "x").expect("write file");
+        }
+        (layer.touch, layer.home) = (true, true);
+        layer.arrangement = (false, true, true, 1);
+        layer.refresh_icons();
+        let main = layer.main_screen();
+        let place = |l: &DesktopLayer, n: &str| l.placed.iter().find(|p| p.name == n).cloned().unwrap();
+        assert!(!layer.has_pages());
+
+        // Held at the right side: an empty page comes, once, and the icon stays there.
+        let carry = |l: &mut DesktopLayer, n: &str, x: f32| {
+            let p = place(l, n);
+            l.on_pointer_motion(p.x + 40.0, p.y + 30.0);
+            l.on_pointer_button(0x110, true, false);
+            l.on_pointer_motion(p.x + 60.0, p.y + 30.0);
+            l.on_pointer_motion(x, 400.0);
+            l.tick_animations(Instant::now() + Duration::from_millis(600));
+            l.tick_animations(Instant::now() + Duration::from_secs(2));
+        };
+        carry(&mut layer, "f1.txt", main.right() - 5.0);
+        assert_eq!((layer.pages.page, layer.pages.x()), (1, 0.0));
+        layer.on_pointer_motion(500.0, 400.0);
+        layer.on_pointer_button(0x110, false, false);
+        let there = place(&layer, "f1.txt");
+        assert_eq!(there.cell.col / PAGE_COLS, 1);
+        assert!(main.contains(there.x + 5.0, there.y + 5.0), "{there:?}");
+        assert!(place(&layer, "f0.txt").x < main.x, "the first page is beside");
+        assert_eq!(SavedLayout::load(&desk).positions["f1.txt"], there.cell);
+        assert!(layer.has_pages());
+
+        // Pulled back slowly and not far, then with a flick; home leads to the first page.
+        let pull = |l: &mut DesktopLayer, steps: &[(u32, f32)]| {
+            l.pan_begin(steps[0].1, steps[0].0);
+            steps.iter().for_each(|(t, x)| l.pan_to(*x, *t));
+            l.pan_end(steps.last().unwrap().0, false);
+            l.tick_animations(Instant::now() + Duration::from_secs(1));
+        };
+        pull(&mut layer, &[(0, 300.0), (400, 380.0), (900, 380.0)]);
+        assert_eq!(layer.pages.page, 1);
+        pull(&mut layer, &[(0, 300.0), (40, 380.0)]);
+        assert_eq!(layer.pages.page, 0);
+        assert!(main.contains(place(&layer, "f0.txt").x + 5.0, 400.0));
+        pull(&mut layer, &[(0, 300.0), (40, 220.0)]);
+        layer.to_first_page();
+        assert_eq!(layer.pages.page, 0);
+
+        // Read anew, the pages are the same; with its last icon a page goes.
+        layer.refresh_icons();
+        assert_eq!(place(&layer, "f1.txt").cell, there.cell);
+        pull(&mut layer, &[(0, 300.0), (40, 220.0)]);
+        carry(&mut layer, "f1.txt", 5.0);
+        layer.on_pointer_motion(500.0, 400.0);
+        layer.on_pointer_button(0x110, false, false);
+        layer.tick_animations(Instant::now() + Duration::from_secs(2));
+        assert_eq!((layer.pages.page, layer.has_pages()), (0, false));
+        assert!(place(&layer, "f1.txt").cell.col < PAGE_COLS);
+
+        // More than one page holds: they go on, at their size.
+        let size = layer.icon_metrics().cell_w;
+        for i in 0..200 {
+            fs::write(desk.join(format!("g{i}.txt")), "x").expect("write file");
+        }
+        layer.refresh_icons();
+        assert!(layer.has_pages() && layer.icon_metrics().cell_w == size);
+        let cells: HashSet<GridCell> = layer.placed.iter().map(|p| p.cell).collect();
+        assert_eq!(cells.len(), layer.placed.len(), "each has a place of its own");
+        // With a mouse there are no pages.
+        (layer.touch, layer.home) = (false, false);
+        layer.recompute_layout();
+        assert!(!layer.has_pages() && layer.pages.page == 0);
+    }
+
+    #[test]
+    fn a_program_dropped_on_another_makes_a_folder() {
+        let (_dir, desk, mut layer) = make_test_desktop("together");
+        for n in ["a", "b", "c"] {
+            let text = format!("[Desktop Entry]\nType=Application\nName={n}\nExec={n}\nIcon={n}\n");
+            fs::write(desk.join(format!("{n}.desktop")), text).expect("write program");
+        }
+        fs::write(desk.join("d.txt"), "d").expect("write file");
+        (layer.touch, layer.home) = (true, true);
+        layer.arrangement = (false, true, true, 1);
+        layer.refresh_icons();
+        let at = |l: &DesktopLayer, n: &str| l.placed.iter().position(|p| p.name == n).map(|i| l.placed[i].clone()).unwrap();
+        let drag = |l: &mut DesktopLayer, from: &str, to: &str| {
+            let (a, b) = (at(l, from), at(l, to));
+            l.on_pointer_motion(a.x + 40.0, a.y + 40.0);
+            l.on_pointer_button(0x110, true, false);
+            l.on_pointer_motion(a.x + 50.0, a.y + 40.0);
+            l.on_pointer_motion(b.x + 40.0, b.y + 40.0);
+            l.on_pointer_button(0x110, false, false);
+        };
+        // A file on a program is no folder: the program makes room.
+        let b = at(&layer, "b.desktop").cell;
+        drag(&mut layer, "d.txt", "b.desktop");
+        assert!(desk.join("d.txt").exists() && desk.join("b.desktop").exists());
+        assert_eq!(at(&layer, "d.txt").cell, b);
+
+        let b = at(&layer, "b.desktop").cell;
+        drag(&mut layer, "a.desktop", "b.desktop");
+        let folder = desk.join(layer.component.get_tr_folder().as_str());
+        assert!(folder.join("a.desktop").exists() && folder.join("b.desktop").exists() && !desk.join("a.desktop").exists());
+        let name = folder.file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(at(&layer, &name).cell, b, "in the place of the one that lay there");
+        assert_eq!(layer.minis_of(&folder).len(), 2);
+
+        drag(&mut layer, "c.desktop", &name);
+        assert!(folder.join("c.desktop").exists());
+        assert_eq!(layer.minis_of(&folder).len(), 3);
+        // A folder with a file in it is shown as a folder.
+        fs::write(folder.join("note.txt"), "x").expect("write file");
+        layer.app_folders.clear();
+        layer.refresh_icons();
+        assert!(layer.minis_of(&folder).is_empty());
+    }
+
+    #[test]
+    fn a_folder_opens_in_its_place_and_gives_its_programs_back() {
+        let (_dir, desk, mut layer) = make_test_desktop("opens");
+        let folder = desk.join("Games");
+        fs::create_dir(&folder).expect("create folder");
+        for n in ["a", "b", "c"] {
+            let text = format!("[Desktop Entry]\nType=Application\nName={n}\nExec={n}\n");
+            fs::write(folder.join(format!("{n}.desktop")), text).expect("write program");
+        }
+        (layer.touch, layer.home) = (true, true);
+        layer.arrangement = (false, true, true, 1);
+        layer.refresh_icons();
+        let tap = |l: &mut DesktopLayer, x: f32, y: f32| {
+            l.on_pointer_motion(x, y);
+            l.on_pointer_button(0x110, true, false);
+            l.on_pointer_button(0x110, false, false);
+        };
+        let icon = (layer.placed[0].x + 40.0, layer.placed[0].y + 30.0);
+        let cell = |l: &DesktopLayer, i: usize| {
+            let f = l.folder.as_ref().unwrap();
+            let c = l.folder_room(&f.path).unwrap().cell_of(i, f.apps.len());
+            (c.x + 40.0, c.y + 30.0)
+        };
+        // Open, beside it: closed.
+        tap(&mut layer, icon.0, icon.1);
+        assert!(layer.is_folder_open());
+        let actions = layer.take_actions();
+        assert!(actions.iter().all(|a| matches!(a, DesktopAction::PrefsChanged { .. })), "{actions:?}");
+        tap(&mut layer, 1200.0, 600.0);
+        assert!(!layer.is_folder_open());
+        // A program is started and the folder closes.
+        tap(&mut layer, icon.0, icon.1);
+        let b = cell(&layer, 1);
+        tap(&mut layer, b.0, b.1);
+        assert!(matches!(&layer.take_actions()[..], [DesktopAction::Open(e)] if e.name == "b.desktop") && !layer.is_folder_open());
+
+        // Another order inside, that is kept.
+        tap(&mut layer, icon.0, icon.1);
+        let (a, b) = (cell(&layer, 0), cell(&layer, 1));
+        layer.on_pointer_motion(a.0, a.1);
+        layer.on_pointer_button(0x110, true, false);
+        layer.on_pointer_motion(b.0, b.1);
+        assert!(layer.is_dragging());
+        layer.tick_animations(Instant::now() + Duration::from_millis(300));
+        layer.on_pointer_button(0x110, false, false);
+        let names = |l: &DesktopLayer| l.app_folders[&folder].1.iter().map(|a| a.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&layer), ["b.desktop", "a.desktop", "c.desktop"]);
+        layer.app_folders.clear();
+        layer.refresh_icons();
+        assert_eq!(names(&layer), ["b.desktop", "a.desktop", "c.desktop"]);
+
+        // Carried out, one after another: with the last one the folder goes.
+        let carry_out = |l: &mut DesktopLayer, x: f32| {
+            if !l.is_folder_open() {
+                tap(l, icon.0, icon.1);
+            }
+            let a = cell(l, 0);
+            l.on_pointer_motion(a.0, a.1);
+            l.on_pointer_button(0x110, true, false);
+            l.on_pointer_motion(x, 500.0);
+            l.tick_animations(Instant::now() + Duration::from_millis(500));
+            assert!(l.is_dragging_icons() && !l.is_folder_open());
+            l.on_pointer_button(0x110, false, false);
+        };
+        carry_out(&mut layer, 700.0);
+        assert!(desk.join("b.desktop").exists() && folder.join("a.desktop").exists());
+        carry_out(&mut layer, 900.0);
+        assert!(!folder.exists() && desk.join("a.desktop").exists() && desk.join("c.desktop").exists());
+        let c = layer.placed.iter().find(|p| p.name == "c.desktop").unwrap();
+        assert_eq!((c.cell.col, c.cell.row), (0, 0), "where the folder was");
     }
 
     #[test]

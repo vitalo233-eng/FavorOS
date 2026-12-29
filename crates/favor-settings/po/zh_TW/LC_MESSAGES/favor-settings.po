@@ -129,6 +129,45 @@ msgstr "留空：您時區所在的城市。該地點會傳送到 open-meteo.com
 msgid "Temperature"
 msgstr "溫度"
 
+msgid "Back"
+msgstr "返回"
+
+msgid "Open"
+msgstr "開啟"
+
+msgid "Remove"
+msgstr "移除"
+
+msgid "Close"
+msgstr "關閉"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Could not remove {}"
+msgstr "無法移除 {}"
+
+msgid "App permissions"
+msgstr "權限"
+
+msgid "No permissions granted"
+msgstr "未取得任何授權"
+
+msgid "Compatibility"
+msgstr "相容性"
+
+msgid "Move"
+msgstr "移動"
+
+msgid "Storage"
+msgstr "儲存空間"
+
+msgid "Calculating…"
+msgstr "正在計算…"
+
+msgid "Version {}"
+msgstr "版本 {}"
+
 msgid "Goes in now"
 msgstr "立即生效"
 
@@ -194,9 +233,6 @@ msgstr "正在觀察兩秒鐘…"
 
 msgid "The computer is resting"
 msgstr "電腦正在休息"
-
-msgid "Back"
-msgstr "返回"
 
 msgid "Live captions"
 msgstr "即時字幕"
@@ -335,9 +371,6 @@ msgstr "至少連接 4 個點"
 
 msgid "From 4 to 16 digits"
 msgstr "4 到 16 位數字"
-
-msgid "Cancel"
-msgstr "取消"
 
 msgid "Next"
 msgstr "下一步"
@@ -545,6 +578,15 @@ msgstr "其他螢幕的 Dock 在程式之後顯示的內容"
 
 msgid "Drag to change the order, turn off what you do not need"
 msgstr "拖曳可變更順序，關閉不需要的項目"
+
+msgid "Programs in the player"
+msgstr "播放器中的程式"
+
+msgid "Turn off those whose music and video the player should not show"
+msgstr "關閉不希望播放器顯示其音樂和影片的程式"
+
+msgid "Programs appear here once they have played something"
+msgstr "程式播放過內容後會顯示在這裡"
 
 msgid "Face"
 msgstr "臉部"
@@ -1011,15 +1053,6 @@ msgstr "暫存檔案"
 msgid "Free"
 msgstr "可用"
 
-msgid "Close"
-msgstr "關閉"
-
-msgid "Move"
-msgstr "移動"
-
-msgid "Storage"
-msgstr "儲存空間"
-
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "什麼佔用空間、什麼可以清理，以及新內容存放在哪裡"
 
@@ -1040,9 +1073,6 @@ msgstr "可以清理的內容"
 
 msgid "Nothing is removed until you look through the list and agree."
 msgstr "在您檢視清單並同意之前，不會移除任何內容。"
-
-msgid "Calculating…"
-msgstr "正在計算…"
 
 msgid "Nothing here yet"
 msgstr "這裡目前是空的"
@@ -1155,6 +1185,36 @@ msgstr "標籤與歷史記錄"
 msgid "Write a tag, look at what was read"
 msgstr "寫入標籤，查看讀取過的內容"
 
+msgid "Notification history"
+msgstr "通知記錄"
+
+msgid "Show recent and snoozed notifications"
+msgstr "顯示近期和延後的通知"
+
+msgid "Use notification history"
+msgstr "使用通知記錄"
+
+msgid "No recent notifications"
+msgstr "沒有近期通知"
+
+msgid "Notification history turned off"
+msgstr "通知記錄已關閉"
+
+msgid "Your recent and snoozed notifications will appear here"
+msgstr "近期通知和已延後的通知會顯示在這裡"
+
+msgid "Turn on notification history to see recent notifications and snoozed notifications"
+msgstr "開啟通知記錄，即可查看近期通知和已延後的通知"
+
+msgid "Snoozed"
+msgstr "已延後的通知"
+
+msgid "Recently dismissed"
+msgstr "最近關閉的通知"
+
+msgid "Last 24 hours"
+msgstr "過去 24 小時"
+
 msgid "Privacy"
 msgstr "隱私權"
 
@@ -1196,9 +1256,6 @@ msgstr "密碼"
 
 msgid "Passwords, one-time codes, keys and notes under one master password"
 msgstr "密碼、一次性驗證碼、金鑰和筆記，由一個主密碼保護"
-
-msgid "Open"
-msgstr "開啟"
 
 msgid "Time Capsule"
 msgstr "時光膠囊"
@@ -2154,15 +2211,6 @@ msgstr "在這裡移除來自 Flathub、Linux 發行版和 Windows 的應用程�
 msgid "Search apps"
 msgstr "搜尋應用程式"
 
-msgid "Could not remove {}"
-msgstr "無法移除 {}"
-
-msgid "Remove"
-msgstr "移除"
-
-msgid "Compatibility"
-msgstr "相容性"
-
 msgid "Default apps"
 msgstr "預設應用程式"
 
@@ -2424,6 +2472,9 @@ msgstr "只顯示程式與數量"
 msgid "Everything with its text"
 msgstr "全部連同其文字"
 
+msgid "Allow notification snoozing"
+msgstr "顯示延後通知"
+
 msgid "App notifications"
 msgstr "應用程式通知"
 
@@ -2546,6 +2597,24 @@ msgstr "觸碰文字欄位時顯示鍵盤"
 
 msgid "Comes up under the finger and leaves by itself; the window rises so that the text stays in sight"
 msgstr "在手指下方彈出並自動消失；視窗會上移，讓文字保持可見"
+
+msgid "Show correction suggestions"
+msgstr "顯示修正建議"
+
+msgid "Display suggested words while typing"
+msgstr "輸入時顯示建議字詞"
+
+msgid "Auto-correction"
+msgstr "自動修正"
+
+msgid "Spacebar and punctuation automatically correct mistyped words"
+msgstr "按空白鍵或標點符號時，自動修正前面的錯字"
+
+msgid "Enable gesture typing"
+msgstr "啟用滑行輸入"
+
+msgid "Input a word by sliding through the letters"
+msgstr "以滑動方式寫出字詞中字母來輸入字詞"
 
 msgid "Screen reader"
 msgstr "螢幕閱讀器"
@@ -2955,11 +3024,74 @@ msgstr "下緣的線條"
 msgid "Shows where gestures begin"
 msgstr "顯示手勢的起點"
 
+msgid "One-handed mode"
+msgstr "單手模式"
+
+msgid "Swipe down near the bottom edge of the screen"
+msgstr "從螢幕底部向下滑動"
+
+msgid "Swipe down to"
+msgstr "向下滑動"
+
+msgid "The top of the screen will move into reach of your thumb."
+msgstr "畫面頂端會下移到拇指可觸碰到的位置。"
+
+msgid "Notifications and settings will appear."
+msgstr "畫面上會顯示通知和設定。"
+
+msgid "Pull screen into reach"
+msgstr "將畫面下拉至可觸碰到的位置"
+
+msgid "App pinning"
+msgstr "應用程式固定"
+
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "這會讓應用程式一直顯示在螢幕畫面上，直到你取消固定為止。向上滑動並按住即可取消固定。"
+
+msgid "Lock device when unpinning"
+msgstr "取消固定時鎖定裝置"
+
+msgid "Quickly open camera"
+msgstr "快速開啟相機"
+
+msgid "To quickly open camera, press the power button twice. Works from any screen."
+msgstr "按兩下電源鍵，即可快速開啟相機，在任何畫面上都可使用。"
+
+msgid "Prevent ringing"
+msgstr "暫停響鈴"
+
+msgid "Press Power & Volume Up together to"
+msgstr "同時按下電源鍵和調高音量鍵以切換下列模式："
+
+msgid "Vibrate"
+msgstr "震動"
+
+msgid "Silent"
+msgstr "靜音"
+
 msgid "Gestures"
 msgstr "手勢"
 
 msgid "Shows them one after another to try them out"
 msgstr "依序顯示以便試用"
+
+msgid "Left shortcut"
+msgstr "左側捷徑"
+
+msgid "Flashlight"
+msgstr "手電筒"
+
+msgid "Video camera"
+msgstr "攝影機"
+
+msgid "Right shortcut"
+msgstr "右側捷徑"
+
+msgid "Show media on lock screen"
+msgstr "在螢幕鎖定畫面上顯示媒體"
+
+msgid "To quickly resume playback, media player stays open on lock screen"
+msgstr "媒體播放器會在螢幕鎖定畫面上保持開啟狀態，以便快速恢復播放"
 
 msgid "Desktop"
 msgstr "桌面"
@@ -3834,9 +3966,6 @@ msgstr "FavorOS {} 連續三次無法啟動，因此已自動恢復為先前的�
 msgid "Roll back"
 msgstr "復原版本"
 
-msgid "Version {}"
-msgstr "版本 {}"
-
 msgid "About"
 msgstr "關於"
 
@@ -4572,6 +4701,12 @@ msgstr "預設會傳遞給繪圖應用程式，或作為按一下中鍵"
 msgid "Upper pen button preset"
 msgstr "上方筆按鈕預設值"
 
+msgid "Pen with a Bluetooth button"
+msgstr "具備藍牙按鈕的觸控筆"
+
+msgid "Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music"
+msgstr "請先配對觸控筆。按一次為下方按鈕，按兩次為上方按鈕。遠離螢幕時可控制投影片、相機和音樂"
+
 msgid "Programs without pen support"
 msgstr "不支援觸控筆的程式"
 
@@ -4761,6 +4896,39 @@ msgstr "已連接 iPhone 或 iPad。它沒有這種模式，無法在此用作�
 msgid "No Webcam in the list? That phone cannot do it: some makers leave it out. The microphone of the phone is not used. Without a cable this does not work yet."
 msgstr "清單中沒有「網路攝影機」？表示該手機不支援：有些廠商會移除它。不會使用手機的麥克風。目前尚不支援無線連接。"
 
+msgid "Extra dim"
+msgstr "超暗模式"
+
+msgid "Dim screen beyond the minimum brightness"
+msgstr "將螢幕調為比最低亮度更暗"
+
+msgid "Intensity"
+msgstr "強度"
+
+msgid "Colour inversion"
+msgstr "色彩反轉"
+
+msgid "Color inversion turns light screens dark. It also turns dark screens light."
+msgstr "「色彩反轉」功能可將螢幕上的淺色部分轉成深色，並將深色部分轉成淺色。"
+
+msgid "Colour correction"
+msgstr "色彩校正"
+
+msgid "Red-green, green weak"
+msgstr "紅綠、綠色弱"
+
+msgid "Red-green, red weak"
+msgstr "紅綠、紅色弱"
+
+msgid "Blue-yellow"
+msgstr "藍黃"
+
+msgid "Grayscale"
+msgstr "灰階"
+
+msgid "Mode"
+msgstr "模式"
+
 msgid "Taps and picking up"
 msgstr "點按與拿起"
 
@@ -4773,11 +4941,11 @@ msgstr "睡眠時也有效"
 msgid "Double tap to wake"
 msgstr "點兩下喚醒螢幕"
 
-msgid "Double tap on the desktop"
-msgstr "點兩下桌面"
+msgid "Double tap to turn off screen"
+msgstr "輕觸兩下即可關閉螢幕"
 
-msgid "With a finger on an empty place. The screen locks too."
-msgstr "用手指點空白處，螢幕也會鎖定。"
+msgid "Double tap an empty space on the home or lock screen to turn off the screen."
+msgstr "在主畫面或螢幕鎖定畫面的空白處輕觸兩下，即可關閉螢幕。"
 
 msgid "Widgets"
 msgstr "小工具"

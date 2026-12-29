@@ -18,7 +18,7 @@ export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
 # The sources hold names that differ only in case (xt_ECN.h, xt_ecn.h).
 case_dir "${SRC_DIR}" "${OUT}"
 # In this order: a later chip changes files that an earlier one has changed.
-PATCHES=("${ROOT_DIR}"/os-builder/kernel-patches/{,sm/,sm8450/,sm8850/,sm8750/}*.patch)
+PATCHES=("${ROOT_DIR}"/os-builder/kernel-patches/{,sm/,sm8450/,sm8850/,sm8750/,sm8650/}*.patch)
 # The sources are unpacked again when the version or a patch changes; only files that come out
 # different are touched, so the build goes on from where it was.
 STAMP="$({ echo "${KERNEL_VERSION} ${KERNEL_SHA256}"; cat "${PATCHES[@]}"; } | sha256sum | cut -d' ' -f1)"

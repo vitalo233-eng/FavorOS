@@ -4,6 +4,7 @@
 //! keyboard: Space pause, ←/→ seek, ↑/↓ volume, F fullscreen, M mute.
 
 mod mpv;
+mod recorded;
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -172,6 +173,10 @@ fn home() -> PathBuf {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     favor_ui::prefer_software_renderer();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "--recording") {
+        return recorded::run(&args[1..]);
+    }
     let settings = favor_config::Settings::load(&favor_config::favor_root());
     let ui = MediaWindow::new()?;
     favor_ui::init_app("favor-media", &settings.locale.language);

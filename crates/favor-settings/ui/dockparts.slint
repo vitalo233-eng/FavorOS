@@ -7,7 +7,16 @@ export struct DockPart {
     shown: bool,
 }
 
+export struct PlayerProgram {
+    name: string,
+    icon: image,
+    shown: bool,
+}
+
 export global DockPartsUi {
+    // What played here, and whether the player shows it.
+    in-out property <[PlayerProgram]> programs;
+    callback program-shown(int, bool);
     in-out property <[DockPart]> parts;
     in-out property <bool> other-monitors;
     // The switch of the player on its own: the top bar has it too.
@@ -165,5 +174,72 @@ export component DockPartsGroup inherits VerticalLayout {
                 }
             }
         }
+    }
+}
+
+// Which programs the player shows: a browser may play on without it.
+component ProgramRow inherits Rectangle {
+    in property <PlayerProgram> program;
+    in property <bool> divider;
+    callback toggled(bool);
+    height: Theme.tall(54px, 64px);
+    background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        accessible-role: switch;
+        accessible-label: root.program.name;
+        accessible-checkable: true;
+        accessible-checked: root.program.shown;
+        clicked => { root.toggled(!root.program.shown); }
+    }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: Theme.tall(28px, 34px);
+                height: self.width;
+                opacity: root.program.shown ? 1 : 0.45;
+                animate opacity { duration: Theme.normal; easing: ease-out; }
+                if root.program.icon.width > 0: Image { source: root.program.icon; width: 100%; height: 100%; }
+                if root.program.icon.width == 0: Rectangle {
+                    border-radius: 9px;
+                    background: Theme.accent-soft;
+                    Image { source: Icons.music; width: Theme.icon-m; height: self.width; colorize: Theme.accent; }
+                }
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.program.name;
+            color: root.program.shown ? Theme.text : Theme.text-dim;
+            animate color { duration: Theme.normal; }
+            font-size: Theme.font-m;
+            font-weight: 500;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            Toggle {
+                checked: root.program.shown;
+                toggled(v) => { root.toggled(v); }
+            }
+        }
+    }
+    if root.divider: Rectangle { x: 58px; y: parent.height - 1px; width: max(0px, parent.width - 74px); height: 1px; background: Theme.border; }
+}
+
+export component PlayerProgramsGroup inherits PreferencesGroup {
+    callback changed();
+    title: @tr("Programs in the player");
+    description: DockPartsUi.programs.length > 0 ? @tr("Turn off those whose music and video the player should not show") : @tr("Programs appear here once they have played something");
+    for program[i] in DockPartsUi.programs: ProgramRow {
+        program: program;
+        divider: i < DockPartsUi.programs.length - 1;
+        toggled(on) => { DockPartsUi.program-shown(i, on); root.changed(); }
     }
 }

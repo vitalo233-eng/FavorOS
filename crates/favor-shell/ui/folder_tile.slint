@@ -1,0 +1,30 @@
+import { Theme, Icons } from "@favor";
+import { AppTile } from "common.slint";
+
+// Folder tile: frosted square with a 2×2 preview of its apps.
+export component FolderTile inherits Rectangle {
+    in property <[image]> minis;
+    in property <bool> hot;
+    border-radius: self.width * 0.26;
+    background: #FFFFFF26;
+    border-width: 1px;
+    border-color: hot ? Theme.accent : #FFFFFF40;
+    drop-shadow-blur: hot ? 22px : 10px;
+    drop-shadow-color: hot ? Theme.accent.transparentize(0.35) : #00000050;
+    animate border-color, drop-shadow-blur {
+        duration: Theme.fast;
+        enabled: Theme.animations;
+        easing: ease-out;
+    }
+    property <length> cell: (self.width - 3 * self.width * 0.1) / 2;
+    for m[i] in root.minis: Image {
+        x: root.width * 0.1 + mod(i, 2) * (root.cell + root.width * 0.1);
+        y: root.width * 0.1 + floor(i / 2) * (root.cell + root.width * 0.1);
+        width: root.cell;
+        height: root.cell;
+        source: m;
+        image-fit: contain;
+        // A program without an icon of its own.
+        if m.width == 0: AppTile { width: parent.width; height: parent.height; glyph: Icons.apps; }
+    }
+}

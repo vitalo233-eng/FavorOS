@@ -145,6 +145,13 @@ fn resolve_user_home(env_home: Option<&Path>, session_home: Option<&Path>) -> Op
         .map(Path::to_path_buf)
 }
 
+/// `detect_anticheat_runtimes` for the person whose session it is.
+pub fn anticheat_runtimes(drive_c: &Path) -> (Option<PathBuf>, Option<PathBuf>) {
+    let env_home = std::env::var_os("HOME").map(PathBuf::from);
+    let acct_home = favor_config::session_account().map(|(_, _, _, h)| PathBuf::from(h));
+    detect_anticheat_runtimes(drive_c, resolve_user_home(env_home.as_deref(), acct_home.as_deref()).as_deref())
+}
+
 /// Discovers installed EasyAntiCheat and BattlEye Proton Linux runtime directories (system-wide,
 /// user-local, or inside Steam libraries) so multiplayer games can use them automatically.
 pub fn detect_anticheat_runtimes(drive_c: &Path, home: Option<&Path>) -> (Option<PathBuf>, Option<PathBuf>) {
@@ -198,20 +205,15 @@ fn library_paths(vdf: &str) -> Vec<String> {
         .collect()
 }
 
-/// `WINEDLLOVERRIDES` entries that load the anti-cheat runtimes' Wine DLLs (found through
+/// By the whole path: a game may have a start.exe of its own.
+const START_EXE: &str = r"C:\windows\system32\start.exe";
+
+/// `WINEDLLOVERRIDES` entries that load the BattlEye runtime's Wine DLLs (found through
 /// `WINEDLLPATH`) before the Windows ones games ship; the Windows one stays the fallback.
-pub fn anticheat_dll_overrides(eac: bool, be: bool) -> String {
-    let mut dlls = Vec::new();
-    if eac {
-        dlls.extend(["easyanticheat_x64", "easyanticheat_x86"]);
-    }
-    if be {
-        dlls.extend(["beclient_x64", "beclient"]);
-    }
-    if dlls.is_empty() {
-        return String::new();
-    }
-    format!("{}=b,n", dlls.join(","))
+/// Easy Anti-Cheat is not here: Wine itself takes the runtime's DLL only when the game ships
+/// the Linux module next to its own one, which is how a developer allows Linux.
+pub fn anticheat_dll_overrides(be: bool) -> String {
+    if be { "beclient_x64,beclient=b,n".into() } else { String::new() }
 }
 
 /// Folders the anti-cheat runtimes add to Wine's DLL search path, as Proton's Wine does for
@@ -384,8 +386,10 @@ fn build_execution_plan_with_gpu_env(
         .and_then(|s| s.to_str())
         .unwrap_or("app.exe");
 
+    let mut anticheat_launcher = false;
     let profile = if target_kind == TargetKind::Executable {
         let pe = PeInfo::from_file(&target_path)?;
+        anticheat_launcher = crate::support::is_anticheat_launcher(&pe);
         let mut prof = db.build_profile(exe_name, &pe);
         if !caps.has_hardware_vulkan {
             // Avoid activating Vulkan-based DXVK/vkd3d-proton on VMs or software-only GPUs.
@@ -471,10 +475,7 @@ fn build_execution_plan_with_gpu_env(
 
     // The anti-cheat runtimes for every Windows program, with a profile or without: a game
     // started by its launcher (Epic, Ubisoft) inherits the launcher's environment.
-    let env_home = std::env::var_os("HOME").map(PathBuf::from);
-    let acct_home = favor_config::session_account().map(|(_, _, _, h)| PathBuf::from(h));
-    let home_dir = resolve_user_home(env_home.as_deref(), acct_home.as_deref());
-    let (eac, be) = detect_anticheat_runtimes(&sysroot.drive_c(), home_dir.as_deref());
+    let (eac, be) = anticheat_runtimes(&sysroot.drive_c());
     if let Some(p) = &eac {
         env.entry("PROTON_EAC_RUNTIME".into())
             .or_insert_with(|| p.to_string_lossy().into_owned());
@@ -564,10 +565,9 @@ fn build_execution_plan_with_gpu_env(
         env.insert("VKD3D_CONFIG".into(), v);
     }
 
-    // With a runtime the game's own Windows anti-cheat DLL is replaced by the runtime's Wine
-    // build (which talks to the Linux module next to it), as Proton's Wine does on its own;
-    // ours loads the native DLL from the game folder first, and the game closes.
-    let extra = anticheat_dll_overrides(eac.is_some(), be.is_some());
+    // With a runtime the game's own Windows BattlEye DLL is replaced by the runtime's Wine
+    // build, as Proton's launch script does; otherwise the native DLL is loaded and the game closes.
+    let extra = anticheat_dll_overrides(be.is_some());
     if !extra.is_empty() {
         let joined = match env.get("WINEDLLOVERRIDES").filter(|v| !v.is_empty()) {
             Some(v) => format!("{v};{extra}"),
@@ -619,6 +619,9 @@ fn build_execution_plan_with_gpu_env(
 
     match target_kind {
         TargetKind::Executable | TargetKind::MsixPackage => {
+            if anticheat_launcher {
+                argv.extend([START_EXE, "/wait", "/exec"].map(String::from));
+            }
             argv.push(target_arg);
             argv.extend(lnk_args);
             if let Some(ref prof) = profile {
@@ -645,7 +648,7 @@ fn build_execution_plan_with_gpu_env(
             argv.extend(converted_args);
         }
         TargetKind::Shortcut => {
-            argv.push("start".into());
+            argv.push(START_EXE.into());
             argv.push(target_arg);
         }
         TargetKind::RegistryFile => {
@@ -1038,9 +1041,8 @@ mod tests {
         let be_dir = sys.drive_c().join("Program Files (x86)/Steam/steamapps/common/Proton BattlEye Runtime");
         fs::create_dir_all(&eac_dir).unwrap();
         fs::create_dir_all(&be_dir).unwrap();
-        assert_eq!(anticheat_dll_overrides(false, false), "");
-        assert_eq!(anticheat_dll_overrides(true, false), "easyanticheat_x64,easyanticheat_x86=b,n");
-        assert_eq!(anticheat_dll_overrides(true, true), "easyanticheat_x64,easyanticheat_x86,beclient_x64,beclient=b,n");
+        assert_eq!(anticheat_dll_overrides(false), "");
+        assert_eq!(anticheat_dll_overrides(true), "beclient_x64,beclient=b,n");
         let (eac, be) = detect_anticheat_runtimes(&sys.drive_c(), Some(&fake_home));
         assert_eq!(eac.as_deref(), Some(eac_dir.as_path()));
         assert_eq!(be.as_deref(), Some(be_dir.as_path()));

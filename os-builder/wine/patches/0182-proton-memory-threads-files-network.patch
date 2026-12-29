@@ -1,0 +1,4437 @@
+Memory, threads, files and network of Proton
+
+Taken from Wine of Valve (github.com/ValveSoftware/wine, experimental_11.0, LGPL-2.1-or-later) and adapted;
+commits marked FavorOS are our own. Applied for all programs, without conditions by name.
+
+  Paul Gofman: ntdll: Increase step after failed map attempt in try_map_free_area().
+  Paul Gofman: ntdll: Handle NULL object name buffer in nt_to_unix_file_name_attr().
+  Paul Gofman: server: Update system regs from set_thread_context handler only.
+  Paul Gofman: kernel32: Align stack pointer for lstrcpyA() on x64.
+  Paul Gofman: ntdll: Support '\??\GlobalRoot' prefix in get_dos_prefix_len().
+  Paul Gofman: kernelbase: Return an error from InitializeProcessForWsWatch() stub.
+  Derek Lesho: kernelbase: Add stub for GetConsoleSelectionInfo.
+  Michael Müller: ntdll: Implement opening files through nt device paths.
+  Paul Gofman: ntdll: Resolve drive symlinks when querying section names.
+  Paul Gofman: ntdll: Return FILE_DEVICE_UNKNOWN for Unix FIFOs and sockets from get_device_info().
+  Paul Gofman: combase: Don't use NULL as key value in get_object_dll_path().
+  Paul Gofman: shell32: Don't use NULL as key value in ShellExecute_GetClassKey().
+  Paul Gofman: ntdll: Do not inherit Unix std handles for files without a name.
+  Paul Gofman: ntdll: HACK: Avoid unitialized Dr7 in RtlRaiseException on x64.
+  Paul Gofman: ntdll: HACK: Avoid unitialized Dr0-Dr3 in RtlRaiseException on x64.
+  Paul Gofman: kernelbase: Workaround forced stack aligment for SignalObjectAndWait().
+  Paul Gofman: kernelbase: Don't call NtFlushInstructionCache() in FlushInstructionCache().
+  Paul Gofman: ntdll: Fill object pointer in NtQueryInformation( SystemHandleInformation / SystemExtendedHandleInformation ).
+  Paul Gofman: server: Add process to parent process jobs in create_process().
+  Paul Gofman: server: Try to find parent process in master_socket_poll_event().
+  Paul Gofman: ntdll: Check for port signal state for zero timeout in NtRemoveIoCompletion[Ex].
+  Rémi Bernon: ntdll: Keep more LFH block groups alive.
+  Paul Gofman: kernelbase: Workaround a call with misaligned stack in OpenMutexW().
+  Jacek Caban: ntdll: Explicitly specify section names in DEFINE_USER_FUNC.
+  Paul Gofman: ntdll: Maintain module exception directory table.
+  Shaun Ren: server: Use the full [nice_limit, 19] niceness range on Linux.
+  Shaun Ren: HACK: server: Allow lowering thread priorities with nice_limit > 0.
+  Paul Gofman: ntdll: Use cached module exception directory table.
+  Paul Gofman: fixup! ntdll: Use cached module exception directory table.
+  Paul Gofman: server: Use TCP_USER_TIMEOUT instead of TCP_SYNCNT.
+  Jacek Caban: ntdll: Don't zero high FP registers when the server context doesn't include them.
+  Paul Gofman: advapi32: Initialize computer SID from registry.
+  Paul Gofman: sechost: Initialize computer SID from registry.
+  Paul Gofman: server: Handle owner rights (S-1-3-4) SID in ACE.
+  Michele Dionisio: ntdll: Accept interface indices in multicast socket options.
+  Michele Dionisio: ntdll: Allow querying IPV6_V6ONLY on IPv4 sockets.
+  Paul Gofman: ws2_32/tests: Test UDP_SEND_MSG_SIZE socket option and control message.
+  Paul Gofman: ws2_32: Implement UDP_SEND_MSG_SIZE socket option.
+  Paul Gofman: ntdll: Update cached debug registers in call_init_thunk().
+  Paul Gofman: ntdll: Use cached debug registers in NtGetContextThread() if hw debug breakpoints are disabled.
+  Paul Gofman: ntdll: Wait for thread suspension in NtSuspendThread().
+  FavorOS: ntdll: Return device paths as section names for all programs; lock the wait handle cache in NtSuspendThread
+  Paul Gofman: ntdll: Handle int int 0x2e on x64 and wow64.
+  Billy Laws: ntdll: Don't pass OpenXR environment variables from Linux.
+  FavorOS: server: Share HKCU\Software between 32-bit and 64-bit programs even if it has a Wow6432Node subkey (after Paul Gofman's commit)
+  FavorOS: Revert "sechost: Initialize computer SID from registry."
+  FavorOS: Revert "advapi32: Initialize computer SID from registry."
+  Paul Gofman: ntdll: Guard against syscall stack overrun.
+  Paul Gofman: ntdll: HACK: Abort process on syscall fault when terminating.
+  Paul Gofman: ntdll: Implement NtSetInformationProcess( ProcessTlsInformation ).
+  Paul Gofman: ntdll: Use NtSetInformationProcess( ProcessTlsInformation ) in alloc_tls_slot().
+  FavorOS: ntdll: Adapt ProcessTlsInformation to the thread list
+  Paul Gofman: ntdll: Match memory allocation layout for ThreadLocalStoragePointer.
+  FavorOS: ntdll: Drop the macOS part of ProcessTlsInformation
+  Paul Gofman: ws2_32: Pass control message data from WSASendMsg().
+  Paul Gofman: ntdll: Support UDP_SEND_MSG_SIZE control message in sock_ioctl_send().
+  Paul Gofman: ntdll: Implement IP_ECN control message.
+  Paul Gofman: ntdll: Implement IPV6_ECN control message.
+  FavorOS: ntdll: Check the length of control messages in try_send()
+  FavorOS: ntdll/tests: Fix the merge of the process TLS tests.
+  FavorOS: ntdll: Skip the global root only in front of files, compare whole device names.
+
+Source commits:
+  09c107f041f02ba96e3272e1a2ee2c40e7038b33
+  0b4e6f7f3c909fb9f9a0621ed1e3663e0ce39a34
+  13636743bca08426fcc34ba9084fc9fab76608ed
+  15a94d6bf76354c37735bb3cd789b67ae1357d86
+  16427241f02344c7e902494ba0889db4f4a4ed72
+  1769607c91c6831bef4db1537e024caf83565cdb
+  18eacd369e63aeaa309c9ec533dc8750d7d546e4
+  1908cdc075920bc67ef8aa59f9c4943f1804efc0
+  1b2e700b51088fb7a40fc7e4246b0d7aae3bf94f
+  1b4328e604f247a2089098a5a4b26dbea1aca016
+  2105dac8b57e4abc67ee6cd55fa4ec1f504f96c6
+  21948602089ec7e49f1f804eef155d2690714473
+  26b33a108d4b9a8ad8d280fc80447b2537407a44
+  27cb34a8afa71fe1892d74c0407bb92488f094b4
+  2fa745d60cec40ed486e1c7471b7e0b1d64d22f5
+  31d70e4e5db26187763ba7980e38604204d1a971
+  32d9daed3c6adf3d9b3bb19811502eabd88bc0f3
+  37ec351f8c46cbfd4ca4549106f2c34bb67037f8
+  3c750645797d5733b0fd241e49fddbb978f9985c
+  3dcea33247195f97c8134af0ac4da4d8eea30cde
+  42f7a512555cb74a779993c8ec752a2631ab1bfa
+  46008e1ce8606f7addc2aae99dc6436db89c192a
+  517d6c2eee44aedd4ed528ba3b81108eb80376cb
+  5687b3671cdfd44d44416af4ef80d409144aa942
+  59b120b69f26f5c77cb1562f7265c4f5ceff6471
+  5b126eb610ccee7876ca72f9cebcde92ed4894ba
+  5b7968c0123cd61bda2986beba4787eb0dd740d3
+  6264fd56e32be86ea2206bf38af6139815c3a025
+  6820486357ecb96969779e15a82e8ca7be4a51ec
+  6ceea4067eabed728d2aac9ae393de8d3f675eff
+  6d78be8cc50cb82c4ce8ccc741e8cfabaea59e47
+  72104fb9304d17b7a923c40b9a6c4caf669743ce
+  742845481e46cd0f5df7d44e596c378abbd78429
+  7883e46ab599b0f88a90d57928b6b9c9a8ff4850
+  7ad5d08ac59b03d3020317f587a2f29a89145484
+  7d8366caa069399e52fc2d6e31cbc0cce1f6246b
+  7def94f7603723d5812d610f4f7f6a6899801de4
+  82d24df6ee6c9a9eb0b5789d2787ebb1218076e0
+  87a5bd9b14178dfe167d6f8a36730ff5a04c7c53
+  8f5a97992322a8afad5bc16dc6958b3e372b1078
+  9283ce2e62885a87af7aa7b3a2be8eaa25f054c4
+  9300dac09d5cdaaac5009c222dea8b4b309995f5
+  969f33b7bbcee9bcc2b7b434a832b440b6e211f7
+  9a669bcf3be186c60ae7b32966af1b31080af101
+  a260f8bc13ce6c44cb2439aebb2cf10473838bcc
+  ae5518d1f989e5a7c38818de92a9b8799ca6cdb8
+  b6225e37cd27ea0f7b1ffbc1e22713b849e78098
+  b6857601866a2e4503f256e854fed0974ac41786
+  b94adb1cf20fafe654e6ed1264ed8f7626e073f6
+  b9a75b858856417572adc00583fc25ee051a4935
+  bb62612d546932d335b7cc32f77c0cd961f43446
+  dcfe2f37d832029ad261be7f801d7a19a59b56e3
+  dd848f580b6643e0c95a65098688db8485839849
+  dffefdfc3f7cf7324960e88471ba1f8c0e1eabfd
+  e302dec544cc7154b965ffb740098d85cbf8646c
+  e71f3277271665f39177201ead1180e6503e391d
+  ed2b3f9b87eae72668c03eabb155c7d85d1baf4e
+  f4e149e20a9e532b39d7495ef1ed14bdf2c1c816
+  f65cec8dadaf437d9d06ae243339c1a35fad5242
+  fb08429c9df15fc68e57b5613e85578e51f8febf
+  fb4dc30b9350f19b558ea3ec2a4972ad73c9ed51
+
+diff --git a/dlls/advapi32/tests/security.c b/dlls/advapi32/tests/security.c
+index 09368937f6c..73299726657 100644
+--- a/dlls/advapi32/tests/security.c
++++ b/dlls/advapi32/tests/security.c
+@@ -734,6 +734,9 @@ static void test_lookupPrivilegeValue(void)
+     }
+ }
+ 
++static TOKEN_OWNER *get_alloc_token_owner( HANDLE token );
++static TOKEN_PRIMARY_GROUP *get_alloc_token_primary_group( HANDLE token );
++
+ static void test_FileSecurity(void)
+ {
+     char wintmpdir [MAX_PATH];
+@@ -748,6 +751,16 @@ static void test_FileSecurity(void)
+     const SECURITY_INFORMATION request = OWNER_SECURITY_INFORMATION
+                                        | GROUP_SECURITY_INFORMATION
+                                        | DACL_SECURITY_INFORMATION;
++    TOKEN_OWNER *owner;
++    PSID owner_sid;
++    BOOL defaulted, present;
++    TOKEN_PRIMARY_GROUP *group;
++    SECURITY_ATTRIBUTES sa;
++    PACL dacl;
++    ACL_SIZE_INFORMATION acl_size;
++    ACCESS_ALLOWED_ACE *ace;
++    static SID owner_rights_sid = { SID_REVISION, 1, { SECURITY_CREATOR_SID_AUTHORITY }, { SECURITY_CREATOR_OWNER_RIGHTS_RID } };
++    const WCHAR sd_onwer_rights_str[] = L"D:(A;;FA;;;S-1-3-4)";
+ 
+     if (!GetTempPathA (sizeof (wintmpdir), wintmpdir)) {
+         win_skip ("GetTempPathA failed\n");
+@@ -843,6 +856,58 @@ static void test_FileSecurity(void)
+     ok (GetLastError() == ERROR_FILE_NOT_FOUND,
+         "last error ERROR_FILE_NOT_FOUND expected, got %ld\n", GetLastError());
+ 
++    sa.nLength = sizeof(sa);
++    sa.bInheritHandle = FALSE;
++    rc = ConvertStringSecurityDescriptorToSecurityDescriptorW(sd_onwer_rights_str, SDDL_REVISION_1, &sa.lpSecurityDescriptor, NULL);
++    ok(rc, "got error %lu.\n", GetLastError());
++
++    DeleteFileA(file);
++    fh = CreateFileA(file, GENERIC_READ, 0, &sa, CREATE_ALWAYS, 0, NULL);
++    ok (fh != INVALID_HANDLE_VALUE, "error %lu\n", GetLastError());
++    LocalFree(sa.lpSecurityDescriptor);
++
++    rc = GetFileSecurityA (file, OWNER_SECURITY_INFORMATION, NULL, 0, &retSize);
++    ok (!rc && GetLastError() == ERROR_INSUFFICIENT_BUFFER, "got %ld, error %lu.\n", rc, GetLastError());
++    sd = HeapAlloc (GetProcessHeap (), 0, sdSize);
++    rc = GetFileSecurityA (file, OWNER_SECURITY_INFORMATION, sd, retSize, &retSize);
++    ok(rc, "got error %lu.\n", GetLastError());
++    rc = GetSecurityDescriptorOwner(sd, &owner_sid, &defaulted);
++    ok(rc, "got error %lu.\n", GetLastError());
++    ok(!defaulted, "got %d.\n", defaulted);
++    owner = get_alloc_token_owner(GetCurrentProcessToken());
++    todo_wine ok(EqualSid(owner_sid, owner->Owner), "Owner SIDs are not equal %s != %s\n", debugstr_sid(owner_sid), debugstr_sid(owner->Owner));
++    HeapFree (GetProcessHeap (), 0, owner);
++    HeapFree (GetProcessHeap (), 0, sd);
++
++    group = get_alloc_token_primary_group(GetCurrentProcessToken());
++    test_group_equal(fh, group->PrimaryGroup, __LINE__);
++    HeapFree (GetProcessHeap (), 0, group);
++
++    CloseHandle(fh);
++
++    fh = CreateFileA(file, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
++    ok (fh != INVALID_HANDLE_VALUE, "error %lu\n", GetLastError());
++    if (fh != INVALID_HANDLE_VALUE)
++    {
++        rc = GetFileSecurityA (file, DACL_SECURITY_INFORMATION, NULL, 0, &retSize);
++        ok (!rc && GetLastError() == ERROR_INSUFFICIENT_BUFFER, "got %ld, error %lu.\n", rc, GetLastError());
++        sd = HeapAlloc (GetProcessHeap (), 0, sdSize);
++        rc = GetFileSecurityA (file, DACL_SECURITY_INFORMATION, sd, retSize, &retSize);
++        ok(rc, "got error %lu.\n", GetLastError());
++        rc = GetSecurityDescriptorDacl(sd, &present, &dacl, &defaulted);
++        ok(rc, "got error %lu.\n", GetLastError());
++        ok(present, "got %d.\n", present);
++        ok(!defaulted, "got %d.\n", defaulted);
++        rc = GetAclInformation(dacl, &acl_size, sizeof(acl_size), AclSizeInformation);
++        ok(rc, "got error %lu.\n", GetLastError());
++        ok(acl_size.AceCount == 1, "got %lu.\n", acl_size.AceCount);
++        rc = GetAce(dacl, 0, (VOID **)&ace);
++        ok(rc, "got error %lu.\n", GetLastError());
++        ok(EqualSid(&ace->SidStart, &owner_rights_sid), "Owner SIDs are not equal %s != %s\n", debugstr_sid(&ace->SidStart), debugstr_sid(&owner_rights_sid));
++        CloseHandle(fh);
++        HeapFree (GetProcessHeap (), 0, sd);
++    }
++
+ cleanup:
+     /* Remove temporary file and directory */
+     DeleteFileA(file);
+diff --git a/dlls/combase/apartment.c b/dlls/combase/apartment.c
+index 3169263c001..de379ccbefa 100644
+--- a/dlls/combase/apartment.c
++++ b/dlls/combase/apartment.c
+@@ -724,7 +724,7 @@ static BOOL get_object_dll_path(const struct class_reg_data *regdata, WCHAR *dst
+         WCHAR src[MAX_PATH];
+         DWORD dwLength = dstlen * sizeof(WCHAR);
+ 
+-        if ((ret = RegQueryValueExW(regdata->u.hkey, NULL, NULL, &keytype, (BYTE*)src, &dwLength)) == ERROR_SUCCESS)
++        if ((ret = RegQueryValueExW(regdata->u.hkey, L"", NULL, &keytype, (BYTE*)src, &dwLength)) == ERROR_SUCCESS)
+         {
+             if (keytype == REG_EXPAND_SZ)
+             {
+diff --git a/dlls/kernel32/kernel32.spec b/dlls/kernel32/kernel32.spec
+index 5775c7012a5..0755c9f2f3a 100644
+--- a/dlls/kernel32/kernel32.spec
++++ b/dlls/kernel32/kernel32.spec
+@@ -626,7 +626,7 @@
+ @ stdcall -import GetConsoleProcessList(ptr long)
+ @ stdcall -import GetConsoleScreenBufferInfo(long ptr)
+ @ stdcall -import GetConsoleScreenBufferInfoEx(long ptr)
+-# @ stub GetConsoleSelectionInfo
++@ stdcall -import GetConsoleSelectionInfo(ptr)
+ @ stdcall -import GetConsoleTitleA(ptr long)
+ @ stdcall -import GetConsoleTitleW(ptr long)
+ @ stdcall -import GetConsoleWindow()
+diff --git a/dlls/kernel32/tests/module.c b/dlls/kernel32/tests/module.c
+index f548fdec316..2f8f4b348e3 100644
+--- a/dlls/kernel32/tests/module.c
++++ b/dlls/kernel32/tests/module.c
+@@ -1807,7 +1807,10 @@ static void test_tls_links(void)
+     TEB *teb = NtCurrentTeb(), *thread_teb;
+     THREAD_BASIC_INFORMATION tbi;
+     NTSTATUS status;
++    ULONG i, count;
+     HANDLE thread;
++    SIZE_T size;
++    void **ptr;
+ 
+     ok(!!teb->ThreadLocalStoragePointer, "got NULL.\n");
+ 
+@@ -1827,6 +1830,26 @@ static void test_tls_links(void)
+     ResumeThread(thread);
+     WaitForSingleObject(test_tls_links_started, INFINITE);
+ 
++    if (!is_old_loader_struct())
++    {
++        ptr = teb->ThreadLocalStoragePointer;
++        count = (ULONG_PTR)ptr[-2];
++        size = HeapSize(GetProcessHeap(), 0, ptr - 2);
++        ok(size == (count + 2) * sizeof(void *), "got count %lu, size %Iu.\n", count, size);
++
++        for (i = 0; i < count; ++i)
++        {
++            if (!ptr[i]) continue;
++            size = HeapSize(GetProcessHeap(), 0, (void **)ptr[i] - 2);
++            ok(size && size < 100000, "got %Iu.\n", size);
++        }
++
++        ptr = thread_teb->ThreadLocalStoragePointer;
++        count = (ULONG_PTR)ptr[-2];
++        size = HeapSize(GetProcessHeap(), 0, ptr - 2);
++        ok(size == (count + 2) * sizeof(void *), "got count %lu, size %Iu.\n", count, size);
++    }
++
+     ok(!!thread_teb->ThreadLocalStoragePointer, "got NULL.\n");
+     ok(!teb->TlsLinks.Flink, "got %p.\n", teb->TlsLinks.Flink);
+     ok(!teb->TlsLinks.Blink, "got %p.\n", teb->TlsLinks.Blink);
+diff --git a/dlls/kernel32/virtual.c b/dlls/kernel32/virtual.c
+index bc72ff17b3f..3a3496de944 100644
+--- a/dlls/kernel32/virtual.c
++++ b/dlls/kernel32/virtual.c
+@@ -34,6 +34,7 @@
+ #include "psapi.h"
+ #include "wine/exception.h"
+ #include "wine/debug.h"
++#include "wine/asm.h"
+ 
+ #include "kernel_private.h"
+ 
+@@ -292,7 +293,8 @@ LPWSTR WINAPI lstrcatW( LPWSTR dst, LPCWSTR src )
+  *           lstrcpyA   (KERNEL32.@)
+  *           lstrcpy    (KERNEL32.@)
+  */
+-LPSTR WINAPI lstrcpyA( LPSTR dst, LPCSTR src )
++#if defined(__x86_64__) && !defined(__arm64ec__)
++LPSTR WINAPI lstrcpyA_impl( LPSTR dst, LPCSTR src )
+ {
+     __TRY
+     {
+@@ -308,6 +310,42 @@ LPSTR WINAPI lstrcpyA( LPSTR dst, LPCSTR src )
+     return dst;
+ }
+ 
++__ASM_GLOBAL_FUNC( lstrcpyA,
++                   ".byte 0x48, 0x8d, 0xa4, 0x24, 0x00, 0x00, 0x00, 0x00\n\t"
++                   "pushq %rbp\n\t"
++                   __ASM_SEH(".seh_pushreg %rbp\n\t")
++                   __ASM_CFI(".cfi_adjust_cfa_offset 8\n\t")
++                   __ASM_CFI(".cfi_rel_offset %rbp,0\n\t")
++                   "movq %rsp,%rbp\n\t"
++                   __ASM_SEH(".seh_setframe %rbp,0\n\t")
++                   __ASM_CFI(".cfi_def_cfa_register %rbp\n\t")
++                   __ASM_SEH(".seh_endprologue\n\t")
++                   "subq $0x20,%rsp\n\t"
++                   "andq $~15,%rsp\n\t"
++                   "call " __ASM_NAME("lstrcpyA_impl") "\n\t"
++                   "leaq 0(%rbp),%rsp\n\t"
++                   __ASM_CFI(".cfi_def_cfa_register %rsp\n\t")
++                   "popq %rbp\n\t"
++                   __ASM_CFI(".cfi_adjust_cfa_offset -8\n\t")
++                   __ASM_CFI(".cfi_same_value %rbp\n\t")
++                   "ret" )
++#else /* defined(__x86_64__) && !defined(__arm64ec__) */
++LPSTR WINAPI lstrcpyA( LPSTR dst, LPCSTR src )
++{
++    __TRY
++    {
++        /* this is how Windows does it */
++        memmove( dst, src, strlen(src)+1 );
++    }
++    __EXCEPT( badptr_handler )
++    {
++        SetLastError( ERROR_INVALID_PARAMETER );
++        return NULL;
++    }
++    __ENDTRY
++    return dst;
++}
++#endif
+ 
+ /***********************************************************************
+  *           lstrcpyW   (KERNEL32.@)
+diff --git a/dlls/kernelbase/console.c b/dlls/kernelbase/console.c
+index 737e17caa5f..77fa3d8d408 100644
+--- a/dlls/kernelbase/console.c
++++ b/dlls/kernelbase/console.c
+@@ -1100,6 +1100,14 @@ BOOL WINAPI DECLSPEC_HOTPATCH GetConsoleScreenBufferInfoEx( HANDLE handle,
+ }
+ 
+ 
++BOOL WINAPI DECLSPEC_HOTPATCH GetConsoleSelectionInfo(CONSOLE_SELECTION_INFO *info)
++{
++    FIXME("stub (%p)\n", info);
++    info->dwFlags = CONSOLE_NO_SELECTION;
++    return TRUE;
++}
++
++
+ /******************************************************************************
+  *	GetConsoleTitleA   (kernelbase.@)
+  */
+diff --git a/dlls/kernelbase/debug.c b/dlls/kernelbase/debug.c
+index 07f64bdec8b..e0757513473 100644
+--- a/dlls/kernelbase/debug.c
++++ b/dlls/kernelbase/debug.c
+@@ -1700,7 +1700,8 @@ BOOL WINAPI DECLSPEC_HOTPATCH GetWsChangesEx( HANDLE process, PSAPI_WS_WATCH_INF
+ BOOL WINAPI /* DECLSPEC_HOTPATCH */ InitializeProcessForWsWatch( HANDLE process )
+ {
+     FIXME( "(process=%p): stub\n", process );
+-    return TRUE;
++    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
++    return FALSE;
+ }
+ 
+ 
+diff --git a/dlls/kernelbase/kernelbase.spec b/dlls/kernelbase/kernelbase.spec
+index c6964a89d5a..f18ce82763d 100644
+--- a/dlls/kernelbase/kernelbase.spec
++++ b/dlls/kernelbase/kernelbase.spec
+@@ -476,6 +476,7 @@
+ @ stdcall GetConsoleProcessList(ptr long)
+ @ stdcall GetConsoleScreenBufferInfo(long ptr)
+ @ stdcall GetConsoleScreenBufferInfoEx(long ptr)
++@ stdcall GetConsoleSelectionInfo(ptr)
+ @ stdcall GetConsoleTitleA(ptr long)
+ @ stdcall GetConsoleTitleW(ptr long)
+ @ stdcall GetConsoleWindow()
+diff --git a/dlls/kernelbase/memory.c b/dlls/kernelbase/memory.c
+index 2ce2dcad30e..97e6bf5c2b2 100644
+--- a/dlls/kernelbase/memory.c
++++ b/dlls/kernelbase/memory.c
+@@ -129,11 +129,17 @@ BOOL WINAPI DECLSPEC_HOTPATCH FlushViewOfFile( const void *base, SIZE_T size )
+     return set_ntstatus( status );
+ }
+ 
+-
+ /****************************************************************************
+  *           FlushInstructionCache   (kernelbase.@)
+  */
++#if defined(__i386__) || defined(__x86_64__)
+ BOOL WINAPI DECLSPEC_HOTPATCH FlushInstructionCache( HANDLE process, LPCVOID addr, SIZE_T size )
++{
++    /* X86 processors have coherent instruction and data caches, no need to do anything */
++    return TRUE;
++}
++#else
++static BOOL flush_instruction_cache( HANDLE process, LPCVOID addr, SIZE_T size )
+ {
+     CROSS_PROCESS_WORK_LIST *list;
+ 
+@@ -145,6 +151,28 @@ BOOL WINAPI DECLSPEC_HOTPATCH FlushInstructionCache( HANDLE process, LPCVOID add
+     return set_ntstatus( NtFlushInstructionCache( process, addr, size ));
+ }
+ 
++#ifdef __arm64ec__
++/* Wrapper that preserves RDX/X0 */
++BOOL WINAPI __attribute__((naked)) FlushInstructionCache( HANDLE process, LPCVOID addr, SIZE_T size )
++{
++    asm( ".seh_proc \"#FlushInstructionCache\"\n\t"
++         "stp x29, x30, [sp, #-32]!\n\t"
++         "str x1, [sp, #16]\n\t"
++         ".seh_save_fplr_x 32\n\t"
++         ".seh_endprologue\n\t"
++         "bl \"#flush_instruction_cache\"\n\t"
++         "ldr x1, [sp, #16]\n\t"
++         "ldp x29, x30, [sp], #32\n\t"
++         "ret\n\t"
++         ".seh_endproc" );
++}
++#else
++BOOL WINAPI DECLSPEC_HOTPATCH FlushInstructionCache( HANDLE process, LPCVOID addr, SIZE_T size )
++{
++    return flush_instruction_cache( process, addr, size );
++}
++#endif
++#endif
+ 
+ /***********************************************************************
+  *          GetLargePageMinimum   (kernelbase.@)
+diff --git a/dlls/kernelbase/sync.c b/dlls/kernelbase/sync.c
+index 99a730ddc3d..e70e28f8d09 100644
+--- a/dlls/kernelbase/sync.c
++++ b/dlls/kernelbase/sync.c
+@@ -343,7 +343,11 @@ DWORD WINAPI DECLSPEC_HOTPATCH SignalObjectAndWait( HANDLE signal, HANDLE wait,
+                                                     DWORD timeout, BOOL alertable )
+ {
+     NTSTATUS status;
++#ifdef __i386__
++    DECLSPEC_ALIGN(4) LARGE_INTEGER time;
++#else
+     LARGE_INTEGER time;
++#endif
+ 
+     TRACE( "%p %p %ld %d\n", signal, wait, timeout, alertable );
+ 
+@@ -767,7 +771,7 @@ HANDLE WINAPI DECLSPEC_HOTPATCH OpenMutexW( DWORD access, BOOL inherit, LPCWSTR
+ {
+     HANDLE ret;
+     UNICODE_STRING nameW;
+-    OBJECT_ATTRIBUTES attr;
++    DECLSPEC_ALIGN(32) OBJECT_ATTRIBUTES attr;
+ 
+     if (!is_version_nt()) access = MUTEX_ALL_ACCESS;
+ 
+diff --git a/dlls/ntdll/heap.c b/dlls/ntdll/heap.c
+index feee54e0285..2adca7c5f43 100644
+--- a/dlls/ntdll/heap.c
++++ b/dlls/ntdll/heap.c
+@@ -262,6 +262,9 @@ struct bin
+ 
+     /* list of groups with free blocks */
+     SLIST_HEADER groups;
++    LONG group_alloc;
++    LONG group_freed;
++    LONG group_max;
+ 
+     /* array of affinity reserved groups, interleaved with other bins to keep
+      * all pointers of the same affinity and different bin grouped together,
+@@ -1859,7 +1862,7 @@ static inline ULONG heap_current_thread_affinity(void)
+ /* acquire a group from the bin, thread takes ownership of a shared group or allocates a new one */
+ static struct group *heap_acquire_bin_group( struct heap *heap, ULONG flags, SIZE_T block_size, struct bin *bin )
+ {
+-    ULONG affinity = NtCurrentTeb()->HeapVirtualAffinity;
++    ULONG affinity = NtCurrentTeb()->HeapVirtualAffinity, count;
+     struct group *group;
+     SLIST_ENTRY *entry;
+ 
+@@ -1869,6 +1872,8 @@ static struct group *heap_acquire_bin_group( struct heap *heap, ULONG flags, SIZ
+     if ((entry = RtlInterlockedPopEntrySList( &bin->groups )))
+         return CONTAINING_RECORD( entry, struct group, entry );
+ 
++    count = InterlockedIncrement( &bin->group_alloc ) - ReadNoFence( &bin->group_freed );
++    if (count > ReadAcquire( &bin->group_max )) WriteRelease( &bin->group_max, count );
+     return group_allocate( heap, flags, block_size );
+ }
+ 
+@@ -1884,12 +1889,13 @@ static NTSTATUS heap_release_bin_group( struct heap *heap, ULONG flags, struct b
+         return STATUS_SUCCESS;
+ 
+     /* try re-using the block group instead of releasing it */
+-    if (RtlQueryDepthSList( &bin->groups ) <= ARRAY_SIZE(affinity_mapping))
++    if (RtlQueryDepthSList( &bin->groups ) <= ReadAcquire( &bin->group_max ))
+     {
+         RtlInterlockedPushEntrySList( &bin->groups, &group->entry );
+         return STATUS_SUCCESS;
+     }
+ 
++    InterlockedIncrement( &bin->group_freed );
+     return group_release( heap, flags, bin, group );
+ }
+ 
+diff --git a/dlls/ntdll/loader.c b/dlls/ntdll/loader.c
+index d0c21459860..a27ff0d76b4 100644
+--- a/dlls/ntdll/loader.c
++++ b/dlls/ntdll/loader.c
+@@ -156,6 +156,7 @@ struct import_context
+ 
+ static UINT tls_module_count = 32;     /* number of modules with TLS directory */
+ static IMAGE_TLS_DIRECTORY *tls_dirs;  /* array of TLS directories */
++static ULONG tls_thread_count;         /* number of threads for which ThreadLocalStoragePointer is allocated in TEB. */
+ 
+ static RTL_CRITICAL_SECTION loader_section;
+ static RTL_CRITICAL_SECTION_DEBUG critsect_debug =
+@@ -1314,6 +1315,36 @@ static BOOL is_dll_native_subsystem( LDR_DATA_TABLE_ENTRY *mod, const IMAGE_NT_H
+     return TRUE;
+ }
+ 
++
++/*************************************************************************
++ *		alloc_tls_memory
++ *
++ * Allocate memory for TLS vector or index with an extra data.
++ */
++static void *alloc_tls_memory( BOOL vector, ULONG_PTR size )
++{
++    ULONG_PTR *ptr;
++
++    if (!(ptr = RtlAllocateHeap( GetProcessHeap(), vector ? HEAP_ZERO_MEMORY : 0, size + sizeof(void *) * 2 ))) return NULL;
++    ptr += 2;
++    if (vector) ptr[-2] = size / sizeof(void *);
++    else        ptr[-2] = ptr[-1] = 0;
++    return ptr;
++}
++
++
++/*************************************************************************
++ *		free_tls_memory
++ *
++ * Free TLS vector or index memory.
++ */
++static void free_tls_memory( void *ptr )
++{
++    if (!ptr) return;
++    RtlFreeHeap( GetProcessHeap(), 0, (void **)ptr - 2 );
++}
++
++
+ /*************************************************************************
+  *		alloc_tls_slot
+  *
+@@ -1323,10 +1354,10 @@ static BOOL is_dll_native_subsystem( LDR_DATA_TABLE_ENTRY *mod, const IMAGE_NT_H
+ static BOOL alloc_tls_slot( LDR_DATA_TABLE_ENTRY *mod )
+ {
+     const IMAGE_TLS_DIRECTORY *dir;
+-    ULONG i, size;
++    ULONG i, j, size;
+     void *new_ptr;
+     UINT old_module_count = tls_module_count;
+-    HANDLE thread = NULL, next;
++    PROCESS_TLS_INFORMATION *t;
+ 
+     if (!(dir = RtlImageDirectoryEntryToData( mod->DllBase, TRUE, IMAGE_DIRECTORY_ENTRY_TLS, &size )))
+         return FALSE;
+@@ -1355,54 +1386,66 @@ static BOOL alloc_tls_slot( LDR_DATA_TABLE_ENTRY *mod )
+         tls_dirs = new_ptr;
+         tls_module_count = new_count;
+     }
++    *(DWORD *)dir->AddressOfIndex = i;
++    tls_dirs[i] = *dir;
++
++    if (!tls_thread_count) return TRUE;
++    t = RtlAllocateHeap( GetProcessHeap(), 0, offsetof( PROCESS_TLS_INFORMATION, ThreadData[tls_thread_count] ));
++    if (!t) return FALSE;
+ 
+-    /* allocate the data block in all running threads */
+-    while (!NtGetNextThread( GetCurrentProcess(), thread, THREAD_QUERY_LIMITED_INFORMATION, 0, 0, &next ))
++    t->Flags = 0;
++    t->ThreadDataCount = tls_thread_count;
++    if (old_module_count < tls_module_count)
++    {
++        t->OperationType = ProcessTlsReplaceVector;
++        t->TlsVectorLength = old_module_count;
++    }
++    else
+     {
+-        THREAD_BASIC_INFORMATION tbi;
+-        TEB *teb;
++        t->OperationType = ProcessTlsReplaceIndex;
++        t->TlsIndex = i;
++    }
++    for (j = 0; j < tls_thread_count; ++j)
++    {
++        void **vector;
++
++        t->ThreadData[j].Flags = 0;
++
++        if (!(new_ptr = alloc_tls_memory( FALSE, size + dir->SizeOfZeroFill ))) return FALSE;
++        memcpy( new_ptr, (void *)dir->StartAddressOfRawData, size );
++        memset( (char *)new_ptr + size, 0, dir->SizeOfZeroFill );
+ 
+-        if (thread) NtClose( thread );
+-        thread = next;
+-        if (NtQueryInformationThread( thread, ThreadBasicInformation, &tbi, sizeof(tbi), NULL ) || !tbi.TebBaseAddress)
++        if (t->OperationType == ProcessTlsReplaceVector)
+         {
+-            ERR( "NtQueryInformationThread failed.\n" );
+-            continue;
++            vector = alloc_tls_memory( TRUE, tls_module_count * sizeof(*vector) );
++            if (!vector) return FALSE;
++            t->ThreadData[j].TlsVector = vector;
++            vector[i] = new_ptr;
+         }
+-        teb = tbi.TebBaseAddress;
+-        if (!teb->ThreadLocalStoragePointer)
++        else t->ThreadData[j].TlsModulePointer = new_ptr;
++    }
++    if (NtSetInformationProcess( GetCurrentProcess(), ProcessTlsInformation, t,
++                                 offsetof(PROCESS_TLS_INFORMATION, ThreadData[t->ThreadDataCount])))
++    {
++        ERR( "ProcessTlsInformation failed.\n" );
++        return FALSE;
++    }
++
++    for (j = 0; j < tls_thread_count; ++j)
++    {
++        if (!(t->ThreadData[j].Flags & THREAD_TLS_INFORMATION_ASSIGNED) && t->OperationType == ProcessTlsReplaceVector)
+         {
+-            /* Thread is not initialized by loader yet or already teared down. */
+-            TRACE( "thread %04lx NULL tls block.\n", HandleToULong(tbi.ClientId.UniqueThread) );
+-            continue;
++            /* There could be fewer active threads than we counted here due to force terminated threads, first
++             * free extra TLS directory data set in the new TLS vector. */
++            free_tls_memory( ((void **)t->ThreadData[j].TlsVector)[i] );
+         }
+-
+-        if (old_module_count < tls_module_count)
++        if (!(t->ThreadData[j].Flags & THREAD_TLS_INFORMATION_ASSIGNED) || t->OperationType == ProcessTlsReplaceIndex)
+         {
+-            void **old = teb->ThreadLocalStoragePointer;
+-            void **new = RtlAllocateHeap( GetProcessHeap(), HEAP_ZERO_MEMORY, tls_module_count * sizeof(*new));
+-
+-            if (!new) return FALSE;
+-            if (old) memcpy( new, old, old_module_count * sizeof(*new) );
+-            teb->ThreadLocalStoragePointer = new;
+-            TRACE( "thread %04lx tls block %p -> %p\n", HandleToULong(teb->ClientId.UniqueThread), old, new );
+-            /* FIXME: can't free old block here, should be freed at thread exit */
++            /* FIXME: can't free old Tls vector here, should be freed at thread exit. */
++            free_tls_memory( t->ThreadData[j].TlsVector );
+         }
+-
+-        if (!(new_ptr = RtlAllocateHeap( GetProcessHeap(), 0, size + dir->SizeOfZeroFill ))) return -1;
+-        memcpy( new_ptr, (void *)dir->StartAddressOfRawData, size );
+-        memset( (char *)new_ptr + size, 0, dir->SizeOfZeroFill );
+-
+-        TRACE( "thread %04lx slot %lu: %lu/%lu bytes at %p\n",
+-               HandleToULong(teb->ClientId.UniqueThread), i, size, dir->SizeOfZeroFill, new_ptr );
+-
+-        RtlFreeHeap( GetProcessHeap(), 0,
+-                     InterlockedExchangePointer( (void **)teb->ThreadLocalStoragePointer + i, new_ptr ));
+     }
+-    if (thread) NtClose( thread );
+-
+-    *(DWORD *)dir->AddressOfIndex = i;
+-    tls_dirs[i] = *dir;
++    RtlFreeHeap( GetProcessHeap(), 0, t );
+     return TRUE;
+ }
+ 
+@@ -1584,6 +1627,7 @@ static WINE_MODREF *alloc_module( HMODULE hModule, const UNICODE_STRING *nt_name
+     InsertTailList(&hash_table[hash_basename( &wm->ldr.BaseDllName )], &wm->ldr.HashLinks);
+     if (rtl_rb_tree_put( &base_address_index_tree, wm->ldr.DllBase, &wm->ldr.BaseAddressIndexNode, base_address_compare ))
+         ERR( "rtl_rb_tree_put failed.\n" );
++    register_module_exception_directory( hModule );
+     /* wait until init is called for inserting into InInitializationOrderModuleList */
+ 
+     if (!(nt->OptionalHeader.DllCharacteristics & IMAGE_DLLCHARACTERISTICS_NX_COMPAT))
+@@ -1606,8 +1650,7 @@ static NTSTATUS alloc_thread_tls(void)
+     void **pointers;
+     UINT i, size;
+ 
+-    if (!(pointers = RtlAllocateHeap( GetProcessHeap(), HEAP_ZERO_MEMORY,
+-                                      tls_module_count * sizeof(*pointers) )))
++    if (!(pointers = alloc_tls_memory( TRUE, tls_module_count * sizeof(*pointers) )))
+         return STATUS_NO_MEMORY;
+ 
+     for (i = 0; i < tls_module_count; i++)
+@@ -1618,10 +1661,10 @@ static NTSTATUS alloc_thread_tls(void)
+         size = dir->EndAddressOfRawData - dir->StartAddressOfRawData;
+         if (!size && !dir->SizeOfZeroFill) continue;
+ 
+-        if (!(pointers[i] = RtlAllocateHeap( GetProcessHeap(), 0, size + dir->SizeOfZeroFill )))
++        if (!(pointers[i] = alloc_tls_memory( FALSE, size + dir->SizeOfZeroFill )))
+         {
+-            while (i) RtlFreeHeap( GetProcessHeap(), 0, pointers[--i] );
+-            RtlFreeHeap( GetProcessHeap(), 0, pointers );
++            while (i) free_tls_memory( pointers[--i] );
++            free_tls_memory( pointers );
+             return STATUS_NO_MEMORY;
+         }
+         memcpy( pointers[i], (void *)dir->StartAddressOfRawData, size );
+@@ -1629,6 +1672,7 @@ static NTSTATUS alloc_thread_tls(void)
+ 
+         TRACE( "slot %u: %u/%lu bytes at %p\n", i, size, dir->SizeOfZeroFill, pointers[i] );
+     }
++    ++tls_thread_count;
+     NtCurrentTeb()->ThreadLocalStoragePointer = pointers;
+     return STATUS_SUCCESS;
+ }
+@@ -2298,6 +2342,7 @@ static NTSTATUS build_module( LPCWSTR load_path, const UNICODE_STRING *nt_name,
+             RemoveEntryList(&wm->ldr.InMemoryOrderLinks);
+             RemoveEntryList(&wm->ldr.HashLinks);
+             RtlRbRemoveNode( &base_address_index_tree, &wm->ldr.BaseAddressIndexNode );
++            unregister_module_exception_directory( wm->ldr.DllBase );
+ 
+             /* FIXME: there are several more dangling references
+              * left. Including dlls loaded by this dll before the
+@@ -3982,8 +4027,9 @@ void WINAPI LdrShutdownThread(void)
+     if ((pointers = NtCurrentTeb()->ThreadLocalStoragePointer))
+     {
+         NtCurrentTeb()->ThreadLocalStoragePointer = NULL;
+-        for (i = 0; i < tls_module_count; i++) RtlFreeHeap( GetProcessHeap(), 0, pointers[i] );
+-        RtlFreeHeap( GetProcessHeap(), 0, pointers );
++        --tls_thread_count;
++        for (i = 0; i < tls_module_count; i++) free_tls_memory( pointers[i] );
++        free_tls_memory( pointers );
+     }
+     RtlProcessFlsData( NtCurrentTeb()->FlsSlots, 2 );
+     NtCurrentTeb()->FlsSlots = NULL;
+@@ -4015,6 +4061,7 @@ static void free_modref( WINE_MODREF *wm )
+     RtlRbRemoveNode( &base_address_index_tree, &wm->ldr.BaseAddressIndexNode );
+     if (wm->ldr.InInitializationOrderLinks.Flink)
+         RemoveEntryList(&wm->ldr.InInitializationOrderLinks);
++    unregister_module_exception_directory( wm->ldr.DllBase );
+ 
+     while ((entry = wm->ldr.DdagNode->Dependencies.Tail))
+     {
+diff --git a/dlls/ntdll/ntdll_misc.h b/dlls/ntdll/ntdll_misc.h
+index 2bf3cfaca32..af7d5891084 100644
+--- a/dlls/ntdll/ntdll_misc.h
++++ b/dlls/ntdll/ntdll_misc.h
+@@ -59,6 +59,8 @@ extern EXCEPTION_DISPOSITION WINAPI user_callback_handler( EXCEPTION_RECORD *rec
+                                                            CONTEXT *context, void *dispatch );
+ extern void DECLSPEC_NORETURN raise_status( NTSTATUS status, EXCEPTION_RECORD *rec );
+ extern LONG WINAPI call_unhandled_exception_filter( PEXCEPTION_POINTERS eptr );
++extern void register_module_exception_directory( void *module );
++extern void unregister_module_exception_directory( void *module );
+ extern void WINAPI process_breakpoint(void);
+ 
+ static inline BOOL is_valid_frame( ULONG_PTR frame )
+diff --git a/dlls/ntdll/rtl.c b/dlls/ntdll/rtl.c
+index 04231658c1e..e594b6c87f8 100644
+--- a/dlls/ntdll/rtl.c
++++ b/dlls/ntdll/rtl.c
+@@ -125,8 +125,13 @@ NTSTATUS WINAPI vDbgPrintExWithPrefix( LPCSTR prefix, ULONG id, ULONG level, LPC
+ 
+ static struct ntuser_client_procs_table user_procs;
+ 
++/*
++ * The Finals makes assumptions about placement of those functions and expect them to be the same
++ * as seen in GCC builds that use .text$name sections for those functions. Specify it explicitly
++ * so that Clang use the same ordering.
++ */
+ #define DEFINE_USER_FUNC(name,ptr) \
+-    LRESULT WINAPI name( HWND hwnd, UINT msg, WPARAM wp, LPARAM lp ) { return (ptr)( hwnd, msg, wp, lp ); }
++    __attribute__((section(".text$" #name))) LRESULT WINAPI name( HWND hwnd, UINT msg, WPARAM wp, LPARAM lp ) { return (ptr)( hwnd, msg, wp, lp ); }
+ 
+ #define USER_FUNC(name,proc) \
+     DEFINE_USER_FUNC( Ntdll##name##_A, user_procs.A[proc][0] ) \
+diff --git a/dlls/ntdll/signal_x86_64.c b/dlls/ntdll/signal_x86_64.c
+index 6d8d364988b..f43c0ccbc1b 100644
+--- a/dlls/ntdll/signal_x86_64.c
++++ b/dlls/ntdll/signal_x86_64.c
+@@ -905,6 +905,12 @@ __ASM_GLOBAL_FUNC( RtlRaiseException,
+                    "movq 0x4f8(%rsp),%rax\n\t"  /* return address */
+                    "movq %rax,0xf8(%rdx)\n\t"   /* context->Rip */
+                    "movq %rax,0x10(%rcx)\n\t"   /* rec->ExceptionAddress */
++                   "xor %rax,%rax\n\t"
++                   "movq %rax,0x70(%rdx)\n\t"   /* Context->Dr7 */
++                   "movq %rax,0x48(%rdx)\n\t"   /* Context->Dr0 */
++                   "movq %rax,0x50(%rdx)\n\t"   /* Context->Dr1 */
++                   "movq %rax,0x58(%rdx)\n\t"   /* Context->Dr2 */
++                   "movq %rax,0x60(%rdx)\n\t"   /* Context->Dr3 */
+                    "movl $1,%r8d\n\t"
+                    "movq %gs:0x60,%rax\n\t"     /* Peb */
+                    "cmpb $0,0x02(%rax)\n\t"     /* BeingDebugged */
+diff --git a/dlls/ntdll/tests/exception.c b/dlls/ntdll/tests/exception.c
+index 1981c8a08c5..ddb813c841a 100644
+--- a/dlls/ntdll/tests/exception.c
++++ b/dlls/ntdll/tests/exception.c
+@@ -587,6 +587,10 @@ static const struct exception
+     { { 0xcd, 0xff, 0xc3 },   /* int $0xff; ret */
+       0, 2, FALSE, STATUS_ACCESS_VIOLATION, 2, { 0, 0xffffffff } },
+ 
++    /* syscall interrupt 0x2e */
++    { { 0xcd, 0x2e, 0xc3 },   /* int $0xff; ret */
++      0, 2, FALSE, STATUS_ILLEGAL_INSTRUCTION, 0 },
++
+     /* test moves to/from Crx */
+     { { 0x0f, 0x20, 0xc0, 0xc3 },  /* movl %cr0,%eax; ret */
+       0, 3, FALSE, STATUS_PRIVILEGED_INSTRUCTION, 0 },
+@@ -6191,6 +6195,15 @@ static void test_direct_syscalls(void)
+         0xc3,                       /* ret */
+     };
+ 
++    static const BYTE code_int2e[] =
++    {
++        0x49, 0x89, 0xd2,           /* movq %rdx, %r10 */
++        0x4c, 0x89, 0xc2,           /* movq %r8,  %rdx */
++        0x89, 0xc8,                 /* movl %ecx, %eax */
++        0xcd, 0x2e,                 /* int $0x2e */
++        0xc3,                       /* ret */
++    };
++
+     HANDLE event;
+     NTSTATUS (WINAPI *func)(UINT32 syscall_nr, HANDLE h, LONG *prev_state);
+ 
+@@ -6200,6 +6213,12 @@ static void test_direct_syscalls(void)
+     func(find_syscall_nr("NtSetEvent"), event, NULL);
+ 
+     ok(WaitForSingleObject(event, 0) == WAIT_OBJECT_0, "Event not signaled.\n");
++
++    memcpy(code_mem, code_int2e, sizeof(code_int2e));
++    func = code_mem;
++    func(find_syscall_nr("NtSetEvent"), event, NULL);
++    ok(WaitForSingleObject(event, 0) == WAIT_OBJECT_0, "Event not signaled.\n");
++
+     CloseHandle(event);
+ }
+ 
+diff --git a/dlls/ntdll/tests/file.c b/dlls/ntdll/tests/file.c
+index 1b942d3077c..e23df59fa5a 100644
+--- a/dlls/ntdll/tests/file.c
++++ b/dlls/ntdll/tests/file.c
+@@ -137,8 +137,11 @@ static void WINAPI apc( void *arg, IO_STATUS_BLOCK *iosb, ULONG reserved )
+ 
+ static void create_file_test(void)
+ {
++    static const WCHAR notepadW[] = {'n','o','t','e','p','a','d','.','e','x','e',0};
+     static const WCHAR systemrootW[] = {'\\','S','y','s','t','e','m','R','o','o','t',
+                                         '\\','f','a','i','l','i','n','g',0};
++    static const WCHAR systemrootExplorerW[] = {'\\','S','y','s','t','e','m','R','o','o','t',
++                                               '\\','e','x','p','l','o','r','e','r','.','e','x','e',0};
+     static const WCHAR questionmarkInvalidNameW[] = {'a','f','i','l','e','?',0};
+     static const WCHAR pipeInvalidNameW[]  = {'a','|','b',0};
+     static const WCHAR pathInvalidNtW[] = {'\\','\\','?','\\',0};
+@@ -146,17 +149,38 @@ static void create_file_test(void)
+     static const WCHAR pathInvalidDosW[] = {'\\','D','o','s','D','e','v','i','c','e','s','\\',0};
+     static const WCHAR nodirW[] = {'n','o','s','u','c','h','d','i','r','\\','f','i','l','e',0};
+     static const char testdata[] = "Hello World";
++    static const WCHAR sepW[] = {'\\',0};
+     FILE_NETWORK_OPEN_INFORMATION info;
++    UNICODE_STRING nameW, null_string;
+     NTSTATUS status;
+     HANDLE dir, file;
+-    WCHAR path[MAX_PATH];
++    WCHAR path[MAX_PATH], temp[MAX_PATH];
+     OBJECT_ATTRIBUTES attr;
+     IO_STATUS_BLOCK io;
+-    UNICODE_STRING nameW;
+     LARGE_INTEGER offset;
+     char buf[32];
+     DWORD ret;
+ 
++    attr.Length = sizeof(attr);
++    attr.RootDirectory = NULL;
++    attr.ObjectName = &null_string;
++    attr.Attributes = 0;
++    attr.SecurityDescriptor = NULL;
++    attr.SecurityQualityOfService = NULL;
++
++    null_string.Buffer = NULL;
++    null_string.Length = 256;
++
++    /* try various open modes and options on directories */
++    status = pNtCreateFile( &dir, GENERIC_READ|GENERIC_WRITE, &attr, &io, NULL, 0,
++                            FILE_SHARE_READ|FILE_SHARE_WRITE, FILE_OPEN, FILE_DIRECTORY_FILE, NULL, 0 );
++    ok( status == STATUS_ACCESS_VIOLATION, "Got unexpected status %#x.\n",  status );
++
++    null_string.Length = 0;
++    status = pNtCreateFile( &dir, GENERIC_READ|GENERIC_WRITE, &attr, &io, NULL, 0,
++                            FILE_SHARE_READ|FILE_SHARE_WRITE, FILE_OPEN, FILE_DIRECTORY_FILE, NULL, 0 );
++    ok( status == STATUS_OBJECT_PATH_SYNTAX_BAD, "Got unexpected status %#x.\n",  status );
++
+     GetCurrentDirectoryW( MAX_PATH, path );
+     pRtlDosPathNameToNtPathName_U( path, &nameW, NULL, NULL );
+     InitializeObjectAttributes( &attr, &nameW, OBJ_CASE_INSENSITIVE, 0, NULL );
+@@ -380,6 +404,25 @@ static void create_file_test(void)
+     status = pNtQueryFullAttributesFile( &attr, &info );
+     ok( status == STATUS_OBJECT_NAME_INVALID,
+         "query %s failed %lx\n", wine_dbgstr_w(nameW.Buffer), status );
++
++    GetWindowsDirectoryW( path, MAX_PATH );
++    path[2] = 0;
++    ok( QueryDosDeviceW( path, temp, MAX_PATH ),
++        "QueryDosDeviceW failed with error %lx\n", GetLastError() );
++    lstrcatW( temp, sepW );
++    lstrcatW( temp, path+3 );
++    lstrcatW( temp, sepW );
++    lstrcatW( temp, notepadW );
++
++    pRtlInitUnicodeString( &nameW, temp );
++    status = pNtQueryFullAttributesFile( &attr, &info );
++    ok( status == STATUS_SUCCESS,
++        "query %s failed %lx\n", wine_dbgstr_w(nameW.Buffer), status );
++
++    pRtlInitUnicodeString( &nameW, systemrootExplorerW );
++    status = pNtQueryFullAttributesFile( &attr, &info );
++    ok( status == STATUS_SUCCESS,
++        "query %s failed %lx\n", wine_dbgstr_w(nameW.Buffer), status );
+ }
+ 
+ static void open_file_test(void)
+diff --git a/dlls/ntdll/tests/info.c b/dlls/ntdll/tests/info.c
+index 84e54a60f1f..c7e61b7d097 100644
+--- a/dlls/ntdll/tests/info.c
++++ b/dlls/ntdll/tests/info.c
+@@ -887,12 +887,17 @@ static void test_query_handle(void)
+     ULONG ExpectedLength, ReturnLength;
+     ULONG SystemInformationLength = sizeof(SYSTEM_HANDLE_INFORMATION);
+     SYSTEM_HANDLE_INFORMATION* shi = HeapAlloc(GetProcessHeap(), 0, SystemInformationLength);
+-    HANDLE EventHandle;
++    HANDLE EventHandle, handle_dup;
++    void *obj1, *obj2;
+     BOOL found, ret;
+     INT i;
+ 
+     EventHandle = CreateEventA(NULL, FALSE, FALSE, NULL);
+     ok( EventHandle != NULL, "CreateEventA failed %lu\n", GetLastError() );
++
++    ret = DuplicateHandle(GetCurrentProcess(), EventHandle, GetCurrentProcess(), &handle_dup, 0, TRUE, DUPLICATE_SAME_ACCESS);
++    ok(ret, "got error %lu\n", GetLastError());
++
+     ret = SetHandleInformation(EventHandle, HANDLE_FLAG_INHERIT | HANDLE_FLAG_PROTECT_FROM_CLOSE,
+             HANDLE_FLAG_INHERIT | HANDLE_FLAG_PROTECT_FROM_CLOSE);
+     ok(ret, "got error %lu\n", GetLastError());
+@@ -916,6 +921,7 @@ static void test_query_handle(void)
+         memset(shi, 0x55, SystemInformationLength);
+         status = pNtQuerySystemInformation(SystemHandleInformation, shi, SystemInformationLength, &ReturnLength);
+     }
++    CloseHandle(handle_dup);
+     ok( status == STATUS_SUCCESS, "Expected STATUS_SUCCESS, got %08lx\n", status );
+     ExpectedLength = FIELD_OFFSET(SYSTEM_HANDLE_INFORMATION, Handle[shi->Count]);
+     ok( ReturnLength == ExpectedLength || broken(ReturnLength == ExpectedLength - sizeof(DWORD)), /* Vista / 2008 */
+@@ -930,19 +936,37 @@ static void test_query_handle(void)
+         goto done;
+     }
+ 
+-    found = FALSE;
++    obj1 = obj2 = (void *)0xdeadbeef;
+     for (i = 0; i < shi->Count; i++)
+     {
+         if (shi->Handle[i].OwnerPid == GetCurrentProcessId() &&
+                 (HANDLE)(ULONG_PTR)shi->Handle[i].HandleValue == EventHandle)
+         {
++            ok(obj1 == (void *)0xdeadbeef, "Found duplicate.\n");
+             ok(shi->Handle[i].HandleFlags == (OBJ_INHERIT | OBJ_PROTECT_CLOSE),
+                     "got attributes %#x\n", shi->Handle[i].HandleFlags);
+-            found = TRUE;
+-            break;
++            obj1 = shi->Handle[i].ObjectPointer;
+         }
++        if (shi->Handle[i].OwnerPid == GetCurrentProcessId() &&
++                (HANDLE)(ULONG_PTR)shi->Handle[i].HandleValue == handle_dup)
++        {
++            ok(obj2 == (void *)0xdeadbeef, "Found duplicate.\n");
++            ok(shi->Handle[i].HandleFlags == OBJ_INHERIT, "got attributes %#x\n", shi->Handle[i].HandleFlags);
++            obj2 = shi->Handle[i].ObjectPointer;
++        }
++        ok((ULONG_PTR)shi->Handle[i].ObjectPointer > (ULONG_PTR)0xffff800000000000, "got %p.\n",
++                shi->Handle[i].ObjectPointer);
++    }
++    ok(obj1 != (void *)0xdeadbeef, "Didn't find %p (pid %lx).\n", EventHandle, GetCurrentProcessId());
++    ok(obj1 == obj2, "got %p, %p.\n", obj1, obj2);
++
++    for (i = 0; i < shi->Count; i++)
++    {
++        if (!(shi->Handle[i].OwnerPid == GetCurrentProcessId()
++              && ((HANDLE)(ULONG_PTR)shi->Handle[i].HandleValue == EventHandle
++              || (HANDLE)(ULONG_PTR)shi->Handle[i].HandleValue == handle_dup)))
++            ok(shi->Handle[i].ObjectPointer != obj1, "Got same object.\n");
+     }
+-    ok( found, "Expected to find event handle %p (pid %lx) in handle list\n", EventHandle, GetCurrentProcessId() );
+ 
+     ret = SetHandleInformation(EventHandle, HANDLE_FLAG_PROTECT_FROM_CLOSE, 0);
+     ok(ret, "got error %lu\n", GetLastError());
+@@ -1032,11 +1056,12 @@ static void test_query_handle_ex(void)
+     found = FALSE;
+     for (i = 0; i < info->NumberOfHandles; ++i)
+     {
++        ok((ULONG_PTR)info->Handles[i].Object > (ULONG_PTR)0xffff800000000000, "got %p.\n", info->Handles[i].Object);
+         if (info->Handles[i].UniqueProcessId == GetCurrentProcessId()
+                 && (HANDLE)info->Handles[i].HandleValue == event)
+         {
++            ok(!found, "Found duplicate.\n");
+             found = TRUE;
+-            break;
+         }
+     }
+     ok(!found, "event handle found\n");
+@@ -4674,6 +4699,270 @@ static void test_process_parameters_flags( int argc, char **argv )
+     RegDeleteKeyA( HKEY_LOCAL_MACHINE, keyname );
+ }
+ 
++static DWORD WINAPI test_set_process_tls_info_thread(void *param)
++{
++    return 0;
++}
++
++static void test_set_process_tls_info(void)
++{
++    THREAD_BASIC_INFORMATION tbi;
++    TEB *teb = NtCurrentTeb(), *thread_teb;
++    char buffer[1024];
++    PROCESS_TLS_INFORMATION *tlsinfo = (PROCESS_TLS_INFORMATION *)buffer;
++    void **save_tls_pointers[2];
++    void *tls_pointer[4], *new_tls_pointer[4], *tls_pointer2[4], *new_tls_pointer2[4];
++    unsigned int i;
++    DWORD thread_id, curr_thread_id = GetCurrentThreadId();
++    NTSTATUS status;
++    HANDLE thread;
++    BOOL wow = is_wow64 && !old_wow64;
++
++    thread = CreateThread( NULL, 0, test_set_process_tls_info_thread, NULL, CREATE_SUSPENDED, &thread_id );
++    do
++    {
++        /* workaround currently present Wine bug when thread teb may be not available immediately
++         * after creating a thread before it is initialized on the Unix side. */
++        Sleep( 1 );
++        status = NtQueryInformationThread( thread, ThreadBasicInformation, &tbi, sizeof(tbi), NULL );
++        ok( !status, "got %#lx.\n", status );
++    } while (!(thread_teb = tbi.TebBaseAddress));
++    ok( !thread_teb->ThreadLocalStoragePointer, "got %p.\n", thread_teb->ThreadLocalStoragePointer );
++
++    save_tls_pointers[0] = teb->ThreadLocalStoragePointer;
++    save_tls_pointers[1] = thread_teb->ThreadLocalStoragePointer;
++
++    for (i = 0; i < ARRAY_SIZE(tls_pointer); ++i)
++    {
++        tls_pointer[i] = (void *)(ULONG_PTR)(i + 1);
++        new_tls_pointer[i] = (void *)(ULONG_PTR)(i + 20);
++    }
++    teb->ThreadLocalStoragePointer = tls_pointer;
++
++    /* This flag probably requests WOW64 teb update. */
++    tlsinfo->Flags = 1;
++    tlsinfo->ThreadDataCount = 1;
++    tlsinfo->OperationType = ProcessTlsReplaceVector;
++    tlsinfo->TlsVectorLength = 2;
++    tlsinfo->ThreadData[0].Flags = 0;
++    tlsinfo->ThreadData[0].ThreadId = thread_id;
++    tlsinfo->ThreadData[0].TlsVector = new_tls_pointer;
++    status = NtSetInformationProcess( GetCurrentProcess(), ProcessTlsInformation, tlsinfo,
++                                      offsetof(PROCESS_TLS_INFORMATION, ThreadData[tlsinfo->ThreadDataCount]));
++    if (wow)
++    {
++        ok( !status, "got %#lx.\n", status );
++        ok( tlsinfo->Flags == 1, "got %#lx.\n", tlsinfo->Flags );
++        ok( tlsinfo->ThreadData[0].Flags == THREAD_TLS_INFORMATION_ASSIGNED, "got %#lx.\n", tlsinfo->ThreadData[0].Flags );
++        ok( tlsinfo->ThreadData[0].ThreadId == curr_thread_id, "got %#Ix.\n", tlsinfo->ThreadData[0].ThreadId );
++    }
++    else
++    {
++        ok( status == STATUS_INVALID_PARAMETER, "got %#lx.\n", status );
++        ok( tlsinfo->Flags == 1, "got %#lx.\n", tlsinfo->Flags );
++        ok( !tlsinfo->ThreadData[0].Flags, "got %#lx.\n", tlsinfo->ThreadData[0].Flags );
++        ok( tlsinfo->ThreadData[0].ThreadId == thread_id, "got %#Ix.\n", tlsinfo->ThreadData[0].ThreadId );
++    }
++
++    /* Other PROCESS_TLS_INFORMATION flags are invalid. STATUS_INFO_LENGTH_MISMATCH is weird but that's for any flag
++     * besides 1. */
++    tlsinfo->Flags = 2;
++    tlsinfo->ThreadData[0].Flags = 0;
++    tlsinfo->ThreadData[0].ThreadId = thread_id;
++    status = NtSetInformationProcess( GetCurrentProcess(), ProcessTlsInformation, tlsinfo,
++                                      offsetof(PROCESS_TLS_INFORMATION, ThreadData[tlsinfo->ThreadDataCount]));
++    ok( status == STATUS_INFO_LENGTH_MISMATCH, "got %#lx.\n", status );
++    ok( tlsinfo->Flags == 2, "got %#lx.\n", tlsinfo->Flags );
++    ok( !tlsinfo->ThreadData[0].Flags, "got %#lx.\n", tlsinfo->ThreadData[0].Flags );
++    ok( tlsinfo->ThreadData[0].ThreadId == thread_id, "got %#Ix.\n", tlsinfo->ThreadData[0].ThreadId );
++
++    /* Nonzero THREAD_TLS_INFORMATION flags on input are invalid. */
++    tlsinfo->Flags = 0;
++    tlsinfo->ThreadData[0].Flags = 1;
++    tlsinfo->ThreadData[0].ThreadId = thread_id;
++    status = NtSetInformationProcess( GetCurrentProcess(), ProcessTlsInformation, tlsinfo,
++                                      offsetof(PROCESS_TLS_INFORMATION, ThreadData[tlsinfo->ThreadDataCount]));
++    ok( status == STATUS_INVALID_PARAMETER, "got %#lx.\n", status );
++    ok( !tlsinfo->Flags, "got %#lx.\n", tlsinfo->Flags );
++    ok( tlsinfo->ThreadData[0].Flags == 1, "got %#lx.\n", tlsinfo->ThreadData[0].Flags );
++    ok( tlsinfo->ThreadData[0].ThreadId == thread_id, "got %#Ix.\n", tlsinfo->ThreadData[0].ThreadId );
++
++    tlsinfo->ThreadData[0].Flags = 0;
++    tlsinfo->OperationType = MaxProcessTlsOperation;
++    status = NtSetInformationProcess( GetCurrentProcess(), ProcessTlsInformation, tlsinfo,
++                                      offsetof(PROCESS_TLS_INFORMATION, ThreadData[tlsinfo->ThreadDataCount]));
++    /* Unknown operation type. */
++    ok( status == STATUS_INFO_LENGTH_MISMATCH || status == STATUS_INVALID_PARAMETER, "got %#lx.\n", status );
++
++    tlsinfo->OperationType = ProcessTlsReplaceVector;
++    status = NtSetInformationProcess( GetCurrentProcess(), ProcessTlsInformation, tlsinfo,
++                                      offsetof(PROCESS_TLS_INFORMATION, ThreadData[tlsinfo->ThreadDataCount]) + 8);
++    /* Larger data size. */
++    ok( (!wow && status == STATUS_INFO_LENGTH_MISMATCH) || (wow && !status), "got %#lx.\n", status );
++
++    tlsinfo->ThreadData[0].Flags = 0;
++    status = NtSetInformationProcess( GetCurrentProcess(), ProcessTlsInformation, tlsinfo,
++                                      offsetof(PROCESS_TLS_INFORMATION, ThreadData[tlsinfo->ThreadDataCount]));
++    ok( status == STATUS_SUCCESS, "got %#lx.\n", status );
++    ok( !tlsinfo->Flags, "got %#lx.\n", tlsinfo->Flags );
++    ok( tlsinfo->ThreadData[0].Flags == THREAD_TLS_INFORMATION_ASSIGNED, "got %#lx.\n", tlsinfo->ThreadData[0].Flags );
++    /* ThreadId is output parameter, ignored on input and contains the thread where the data were assigned on
++     * output. */
++    ok( tlsinfo->ThreadData[0].ThreadId == curr_thread_id, "got %#Ix.\n", tlsinfo->ThreadData[0].ThreadId );
++    /* TlsVector contains the repaced vector on output. */
++    ok( tlsinfo->ThreadData[0].TlsVector == tls_pointer, "got %p.\n", tlsinfo->ThreadData[0].TlsVector );
++    ok( teb->ThreadLocalStoragePointer == new_tls_pointer, "wrong vector.\n" );
++    for (i = 0; i < ARRAY_SIZE(tls_pointer); ++i)
++    {
++        ok( tls_pointer[i] == (void *)(ULONG_PTR)(i + 1), "got %p.\n", tls_pointer );
++        /* TlsVectorLength pointers are copied from the old vector to the new one. */
++        if (i < 2)
++            ok( new_tls_pointer[i] == (void *)(ULONG_PTR)(i + 1), "got %p.\n", tls_pointer );
++        else
++            ok( new_tls_pointer[i] == (void *)(ULONG_PTR)(i + 20), "got %p.\n", tls_pointer );
++    }
++
++    teb->ThreadLocalStoragePointer = NULL;
++    tlsinfo->ThreadData[0].Flags = 0;
++    tlsinfo->ThreadData[0].TlsVector = new_tls_pointer;
++    status = NtSetInformationProcess( GetCurrentProcess(), ProcessTlsInformation, tlsinfo,
++                                      offsetof(PROCESS_TLS_INFORMATION, ThreadData[tlsinfo->ThreadDataCount]));
++    ok( status == STATUS_SUCCESS, "got %#lx.\n", status );
++    /* Threads with NULL ThreadLocalStoragePointer are ignored. */
++    ok( !tlsinfo->Flags, "got %#lx.\n", tlsinfo->Flags );
++    ok( !tlsinfo->ThreadData[0].Flags, "got %#lx.\n", tlsinfo->ThreadData[0].Flags );
++    ok( tlsinfo->ThreadData[0].TlsVector == new_tls_pointer, "got %p.\n", tlsinfo->ThreadData[0].TlsVector );
++
++    memcpy( tls_pointer2, tls_pointer, sizeof(tls_pointer2) );
++    thread_teb->ThreadLocalStoragePointer = tls_pointer2;
++    status = NtSetInformationProcess( GetCurrentProcess(), ProcessTlsInformation, tlsinfo,
++                                      offsetof(PROCESS_TLS_INFORMATION, ThreadData[tlsinfo->ThreadDataCount]));
++    ok( status == STATUS_SUCCESS, "got %#lx.\n", status );
++    ok( tlsinfo->ThreadData[0].Flags == THREAD_TLS_INFORMATION_ASSIGNED, "got %#lx.\n", tlsinfo->ThreadData[0].Flags );
++    ok( thread_teb->ThreadLocalStoragePointer == new_tls_pointer, "wrong vector.\n" );
++    ok( tlsinfo->ThreadData[0].ThreadId == thread_id, "got %#Ix.\n", tlsinfo->ThreadData[0].ThreadId );
++    ok( tlsinfo->ThreadData[0].TlsVector == tls_pointer2, "got %p.\n", tlsinfo->ThreadData[0].TlsVector );
++
++    /* Two eligible threads, data for only one are provided, that succeeds. */
++    teb->ThreadLocalStoragePointer = tls_pointer;
++    thread_teb->ThreadLocalStoragePointer = tls_pointer2;
++    tlsinfo->ThreadData[0].Flags = 0;
++    tlsinfo->ThreadData[0].TlsVector = new_tls_pointer;
++    thread_teb->ThreadLocalStoragePointer = tls_pointer2;
++    status = NtSetInformationProcess( GetCurrentProcess(), ProcessTlsInformation, tlsinfo,
++                                      offsetof(PROCESS_TLS_INFORMATION, ThreadData[tlsinfo->ThreadDataCount]));
++    ok( status == STATUS_SUCCESS, "got %#lx.\n", status );
++    ok( tlsinfo->ThreadDataCount == 1, "got %#lx.\n", tlsinfo->ThreadDataCount );
++    ok( tlsinfo->ThreadData[0].Flags == THREAD_TLS_INFORMATION_ASSIGNED, "got %#lx.\n", tlsinfo->ThreadData[0].Flags );
++    ok( teb->ThreadLocalStoragePointer == new_tls_pointer, "wrong vector.\n" );
++    ok( tlsinfo->ThreadData[0].ThreadId == curr_thread_id, "got %#Ix.\n", tlsinfo->ThreadData[0].ThreadId );
++    ok( tlsinfo->ThreadData[0].TlsVector == tls_pointer, "got %p.\n", tlsinfo->ThreadData[0].TlsVector );
++    ok( thread_teb->ThreadLocalStoragePointer == tls_pointer2, "wrong vector.\n" );
++
++    /* Set for both threads at once as probably intended. Provide an extra data for the missing third thread
++     * which won't be used. */
++    teb->ThreadLocalStoragePointer = tls_pointer;
++    thread_teb->ThreadLocalStoragePointer = tls_pointer2;
++    memcpy( new_tls_pointer2, new_tls_pointer, sizeof(new_tls_pointer2) );
++    tlsinfo->ThreadDataCount = 3;
++    tlsinfo->ThreadData[0].TlsVector = new_tls_pointer;
++    tlsinfo->ThreadData[0].Flags = 0;
++    tlsinfo->ThreadData[1].TlsVector = new_tls_pointer2;
++    tlsinfo->ThreadData[1].Flags = 0;
++    tlsinfo->ThreadData[2].TlsVector = (void *)0xdeadbeef;
++    tlsinfo->ThreadData[2].Flags = 0;
++    tlsinfo->ThreadData[2].ThreadId = 0xdeadbeef;
++    status = NtSetInformationProcess( GetCurrentProcess(), ProcessTlsInformation, tlsinfo,
++                                      offsetof(PROCESS_TLS_INFORMATION, ThreadData[tlsinfo->ThreadDataCount]));
++    ok( status == STATUS_SUCCESS, "got %#lx.\n", status );
++    ok( !tlsinfo->Flags, "got %#lx.\n", tlsinfo->Flags );
++    ok( tlsinfo->ThreadDataCount == 3, "got %#lx.\n", tlsinfo->ThreadDataCount );
++    ok( tlsinfo->ThreadData[0].Flags == THREAD_TLS_INFORMATION_ASSIGNED, "got %#lx.\n", tlsinfo->ThreadData[0].Flags );
++    ok( teb->ThreadLocalStoragePointer == new_tls_pointer, "wrong vector.\n" );
++    ok( tlsinfo->ThreadData[0].ThreadId == curr_thread_id, "got %#Ix.\n", tlsinfo->ThreadData[0].ThreadId );
++    ok( tlsinfo->ThreadData[0].TlsVector == tls_pointer, "got %p.\n", tlsinfo->ThreadData[0].TlsVector );
++    ok( tlsinfo->ThreadData[1].Flags == THREAD_TLS_INFORMATION_ASSIGNED, "got %#lx.\n", tlsinfo->ThreadData[1].Flags );
++    ok( teb->ThreadLocalStoragePointer == new_tls_pointer, "wrong vector.\n" );
++    ok( tlsinfo->ThreadData[1].ThreadId == thread_id, "got %#Ix.\n", tlsinfo->ThreadData[1].ThreadId );
++    ok( tlsinfo->ThreadData[1].TlsVector == tls_pointer2, "got %p.\n", tlsinfo->ThreadData[1].TlsVector );
++    ok( !tlsinfo->ThreadData[2].Flags, "got %#lx.\n", tlsinfo->ThreadData[2].Flags );
++    ok( tlsinfo->ThreadData[2].ThreadId == 0xdeadbeef, "got %#Ix.\n", tlsinfo->ThreadData[2].ThreadId );
++    ok( tlsinfo->ThreadData[2].TlsVector == (void *)0xdeadbeef, "got %p.\n", tlsinfo->ThreadData[2].TlsVector );
++
++    /* Test with unaccessible data. */
++    tlsinfo->ThreadData[0].TlsVector = new_tls_pointer;
++    tlsinfo->ThreadData[0].ThreadId = 0;
++    tlsinfo->ThreadData[0].Flags = 0;
++    tlsinfo->ThreadData[1].TlsVector = new_tls_pointer2;
++    tlsinfo->ThreadData[1].ThreadId = 0;
++    tlsinfo->ThreadData[1].Flags = 0;
++    teb->ThreadLocalStoragePointer = tls_pointer;
++    thread_teb->ThreadLocalStoragePointer = (void *)0xdeadbee0;
++    status = NtSetInformationProcess( GetCurrentProcess(), ProcessTlsInformation, tlsinfo,
++                                      offsetof(PROCESS_TLS_INFORMATION, ThreadData[tlsinfo->ThreadDataCount]));
++    ok( status == STATUS_ACCESS_VIOLATION, "got %#lx.\n", status );
++    ok( !tlsinfo->Flags, "got %#lx.\n", tlsinfo->Flags );
++    ok( tlsinfo->ThreadDataCount == 3, "got %#lx.\n", tlsinfo->ThreadDataCount );
++    if (wow)
++    {
++        ok( !tlsinfo->ThreadData[0].Flags, "got %#lx.\n", tlsinfo->ThreadData[0].Flags );
++        ok( !tlsinfo->ThreadData[0].ThreadId, "got %#Ix.\n", tlsinfo->ThreadData[0].ThreadId );
++        ok( tlsinfo->ThreadData[0].TlsVector == new_tls_pointer, "got %p.\n", tlsinfo->ThreadData[0].TlsVector );
++    }
++    else
++    {
++        ok( tlsinfo->ThreadData[0].Flags == THREAD_TLS_INFORMATION_ASSIGNED, "got %#lx.\n", tlsinfo->ThreadData[0].Flags );
++        ok( tlsinfo->ThreadData[0].ThreadId == curr_thread_id, "got %#Ix.\n", tlsinfo->ThreadData[0].ThreadId );
++        ok( tlsinfo->ThreadData[0].TlsVector == tls_pointer, "got %p.\n", tlsinfo->ThreadData[0].TlsVector );
++    }
++    ok( teb->ThreadLocalStoragePointer == new_tls_pointer, "wrong vector.\n" );
++    ok( !tlsinfo->ThreadData[1].Flags, "got %#lx.\n", tlsinfo->ThreadData[1].Flags );
++    ok( teb->ThreadLocalStoragePointer == new_tls_pointer, "wrong vector.\n" );
++    ok( !tlsinfo->ThreadData[1].ThreadId, "got %#Ix.\n", tlsinfo->ThreadData[1].ThreadId );
++    ok( tlsinfo->ThreadData[1].TlsVector == new_tls_pointer2, "got %p.\n", tlsinfo->ThreadData[1].TlsVector );
++    ok( !tlsinfo->ThreadData[2].Flags, "got %#lx.\n", tlsinfo->ThreadData[2].Flags );
++    ok( tlsinfo->ThreadData[2].ThreadId == 0xdeadbeef, "got %#Ix.\n", tlsinfo->ThreadData[2].ThreadId );
++    ok( tlsinfo->ThreadData[2].TlsVector == (void *)0xdeadbeef, "got %p.\n", tlsinfo->ThreadData[2].TlsVector );
++
++    /* Test replacing TLS index. */
++    teb->ThreadLocalStoragePointer = new_tls_pointer;
++    thread_teb->ThreadLocalStoragePointer = new_tls_pointer2;
++    new_tls_pointer[1] = (void *)0xcccccccc;
++    new_tls_pointer2[1] = (void *)0xdddddddd;
++    tlsinfo->ThreadDataCount = 3;
++    tlsinfo->OperationType = ProcessTlsReplaceIndex;
++    tlsinfo->TlsIndex = 1;
++    for (i = 0; i < 3; ++i)
++    {
++        tlsinfo->ThreadData[i].Flags = 0;
++        tlsinfo->ThreadData[i].ThreadId = 0xdeadbeef;
++        tlsinfo->ThreadData[i].TlsModulePointer = (void *)((ULONG_PTR)i + 1);
++    }
++    status = NtSetInformationProcess( GetCurrentProcess(), ProcessTlsInformation, tlsinfo,
++                                      offsetof(PROCESS_TLS_INFORMATION, ThreadData[tlsinfo->ThreadDataCount]));
++    ok( status == STATUS_SUCCESS, "got %#lx.\n", status );
++    ok( !tlsinfo->Flags, "got %#lx.\n", tlsinfo->Flags );
++    ok( tlsinfo->ThreadDataCount == 3, "got %#lx.\n", tlsinfo->ThreadDataCount );
++    ok( tlsinfo->ThreadData[0].Flags == THREAD_TLS_INFORMATION_ASSIGNED, "got %#lx.\n", tlsinfo->ThreadData[0].Flags );
++    ok( (ULONG_PTR)new_tls_pointer[1] == 1, "got %p.\n", new_tls_pointer[1] );
++    ok( tlsinfo->ThreadData[0].ThreadId == 0xdeadbeef, "got %#Ix.\n", tlsinfo->ThreadData[0].ThreadId );
++    ok( (ULONG_PTR)tlsinfo->ThreadData[0].TlsModulePointer == 0xcccccccc, "got %p.\n", tlsinfo->ThreadData[0].TlsModulePointer );
++    ok( tlsinfo->ThreadData[1].Flags == THREAD_TLS_INFORMATION_ASSIGNED, "got %#lx.\n", tlsinfo->ThreadData[1].Flags );
++    ok( (ULONG_PTR)new_tls_pointer2[1] == 2, "got %p.\n", new_tls_pointer2[1] );
++    ok( tlsinfo->ThreadData[1].ThreadId == 0xdeadbeef, "got %#Ix.\n", tlsinfo->ThreadData[1].ThreadId );
++    ok( (ULONG_PTR)tlsinfo->ThreadData[1].TlsModulePointer == 0xdddddddd, "got %p.\n", tlsinfo->ThreadData[1].TlsModulePointer );
++    ok( !tlsinfo->ThreadData[2].Flags, "got %#lx.\n", tlsinfo->ThreadData[2].Flags );
++    ok( tlsinfo->ThreadData[2].ThreadId == 0xdeadbeef, "got %#Ix.\n", tlsinfo->ThreadData[2].ThreadId );
++    ok( (ULONG_PTR)tlsinfo->ThreadData[2].TlsModulePointer == 3, "got %p.\n", tlsinfo->ThreadData[2].TlsModulePointer );
++
++    /* Restore original TLS data. */
++    teb->ThreadLocalStoragePointer = save_tls_pointers[0];
++    thread_teb->ThreadLocalStoragePointer = save_tls_pointers[1];
++    ResumeThread( thread );
++    WaitForSingleObject( thread, INFINITE );
++    CloseHandle( thread );
++}
++
+ START_TEST(info)
+ {
+     char **argv;
+@@ -4757,5 +5046,5 @@ START_TEST(info)
+     test_process_token(argc, argv);
+     test_process_id();
+     test_processor_idle_cycle_time();
+-    test_process_parameters_flags(argc, argv);
++    test_set_process_tls_info();
+ }
+diff --git a/dlls/ntdll/tests/om.c b/dlls/ntdll/tests/om.c
+index d4ce85d3939..17bf1857261 100644
+--- a/dlls/ntdll/tests/om.c
++++ b/dlls/ntdll/tests/om.c
+@@ -2639,6 +2639,45 @@ static void test_globalroot(void)
+     test_object_type(h, L"File");
+ 
+     pNtClose(h);
++
++    {
++        static const WCHAR *prefixes[] = { L"", L"\\??\\GLOBALROOT", L"\\??\\GlobalRoot\\??\\GLOBALROOT" };
++        WCHAR device[MAX_PATH], path[2 * MAX_PATH], sysdir[MAX_PATH];
++        HMODULE kernelbase = GetModuleHandleA( "kernelbase.dll" );
++        DWORD (WINAPI *pQueryDosDeviceW)(const WCHAR *, WCHAR *, DWORD);
++
++        GetSystemDirectoryW( sysdir, ARRAY_SIZE(sysdir) );
++        pQueryDosDeviceW = (void *)GetProcAddress( kernelbase, "QueryDosDeviceW" );
++        sysdir[2] = 0;
++        ok( pQueryDosDeviceW( sysdir, device, ARRAY_SIZE(device) ), "QueryDosDeviceW failed %lu\n", GetLastError() );
++        sysdir[2] = '\\';
++
++        for (i = 0; i < ARRAY_SIZE(prefixes); i++)
++        {
++            winetest_push_context( "%s", debugstr_w( prefixes[i] ) );
++
++            swprintf( path, ARRAY_SIZE(path), L"%s%s%s\\ntdll.dll", prefixes[i], device, sysdir + 2 );
++            pRtlInitUnicodeString( &str, path );
++            status = pNtOpenFile( &h, GENERIC_READ, &attr, &iosb, FILE_SHARE_READ, FILE_NON_DIRECTORY_FILE );
++            ok( !status, "got %08lx for %s\n", status, debugstr_w( path ) );
++            if (!status) pNtClose( h );
++
++            swprintf( path, ARRAY_SIZE(path), L"%s\\??\\%s\\ntdll.dll", prefixes[i], sysdir );
++            pRtlInitUnicodeString( &str, path );
++            status = pNtOpenFile( &h, GENERIC_READ, &attr, &iosb, FILE_SHARE_READ, FILE_NON_DIRECTORY_FILE );
++            ok( !status, "got %08lx for %s\n", status, debugstr_w( path ) );
++            if (!status) pNtClose( h );
++
++            /* the name of a device that only starts like the one of the drive */
++            swprintf( path, ARRAY_SIZE(path), L"%s%.*s%s\\ntdll.dll", prefixes[i], (int)wcslen( device ) - 1, device, sysdir + 2 );
++            pRtlInitUnicodeString( &str, path );
++            status = pNtOpenFile( &h, GENERIC_READ, &attr, &iosb, FILE_SHARE_READ, FILE_NON_DIRECTORY_FILE );
++            ok( status == STATUS_OBJECT_PATH_NOT_FOUND || status == STATUS_OBJECT_NAME_NOT_FOUND, "got %08lx for %s\n", status, debugstr_w( path ) );
++            if (!status) pNtClose( h );
++
++            winetest_pop_context();
++        }
++    }
+ }
+ 
+ static void test_object_identity(void)
+diff --git a/dlls/ntdll/unix/env.c b/dlls/ntdll/unix/env.c
+index feb70ec5986..dd5c626e506 100644
+--- a/dlls/ntdll/unix/env.c
++++ b/dlls/ntdll/unix/env.c
+@@ -358,8 +358,8 @@ static BOOL is_ignored_env_var( const char *var )
+             STARTS_WITH( var, "SDL_AUDIO_DRIVER=" ) ||
+             STARTS_WITH( var, "SDL_VIDEODRIVER=" ) ||
+             STARTS_WITH( var, "SDL_VIDEO_DRIVER=" ) ||
+-            STARTS_WITH( var, "WAYLAND_DISPLAY=" ) ||
+-            STARTS_WITH( var, "VK_" ));
++            STARTS_WITH( var, "VK_" ) ||
++            STARTS_WITH( var, "XR_" ));
+ }
+ 
+ 
+@@ -1335,6 +1335,27 @@ static void add_registry_environment( WCHAR **env, SIZE_T *pos, SIZE_T *size )
+     }
+ }
+ 
++static void get_std_handle( int fd, unsigned int access, unsigned int attributes, HANDLE *handle )
++{
++    IO_STATUS_BLOCK io;
++    FILE_POSITION_INFORMATION pos_info;
++    FILE_NAME_INFORMATION name_info;
++    NTSTATUS status;
++
++    wine_server_fd_to_handle( fd, access, attributes, handle );
++    if (!*handle) return;
++
++    /* Python checks if a file is seekable and if so expects the file name to be gettable from handle. */
++    if (NtQueryInformationFile( *handle, &io, &pos_info, sizeof(pos_info), FilePositionInformation ))
++        return;
++
++    TRACE("handle for fd %d is seekable.\n", fd);
++    if (!(status = NtQueryInformationFile( *handle, &io, &name_info, sizeof(name_info), FileNameInformation ))
++          || status == STATUS_BUFFER_OVERFLOW) return;
++    TRACE("closing handle for fd %d.\n", fd);
++    NtClose( *handle );
++    *handle = NULL;
++}
+ 
+ /*************************************************************************
+  *		get_initial_console
+@@ -1345,9 +1366,9 @@ static void get_initial_console( RTL_USER_PROCESS_PARAMETERS *params )
+ {
+     int output_fd = -1;
+ 
+-    wine_server_fd_to_handle( 0, GENERIC_READ|SYNCHRONIZE,  OBJ_INHERIT, &params->hStdInput );
+-    wine_server_fd_to_handle( 1, GENERIC_WRITE|SYNCHRONIZE, OBJ_INHERIT, &params->hStdOutput );
+-    wine_server_fd_to_handle( 2, GENERIC_WRITE|SYNCHRONIZE, OBJ_INHERIT, &params->hStdError );
++    get_std_handle( 0, GENERIC_READ|SYNCHRONIZE,  OBJ_INHERIT, &params->hStdInput );
++    get_std_handle( 1, GENERIC_WRITE|SYNCHRONIZE, OBJ_INHERIT, &params->hStdOutput );
++    get_std_handle( 2, GENERIC_WRITE|SYNCHRONIZE, OBJ_INHERIT, &params->hStdError );
+ 
+     if (main_image_info.SubSystemType != IMAGE_SUBSYSTEM_WINDOWS_CUI)
+         return;
+diff --git a/dlls/ntdll/unix/file.c b/dlls/ntdll/unix/file.c
+index e24d05fec27..c728ea769cb 100644
+--- a/dlls/ntdll/unix/file.c
++++ b/dlls/ntdll/unix/file.c
+@@ -3083,6 +3083,25 @@ static inline int get_dos_prefix_len( const UNICODE_STRING *name )
+ }
+ 
+ 
++/* skip the links to the root of the object namespace at the start of a name */
++static void skip_global_root( UNICODE_STRING *name )
++{
++    static const WCHAR globalrootW[] = {'\\','G','l','o','b','a','l','R','o','o','t','\\'};
++    int len;
++
++    while ((len = get_dos_prefix_len( name )))
++    {
++        len--;  /* the backslash belongs to the next element */
++        if (name->Length < len * sizeof(WCHAR) + sizeof(globalrootW)) break;
++        if (wcsnicmp( name->Buffer + len, globalrootW, ARRAY_SIZE( globalrootW ))) break;
++        len += ARRAY_SIZE( globalrootW ) - 1;
++        name->Buffer += len;
++        name->Length -= len * sizeof(WCHAR);
++        name->MaximumLength = name->Length;
++    }
++}
++
++
+ /***********************************************************************
+  *           remove_last_component
+  *
+@@ -3437,7 +3456,7 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
+     name     = attr->ObjectName->Buffer;
+     name_len = attr->ObjectName->Length / sizeof(WCHAR);
+ 
+-    if (!name_len || name[0] != '\\') return STATUS_OBJECT_PATH_SYNTAX_BAD;
++    if (!name || !name_len || name[0] != '\\') return STATUS_OBJECT_PATH_SYNTAX_BAD;
+ 
+     if (!(nt_pos = get_dos_prefix_len( attr->ObjectName )))
+         return STATUS_BAD_DEVICE_TYPE;  /* no DOS prefix, assume NT native name */
+@@ -3531,7 +3550,7 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
+ 
+ 
+ /******************************************************************************
+- *           nt_to_unix_file_name
++ *           nt_to_unix_file_name_internal
+  *
+  * Convert a file name from NT namespace to Unix namespace.
+  *
+@@ -3539,8 +3558,8 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
+  * element doesn't have to exist; in that case STATUS_NO_SUCH_FILE is
+  * returned, but the unix name is still filled in properly.
+  */
+-static NTSTATUS nt_to_unix_file_name( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *nt_name,
+-                                      char **name_ret, UINT disposition, BOOL open_reparse )
++static NTSTATUS nt_to_unix_file_name_internal( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *nt_name,
++                                               char **name_ret, UINT disposition, BOOL open_reparse )
+ {
+     enum server_fd_type type;
+     int root_fd, needs_close;
+@@ -3549,6 +3568,9 @@ static NTSTATUS nt_to_unix_file_name( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *n
+     int name_len, unix_len;
+     NTSTATUS status;
+ 
++    if (!attr->ObjectName->Buffer && attr->ObjectName->Length)
++        return STATUS_ACCESS_VIOLATION;
++
+     if (!attr->RootDirectory)  /* without root dir fall back to normal lookup */
+         return nt_to_unix_file_name_no_root( attr, nt_name, name_ret, disposition, open_reparse, 0 );
+ 
+@@ -3591,6 +3613,140 @@ static NTSTATUS nt_to_unix_file_name( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *n
+ }
+ 
+ 
++/* read the contents of an NT symlink object */
++static NTSTATUS read_nt_symlink( HANDLE root, UNICODE_STRING *name, WCHAR *target, size_t length )
++{
++    OBJECT_ATTRIBUTES attr;
++    UNICODE_STRING targetW;
++    NTSTATUS status;
++    HANDLE handle;
++
++    attr.Length = sizeof(attr);
++    attr.RootDirectory = root;
++    attr.Attributes = OBJ_CASE_INSENSITIVE;
++    attr.ObjectName = name;
++    attr.SecurityDescriptor = NULL;
++    attr.SecurityQualityOfService = NULL;
++
++    if (!(status = NtOpenSymbolicLinkObject( &handle, SYMBOLIC_LINK_QUERY, &attr )))
++    {
++        targetW.Buffer = target;
++        targetW.MaximumLength = (length - 1) * sizeof(WCHAR);
++        status = NtQuerySymbolicLinkObject( handle, &targetW, NULL );
++        NtClose( handle );
++    }
++
++    return status;
++}
++
++/* try to find dos device based on nt device name */
++static NTSTATUS nt_to_dos_device( WCHAR *name, size_t length, WCHAR *device_ret )
++{
++    static const WCHAR dosdevicesW[] = {'\\','D','o','s','D','e','v','i','c','e','s',0};
++    UNICODE_STRING dosdevW = { sizeof(dosdevicesW) - sizeof(WCHAR), sizeof(dosdevicesW), (WCHAR *)dosdevicesW };
++    WCHAR symlinkW[MAX_DIR_ENTRY_LEN];
++    OBJECT_ATTRIBUTES attr;
++    NTSTATUS status;
++    char data[1024];
++    HANDLE handle;
++    ULONG ctx = 0;
++
++    DIRECTORY_BASIC_INFORMATION *info = (DIRECTORY_BASIC_INFORMATION *)data;
++
++    attr.Length = sizeof(attr);
++    attr.RootDirectory = 0;
++    attr.ObjectName = &dosdevW;
++    attr.Attributes = OBJ_CASE_INSENSITIVE;
++    attr.SecurityDescriptor = NULL;
++    attr.SecurityQualityOfService = NULL;
++
++    status = NtOpenDirectoryObject( &handle, FILE_LIST_DIRECTORY, &attr );
++    if (status) return STATUS_BAD_DEVICE_TYPE;
++
++    while (!NtQueryDirectoryObject( handle, info, sizeof(data), TRUE, FALSE, &ctx, NULL ))
++    {
++        if (read_nt_symlink( handle, &info->ObjectName, symlinkW, MAX_DIR_ENTRY_LEN )) continue;
++        if (wcsnicmp( symlinkW, name, length ) || symlinkW[length]) continue;
++        if (info->ObjectName.Length != 2 * sizeof(WCHAR) || info->ObjectName.Buffer[1] != ':') continue;
++
++        *device_ret = info->ObjectName.Buffer[0];
++        NtClose( handle );
++        return STATUS_SUCCESS;
++    }
++
++    NtClose( handle );
++    return STATUS_BAD_DEVICE_TYPE;
++}
++
++/******************************************************************************
++ *           nt_to_unix_file_name
++ *
++ * Convert a file name from NT namespace to Unix namespace.
++ *
++ * If disposition is not FILE_OPEN or FILE_OVERWRITE, the last path
++ * element doesn't have to exist; in that case STATUS_NO_SUCH_FILE is
++ * returned, but the unix name is still filled in properly.
++ */
++NTSTATUS nt_to_unix_file_name( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *nt_name,
++                               char **name_ret, UINT disposition, BOOL open_reparse )
++{
++    static const WCHAR systemrootW[] = {'\\','S','y','s','t','e','m','R','o','o','t','\\',0};
++    static const WCHAR dosprefixW[] = {'\\','?','?','\\'};
++    static const WCHAR deviceW[] = {'\\','D','e','v','i','c','e','\\',0};
++    WCHAR *name, *ptr, *prefix, buffer[3] = {'c',':',0};
++    UNICODE_STRING *nameW, *orig = attr->ObjectName, stripped;
++    size_t offset, name_len;
++    NTSTATUS status;
++
++    if (attr->RootDirectory) return nt_to_unix_file_name_internal( attr, nt_name, name_ret, disposition, open_reparse );
++
++    stripped = *orig;
++    if (stripped.Buffer) skip_global_root( &stripped );
++    nameW = &stripped;
++
++    if (nameW->Length >= sizeof(deviceW)
++        && !wcsnicmp( nameW->Buffer, deviceW, ARRAY_SIZE(deviceW) - 1 ))
++    {
++        offset = sizeof(deviceW) / sizeof(WCHAR);
++        while (offset * sizeof(WCHAR) < nameW->Length && nameW->Buffer[ offset ] != '\\') offset++;
++        if ((status = nt_to_dos_device( nameW->Buffer, offset, buffer ))) return status;
++        prefix = buffer;
++    }
++    else if (nameW->Length >= sizeof(systemrootW) - sizeof(WCHAR) &&
++             !wcsnicmp( nameW->Buffer, systemrootW, ARRAY_SIZE(systemrootW) - 1 ))
++    {
++        offset = (sizeof(systemrootW) - 1) / sizeof(WCHAR);
++        prefix = user_shared_data->NtSystemRoot;
++    }
++    else
++    {
++        attr->ObjectName = nameW;
++        status = nt_to_unix_file_name_internal( attr, nt_name, name_ret, disposition, open_reparse );
++        if (attr->ObjectName == nameW) attr->ObjectName = orig;
++        return status;
++    }
++
++    name_len = sizeof(dosprefixW) + wcslen(prefix) * sizeof(WCHAR)
++               + sizeof(WCHAR) /* '\\' */ + nameW->Length - offset * sizeof(WCHAR) + sizeof(WCHAR);
++    if (!(name = malloc( name_len )))
++        return STATUS_NO_MEMORY;
++
++    ptr = name;
++    memcpy( ptr, dosprefixW, sizeof(dosprefixW) );
++    ptr += sizeof(dosprefixW) / sizeof(WCHAR);
++    wcscpy( ptr, prefix );
++    ptr += wcslen(ptr);
++    *ptr++ = '\\';
++    memcpy( ptr, nameW->Buffer + offset, nameW->Length - offset * sizeof(WCHAR) );
++    ptr[ nameW->Length / sizeof(WCHAR) - offset ] = 0;
++
++    nt_name->Buffer = name;
++    nt_name->Length = wcslen( name ) * sizeof(WCHAR);
++    attr->ObjectName = nt_name;
++    return nt_to_unix_file_name_internal( attr, nt_name, name_ret, disposition, open_reparse );
++}
++
++
+ /******************************************************************
+  *		collapse_path
+  *
+@@ -7364,7 +7520,7 @@ NTSTATUS get_device_info( int fd, FILE_FS_DEVICE_INFORMATION *info )
+     }
+     else if (S_ISFIFO( st.st_mode ) || S_ISSOCK( st.st_mode ))
+     {
+-        info->DeviceType = FILE_DEVICE_NAMED_PIPE;
++        info->DeviceType = FILE_DEVICE_UNKNOWN;
+     }
+     else if (is_device_placeholder( fd ))
+     {
+@@ -7473,10 +7629,11 @@ NTSTATUS WINAPI NtQueryVolumeInformationFile( HANDLE handle, IO_STATUS_BLOCK *io
+                                               void *buffer, ULONG length,
+                                               FS_INFORMATION_CLASS info_class )
+ {
++    enum server_fd_type fd_type;
+     int fd, needs_close;
+     unsigned int status;
+ 
+-    status = server_get_unix_fd( handle, 0, &fd, &needs_close, NULL, NULL );
++    status = server_get_unix_fd( handle, 0, &fd, &needs_close, &fd_type, NULL );
+     if (status == STATUS_BAD_DEVICE_TYPE)
+     {
+         struct async_irp *async;
+@@ -7543,7 +7700,15 @@ NTSTATUS WINAPI NtQueryVolumeInformationFile( HANDLE handle, IO_STATUS_BLOCK *io
+         {
+             FILE_FS_DEVICE_INFORMATION *info = buffer;
+ 
+-            if ((status = get_device_info( fd, info )) == STATUS_SUCCESS)
++            if (fd_type == FD_TYPE_SOCKET)
++            {
++                info->Characteristics = 0;
++                info->DeviceType = FILE_DEVICE_NAMED_PIPE;
++                status = STATUS_SUCCESS;
++            }
++            else status = get_device_info( fd, info );
++
++            if (!status)
+                 io->Information = sizeof(*info);
+         }
+         break;
+diff --git a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
+index 53845863593..e85f16ae3a5 100644
+--- a/dlls/ntdll/unix/process.c
++++ b/dlls/ntdll/unix/process.c
+@@ -1016,6 +1016,8 @@ done:
+     return status;
+ }
+ 
++BOOL terminate_process_running;
++LONG terminate_process_exit_code;
+ 
+ /******************************************************************************
+  *              NtTerminateProcess  (NTDLL.@)
+@@ -1025,6 +1027,14 @@ NTSTATUS WINAPI NtTerminateProcess( HANDLE handle, LONG exit_code )
+     unsigned int ret;
+     BOOL self;
+ 
++    TRACE("handle %p, exit_code %d, process_exiting %d.\n", handle, (int)exit_code, process_exiting);
++
++    if (handle == GetCurrentProcess())
++    {
++        terminate_process_running = TRUE;
++        terminate_process_exit_code = exit_code;
++    }
++
+     SERVER_START_REQ( terminate_process )
+     {
+         req->handle    = wine_server_obj_handle( handle );
+@@ -1034,6 +1044,8 @@ NTSTATUS WINAPI NtTerminateProcess( HANDLE handle, LONG exit_code )
+         exit_code = reply->exit_code;
+     }
+     SERVER_END_REQ;
++
++    TRACE("handle %p, self %d, process_exiting %d.\n", handle, self, process_exiting);
+     if (self)
+     {
+         if (process_exiting) exit_process( exit_code );
+@@ -1749,6 +1761,33 @@ NTSTATUS WINAPI NtSetInformationProcess( HANDLE handle, PROCESSINFOCLASS class,
+         process_error_mode = *(UINT *)info;
+         break;
+ 
++    case ProcessTlsInformation:
++    {
++        PROCESS_TLS_INFORMATION *t = info;
++        unsigned int i;
++
++        if (handle != NtCurrentProcess())
++        {
++            FIXME( "ProcessTlsInformation is not supported for the other process yet, handle %p.\n", handle );
++            return STATUS_INVALID_HANDLE;
++        }
++
++        if (size < sizeof(*t) || size != offsetof(PROCESS_TLS_INFORMATION, ThreadData[t->ThreadDataCount]))
++            return STATUS_INFO_LENGTH_MISMATCH;
++        if (t->Flags & ~PROCESS_TLS_INFORMATION_WOW64)
++        {
++            WARN( "ProcessTlsInformation: unknown flags %#x.\n", (int)t->Flags );
++            return STATUS_INFO_LENGTH_MISMATCH;
++        }
++        if (t->Flags & PROCESS_TLS_INFORMATION_WOW64 && !(is_win64 && is_wow64()))
++            return STATUS_INVALID_PARAMETER;
++        if (t->OperationType >= MaxProcessTlsOperation) return STATUS_INFO_LENGTH_MISMATCH;
++        for (i = 0; i < t->ThreadDataCount; ++i)
++            if (t->ThreadData[i].Flags) return STATUS_INVALID_PARAMETER;
++        ret = virtual_set_tls_information( t );
++        break;
++    }
++
+     case ProcessAffinityMask:
+     {
+         const ULONG_PTR system_mask = get_system_affinity_mask();
+diff --git a/dlls/ntdll/unix/signal_arm.c b/dlls/ntdll/unix/signal_arm.c
+index 36175b0dcb9..af893ff8d03 100644
+--- a/dlls/ntdll/unix/signal_arm.c
++++ b/dlls/ntdll/unix/signal_arm.c
+@@ -784,6 +784,10 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *context,
+            (DWORD)IP_sig(context), (DWORD)SP_sig(context), (DWORD)LR_sig(context),
+            (DWORD)PC_sig(context), (DWORD)CPSR_sig(context) );
+ 
++    if (rec->ExceptionCode == STATUS_ACCESS_VIOLATION
++            && is_inside_syscall_stack_guard( data, (char *)rec->ExceptionInformation[1] ))
++        ERR_(seh)( "Syscall stack overrun.\n");
++
+     if (data->jmp_buf)
+     {
+         TRACE( "returning to handler\n" );
+diff --git a/dlls/ntdll/unix/signal_arm64.c b/dlls/ntdll/unix/signal_arm64.c
+index a6c693b59b0..fc167af34e2 100644
+--- a/dlls/ntdll/unix/signal_arm64.c
++++ b/dlls/ntdll/unix/signal_arm64.c
+@@ -1196,6 +1196,10 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *context,
+           (DWORD64)REGn_sig(28, context), (DWORD64)FP_sig(context),
+           (DWORD64)LR_sig(context), (DWORD64)SP_sig(context) );
+ 
++    if (rec->ExceptionCode == STATUS_ACCESS_VIOLATION
++            && is_inside_syscall_stack_guard( data, (char *)rec->ExceptionInformation[1] ))
++        ERR_(seh)( "Syscall stack overrun.\n");
++
+     if (data->jmp_buf)
+     {
+         TRACE( "returning to handler\n" );
+diff --git a/dlls/ntdll/unix/signal_i386.c b/dlls/ntdll/unix/signal_i386.c
+index 646219807fe..1687490b7cc 100644
+--- a/dlls/ntdll/unix/signal_i386.c
++++ b/dlls/ntdll/unix/signal_i386.c
+@@ -1045,12 +1045,17 @@ NTSTATUS WINAPI NtGetContextThread( HANDLE handle, CONTEXT *context )
+     struct x86_thread_data *x86_data = x86_thread_data( data );
+     DWORD needed_flags = context->ContextFlags & ~CONTEXT_i386;
+     BOOL self = (handle == GetCurrentThread());
++    BOOL use_cached_debug_regs = FALSE;
+     NTSTATUS ret;
+ 
+     if (self && !frame) return STATUS_ACCESS_DENIED;
+ 
+-    /* debug registers require a server call */
+-    if (needed_flags & CONTEXT_DEBUG_REGISTERS) self = FALSE;
++    if (self && needed_flags & CONTEXT_DEBUG_REGISTERS)
++    {
++        /* debug registers require a server call if hw breakpoints are enabled */
++        if (x86_data->dr7 & 0xff) self = FALSE;
++        else use_cached_debug_regs = TRUE;
++    }
+ 
+     if (!self)
+     {
+@@ -1173,15 +1178,27 @@ NTSTATUS WINAPI NtGetContextThread( HANDLE handle, CONTEXT *context )
+                 frame->restore_flags |= CONTEXT_XSTATE;
+             }
+         }
+-        /* update the cached version of the debug registers */
+-        if (needed_flags & CONTEXT_DEBUG_REGISTERS)
++        if (context->ContextFlags & (CONTEXT_DEBUG_REGISTERS & ~CONTEXT_i386))
+         {
+-            x86_data->dr0 = context->Dr0;
+-            x86_data->dr1 = context->Dr1;
+-            x86_data->dr2 = context->Dr2;
+-            x86_data->dr3 = context->Dr3;
+-            x86_data->dr6 = context->Dr6;
+-            x86_data->dr7 = context->Dr7;
++            if (use_cached_debug_regs)
++            {
++                context->Dr0 = x86_data->dr0;
++                context->Dr1 = x86_data->dr1;
++                context->Dr2 = x86_data->dr2;
++                context->Dr3 = x86_data->dr3;
++                context->Dr6 = x86_data->dr6;
++                context->Dr7 = x86_data->dr7;
++            }
++            else
++            {
++                /* update the cached version of the debug registers */
++                x86_data->dr0 = context->Dr0;
++                x86_data->dr1 = context->Dr1;
++                x86_data->dr2 = context->Dr2;
++                x86_data->dr3 = context->Dr3;
++                x86_data->dr6 = context->Dr6;
++                x86_data->dr7 = context->Dr7;
++            }
+         }
+         set_context_exception_reporting_flags( &context->ContextFlags, CONTEXT_SERVICE_ACTIVE );
+     }
+@@ -1822,6 +1839,12 @@ static BOOL handle_interrupt( struct thread_data *data, unsigned int interrupt,
+         rec->NumberParameters = 0;
+         setup_raise_exception( data, sigcontext, rec, xcontext );
+         return TRUE;
++    case 0x2e:
++        rec->ExceptionCode = EXCEPTION_ILLEGAL_INSTRUCTION;
++        rec->ExceptionAddress = (void *)context->Eip;
++        rec->NumberParameters = 0;
++        setup_raise_exception( sigcontext, stack, rec, xcontext );
++        return TRUE;
+     default:
+         return FALSE;
+     }
+@@ -1852,6 +1875,10 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *sigconte
+           context->Ebp, context->Esp, context->SegCs, context->SegDs,
+           context->SegEs, context->SegFs, context->SegGs, context->EFlags );
+ 
++    if (rec->ExceptionCode == STATUS_ACCESS_VIOLATION
++            && is_inside_syscall_stack_guard( data, (char *)rec->ExceptionInformation[1] ))
++        ERR_(seh)( "Syscall stack overrun.\n");
++
+     if (data->jmp_buf)
+     {
+         TRACE( "returning to handler\n" );
+@@ -2463,6 +2490,15 @@ void init_syscall_frame( LPTHREAD_START_ROUTINE entry, void *arg, TEB *teb )
+     {
+         context.ContextFlags |= CONTEXT_EXCEPTION_REPORTING | CONTEXT_EXCEPTION_ACTIVE;
+         wait_suspend( &context );
++        if (context.ContextFlags & CONTEXT_DEBUG_REGISTERS & ~CONTEXT_i386)
++        {
++            thread_data->dr0 = context.Dr0;
++            thread_data->dr1 = context.Dr1;
++            thread_data->dr2 = context.Dr2;
++            thread_data->dr3 = context.Dr3;
++            thread_data->dr6 = context.Dr6;
++            thread_data->dr7 = context.Dr7;
++        }
+     }
+ 
+     ctx = (CONTEXT *)((ULONG_PTR)context.Esp & ~3) - 1;
+diff --git a/dlls/ntdll/unix/signal_x86_64.c b/dlls/ntdll/unix/signal_x86_64.c
+index adfab3b4b05..5b0e719a811 100644
+--- a/dlls/ntdll/unix/signal_x86_64.c
++++ b/dlls/ntdll/unix/signal_x86_64.c
+@@ -1074,12 +1074,17 @@ NTSTATUS WINAPI NtGetContextThread( HANDLE handle, CONTEXT *context )
+     struct syscall_frame *frame = get_syscall_frame( data );
+     struct amd64_thread_data *amd64_data = amd64_thread_data( data );
+     DWORD needed_flags = context->ContextFlags & ~CONTEXT_AMD64;
++    BOOL use_cached_debug_regs = FALSE;
+     BOOL self = (handle == GetCurrentThread());
+ 
+     if (self && !frame) return STATUS_ACCESS_DENIED;
+ 
+-    /* debug registers require a server call */
+-    if (needed_flags & CONTEXT_DEBUG_REGISTERS) self = FALSE;
++    if (self && needed_flags & CONTEXT_DEBUG_REGISTERS)
++    {
++        /* debug registers require a server call if hw breakpoints are enabled */
++        if (amd64_data->dr7 & 0xff) self = FALSE;
++        else use_cached_debug_regs = TRUE;
++    }
+ 
+     if (!self)
+     {
+@@ -1191,15 +1196,27 @@ NTSTATUS WINAPI NtGetContextThread( HANDLE handle, CONTEXT *context )
+             frame->restore_flags |= CONTEXT_XSTATE;
+         }
+     }
+-    /* update the cached version of the debug registers */
+-    if (needed_flags & CONTEXT_DEBUG_REGISTERS)
++    if (context->ContextFlags & (CONTEXT_DEBUG_REGISTERS & ~CONTEXT_AMD64))
+     {
+-        amd64_data->dr0 = context->Dr0;
+-        amd64_data->dr1 = context->Dr1;
+-        amd64_data->dr2 = context->Dr2;
+-        amd64_data->dr3 = context->Dr3;
+-        amd64_data->dr6 = context->Dr6;
+-        amd64_data->dr7 = context->Dr7;
++        if (use_cached_debug_regs)
++        {
++            context->Dr0 = amd64_data->dr0;
++            context->Dr1 = amd64_data->dr1;
++            context->Dr2 = amd64_data->dr2;
++            context->Dr3 = amd64_data->dr3;
++            context->Dr6 = amd64_data->dr6;
++            context->Dr7 = amd64_data->dr7;
++        }
++        else
++        {
++            /* update the cached version of the debug registers */
++            amd64_data->dr0 = context->Dr0;
++            amd64_data->dr1 = context->Dr1;
++            amd64_data->dr2 = context->Dr2;
++            amd64_data->dr3 = context->Dr3;
++            amd64_data->dr6 = context->Dr6;
++            amd64_data->dr7 = context->Dr7;
++        }
+     }
+     set_context_exception_reporting_flags( &context->ContextFlags, CONTEXT_SERVICE_ACTIVE );
+     return STATUS_SUCCESS;
+@@ -2101,6 +2118,16 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *sigconte
+     TRACE_(seh)( " r12=%016lx r13=%016lx r14=%016lx r15=%016lx\n",
+                  context->R12, context->R13, context->R14, context->R15 );
+ 
++    if (terminate_process_running)
++    {
++        FIXME_(seh)( "Process is terminating, aborting.\n" );
++        abort_process( terminate_process_exit_code );
++    }
++
++    if (rec->ExceptionCode == STATUS_ACCESS_VIOLATION
++            && is_inside_syscall_stack_guard( data, (char *)rec->ExceptionInformation[1] ))
++        ERR_(seh)( "Syscall stack overrun.\n");
++
+     if (data->jmp_buf)
+     {
+         TRACE_(seh)( "returning to handler\n" );
+@@ -2934,7 +2961,19 @@ void init_syscall_frame( LPTHREAD_START_ROUTINE entry, void *arg, TEB *teb )
+         *(XSAVE_FORMAT *)wow_context->ExtendedRegisters = context.FltSave;
+     }
+ 
+-    if (data->suspend) wait_suspend( &context );
++    if (data->suspend)
++    {
++        wait_suspend( &context );
++        if (context.ContextFlags & CONTEXT_DEBUG_REGISTERS & ~CONTEXT_AMD64)
++        {
++            thread_data->dr0 = context.Dr0;
++            thread_data->dr1 = context.Dr1;
++            thread_data->dr2 = context.Dr2;
++            thread_data->dr3 = context.Dr3;
++            thread_data->dr6 = context.Dr6;
++            thread_data->dr7 = context.Dr7;
++        }
++    }
+ 
+     ctx = (CONTEXT *)((ULONG_PTR)context.Rsp & ~15) - 1;
+     *ctx = context;
+diff --git a/dlls/ntdll/unix/socket.c b/dlls/ntdll/unix/socket.c
+index 37810f93ae7..7708e7a59f1 100644
+--- a/dlls/ntdll/unix/socket.c
++++ b/dlls/ntdll/unix/socket.c
+@@ -43,6 +43,9 @@
+ #ifdef HAVE_NETINET_TCP_H
+ # include <netinet/tcp.h>
+ #endif
++#ifdef HAVE_NETINET_UDP_H
++# include <netinet/udp.h>
++#endif
+ 
+ #ifdef HAVE_NETIPX_IPX_H
+ # include <netipx/ipx.h>
+@@ -127,6 +130,12 @@ struct async_send_ioctl
+ {
+     struct async_fileio io;
+     HANDLE handle;
++    struct
++    {
++        unsigned int len;
++        char buf[512];
++    }
++    control;
+     const struct WS_sockaddr *addr;
+     int addr_len;
+     int unix_flags;
+@@ -374,7 +383,7 @@ static int sockaddr_from_unix( const union unix_sockaddr *uaddr, struct WS_socka
+     }
+ }
+ 
+-static WSACMSGHDR *fill_control_message( int level, int type, WSACMSGHDR *current, ULONG *maxsize, void *data, int len )
++static WSACMSGHDR *fill_win_control_message( int level, int type, WSACMSGHDR *current, ULONG *maxsize, void *data, int len )
+ {
+     ULONG msgsize = sizeof(WSACMSGHDR) + WSA_CMSG_ALIGN(len);
+     char *ptr = (char *) current + sizeof(WSACMSGHDR);
+@@ -389,7 +398,7 @@ static WSACMSGHDR *fill_control_message( int level, int type, WSACMSGHDR *curren
+     return (WSACMSGHDR *)(ptr + WSA_CMSG_ALIGN(len));
+ }
+ 
+-static int convert_control_headers(struct msghdr *hdr, WSABUF *control, unsigned int ctrlrecv_options)
++static int convert_unix_control_headers(struct msghdr *hdr, WSABUF *control, unsigned int ctrlrecv_options)
+ {
+     WSACMSGHDR *cmsg_win = (WSACMSGHDR *)control->buf, *ptr;
+     ULONG ctlsize = control->len;
+@@ -411,8 +420,8 @@ static int convert_control_headers(struct msghdr *hdr, WSABUF *control, unsigned
+ 
+                         memcpy( &data_win.ipi_addr, &data_unix->ipi_addr.s_addr, 4 ); /* 4 bytes = 32 address bits */
+                         data_win.ipi_ifindex = data_unix->ipi_ifindex;
+-                        ptr = fill_control_message( WS_IPPROTO_IP, WS_IP_PKTINFO, ptr, &ctlsize,
+-                                                    (void *)&data_win, sizeof(data_win) );
++                        ptr = fill_win_control_message( WS_IPPROTO_IP, WS_IP_PKTINFO, ptr, &ctlsize,
++                                                       (void *)&data_win, sizeof(data_win) );
+                         if (!ptr) goto error;
+                         break;
+                     }
+@@ -424,8 +433,8 @@ static int convert_control_headers(struct msghdr *hdr, WSABUF *control, unsigned
+ 
+                         memcpy( &data_win.ipi_addr, &addr_unix->s_addr, 4 ); /* 4 bytes = 32 address bits */
+                         data_win.ipi_ifindex = 0; /* FIXME */
+-                        ptr = fill_control_message( WS_IPPROTO_IP, WS_IP_PKTINFO, ptr, &ctlsize,
+-                                                    (void *)&data_win, sizeof(data_win) );
++                        ptr = fill_win_control_message( WS_IPPROTO_IP, WS_IP_PKTINFO, ptr, &ctlsize,
++                                                        (void *)&data_win, sizeof(data_win) );
+                         if (!ptr) goto error;
+                         break;
+                     }
+@@ -437,15 +446,15 @@ static int convert_control_headers(struct msghdr *hdr, WSABUF *control, unsigned
+                         INT tos = *(unsigned char *)CMSG_DATA(cmsg_unix);
+                         if (ctrlrecv_options & SERVER_SOCKET_RECV_TOS)
+                         {
+-                            ptr = fill_control_message( WS_IPPROTO_IP, WS_IP_TOS, ptr, &ctlsize,
+-                                                        &tos, sizeof(INT) );
++                            ptr = fill_win_control_message( WS_IPPROTO_IP, WS_IP_TOS, ptr, &ctlsize,
++                                                            &tos, sizeof(INT) );
+                             if (!ptr) goto error;
+                         }
+                         if (ctrlrecv_options & SERVER_SOCKET_RECV_ECN)
+                         {
+                             tos &= 3;
+-                            ptr = fill_control_message( WS_IPPROTO_IP, WS_IP_ECN, ptr, &ctlsize,
+-                                                        &tos, sizeof(INT) );
++                            ptr = fill_win_control_message( WS_IPPROTO_IP, WS_IP_ECN, ptr, &ctlsize,
++                                                            &tos, sizeof(INT) );
+                             if (!ptr) goto error;
+                         }
+                         break;
+@@ -455,8 +464,8 @@ static int convert_control_headers(struct msghdr *hdr, WSABUF *control, unsigned
+ #if defined(IP_TTL)
+                     case IP_TTL:
+                     {
+-                        ptr = fill_control_message( WS_IPPROTO_IP, WS_IP_TTL, ptr, &ctlsize,
+-                                                    CMSG_DATA(cmsg_unix), sizeof(INT) );
++                        ptr = fill_win_control_message( WS_IPPROTO_IP, WS_IP_TTL, ptr, &ctlsize,
++                                                        CMSG_DATA(cmsg_unix), sizeof(INT) );
+                         if (!ptr) goto error;
+                         break;
+                     }
+@@ -474,8 +483,8 @@ static int convert_control_headers(struct msghdr *hdr, WSABUF *control, unsigned
+ #if defined(IPV6_HOPLIMIT)
+                     case IPV6_HOPLIMIT:
+                     {
+-                        ptr = fill_control_message( WS_IPPROTO_IPV6, WS_IPV6_HOPLIMIT, ptr, &ctlsize,
+-                                                    CMSG_DATA(cmsg_unix), sizeof(INT) );
++                        ptr = fill_win_control_message( WS_IPPROTO_IPV6, WS_IPV6_HOPLIMIT, ptr, &ctlsize,
++                                                        CMSG_DATA(cmsg_unix), sizeof(INT) );
+                         if (!ptr) goto error;
+                         break;
+                     }
+@@ -489,8 +498,8 @@ static int convert_control_headers(struct msghdr *hdr, WSABUF *control, unsigned
+ 
+                         memcpy(&data_win.ipi6_addr, &data_unix->ipi6_addr.s6_addr, 16);
+                         data_win.ipi6_ifindex = data_unix->ipi6_ifindex;
+-                        ptr = fill_control_message( WS_IPPROTO_IPV6, WS_IPV6_PKTINFO, ptr, &ctlsize,
+-                                                    (void *)&data_win, sizeof(data_win) );
++                        ptr = fill_win_control_message( WS_IPPROTO_IPV6, WS_IPV6_PKTINFO, ptr, &ctlsize,
++                                                       (void *)&data_win, sizeof(data_win) );
+                         if (!ptr) goto error;
+                         break;
+                     }
+@@ -502,15 +511,15 @@ static int convert_control_headers(struct msghdr *hdr, WSABUF *control, unsigned
+                         INT tclass = *(unsigned char *)CMSG_DATA(cmsg_unix);
+                         if (ctrlrecv_options & SERVER_SOCKET_RECV_TCLASS)
+                         {
+-                            ptr = fill_control_message( WS_IPPROTO_IPV6, WS_IPV6_TCLASS, ptr, &ctlsize,
+-                                                        &tclass, sizeof(INT) );
++                            ptr = fill_win_control_message( WS_IPPROTO_IPV6, WS_IPV6_TCLASS, ptr, &ctlsize,
++                                                            &tclass, sizeof(INT) );
+                             if (!ptr) goto error;
+                         }
+                         if (ctrlrecv_options & SERVER_SOCKET_RECV_ECN)
+                         {
+                             tclass &= 3;
+-                            ptr = fill_control_message( WS_IPPROTO_IPV6, WS_IPV6_ECN, ptr, &ctlsize,
+-                                                        &tclass, sizeof(INT) );
++                            ptr = fill_win_control_message( WS_IPPROTO_IPV6, WS_IPV6_ECN, ptr, &ctlsize,
++                                                            &tclass, sizeof(INT) );
+                             if (!ptr) goto error;
+                         }
+                         break;
+@@ -537,6 +546,88 @@ error:
+     return 0;
+ }
+ 
++static NTSTATUS convert_win_control_message( int sock_fd, struct msghdr *hdr, struct cmsghdr **cmsg, int win_level,
++                                             int win_type, ULONG *maxsize, void *data, int len )
++{
++    struct cmsghdr *current = *cmsg;
++    ULONG msgsize;
++
++    TRACE( "message level %d, type %d.\n", win_level, win_type );
++
++#if defined(UDP_SEGMENT)
++    if (win_level == WS_IPPROTO_UDP && win_type == WS_UDP_SEND_MSG_SIZE)
++    {
++        DWORD seg_size;
++
++        if (len != sizeof(DWORD)) return STATUS_INVALID_PARAMETER;
++        if ((seg_size = *(DWORD *)data) >= 65536) return STATUS_INVALID_PARAMETER;
++        msgsize = CMSG_SPACE(sizeof(uint16_t));
++        if (msgsize > *maxsize) return STATUS_ACCESS_VIOLATION;
++        current->cmsg_len = CMSG_LEN(sizeof(uint16_t));
++        current->cmsg_level = IPPROTO_UDP;
++        current->cmsg_type = UDP_SEGMENT;
++        *(uint16_t *)(CMSG_DATA(current)) = seg_size;
++    }
++    else
++#endif
++#if defined(IP_TOS)
++    if (win_level == WS_IPPROTO_IP && win_type == WS_IP_ECN)
++    {
++        socklen_t len;
++        int ecn, tos;
++
++        len = sizeof(tos);
++        if (getsockopt( sock_fd, IPPROTO_IP, IP_TOS, &tos, &len ))
++        {
++            ERR( "getsockopt: %s\n", strerror( errno ) );
++            tos = 0;
++        }
++        if (len != sizeof(int)) return STATUS_INVALID_PARAMETER;
++        if ((ecn = *(int *)data) >= 3) return STATUS_INVALID_PARAMETER;
++        msgsize = CMSG_SPACE(sizeof(int));
++        if (msgsize > *maxsize) return STATUS_ACCESS_VIOLATION;
++        current->cmsg_len = CMSG_LEN(sizeof(int));
++        current->cmsg_level = IPPROTO_IP;
++        current->cmsg_type = IP_TOS;
++        *(int *)(CMSG_DATA(current)) = (tos & ~3) | ecn;
++    }
++    else
++#endif
++#if defined(IPV6_TCLASS)
++    if (win_level == WS_IPPROTO_IPV6 && win_type == WS_IPV6_ECN)
++    {
++        socklen_t len;
++        int ecn, tclass;
++
++        len = sizeof(tclass);
++        if (getsockopt( sock_fd, IPPROTO_IPV6, IPV6_TCLASS, &tclass, &len ))
++        {
++            ERR( "getsockopt: %s\n", strerror( errno ) );
++            tclass = 0;
++        }
++        if (len != sizeof(int)) return STATUS_INVALID_PARAMETER;
++        if ((ecn = *(int *)data) >= 3) return STATUS_INVALID_PARAMETER;
++        msgsize = CMSG_SPACE(sizeof(int));
++        if (msgsize > *maxsize) return STATUS_ACCESS_VIOLATION;
++        current->cmsg_len = CMSG_LEN(sizeof(int));
++        current->cmsg_level = IPPROTO_IPV6;
++        current->cmsg_type = IPV6_TCLASS;
++        *(int *)(CMSG_DATA(current)) = (tclass & ~3) | ecn;
++    }
++    else
++#endif
++    {
++        WARN( "message level %d, type %d is not implemented.\n", win_level, win_type );
++        /* Don't fail on unrecognized messages even if Windows does, or the things which can work
++         * without will be failing until all of them are supported. */
++        return STATUS_SUCCESS;
++    }
++
++    *maxsize -= msgsize;
++    if (!(*cmsg = CMSG_NXTHDR(hdr, current))) return STATUS_ACCESS_VIOLATION;
++    return STATUS_SUCCESS;
++}
++
+ struct cmsghdr_32
+ {
+     ULONG cmsg_len;
+@@ -858,7 +949,7 @@ static NTSTATUS try_recv( int fd, struct async_recv_ioctl *async, ULONG_PTR *siz
+ 
+             wsabuf.len = sizeof(control_buffer64);
+             wsabuf.buf = control_buffer64;
+-            if (convert_control_headers( &hdr, &wsabuf, async->ctrlrecv_options ))
++            if (convert_unix_control_headers( &hdr, &wsabuf, async->ctrlrecv_options ))
+             {
+                 if (!wow64_translate_control( &wsabuf, async->control ))
+                 {
+@@ -876,7 +967,7 @@ static NTSTATUS try_recv( int fd, struct async_recv_ioctl *async, ULONG_PTR *siz
+         }
+         else
+         {
+-            if (!convert_control_headers( &hdr, async->control, async->ctrlrecv_options ))
++            if (!convert_unix_control_headers( &hdr, async->control, async->ctrlrecv_options ))
+             {
+                 WARN( "Application passed insufficient room for control headers.\n" );
+                 *async->ret_flags |= WS_MSG_CTRUNC;
+@@ -1071,6 +1162,7 @@ NTSTATUS sock_read( HANDLE handle, int fd, HANDLE event, PIO_APC_ROUTINE apc,
+ static NTSTATUS try_send( int fd, struct async_send_ioctl *async )
+ {
+     union unix_sockaddr unix_addr;
++    char control_buffer[512] = {0};  /* CMSG_NXTHDR() looks at the length of the next message */
+     struct msghdr hdr;
+     int attempt = 0;
+     int sock_type;
+@@ -1119,6 +1211,71 @@ static NTSTATUS try_send( int fd, struct async_send_ioctl *async )
+     hdr.msg_iov = async->iov + async->iov_cursor;
+     hdr.msg_iovlen = async->count - async->iov_cursor;
+ 
++    if (async->control.len)
++    {
++        SIZE_T input_len = async->control.len;
++        ULONG maxsize = sizeof(control_buffer), msg_size;
++        struct cmsghdr *cmsg;
++        NTSTATUS status;
++
++        hdr.msg_control = control_buffer;
++        hdr.msg_controllen = sizeof(control_buffer);
++
++        cmsg = CMSG_FIRSTHDR(&hdr);
++
++        if (in_wow64_call())
++        {
++            struct cmsghdr_32 *win_cmsg;
++
++            if (input_len < cmsg_align_32(sizeof(*win_cmsg))) return STATUS_ACCESS_VIOLATION;
++            win_cmsg = (struct cmsghdr_32 *)async->control.buf;
++            while (input_len)
++            {
++                if (input_len < cmsg_align_32(sizeof(*win_cmsg))) return STATUS_INVALID_PARAMETER;
++                if (win_cmsg->cmsg_len < cmsg_align_32(sizeof(*win_cmsg)) || win_cmsg->cmsg_len > input_len)
++                    return STATUS_INVALID_PARAMETER;
++                msg_size = cmsg_align_32(win_cmsg->cmsg_len);
++                if (input_len < msg_size) return STATUS_INVALID_PARAMETER;
++                if ((status = convert_win_control_message( fd, &hdr, &cmsg, win_cmsg->cmsg_level, win_cmsg->cmsg_type, &maxsize,
++                                                           win_cmsg + 1, win_cmsg->cmsg_len - cmsg_align_32(sizeof(*win_cmsg)) )))
++                {
++                    WARN( "Failed to convert control message, status %#x.\n", status );
++                    return status;
++                }
++                win_cmsg = (struct cmsghdr_32 *)((char *)win_cmsg + msg_size);
++                input_len -= msg_size;
++            }
++        }
++        else
++        {
++            WSACMSGHDR *win_cmsg;
++
++            if (input_len < WSA_CMSG_ALIGN(sizeof(*win_cmsg))) return STATUS_ACCESS_VIOLATION;
++            win_cmsg = (WSACMSGHDR *)async->control.buf;
++            while (input_len)
++            {
++                if (input_len < WSA_CMSG_ALIGN(sizeof(*win_cmsg)))
++                {
++                    if (is_old_wow64()) return STATUS_INVALID_PARAMETER;
++                    break;
++                }
++                if (win_cmsg->cmsg_len < WSA_CMSG_ALIGN(sizeof(*win_cmsg)) || win_cmsg->cmsg_len > input_len)
++                    return STATUS_INVALID_PARAMETER;
++                msg_size = WSA_CMSG_ALIGN(win_cmsg->cmsg_len);
++                if (input_len < msg_size) return STATUS_INVALID_PARAMETER;
++                if ((status = convert_win_control_message( fd, &hdr, &cmsg, win_cmsg->cmsg_level, win_cmsg->cmsg_type, &maxsize,
++                                                           win_cmsg + 1, win_cmsg->cmsg_len - WSA_CMSG_ALIGN(sizeof(*win_cmsg)) )))
++                {
++                    WARN( "Failed to convert control message, status %#x.\n", status );
++                    return status;
++                }
++                win_cmsg = (WSACMSGHDR *)((char *)win_cmsg + msg_size);
++                input_len -= msg_size;
++            }
++        }
++        hdr.msg_controllen = sizeof(control_buffer) - maxsize;
++    }
++
+     while ((ret = sendmsg( fd, &hdr, async->unix_flags )) == -1)
+     {
+         if (errno == EISCONN)
+@@ -1284,6 +1441,7 @@ static NTSTATUS sock_send( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, voi
+                 rem_async->unix_flags = async->unix_flags;
+                 memcpy( p, async->addr, addr_size );
+                 rem_async->addr = (const struct WS_sockaddr *)p;
++                rem_async->control = async->control;
+                 p += addr_size;
+                 rem_async->addr_len = async->addr_len;
+                 rem_async->iov_cursor = 0;
+@@ -1318,8 +1476,9 @@ static NTSTATUS sock_send( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, voi
+ }
+ 
+ static NTSTATUS sock_ioctl_send( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, void *apc_user,
+-                                 IO_STATUS_BLOCK *io, int fd, const void *buffers_ptr, unsigned int count,
+-                                 const struct WS_sockaddr *addr, unsigned int addr_len, int unix_flags, int force_async )
++                                 IO_STATUS_BLOCK *io, int fd, const void *buffers_ptr, const void *control_ptr,
++                                 unsigned int count, const struct WS_sockaddr *addr, unsigned int addr_len,
++                                 int unix_flags, int force_async )
+ {
+     struct async_send_ioctl *async;
+     DWORD async_size;
+@@ -1332,24 +1491,47 @@ static NTSTATUS sock_ioctl_send( HANDLE handle, HANDLE event, PIO_APC_ROUTINE ap
+ 
+     async->handle = handle;
+     async->count = count;
++    async->control.len = 0;
+     if (in_wow64_call())
+     {
+-        const struct afd_wsabuf_32 *buffers = buffers_ptr;
++        const struct afd_wsabuf_32 *wsabuf32 = buffers_ptr;
+ 
+         for (i = 0; i < count; ++i)
+         {
+-            async->iov[i].iov_base = ULongToPtr( buffers[i].buf );
+-            async->iov[i].iov_len = buffers[i].len;
++            async->iov[i].iov_base = ULongToPtr( wsabuf32[i].buf );
++            async->iov[i].iov_len = wsabuf32[i].len;
++        }
++        if ((wsabuf32 = control_ptr))
++        {
++            if (!wsabuf32->len != !wsabuf32->buf) return STATUS_ACCESS_VIOLATION;
++            if (wsabuf32->len > sizeof(async->control.buf))
++            {
++                FIXME( "len %u, buffer too small.\n", wsabuf32->len );
++                return STATUS_BUFFER_OVERFLOW;
++            }
++            async->control.len = wsabuf32->len;
++            memcpy( async->control.buf, ULongToPtr( wsabuf32->buf ), async->control.len );
+         }
+     }
+     else
+     {
+-        const WSABUF *buffers = buffers_ptr;
++        const WSABUF *wsabuf = buffers_ptr;
+ 
+         for (i = 0; i < count; ++i)
+         {
+-            async->iov[i].iov_base = buffers[i].buf;
+-            async->iov[i].iov_len = buffers[i].len;
++            async->iov[i].iov_base = wsabuf[i].buf;
++            async->iov[i].iov_len = wsabuf[i].len;
++        }
++        if ((wsabuf = control_ptr))
++        {
++            if (!wsabuf->len != !wsabuf->buf) return STATUS_ACCESS_VIOLATION;
++            if (wsabuf->len > sizeof(async->control.buf))
++            {
++                FIXME( "len %u, buffer too small.\n", wsabuf->len );
++                return STATUS_BUFFER_OVERFLOW;
++            }
++            async->control.len = wsabuf->len;
++            memcpy( async->control.buf, wsabuf->buf, async->control.len );
+         }
+     }
+     async->fd = -1;
+@@ -1382,6 +1564,7 @@ NTSTATUS sock_write( HANDLE handle, int fd, HANDLE event, PIO_APC_ROUTINE apc,
+     async->addr_len = 0;
+     async->iov_cursor = 0;
+     async->sent_len = 0;
++    async->control.len = 0;
+ 
+     return sock_send( handle, event, apc, apc_user, io, fd, async, SERVER_SOCKET_IO_FORCE_ASYNC );
+ }
+@@ -1628,6 +1811,48 @@ static NTSTATUS do_setsockopt( HANDLE handle, IO_STATUS_BLOCK *io, int level,
+ }
+ 
+ 
++#ifdef __linux__
++static NTSTATUS do_ip_multicast_setsockopt( HANDLE handle, IO_STATUS_BLOCK *io, int option,
++                                            const void *in_buffer, ULONG in_size )
++{
++    const struct ip_mreq *mreq = in_buffer;
++    struct in_addr address;
++    struct ip_mreqn mreqn;
++
++    memset( &mreqn, 0, sizeof(mreqn) );
++    if (option == IP_MULTICAST_IF)
++    {
++        if (in_size < sizeof(struct in_addr)) return STATUS_ACCESS_VIOLATION;
++        address = *(struct in_addr *)in_buffer;
++    }
++    else
++    {
++        if (in_size < sizeof(*mreq)) return STATUS_ACCESS_VIOLATION;
++        address = mreq->imr_interface;
++        mreqn.imr_multiaddr = mreq->imr_multiaddr;
++    }
++    if (*(BYTE *)&address)
++        mreqn.imr_address = address;
++    else
++        mreqn.imr_ifindex = ntohl(address.s_addr);
++
++    return do_setsockopt( handle, io, IPPROTO_IP, option, &mreqn, sizeof(mreqn) );
++}
++#else
++static NTSTATUS do_ip_multicast_setsockopt( HANDLE handle, IO_STATUS_BLOCK *io, int option,
++                                             const void *in_buffer, ULONG in_size )
++{
++    if (option == IP_MULTICAST_IF)
++    {
++        if (in_size < sizeof(struct in_addr)) return STATUS_ACCESS_VIOLATION;
++        return do_setsockopt( handle, io, IPPROTO_IP, option, in_buffer, sizeof(struct in_addr) );
++    }
++    if (in_size < sizeof(WS_IP_MREQ)) return STATUS_ACCESS_VIOLATION;
++    return do_setsockopt( handle, io, IPPROTO_IP, option, in_buffer, sizeof(WS_IP_MREQ) );
++}
++#endif
++
++
+ static int get_sock_type( HANDLE handle )
+ {
+     int sock_type;
+@@ -1637,6 +1862,26 @@ static int get_sock_type( HANDLE handle )
+ }
+ 
+ 
++/* Returns the address family of a socket, or AF_UNSPEC if it cannot be determined.
++ * If addr is not NULL, it receives the local address of the socket. */
++static int get_socket_af( HANDLE handle, union unix_sockaddr *addr )
++{
++    union unix_sockaddr local;
++    socklen_t len = sizeof(local);
++    int fd, needs_close = FALSE, af = AF_UNSPEC;
++
++    if (server_get_unix_fd( handle, 0, &fd, &needs_close, NULL, NULL )) return AF_UNSPEC;
++
++    if (!getsockname( fd, &local.addr, &len ))
++    {
++        af = local.addr.sa_family;
++        if (addr) *addr = local;
++    }
++    if (needs_close) close( fd );
++    return af;
++}
++
++
+ NTSTATUS sock_ioctl( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, void *apc_user, IO_STATUS_BLOCK *io,
+                      UINT code, void *in_buffer, UINT in_size, void *out_buffer, UINT out_size )
+ {
+@@ -1839,6 +2084,7 @@ NTSTATUS sock_ioctl( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, void *apc
+             if (params->ws_flags & ~(WS_MSG_OOB | WS_MSG_PARTIAL))
+                 FIXME( "unknown flags %#x\n", params->ws_flags );
+             status = sock_ioctl_send( handle, event, apc, apc_user, io, fd, u64_to_user_ptr( params->buffers_ptr ),
++                                      u64_to_user_ptr( params->control_ptr ),
+                                       params->count, u64_to_user_ptr( params->addr_ptr ), params->addr_len,
+                                       unix_flags, params->force_async );
+             if (needs_close) close( fd );
+@@ -2153,7 +2399,7 @@ NTSTATUS sock_ioctl( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, void *apc
+             return do_setsockopt( handle, io, SOL_SOCKET, SO_OOBINLINE, in_buffer, in_size );
+ 
+         case IOCTL_AFD_WINE_SET_IP_ADD_MEMBERSHIP:
+-            return do_setsockopt( handle, io, IPPROTO_IP, IP_ADD_MEMBERSHIP, in_buffer, in_size );
++            return do_ip_multicast_setsockopt( handle, io, IP_ADD_MEMBERSHIP, in_buffer, in_size );
+ 
+ #ifdef IP_ADD_SOURCE_MEMBERSHIP
+         case IOCTL_AFD_WINE_SET_IP_ADD_SOURCE_MEMBERSHIP:
+@@ -2225,7 +2471,7 @@ NTSTATUS sock_ioctl( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, void *apc
+ #endif
+ 
+         case IOCTL_AFD_WINE_SET_IP_DROP_MEMBERSHIP:
+-            return do_setsockopt( handle, io, IPPROTO_IP, IP_DROP_MEMBERSHIP, in_buffer, in_size );
++            return do_ip_multicast_setsockopt( handle, io, IP_DROP_MEMBERSHIP, in_buffer, in_size );
+ 
+ #ifdef IP_ADD_SOURCE_MEMBERSHIP
+         case IOCTL_AFD_WINE_SET_IP_DROP_SOURCE_MEMBERSHIP:
+@@ -2253,7 +2499,7 @@ NTSTATUS sock_ioctl( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, void *apc
+         {
+             int sock_type = get_sock_type( handle );
+             if (sock_type != SOCK_DGRAM && sock_type != SOCK_RAW) return STATUS_INVALID_PARAMETER;
+-            return do_setsockopt( handle, io, IPPROTO_IP, IP_MULTICAST_IF, in_buffer, in_size );
++            return do_ip_multicast_setsockopt( handle, io, IP_MULTICAST_IF, in_buffer, in_size );
+         }
+ 
+         case IOCTL_AFD_WINE_GET_IP_MULTICAST_LOOP:
+@@ -2518,28 +2764,32 @@ NTSTATUS sock_ioctl( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, void *apc
+ #endif
+ 
+         case IOCTL_AFD_WINE_GET_IPV6_V6ONLY:
++            if (get_socket_af( handle, NULL ) == AF_INET)
++            {
++                /* querying IPV6_V6ONLY succeeds on an IPv4 socket, and returns 1 */
++                memset( out_buffer, 0, out_size );
++                if (out_size) *(char *)out_buffer = 1;
++                if (io)
++                {
++                    io->Status = STATUS_SUCCESS;
++                    io->Information = out_size;
++                }
++                return STATUS_SUCCESS;
++            }
+             return do_getsockopt( handle, io, IPPROTO_IPV6, IPV6_V6ONLY, out_buffer, out_size );
+ 
+         case IOCTL_AFD_WINE_SET_IPV6_V6ONLY:
+         {
+             union unix_sockaddr addr;
+-            socklen_t len = sizeof(addr);
+-            int ret;
+ 
+-            if ((status = server_get_unix_fd( handle, 0, &fd, &needs_close, NULL, NULL )))
+-                return status;
+-
+-            if (!getsockname( fd, &addr.addr, &len ) && addr.addr.sa_family == AF_INET && !addr.in.sin_port)
++            if (get_socket_af( handle, &addr ) == AF_INET && !addr.in.sin_port)
+             {
+                 /* changing IPV6_V6ONLY succeeds on an unbound IPv4 socket */
+                 WARN( "ignoring IPV6_V6ONLY on an unbound IPv4 socket\n" );
+-                status = STATUS_SUCCESS;
+-                break;
++                if (io) io->Status = STATUS_SUCCESS;
++                return STATUS_SUCCESS;
+             }
+-
+-            ret = setsockopt( fd, IPPROTO_IPV6, IPV6_V6ONLY, in_buffer, in_size );
+-            status = ret ? sock_errno_to_status( errno ) : STATUS_SUCCESS;
+-            break;
++            return do_setsockopt( handle, io, IPPROTO_IPV6, IPV6_V6ONLY, in_buffer, in_size );
+         }
+ 
+ #ifdef HAS_IPX
+@@ -2664,6 +2914,14 @@ NTSTATUS sock_ioctl( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, void *apc
+             return do_setsockopt( handle, io, IPPROTO_TCP, TCP_KEEPCNT, in_buffer, in_size );
+ #endif
+ 
++#if defined(UDP_SEGMENT)
++        case IOCTL_AFD_WINE_GET_UDP_SEND_MSG_SIZE:
++            return do_getsockopt( handle, io, IPPROTO_UDP, UDP_SEGMENT, out_buffer, out_size );
++
++        case IOCTL_AFD_WINE_SET_UDP_SEND_MSG_SIZE:
++            return do_setsockopt( handle, io, IPPROTO_UDP, UDP_SEGMENT, in_buffer, in_size );
++#endif
++
+         default:
+         {
+             if ((code >> 16) == FILE_DEVICE_NETWORK)
+diff --git a/dlls/ntdll/unix/sync.c b/dlls/ntdll/unix/sync.c
+index 269990c93ef..c0ee30cc9ed 100644
+--- a/dlls/ntdll/unix/sync.c
++++ b/dlls/ntdll/unix/sync.c
+@@ -2839,6 +2839,12 @@ NTSTATUS WINAPI NtRemoveIoCompletion( HANDLE handle, ULONG_PTR *key, ULONG_PTR *
+ 
+     TRACE( "(%p, %p, %p, %p, %p)\n", handle, key, value, io, timeout );
+ 
++    if (timeout && !timeout->QuadPart && inproc_device_fd >= 0)
++    {
++        status = NtWaitForSingleObject( handle, FALSE, timeout );
++        if (status != WAIT_OBJECT_0) return status;
++    }
++
+     SERVER_START_REQ( remove_completion )
+     {
+         req->handle = wine_server_obj_handle( handle );
+@@ -2888,6 +2894,12 @@ NTSTATUS WINAPI NtRemoveIoCompletionEx( HANDLE handle, FILE_IO_COMPLETION_INFORM
+ 
+     if (!count) return STATUS_INVALID_PARAMETER;
+ 
++    if (timeout && !timeout->QuadPart && inproc_device_fd >= 0)
++    {
++        status = NtWaitForSingleObject( handle, alertable, timeout );
++        if (status != WAIT_OBJECT_0) goto done;
++    }
++
+     while (i < count)
+     {
+         SERVER_START_REQ( remove_completion )
+diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
+index d335a8ca366..fd917c19982 100644
+--- a/dlls/ntdll/unix/system.c
++++ b/dlls/ntdll/unix/system.c
+@@ -3729,7 +3729,7 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
+                     shi->Handle[i].AccessMask   = handle_info[i].access;
+                     shi->Handle[i].HandleFlags  = handle_info[i].attributes;
+                     shi->Handle[i].ObjectType   = handle_info[i].type;
+-                    /* FIXME: Fill out ObjectPointer */
++                    shi->Handle[i].ObjectPointer = wine_server_get_ptr( handle_info[i].object );
+                 }
+             }
+             else if (ret == STATUS_BUFFER_TOO_SMALL)
+@@ -3958,7 +3958,7 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
+                     shi->Handles[i].GrantedAccess    = handle_info[i].access;
+                     shi->Handles[i].HandleAttributes = handle_info[i].attributes;
+                     shi->Handles[i].ObjectTypeIndex  = handle_info[i].type;
+-                    /* FIXME: Fill out Object */
++                    shi->Handles[i].Object           = wine_server_get_ptr( handle_info[i].object );
+                 }
+             }
+             else if (ret == STATUS_BUFFER_TOO_SMALL)
+diff --git a/dlls/ntdll/unix/thread.c b/dlls/ntdll/unix/thread.c
+index 23e2263ea47..b8b9851f456 100644
+--- a/dlls/ntdll/unix/thread.c
++++ b/dlls/ntdll/unix/thread.c
+@@ -1057,10 +1057,6 @@ static NTSTATUS context_from_server( void *dst, const struct context_data *from,
+                 to->V[i + 16].High = from->vector.arm64_regs.q16[i].high;
+             }
+         }
+-        else if (to_flags & CONTEXT_ARM64_FLOATING_POINT)
+-        {
+-            memset( &to->V[16], 0, 16 * sizeof(*to->V) );
+-        }
+         if (from->flags & SERVER_CTX_TLS)
+         {
+             to->ContextFlags |= CONTEXT_ARM64_X18;
+@@ -1764,19 +1760,46 @@ NTSTATUS WINAPI NtOpenThread( HANDLE *handle, ACCESS_MASK access,
+ /******************************************************************************
+  *              NtSuspendThread   (NTDLL.@)
+  */
+-NTSTATUS WINAPI NtSuspendThread( HANDLE handle, ULONG *count )
++NTSTATUS WINAPI NtSuspendThread( HANDLE handle, ULONG *ret_count )
+ {
+-    unsigned int ret;
++    BOOL self = FALSE;
++    unsigned int ret, count = 0;
++    HANDLE wait_handle = NULL;
+ 
+     SERVER_START_REQ( suspend_thread )
+     {
+         req->handle = wine_server_obj_handle( handle );
+-        if (!(ret = wine_server_call( req )))
++        if (!(ret = wine_server_call( req )) || ret == STATUS_PENDING)
+         {
+-            if (count) *count = reply->count;
++            self = reply->count & 0x80000000;
++            count = reply->count & 0x7fffffff;
++            wait_handle = wine_server_ptr_handle( reply->wait_handle );
+         }
+     }
+     SERVER_END_REQ;
++
++    if (self) usleep( 0 );
++
++    if (ret == STATUS_PENDING && wait_handle)
++    {
++        sigset_t sigset;
++
++        NtWaitForSingleObject( wait_handle, FALSE, NULL );
++        /* remove the handle from the cache, get_thread_context will close it for us */
++        server_enter_uninterrupted_section( &fd_cache_mutex, &sigset );
++        close_inproc_sync( wait_handle );
++
++        SERVER_START_REQ( suspend_thread )
++        {
++            req->handle = wine_server_obj_handle( handle );
++            req->waited_handle = wine_server_obj_handle( wait_handle );
++            ret = server_call_unlocked( req );
++        }
++        SERVER_END_REQ;
++        server_leave_uninterrupted_section( &fd_cache_mutex, &sigset );
++    }
++
++    if (!ret && ret_count) *ret_count = count;
+     return ret;
+ }
+ 
+diff --git a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
+index cc6ec52dcdf..6ab1cd04625 100644
+--- a/dlls/ntdll/unix/unix_private.h
++++ b/dlls/ntdll/unix/unix_private.h
+@@ -182,7 +182,8 @@ static const SIZE_T page_size = 0x1000;
+ static const SIZE_T signal_stack_mask = 0xffff;
+ static const SIZE_T signal_stack_size = 0x10000 - offsetof( struct thread_data, signal_stack );
+ static const SIZE_T kernel_stack_size = 0x100000;
+-static const SIZE_T min_kernel_stack  = 0x2000;
++static const SIZE_T kernel_stack_guard_size = 0x1000;
++static const SIZE_T min_kernel_stack  = 0x3000;
+ static const LONG teb_offset = 0x2000;
+ 
+ #define FILE_WRITE_TO_END_OF_FILE      ((LONGLONG)-1)
+@@ -227,6 +228,8 @@ extern const WCHAR system_dir[];
+ extern unsigned int supported_machines_count;
+ extern USHORT supported_machines[8];
+ extern BOOL process_exiting;
++extern BOOL terminate_process_running;
++extern LONG terminate_process_exit_code;
+ extern HANDLE keyed_event;
+ extern int inproc_device_fd;
+ extern timeout_t server_start_time;
+@@ -323,6 +326,7 @@ extern NTSTATUS virtual_alloc_teb( struct thread_data *data );
+ struct thread_data *virtual_alloc_thread_data(void);
+ extern void virtual_free_thread_data( struct thread_data *data );
+ extern NTSTATUS virtual_clear_tls_index( ULONG index );
++extern NTSTATUS virtual_set_tls_information( PROCESS_TLS_INFORMATION *t );
+ extern NTSTATUS virtual_alloc_thread_stack( INITIAL_TEB *stack, ULONG_PTR limit_low, ULONG_PTR limit_high,
+                                             SIZE_T reserve_size, SIZE_T commit_size, BOOL guard_page );
+ extern void virtual_map_user_shared_data(void);
+@@ -468,6 +472,13 @@ static inline struct teb_data *get_teb_data( struct thread_data *data )
+     return data->teb ? (struct teb_data *)&data->teb->GdiTebBatch : NULL;
+ }
+ 
++static inline BOOL is_inside_syscall_stack_guard( struct thread_data *data, const char *ptr )
++{
++    const char *stack = get_kernel_stack( data );
++
++    return ptr >= stack && ptr < stack + kernel_stack_guard_size;
++}
++
+ static inline struct syscall_frame *get_syscall_frame( struct thread_data *data )
+ {
+     return data->teb ? get_teb_data(data)->syscall_frame : NULL;
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index e11b93f26e4..39f7a6f72f0 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -1384,6 +1384,7 @@ static void* try_map_free_area( void *base, void *end, ptrdiff_t step,
+             step == 0)
+             break;
+         start = (char *)start + step;
++        step *= 2;
+     }
+ 
+     return NULL;
+@@ -4058,6 +4059,12 @@ static struct thread_data *init_thread_data( void *ptr )
+     data->wait_fd[0] = -1;
+     data->wait_fd[1] = -1;
+     data->alert_fd   = -1;
++    if (host_page_size == kernel_stack_guard_size)
++    {
++        /* the signal stack is right below the kernel stack, don't let an overrun reach it */
++        set_page_vprot( get_kernel_stack( data ), kernel_stack_guard_size, VPROT_COMMITTED );
++        mprotect_range( get_kernel_stack( data ), kernel_stack_guard_size, 0, 0 );
++    }
+ #ifdef VALGRIND_STACK_REGISTER
+     VALGRIND_STACK_REGISTER( (char *)data + signal_stack_mask + 1, (char *)data + kernel_stack_size );
+ #endif
+@@ -4540,6 +4547,93 @@ NTSTATUS virtual_clear_tls_index( ULONG index )
+ }
+ 
+ 
++/***********************************************************************
++ *           virtual_set_tls_information_teb
++ */
++static NTSTATUS virtual_set_tls_information_teb( PROCESS_TLS_INFORMATION *t, unsigned int *idx, TEB *teb )
++{
++    __TRY
++    {
++#ifdef _WIN64
++        if (t->Flags & PROCESS_TLS_INFORMATION_WOW64)
++        {
++            WOW_TEB *wow_teb = get_wow_teb( teb );
++            ULONG *ptr;
++
++            if (wow_teb && wow_teb->ThreadLocalStoragePointer)
++            {
++                if (t->OperationType == ProcessTlsReplaceVector)
++                {
++                    ptr = t->ThreadData[*idx].TlsVector;
++                    memcpy( ptr, ULongToPtr( wow_teb->ThreadLocalStoragePointer ), sizeof(*ptr) * t->TlsVectorLength );
++                    t->ThreadData[*idx].TlsVector = ULongToPtr( InterlockedExchange( (LONG *)&wow_teb->ThreadLocalStoragePointer, PtrToLong( ptr )));
++                    t->ThreadData[*idx].ThreadId = wow_teb->ClientId.UniqueThread;
++                }
++                else
++                {
++                    ptr = ULongToPtr( wow_teb->ThreadLocalStoragePointer );
++                    t->ThreadData[*idx].TlsModulePointer =
++                            ULongToPtr( InterlockedExchange( (LONG *)&ptr[t->TlsIndex],
++                                        PtrToLong( t->ThreadData[*idx].TlsModulePointer )));
++                }
++                t->ThreadData[*idx].Flags = THREAD_TLS_INFORMATION_ASSIGNED;
++                ++*idx;
++            }
++        }
++        else
++#endif
++        if (teb->ThreadLocalStoragePointer)
++        {
++            void **ptr;
++
++            if (t->OperationType == ProcessTlsReplaceVector)
++            {
++                ptr = t->ThreadData[*idx].TlsVector;
++                memcpy( ptr, teb->ThreadLocalStoragePointer, sizeof(*ptr) * t->TlsVectorLength );
++                t->ThreadData[*idx].TlsVector = InterlockedExchangePointer( &teb->ThreadLocalStoragePointer, ptr );
++                t->ThreadData[*idx].ThreadId = HandleToULong( teb->ClientId.UniqueThread );
++            }
++            else
++            {
++                ptr = teb->ThreadLocalStoragePointer;
++                t->ThreadData[*idx].TlsModulePointer = InterlockedExchangePointer( &ptr[t->TlsIndex],
++                                                                                   t->ThreadData[*idx].TlsModulePointer );
++            }
++            t->ThreadData[*idx].Flags = THREAD_TLS_INFORMATION_ASSIGNED;
++            ++*idx;
++        }
++    }
++    __EXCEPT
++    {
++        return STATUS_ACCESS_VIOLATION;
++    }
++    __ENDTRY
++
++    return STATUS_SUCCESS;
++}
++
++
++/***********************************************************************
++ *           virtual_set_tls_information
++ */
++NTSTATUS virtual_set_tls_information( PROCESS_TLS_INFORMATION *t )
++{
++    struct thread_data *data;
++    NTSTATUS ret = STATUS_SUCCESS;
++    unsigned int idx = 0;
++    sigset_t sigset;
++
++    server_enter_uninterrupted_section( &virtual_mutex, &sigset );
++    LIST_FOR_EACH_ENTRY_REV( data, &teb_list, struct thread_data, entry )
++    {
++        if (idx == t->ThreadDataCount) break;
++        if ((ret = virtual_set_tls_information_teb( t, &idx, data->teb ))) break;
++    }
++    server_leave_uninterrupted_section( &virtual_mutex, &sigset );
++    return ret;
++}
++
++
+ /***********************************************************************
+  *           virtual_alloc_thread_stack
+  */
+@@ -6202,34 +6296,87 @@ static NTSTATUS get_working_set_ex( HANDLE process, LPCVOID addr,
+     return STATUS_SUCCESS;
+ }
+ 
++/* return the device name that a drive letter in a "\\??\\X:" path stands for */
++static NTSTATUS get_drive_device_name( const WCHAR *path, WCHAR *target, SIZE_T size )
++{
++    OBJECT_ATTRIBUTES attr;
++    UNICODE_STRING str;
++    NTSTATUS status;
++    HANDLE handle;
++
++    str.Buffer = (WCHAR *)path;
++    str.Length = str.MaximumLength = 6 * sizeof(WCHAR);
++    InitializeObjectAttributes( &attr, &str, OBJ_CASE_INSENSITIVE, 0, NULL );
++    if ((status = NtOpenSymbolicLinkObject( &handle, SYMBOLIC_LINK_QUERY, &attr ))) return status;
++    str.Buffer = target;
++    str.Length = 0;
++    str.MaximumLength = size - sizeof(WCHAR);
++    if (!(status = NtQuerySymbolicLinkObject( handle, &str, NULL ))) target[str.Length / sizeof(WCHAR)] = 0;
++    NtClose( handle );
++    return status;
++}
++
++/* the section name is the path on the device, as in Windows, not the DOS path */
+ static unsigned int get_memory_section_name( HANDLE process, LPCVOID addr,
+                                              MEMORY_SECTION_NAME *info, SIZE_T len, SIZE_T *ret_len )
+ {
++    static const WCHAR dosprefixW[] = {'\\','?','?','\\'};
++    WCHAR *path, *tail, device[64];
++    data_size_t path_size = 1024, path_len = 0;
++    SIZE_T device_len = 0, tail_len, name_len;
+     unsigned int status;
+ 
+     if (!info) return STATUS_ACCESS_VIOLATION;
+ 
+-    SERVER_START_REQ( get_mapping_filename )
++    for (;;)
+     {
+-        req->process = wine_server_obj_handle( process );
+-        req->addr = wine_server_client_ptr( addr );
+-        if (len > sizeof(*info) + sizeof(WCHAR))
+-            wine_server_set_reply( req, info + 1, len - sizeof(*info) - sizeof(WCHAR) );
+-        status = wine_server_call( req );
+-        if (!status || status == STATUS_BUFFER_OVERFLOW)
++        if (!(path = malloc( path_size ))) return STATUS_NO_MEMORY;
++        SERVER_START_REQ( get_mapping_filename )
+         {
+-            if (ret_len) *ret_len = sizeof(*info) + reply->len + sizeof(WCHAR);
+-            if (len < sizeof(*info)) status = STATUS_INFO_LENGTH_MISMATCH;
+-            if (!status)
+-            {
+-                info->SectionFileName.Buffer = (WCHAR *)(info + 1);
+-                info->SectionFileName.Length = reply->len;
+-                info->SectionFileName.MaximumLength = reply->len + sizeof(WCHAR);
+-                info->SectionFileName.Buffer[reply->len / sizeof(WCHAR)] = 0;
+-            }
++            req->process = wine_server_obj_handle( process );
++            req->addr = wine_server_client_ptr( addr );
++            wine_server_set_reply( req, path, path_size );
++            status = wine_server_call( req );
++            path_len = reply->len;
+         }
++        SERVER_END_REQ;
++        if (status != STATUS_BUFFER_OVERFLOW || path_len <= path_size) break;
++        free( path );
++        path_size = path_len;
+     }
+-    SERVER_END_REQ;
++    if (status)
++    {
++        free( path );
++        return status;
++    }
++
++    tail = path;
++    tail_len = path_len;
++    if (path_len >= 6 * sizeof(WCHAR) && !memcmp( path, dosprefixW, sizeof(dosprefixW) ) && path[5] == ':' &&
++        (path_len == 6 * sizeof(WCHAR) || path[6] == '\\') &&
++        !get_drive_device_name( path, device, sizeof(device) ))
++    {
++        device_len = wcslen( device ) * sizeof(WCHAR);
++        tail += 6;
++        tail_len -= 6 * sizeof(WCHAR);
++    }
++    name_len = device_len + tail_len;
++
++    if (ret_len) *ret_len = sizeof(*info) + name_len + sizeof(WCHAR);
++    if (len < sizeof(*info)) status = STATUS_INFO_LENGTH_MISMATCH;
++    else if (len < sizeof(*info) + name_len + sizeof(WCHAR)) status = STATUS_BUFFER_OVERFLOW;
++    else
++    {
++        WCHAR *name = (WCHAR *)(info + 1);
++
++        memcpy( name, device, device_len );
++        memcpy( (char *)name + device_len, tail, tail_len );
++        name[name_len / sizeof(WCHAR)] = 0;
++        info->SectionFileName.Buffer = name;
++        info->SectionFileName.Length = name_len;
++        info->SectionFileName.MaximumLength = name_len + sizeof(WCHAR);
++    }
++    free( path );
+     return status;
+ }
+ 
+diff --git a/dlls/ntdll/unwind.c b/dlls/ntdll/unwind.c
+index 264eec20169..e02c3182809 100644
+--- a/dlls/ntdll/unwind.c
++++ b/dlls/ntdll/unwind.c
+@@ -79,6 +79,93 @@ static RTL_CRITICAL_SECTION_DEBUG dynamic_unwind_debug =
+ };
+ static RTL_CRITICAL_SECTION dynamic_unwind_section = { &dynamic_unwind_debug, -1, 0, 0, 0, 0 };
+ 
++struct module_exception_dir_entry
++{
++    void *exception_dir;
++    ULONG_PTR dllbase;
++    DWORD size_of_image;
++    DWORD exception_dir_size;
++};
++
++#define MAX_MODULE_EXCEPTION_DIR_ENTRIES 512
++
++struct module_exception_dir_table
++{
++    DWORD count;
++    DWORD max_count;
++    DWORD unk;
++    DWORD unk2;
++    struct module_exception_dir_entry entries[MAX_MODULE_EXCEPTION_DIR_ENTRIES];
++};
++struct module_exception_dir_table DECLSPEC_ALLOCATE(".mrdata") exception_dir_table = { 1, MAX_MODULE_EXCEPTION_DIR_ENTRIES };
++
++C_ASSERT( sizeof(struct module_exception_dir_entry) == 0x18 );
++C_ASSERT( offsetof(struct module_exception_dir_table, entries) == 0x10 );
++
++void register_module_exception_directory( void *module )
++{
++    SIZE_T size = sizeof(exception_dir_table);
++    struct module_exception_dir_entry e;
++    void *addr = &exception_dir_table;
++    IMAGE_NT_HEADERS *nt;
++    ULONG old_prot;
++    unsigned int i;
++
++    if (!(nt = RtlImageNtHeader( module ))) return;
++    e.exception_dir = RtlImageDirectoryEntryToData( module, TRUE, IMAGE_DIRECTORY_ENTRY_EXCEPTION, &e.exception_dir_size );
++    e.size_of_image = nt->OptionalHeader.SizeOfImage;
++    e.dllbase = (ULONG_PTR)module;
++
++    TRACE( "dll %#Ix-%#Ix, dir %p.\n", e.dllbase, e.dllbase + e.size_of_image, e.exception_dir );
++
++    RtlEnterCriticalSection( &dynamic_unwind_section );
++
++    if (exception_dir_table.count == MAX_MODULE_EXCEPTION_DIR_ENTRIES) goto done;
++
++    NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_READWRITE, &old_prot );
++    /* First entry is reserved for ntdll regardless of base address order. */
++    if (exception_dir_table.count <= 2)
++    {
++        MEMORY_BASIC_INFORMATION mbi;
++
++        NtQueryVirtualMemory( GetCurrentProcess(), LdrInitializeThunk, MemoryBasicInformation, &mbi, sizeof(mbi), NULL );
++        if (module == mbi.AllocationBase)
++        {
++            exception_dir_table.entries[0] = e;
++            goto done;
++        }
++    }
++    for (i = 1; i < exception_dir_table.count; ++i)
++        if ((ULONG_PTR)module < exception_dir_table.entries[i].dllbase) break;
++    memmove( &exception_dir_table.entries[i + 1], &exception_dir_table.entries[i],
++             sizeof(*exception_dir_table.entries) * (exception_dir_table.count - i) );
++    exception_dir_table.entries[i] = e;
++    ++exception_dir_table.count;
++done:
++    RtlLeaveCriticalSection( &dynamic_unwind_section );
++}
++
++void unregister_module_exception_directory( void *module )
++{
++    SIZE_T size = sizeof(exception_dir_table);
++    void *addr = &exception_dir_table;
++    ULONG old_prot;
++    unsigned int i;
++
++    RtlEnterCriticalSection( &dynamic_unwind_section );
++    for (i = 1; i < exception_dir_table.count; ++i)
++    {
++        if (module == (void *)exception_dir_table.entries[i].dllbase)
++        {
++            NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_READWRITE, &old_prot );
++            memmove( &exception_dir_table.entries[i], &exception_dir_table.entries[i + 1],
++                     sizeof(*exception_dir_table.entries) * (exception_dir_table.count - i - 1) );
++            --exception_dir_table.count;
++            break;
++        }
++    }
++    RtlLeaveCriticalSection( &dynamic_unwind_section );
++}
+ 
+ static RUNTIME_FUNCTION *lookup_dynamic_function_table( ULONG_PTR pc, ULONG_PTR *base, ULONG *count )
+ {
+@@ -254,25 +341,83 @@ BOOLEAN CDECL RtlDeleteFunctionTable( RUNTIME_FUNCTION *table )
+ }
+ 
+ 
++static BOOL search_exception_dir_table( ULONG_PTR pc, ULONG_PTR *dllbase, PRUNTIME_FUNCTION *func, ULONG *len )
++{
++    struct module_exception_dir_entry *e;
++    int l, r, p;
++
++    RtlEnterCriticalSection( &dynamic_unwind_section );
++    if (exception_dir_table.count == MAX_MODULE_EXCEPTION_DIR_ENTRIES || !exception_dir_table.count)
++    {
++        RtlLeaveCriticalSection( &dynamic_unwind_section );
++        return FALSE;
++    }
++    e = &exception_dir_table.entries[0];
++    if (pc >= e->dllbase && pc < e->dllbase + e->size_of_image)
++    {
++        *dllbase = e->dllbase;
++        *func = e->exception_dir;
++        *len = e->exception_dir_size;
++        goto done;
++    }
++    if (exception_dir_table.count < 2) goto done;
++    l = 1;
++    r = exception_dir_table.count;
++    while (l != r)
++    {
++        p = (l + r) / 2;
++        e = &exception_dir_table.entries[p];
++        if (pc < e->dllbase)
++        {
++            r = p;
++            continue;
++        }
++        if (pc >= e->dllbase + e->size_of_image)
++        {
++            l = p + 1;
++            continue;
++        }
++        *dllbase = e->dllbase;
++        *func = e->exception_dir;
++        *len = e->exception_dir_size;
++        break;
++    }
++done:
++    RtlLeaveCriticalSection( &dynamic_unwind_section );
++    return TRUE;
++}
++
++
+ /**********************************************************************
+  *              RtlLookupFunctionTable   (NTDLL.@)
+  */
+ PRUNTIME_FUNCTION WINAPI RtlLookupFunctionTable( ULONG_PTR pc, ULONG_PTR *base, ULONG *len )
+ {
+-    LDR_DATA_TABLE_ENTRY *module;
++    ULONG_PTR dllbase = 0;
++    PRUNTIME_FUNCTION func = NULL;
++    BOOL exception_table_valid;
++
++    if ((exception_table_valid = search_exception_dir_table( pc, &dllbase, &func, len )) && !dllbase) return NULL;
++    if (!exception_table_valid)
++    {
++        LDR_DATA_TABLE_ENTRY *module;
++
++        if (LdrFindEntryForAddress( (void *)pc, &module )) return NULL;
++        dllbase = (ULONG_PTR)module->DllBase;
++    }
+ 
+-    if (LdrFindEntryForAddress( (void *)pc, &module )) return NULL;
+-    *base = (ULONG_PTR)module->DllBase;
++    *base = dllbase;
+ #ifdef __arm64ec__
+     if (RtlIsEcCode( pc ))
+     {
+-        IMAGE_ARM64EC_METADATA *metadata = arm64ec_get_module_metadata( module->DllBase );
++        IMAGE_ARM64EC_METADATA *metadata = arm64ec_get_module_metadata( (HMODULE)dllbase );
+         if (!metadata) return NULL;
+         *len = metadata->ExtraRFETableSize;
+         return (RUNTIME_FUNCTION *)(*base + metadata->ExtraRFETable);
+     }
+ #endif
+-    return RtlImageDirectoryEntryToData( module->DllBase, TRUE, IMAGE_DIRECTORY_ENTRY_EXCEPTION, len );
++    if (exception_table_valid) return func;
++    return RtlImageDirectoryEntryToData( (void *)dllbase, TRUE, IMAGE_DIRECTORY_ENTRY_EXCEPTION, len );
+ }
+ 
+ 
+@@ -2408,4 +2553,14 @@ void WINAPI _local_unwind( void *frame, void *target_ip )
+     RtlUnwind( frame, target_ip, NULL, NULL );
+ }
+ 
++#else
++
++void register_module_exception_directory( void *module )
++{
++}
++
++void unregister_module_exception_directory( void *module )
++{
++}
++
+ #endif  /* !__i386__ */
+diff --git a/dlls/psapi/tests/psapi_main.c b/dlls/psapi/tests/psapi_main.c
+index d0da63f88b4..e5a847f5c13 100644
+--- a/dlls/psapi/tests/psapi_main.c
++++ b/dlls/psapi/tests/psapi_main.c
+@@ -857,7 +857,6 @@ static void test_GetMappedFileName(void)
+     ret = GetMappedFileNameA(GetCurrentProcess(), base, map_name, sizeof(map_name));
+     ok(ret, "GetMappedFileName error %ld\n", GetLastError());
+     ok(ret > strlen(device_name), "map_name should be longer than device_name\n");
+-    todo_wine
+     ok(memcmp(map_name, device_name, strlen(device_name)) == 0, "map name does not start with a device name: %s\n", map_name);
+ 
+     SetLastError(0xdeadbeef);
+@@ -868,7 +867,6 @@ static void test_GetMappedFileName(void)
+     {
+         ok(memcmp(map_nameW, nt_map_name, lstrlenW(map_nameW)) == 0, "map name does not start with a device name: %s\n", map_name);
+         WideCharToMultiByte(CP_ACP, 0, map_nameW, -1, map_name, MAX_PATH, NULL, NULL);
+-        todo_wine
+         ok(memcmp(map_name, device_name, strlen(device_name)) == 0, "map name does not start with a device name: %s\n", map_name);
+     }
+ 
+@@ -876,7 +874,6 @@ static void test_GetMappedFileName(void)
+     ret = GetMappedFileNameA(GetCurrentProcess(), base + 0x2000, map_name, sizeof(map_name));
+     ok(ret, "GetMappedFileName error %ld\n", GetLastError());
+     ok(ret > strlen(device_name), "map_name should be longer than device_name\n");
+-    todo_wine
+     ok(memcmp(map_name, device_name, strlen(device_name)) == 0, "map name does not start with a device name: %s\n", map_name);
+ 
+     SetLastError(0xdeadbeef);
+@@ -952,7 +949,7 @@ static void test_GetProcessImageFileName(void)
+     {
+         /* Windows returns 2*strlen-1 */
+         ok(ret >= strlen(szImgPath), "szImgPath=\"%s\" ret=%ld\n", szImgPath, ret);
+-        todo_wine ok(!strcmp(szImgPath, szMapPath), "szImgPath=\"%s\" szMapPath=\"%s\"\n", szImgPath, szMapPath);
++        ok(!strcmp(szImgPath, szMapPath), "szImgPath=\"%s\" szMapPath=\"%s\"\n", szImgPath, szMapPath);
+     }
+ 
+     SetLastError(0xdeadbeef);
+diff --git a/dlls/shell32/shlexec.c b/dlls/shell32/shlexec.c
+index d2a6d5700d4..0b1a7198eea 100644
+--- a/dlls/shell32/shlexec.c
++++ b/dlls/shell32/shlexec.c
+@@ -1206,13 +1206,13 @@ static HKEY ShellExecute_GetClassKey( const SHELLEXECUTEINFOW *sei )
+         if (r != ERROR_SUCCESS )
+             return hkey;
+ 
+-        r = RegQueryValueExW( hkey, NULL, 0, &type, NULL, &sz );
++        r = RegQueryValueExW( hkey, L"", 0, &type, NULL, &sz );
+         if ( r == ERROR_SUCCESS && type == REG_SZ )
+         {
+             sz += sizeof (WCHAR);
+             cls = malloc( sz );
+             cls[0] = 0;
+-            RegQueryValueExW( hkey, NULL, 0, &type, (LPBYTE) cls, &sz );
++            RegQueryValueExW( hkey, L"", 0, &type, (LPBYTE) cls, &sz );
+         }
+ 
+         RegCloseKey( hkey );
+diff --git a/dlls/wow64/process.c b/dlls/wow64/process.c
+index 16ea09808de..21464d2af78 100644
+--- a/dlls/wow64/process.c
++++ b/dlls/wow64/process.c
+@@ -973,6 +973,39 @@ NTSTATUS WINAPI wow64_NtSetInformationProcess( UINT *args )
+         }
+         else return STATUS_INVALID_PARAMETER;
+ 
++    case ProcessTlsInformation:
++    {
++        PROCESS_TLS_INFORMATION32 *t32 = ptr;
++        PROCESS_TLS_INFORMATION *t;
++        ULONG i;
++
++        if (len >= sizeof(*t32) && len >= offsetof(PROCESS_TLS_INFORMATION32, ThreadData[t32->ThreadDataCount]))
++        {
++            t = Wow64AllocateTemp( offsetof(PROCESS_TLS_INFORMATION, ThreadData[t32->ThreadDataCount]) );
++            t->Flags = t32->Flags ? t32->Flags : PROCESS_TLS_INFORMATION_WOW64;
++            t->OperationType = t32->OperationType;
++            t->ThreadDataCount = t32->ThreadDataCount;
++            t->TlsIndex = t32->TlsIndex;
++            for (i = 0; i < t->ThreadDataCount; ++i)
++            {
++                t->ThreadData[i].Flags = t32->ThreadData[i].Flags;
++                t->ThreadData[i].ThreadId = t32->ThreadData[i].ThreadId;
++                t->ThreadData[i].TlsVector = ULongToPtr( t32->ThreadData[i].TlsVector );
++            }
++            if (!(status = NtSetInformationProcess( handle, class, t, offsetof(PROCESS_TLS_INFORMATION, ThreadData[t->ThreadDataCount]) )))
++            {
++                for (i = 0; i < t->ThreadDataCount; ++i)
++                {
++                    t32->ThreadData[i].Flags = t->ThreadData[i].Flags;
++                    t32->ThreadData[i].ThreadId = t->ThreadData[i].ThreadId;
++                    t32->ThreadData[i].TlsVector = PtrToUlong( t->ThreadData[i].TlsVector );
++                }
++            }
++            return status;
++        }
++        else return STATUS_INFO_LENGTH_MISMATCH;
++    }
++
+     case ProcessInstrumentationCallback:   /* PROCESS_INSTRUMENTATION_CALLBACK_INFORMATION */
+         if (len >= sizeof(ULONG))
+         {
+diff --git a/dlls/wow64/struct32.h b/dlls/wow64/struct32.h
+index b8531ca644e..13b695ce927 100644
+--- a/dlls/wow64/struct32.h
++++ b/dlls/wow64/struct32.h
+@@ -322,6 +322,30 @@ typedef struct
+     ULONG                            DefaultBase;
+ } RTL_PROCESS_MODULE_INFORMATION_EX32;
+ 
++typedef struct
++{
++    ULONG Flags;
++    union
++    {
++        ULONG TlsVector;
++        ULONG TlsModulePointer;
++    };
++    ULONG ThreadId;
++} THREAD_TLS_INFORMATION32;
++
++typedef struct
++{
++    ULONG Flags;
++    ULONG OperationType;
++    ULONG ThreadDataCount;
++    union
++    {
++        ULONG TlsIndex;
++        ULONG TlsVectorLength;
++    };
++    THREAD_TLS_INFORMATION32 ThreadData[1];
++} PROCESS_TLS_INFORMATION32;
++
+ typedef struct
+ {
+     ULONG         BaseAddress;
+diff --git a/dlls/ws2_32/socket.c b/dlls/ws2_32/socket.c
+index 7b8b2638ef7..25ad854ae76 100644
+--- a/dlls/ws2_32/socket.c
++++ b/dlls/ws2_32/socket.c
+@@ -468,6 +468,12 @@ static inline const char *debugstr_sockopt(int level, int optname)
+             DEBUG_SOCKOPT(IPV6_DONTFRAG);
+         }
+         break;
++
++        DEBUG_SOCKLEVEL(IPPROTO_UDP);
++        switch(optname)
++        {
++            DEBUG_SOCKOPT(UDP_SEND_MSG_SIZE);
++        }
+     }
+ #undef DEBUG_SOCKLEVEL
+ #undef DEBUG_SOCKOPT
+@@ -1133,7 +1139,7 @@ static int WS2_recv_base( SOCKET s, WSABUF *buffers, DWORD buffer_count, DWORD *
+     return status ? -1 : 0;
+ }
+ 
+-static int WS2_sendto( SOCKET s, WSABUF *buffers, DWORD buffer_count, DWORD *ret_size, DWORD flags,
++static int WS2_sendto( SOCKET s, WSABUF *buffers, DWORD buffer_count, WSABUF *control, DWORD *ret_size, DWORD flags,
+                        const struct sockaddr *addr, int addr_len, OVERLAPPED *overlapped,
+                        LPWSAOVERLAPPED_COMPLETION_ROUTINE completion )
+ {
+@@ -1185,6 +1191,7 @@ static int WS2_sendto( SOCKET s, WSABUF *buffers, DWORD buffer_count, DWORD *ret
+     params.force_async = !!overlapped;
+     params.count = buffer_count;
+     params.buffers_ptr = u64_from_user_ptr( buffers );
++    params.control_ptr = u64_from_user_ptr( control );
+ 
+     status = NtDeviceIoControlFile( (HANDLE)s, event, apc, cvalue, piosb,
+                                     IOCTL_AFD_WINE_SENDMSG, &params, sizeof(params), NULL, 0 );
+@@ -1214,7 +1221,7 @@ int WINAPI WSASendMsg( SOCKET s, LPWSAMSG msg, DWORD dwFlags, LPDWORD lpNumberOf
+         return SOCKET_ERROR;
+     }
+ 
+-    return WS2_sendto( s, msg->lpBuffers, msg->dwBufferCount, lpNumberOfBytesSent,
++    return WS2_sendto( s, msg->lpBuffers, msg->dwBufferCount, &msg->Control, lpNumberOfBytesSent,
+                        dwFlags, msg->name, msg->namelen,
+                        lpOverlapped, lpCompletionRoutine );
+ }
+@@ -2308,6 +2315,24 @@ int WINAPI getsockopt( SOCKET s, int level, int optname, char *optval, int *optl
+             return -1;
+         }
+ 
++    case IPPROTO_UDP:
++        switch(optname)
++        {
++        case UDP_SEND_MSG_SIZE:
++            if (*optlen < sizeof(DWORD) || !optval)
++            {
++                SetLastError( WSAEFAULT );
++                return SOCKET_ERROR;
++            }
++            *optlen = sizeof(DWORD);
++            return server_getsockopt( s, IOCTL_AFD_WINE_GET_UDP_SEND_MSG_SIZE, optval, optlen );
++
++        default:
++            FIXME( "unrecognized UDP option %u\n", optname );
++            SetLastError( WSAENOPROTOOPT );
++            return -1;
++        }
++
+     default:
+         WARN("Unknown level: 0x%08x\n", level);
+         SetLastError(WSAEINVAL);
+@@ -3259,7 +3284,7 @@ int WINAPI send( SOCKET s, const char *buf, int len, int flags )
+     wsabuf.len = len;
+     wsabuf.buf = (char*) buf;
+ 
+-    if ( WS2_sendto( s, &wsabuf, 1, &n, flags, NULL, 0, NULL, NULL) == SOCKET_ERROR )
++    if ( WS2_sendto( s, &wsabuf, 1, NULL, &n, flags, NULL, 0, NULL, NULL) == SOCKET_ERROR )
+         return SOCKET_ERROR;
+     else
+         return n;
+@@ -3273,7 +3298,7 @@ INT WINAPI WSASend( SOCKET s, LPWSABUF lpBuffers, DWORD dwBufferCount,
+                     LPWSAOVERLAPPED lpOverlapped,
+                     LPWSAOVERLAPPED_COMPLETION_ROUTINE lpCompletionRoutine )
+ {
+-    return WS2_sendto( s, lpBuffers, dwBufferCount, lpNumberOfBytesSent, dwFlags,
++    return WS2_sendto( s, lpBuffers, dwBufferCount, NULL, lpNumberOfBytesSent, dwFlags,
+                       NULL, 0, lpOverlapped, lpCompletionRoutine );
+ }
+ 
+@@ -3296,7 +3321,7 @@ INT WINAPI WSASendTo( SOCKET s, LPWSABUF lpBuffers, DWORD dwBufferCount,
+                       LPWSAOVERLAPPED_COMPLETION_ROUTINE lpCompletionRoutine )
+ {
+     /* Garena hooks WSASendTo(), so we need a wrapper */
+-    return WS2_sendto( s, lpBuffers, dwBufferCount,
++    return WS2_sendto( s, lpBuffers, dwBufferCount, NULL,
+                 lpNumberOfBytesSent, dwFlags,
+                 to, tolen,
+                 lpOverlapped, lpCompletionRoutine );
+@@ -3313,7 +3338,7 @@ int WINAPI sendto( SOCKET s, const char *buf, int len, int flags, const struct s
+     wsabuf.len = len;
+     wsabuf.buf = (char*) buf;
+ 
+-    if ( WS2_sendto(s, &wsabuf, 1, &n, flags, to, tolen, NULL, NULL) == SOCKET_ERROR )
++    if ( WS2_sendto(s, &wsabuf, 1, NULL, &n, flags, to, tolen, NULL, NULL) == SOCKET_ERROR )
+         return SOCKET_ERROR;
+     else
+         return n;
+@@ -3810,6 +3835,23 @@ int WINAPI setsockopt( SOCKET s, int level, int optname, const char *optval, int
+         }
+         break;
+ 
++    case IPPROTO_UDP:
++        switch(optname)
++        {
++        case UDP_SEND_MSG_SIZE:
++            if (optlen < sizeof(DWORD) || !optval)
++            {
++                SetLastError( WSAEFAULT );
++                return SOCKET_ERROR;
++            }
++            return server_setsockopt( s, IOCTL_AFD_WINE_SET_UDP_SEND_MSG_SIZE, optval, optlen );
++
++        default:
++            FIXME( "unrecognized UDP option %u\n", optname );
++            SetLastError( WSAENOPROTOOPT );
++            return -1;
++        }
++
+     default:
+         WARN("Unknown level: 0x%08x\n", level);
+         SetLastError(WSAEINVAL);
+diff --git a/dlls/ws2_32/tests/sock.c b/dlls/ws2_32/tests/sock.c
+index 240acb485d1..4e68d440b1b 100644
+--- a/dlls/ws2_32/tests/sock.c
++++ b/dlls/ws2_32/tests/sock.c
+@@ -163,6 +163,7 @@ static HANDLE     server_ready;
+ static HANDLE     client_ready[MAX_CLIENTS];
+ static int        client_id;
+ static GUID       WSARecvMsg_GUID = WSAID_WSARECVMSG;
++static GUID       WSASendMsg_GUID = WSAID_WSASENDMSG;
+ 
+ /**************** General utility functions ***************/
+ 
+@@ -5932,6 +5933,109 @@ static void test_fionbio(void)
+     closesocket(s);
+ }
+ 
++static void multicast_roundtrip(struct in_addr interface)
++{
++    static const char multicast_group[] = "239.255.250.250";
++    SOCKET receiver, sender = INVALID_SOCKET;
++    struct sockaddr_in addr;
++    struct ip_mreq mreq;
++    char buffer[256];
++    int ret, len;
++
++    receiver = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
++    ok(receiver != INVALID_SOCKET, "got error %u\n", WSAGetLastError());
++
++    memset(&addr, 0, sizeof(addr));
++    addr.sin_family = AF_INET;
++    ret = bind(receiver, (struct sockaddr *)&addr, sizeof(addr));
++    ok(!ret, "got error %u\n", WSAGetLastError());
++    len = sizeof(addr);
++    ret = getsockname(receiver, (struct sockaddr *)&addr, &len);
++    ok(!ret, "got error %u\n", WSAGetLastError());
++
++    memset(&mreq, 0, sizeof(mreq));
++    mreq.imr_multiaddr.s_addr = inet_addr(multicast_group);
++    mreq.imr_interface = interface;
++    ret = setsockopt(receiver, IPPROTO_IP, IP_ADD_MEMBERSHIP, (const char *)&mreq, sizeof(mreq) + 8);
++    ok(!ret, "got error %u.\n", WSAGetLastError());
++    if (ret) goto done;
++
++    sender = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
++    ok(sender != INVALID_SOCKET, "got error %u\n", WSAGetLastError());
++    WSASetLastError(0xdeadbeef);
++    ret = setsockopt(sender, IPPROTO_IP, IP_MULTICAST_IF, (const char *)&interface, sizeof(interface) + 8);
++    ok(!ret, "got error %u.\n", WSAGetLastError());
++    if (ret) goto done;
++
++    len = sizeof(buffer);
++    memset(buffer, 0xcc, sizeof(buffer));
++    ret = getsockopt(sender, IPPROTO_IP, IP_MULTICAST_IF, buffer, &len);
++    ok(!ret, "got error %u.\n", WSAGetLastError());
++    ok(len == 4, "got %d.\n", len);
++
++    todo_wine_if(!*(BYTE *)&interface)
++    ok(*(int *)buffer == interface.s_addr, "got %#x, expected %#lx.\n",  *(int *)buffer, interface.s_addr);
++
++    addr.sin_addr.s_addr = inet_addr(multicast_group);
++    ret = sendto(sender, "multicast", 10, 0, (struct sockaddr *)&addr, sizeof(addr));
++    ok(ret == 10, "got error %u.\n", WSAGetLastError());
++
++    memset(buffer, 0, sizeof(buffer));
++    ret = recv(receiver, buffer, sizeof(buffer), 0);
++    ok(ret == 10, "got %d, error %u\n", ret, WSAGetLastError());
++    ok(!strcmp(buffer, "multicast"), "got %s\n", debugstr_an(buffer, ret));
++
++    ret = setsockopt(receiver, IPPROTO_IP, IP_DROP_MEMBERSHIP, (const char *)&mreq, sizeof(mreq) + 8);
++    ok(!ret, "got %d, error %u\n", ret, WSAGetLastError());
++
++done:
++    closesocket(sender);
++    closesocket(receiver);
++}
++
++static void test_multicast_interface_index(void)
++{
++    IP_ADAPTER_ADDRESSES *adapters, *adapter;
++    struct in_addr if_addr, if_index;
++    BOOL found = FALSE;
++    ULONG size = 0;
++    int ret;
++
++    ret = GetAdaptersAddresses(AF_INET, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
++                               NULL, NULL, &size);
++    if (ret != ERROR_BUFFER_OVERFLOW)
++    {
++        skip("No network adapter found.\n");
++        return;
++    }
++    adapters = malloc(size);
++    ret = GetAdaptersAddresses(AF_INET, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
++                               NULL, adapters, &size);
++    ok(!ret, "got error %d\n", ret);
++
++    for (adapter = adapters; adapter && !ret && !found; adapter = adapter->Next)
++    {
++        if (adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK || adapter->OperStatus != IfOperStatusUp
++            || !adapter->IfIndex || !adapter->FirstUnicastAddress || (adapter->Flags & IP_ADAPTER_NO_MULTICAST))
++            continue;
++
++        if_addr = ((struct sockaddr_in *)adapter->FirstUnicastAddress->Address.lpSockaddr)->sin_addr;
++        winetest_push_context("interface addr %s", inet_ntoa(if_addr));
++        multicast_roundtrip(if_addr);
++        winetest_pop_context();
++
++        /* The interface can be given as an index encoded as 0.0.0.<index> (in network byte order). */
++        if_index.s_addr = htonl(adapter->IfIndex);
++        winetest_push_context("interface index %lu", adapter->IfIndex);
++        multicast_roundtrip(if_index);
++        winetest_pop_context();
++        found = TRUE;
++    }
++    if (!found) skip("No multicast capable network adapter found.\n");
++
++    free(adapters);
++}
++
+ static void test_keepalive_vals(void)
+ {
+     OVERLAPPED overlapped = {0}, *overlapped_ptr;
+@@ -7624,24 +7728,20 @@ static void test_ipv6only(void)
+     v4 = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+     ok(v4 != INVALID_SOCKET, "Could not create IPv4 socket (LastError: %d)\n", WSAGetLastError());
+ 
+-todo_wine {
+     enabled = 2;
+     ret = getsockopt(v4, IPPROTO_IPV6, IPV6_V6ONLY, (char*)&enabled, &len);
+     ok(!ret, "getsockopt(IPV6_V6ONLY) failed (LastError: %d)\n", WSAGetLastError());
+     ok(enabled == 1, "expected 1, got %d\n", enabled);
+-}
+ 
+     enabled = 0;
+     len = sizeof(enabled);
+     ret = setsockopt(v4, IPPROTO_IPV6, IPV6_V6ONLY, (char*)&enabled, len);
+     ok(!ret, "setsockopt(IPV6_V6ONLY) failed (LastError: %d)\n", WSAGetLastError());
+ 
+-todo_wine {
+     enabled = 2;
+     ret = getsockopt(v4, IPPROTO_IPV6, IPV6_V6ONLY, (char*)&enabled, &len);
+     ok(!ret, "getsockopt(IPV6_V6ONLY) failed (LastError: %d)\n", WSAGetLastError());
+-    ok(!enabled, "expected 0, got %d\n", enabled);
+-}
++    todo_wine ok(!enabled, "expected 0, got %d\n", enabled);
+ 
+     enabled = 1;
+     len = sizeof(enabled);
+@@ -7652,24 +7752,20 @@ todo_wine {
+     ret = bind(v4, (struct sockaddr*)&sin4, sizeof(sin4));
+     ok(!ret, "Could not bind IPv4 address (LastError: %d)\n", WSAGetLastError());
+ 
+-todo_wine {
+     enabled = 2;
+     ret = getsockopt(v4, IPPROTO_IPV6, IPV6_V6ONLY, (char*)&enabled, &len);
+     ok(!ret, "getsockopt(IPV6_V6ONLY) failed (LastError: %d)\n", WSAGetLastError());
+     ok(enabled == 1, "expected 1, got %d\n", enabled);
+-}
+ 
+     enabled = 0;
+     len = sizeof(enabled);
+     ret = setsockopt(v4, IPPROTO_IPV6, IPV6_V6ONLY, (char*)&enabled, len);
+     ok(ret, "setsockopt(IPV6_V6ONLY) succeeded (LastError: %d)\n", WSAGetLastError());
+ 
+-todo_wine {
+     enabled = 0;
+     ret = getsockopt(v4, IPPROTO_IPV6, IPV6_V6ONLY, (char*)&enabled, &len);
+     ok(!ret, "getsockopt(IPV6_V6ONLY) failed (LastError: %d)\n", WSAGetLastError());
+     ok(enabled == 1, "expected 1, got %d\n", enabled);
+-}
+ 
+     enabled = 1;
+     len = sizeof(enabled);
+@@ -7740,7 +7836,6 @@ static void test_WSASendMsg(void)
+ {
+     SOCKET sock, dst;
+     struct sockaddr_in sendaddr, sockaddr;
+-    GUID WSASendMsg_GUID = WSAID_WSASENDMSG;
+     LPFN_WSASENDMSG pWSASendMsg = NULL;
+     char teststr[12] = "hello world", buffer[32];
+     WSABUF iovec[2];
+@@ -7921,6 +8016,304 @@ todo_wine {
+     closesocket(sock);
+ }
+ 
++static void test_WSASendMsg_control(void)
++{
++    LPFN_WSASENDMSG pWSASendMsg = NULL;
++    LPFN_WSARECVMSG pWSARecvMsg = NULL;
++    struct sockaddr_in6 localhost6;
++    struct sockaddr_in sendaddr;
++    char data_buffer[32768];
++    char control_buffer[1024], recv_control_buffer[1024];
++    WSABUF iovec = { .buf = data_buffer };
++    SOCKET sock, server;
++    WSAMSG msg =
++    {
++        .name = (struct sockaddr *)&sendaddr,
++        .namelen = sizeof(sendaddr),
++        .lpBuffers = &iovec,
++        .dwBufferCount = 1,
++    };
++    WSAMSG recvmsg =
++    {
++        .lpBuffers = &iovec,
++        .dwBufferCount = 1,
++        .Control = { .buf = recv_control_buffer, .len = sizeof(recv_control_buffer) },
++    };
++    int ret, value, control_len, size;
++    DWORD err, sent;
++    WSACMSGHDR *cmsg;
++    int *data;
++
++    sock = socket( AF_INET, SOCK_DGRAM, 0 );
++    ok( sock != INVALID_SOCKET, "got error %u.\n", WSAGetLastError() );
++
++    WSAIoctl( sock, SIO_GET_EXTENSION_FUNCTION_POINTER, &WSASendMsg_GUID, sizeof(WSASendMsg_GUID),
++              &pWSASendMsg, sizeof(pWSASendMsg), &err, NULL, NULL );
++    if (!pWSASendMsg)
++    {
++        closesocket( sock );
++        win_skip( "WSASendMsg is unsupported, skipping tests.\n" );
++        return;
++    }
++    WSAIoctl( sock, SIO_GET_EXTENSION_FUNCTION_POINTER, &WSARecvMsg_GUID, sizeof(WSARecvMsg_GUID),
++              &pWSARecvMsg, sizeof(pWSARecvMsg), &err, NULL, NULL );
++    ok( !!pWSARecvMsg, "got NULL.\n" );
++
++    sendaddr.sin_family = AF_INET;
++    sendaddr.sin_port = htons( 139 );
++    /* localhost doesn't have MTU limit and is not suitable for this test. */
++    sendaddr.sin_addr.s_addr = inet_addr( "8.8.8.8" );
++
++    iovec.len = 4096;
++    ret = pWSASendMsg( sock, &msg, 0, &sent, NULL, NULL );
++    ok( !ret, "got error %u.\n", WSAGetLastError() );
++
++    value = 1;
++    ret = setsockopt( sock, IPPROTO_IP, IP_DONTFRAGMENT, (char *)&value, sizeof(value) );
++    ok(!ret, "got error %u.\n", WSAGetLastError() );
++    ret = pWSASendMsg( sock, &msg, 0, &sent, NULL, NULL );
++    ok( ret && WSAGetLastError() == WSAEMSGSIZE, "got ret %d, error %u.\n", ret, WSAGetLastError() );
++
++    memset( control_buffer, 0xcc, sizeof(control_buffer) );
++    msg.Control.buf = control_buffer;
++    msg.Control.len = sizeof(control_buffer);
++    control_len = 0;
++
++    cmsg = WSA_CMSG_FIRSTHDR(&msg);
++    ok(!!cmsg, "got NULL.\n");
++    cmsg->cmsg_level = IPPROTO_UDP;
++    cmsg->cmsg_type = UDP_SEND_MSG_SIZE;
++    cmsg->cmsg_len = WSA_CMSG_LEN(sizeof(DWORD));
++    *(DWORD *)WSA_CMSG_DATA(cmsg) = 1200;
++    control_len += WSA_CMSG_ALIGN(WSA_CMSG_LEN(sizeof(DWORD)));
++
++    msg.Control.len = control_len - 4;
++    ret = pWSASendMsg( sock, &msg, 0, &sent, NULL, NULL );
++    ok( ret && WSAGetLastError() == WSAEINVAL, "got ret %d, error %u.\n", ret, WSAGetLastError() );
++
++    msg.Control.len = control_len + 8;
++    ret = pWSASendMsg( sock, &msg, 0, &sent, NULL, NULL );
++    if (sizeof(void *) == 4)
++    {
++        ok( ret && WSAGetLastError() == WSAEINVAL, "got ret %d, error %u.\n", ret, WSAGetLastError() );
++        msg.Control.len = control_len;
++        ret = pWSASendMsg( sock, &msg, 0, &sent, NULL, NULL );
++    }
++    if (ret && WSAGetLastError() == WSAEINVAL)
++    {
++        /* Before Win10 2009 */
++        win_skip( "UDP_SEND_MSG_SIZE is not supported, skipping tests.\n" );
++        closesocket( sock );
++        return;
++    }
++    ok( !ret, "got error %u.\n", WSAGetLastError() );
++
++    msg.Control.len = 0;
++    ret = pWSASendMsg( sock, &msg, 0, &sent, NULL, NULL );
++    ok( ret && WSAGetLastError() == WSAEFAULT, "got ret %d, error %u.\n", ret, WSAGetLastError() );
++
++    msg.Control.buf = NULL;
++    ret = pWSASendMsg( sock, &msg, 0, &sent, NULL, NULL );
++    ok( ret && WSAGetLastError() == WSAEMSGSIZE, "got ret %d, error %u.\n", ret, WSAGetLastError() );
++
++    value = 0xdeadbeef;
++    size = sizeof(value) - 1;
++    ret = getsockopt( sock, IPPROTO_UDP, UDP_SEND_MSG_SIZE, (char *)&value, &size );
++    ok( ret && WSAGetLastError() == WSAEFAULT, "got ret %d, error %u.\n", ret, WSAGetLastError() );
++    ok( value == 0xdeadbeef, "got %#x.\n", value );
++
++    value = 0xdeadbeef;
++    size = sizeof(value) + 1;
++    ret = getsockopt( sock, IPPROTO_UDP, UDP_SEND_MSG_SIZE, (char *)&value, &size );
++    ok( !ret, "got error %u.\n", WSAGetLastError() );
++    ok( size == sizeof(value), "got %d.\n", size );
++    ok( !value, "got %#x.\n", value );
++
++    value = 0xdeadbeef;
++    size = sizeof(value);
++    ret = getsockopt( sock, IPPROTO_UDP, UDP_SEND_MSG_SIZE, (char *)&value, &size );
++    ok( !ret, "got error %u.\n", WSAGetLastError() );
++    ok( !value, "got %d.\n", value );
++
++    value = 1200;
++
++    ret = setsockopt( sock, IPPROTO_UDP, UDP_SEND_MSG_SIZE, (char *)&value, sizeof(value) - 1 );
++    ok( ret && WSAGetLastError() == WSAEFAULT, "got ret %d, error %u.\n", ret, WSAGetLastError() );
++    ret = setsockopt( sock, IPPROTO_UDP, UDP_SEND_MSG_SIZE, (char *)&value, sizeof(value) * 2 );
++    ok( !ret, "got error %u.\n", WSAGetLastError() );
++
++    ret = setsockopt( sock, IPPROTO_UDP, UDP_SEND_MSG_SIZE, (char *)&value, sizeof(value) );
++    ok( !ret, "got error %u.\n", WSAGetLastError() );
++
++    ret = pWSASendMsg( sock, &msg, 0, &sent, NULL, NULL );
++    ok( !ret, "got error %u.\n", WSAGetLastError() );
++
++    value = 0xdeadbeef;
++    size = sizeof(value);
++    ret = getsockopt( sock, IPPROTO_UDP, UDP_SEND_MSG_SIZE, (char *)&value, &size );
++    ok( !ret, "got error %u.\n", WSAGetLastError() );
++    ok( value == 1200, "got %d.\n", value );
++
++    value = 0;
++    ret = setsockopt( sock, IPPROTO_UDP, UDP_SEND_MSG_SIZE, (char *)&value, sizeof(value) );
++    ok( !ret, "got error %u.\n", WSAGetLastError() );
++    ret = pWSASendMsg( sock, &msg, 0, &sent, NULL, NULL );
++    ok( ret && WSAGetLastError() == WSAEMSGSIZE, "got ret %d, error %u.\n", ret, WSAGetLastError() );
++
++    sendaddr.sin_family = AF_INET;
++    sendaddr.sin_port = 0;
++    sendaddr.sin_addr.s_addr = inet_addr( "127.0.0.1" );
++
++    server = socket( AF_INET, SOCK_DGRAM, IPPROTO_UDP );
++    ok(server != INVALID_SOCKET, "got error %u.\n", WSAGetLastError() );
++
++    ret = bind( server, (SOCKADDR *)&sendaddr, sizeof(sendaddr) );
++    ok( !ret, "got error %u.\n", WSAGetLastError() );
++
++    memset(&sendaddr, 0, sizeof(sendaddr));
++    size = sizeof(sendaddr);
++    ret = getsockname( server, (struct sockaddr *)&sendaddr, &size );
++    ok( !ret, "got error %u.\n", WSAGetLastError() );
++    ok( sendaddr.sin_port, "got 0.\n");
++
++    value = 1;
++    ret = setsockopt( server, IPPROTO_IP, IP_RECVECN, (const char *)&value, sizeof(value) );
++    ok( !ret, "got error %u.\n", WSAGetLastError() );
++
++    ret = pWSASendMsg( sock, &msg, 0, &sent, NULL, NULL );
++    ok( !ret, "got error %u.\n", WSAGetLastError() );
++    iovec.buf = data_buffer;
++    iovec.len = sizeof(data_buffer);
++    recvmsg.Control.buf = recv_control_buffer;
++    recvmsg.Control.len = sizeof(recv_control_buffer);
++    ret = pWSARecvMsg(server, &recvmsg, &sent, NULL, NULL);
++    ok(!ret, "got error %u.\n", WSAGetLastError() );
++    cmsg = WSA_CMSG_FIRSTHDR(&recvmsg);
++    ok(!!cmsg, "got NULL.\n");
++    data = (int *)(cmsg + 1);
++    ok(cmsg->cmsg_level == IPPROTO_IP, "got %d.\n", cmsg->cmsg_level);
++    ok(cmsg->cmsg_type == IP_ECN, "got %d.\n", cmsg->cmsg_type);
++    ok(cmsg->cmsg_len == sizeof(*cmsg) + sizeof(int), "got %Iu.\n", cmsg->cmsg_len);
++    ok(*data == 0, "got %d\n", *data);
++
++    iovec.buf = data_buffer;
++    iovec.len = sizeof(data_buffer);
++    memset( control_buffer, 0, sizeof(control_buffer) );
++    msg.Control.buf = control_buffer;
++    msg.Control.len = sizeof(control_buffer);
++    cmsg = WSA_CMSG_FIRSTHDR(&msg);
++    ok(!!cmsg, "got NULL.\n");
++
++    control_len = 0;
++    cmsg->cmsg_level = IPPROTO_UDP;
++    cmsg->cmsg_type = UDP_SEND_MSG_SIZE;
++    cmsg->cmsg_len = WSA_CMSG_LEN(sizeof(DWORD));
++    *(DWORD *)WSA_CMSG_DATA(cmsg) = 1200;
++    control_len += WSA_CMSG_ALIGN(cmsg->cmsg_len);
++
++    cmsg = WSA_CMSG_NXTHDR(&msg, cmsg);
++    ok(!!cmsg, "got NULL.\n");
++    cmsg->cmsg_level = IPPROTO_IP;
++    cmsg->cmsg_type = IP_ECN;
++    cmsg->cmsg_len = WSA_CMSG_LEN(sizeof(int));
++    *(int *)WSA_CMSG_DATA(cmsg) = 3;
++    control_len += WSA_CMSG_ALIGN(WSA_CMSG_LEN(sizeof(int)));
++
++    msg.Control.len = control_len;
++
++    ret = pWSASendMsg( sock, &msg, 0, &sent, NULL, NULL );
++    ok( ret && WSAGetLastError() == WSAEINVAL, "got ret %d, error %u.\n", ret, WSAGetLastError() );
++
++    *(int *)WSA_CMSG_DATA(cmsg) = 4;
++    ret = pWSASendMsg( sock, &msg, 0, &sent, NULL, NULL );
++    ok( ret && WSAGetLastError() == WSAEINVAL, "got ret %d, error %u.\n", ret, WSAGetLastError() );
++
++    *(int *)WSA_CMSG_DATA(cmsg) = 2;
++    ret = pWSASendMsg( sock, &msg, 0, &sent, NULL, NULL );
++    ok( !ret, "got error %u.\n", WSAGetLastError() );
++
++    ret = pWSARecvMsg(server, &recvmsg, &sent, NULL, NULL);
++    ok(!ret, "got error %u.\n", WSAGetLastError() );
++    cmsg = WSA_CMSG_FIRSTHDR(&recvmsg);
++    ok(!!cmsg, "got NULL.\n");
++    data = (int *)(cmsg + 1);
++    ok(cmsg->cmsg_level == IPPROTO_IP, "got %d.\n", cmsg->cmsg_level);
++    ok(cmsg->cmsg_type == IP_ECN, "got %d.\n", cmsg->cmsg_type);
++    ok(cmsg->cmsg_len == sizeof(*cmsg) + sizeof(int), "got %Iu.\n", cmsg->cmsg_len);
++    ok(*data == 2, "got %d\n", *data);
++
++    closesocket( server );
++    closesocket( sock );
++
++    sock = socket( AF_INET6, SOCK_DGRAM, IPPROTO_UDP );
++    ok( sock != INVALID_SOCKET, "got error %u.\n", WSAGetLastError() );
++    server = socket( AF_INET6, SOCK_DGRAM, IPPROTO_UDP );
++    ok(server != INVALID_SOCKET, "got error %u.\n", WSAGetLastError() );
++
++    value = 1;
++    ret = setsockopt( server, IPPROTO_IPV6, IPV6_RECVECN, (const char *)&value, sizeof(value) );
++    ok(!ret, "got error %u.\n", WSAGetLastError() );
++
++    localhost6.sin6_family = AF_INET6;
++    localhost6.sin6_port = 0;
++    inet_pton( AF_INET6, "::1", &localhost6.sin6_addr );
++
++    ret = bind( server, (SOCKADDR *)&localhost6, sizeof(localhost6) );
++    ok( ret != SOCKET_ERROR || WSAGetLastError() == WSAEADDRNOTAVAIL, "bind failed, error %u.\n", WSAGetLastError() );
++    if (WSAGetLastError() == WSAEADDRNOTAVAIL)
++    {
++        skip( "IPv6 not supported, skipping test\n" );
++        closesocket( server );
++        closesocket( sock );
++        return;
++    }
++
++    size = sizeof(localhost6);
++    ret = getsockname( server, (struct sockaddr *)&localhost6, &size );
++    ok( !ret, "got error %u.\n", WSAGetLastError() );
++    ok( localhost6.sin6_port, "got 0.\n");
++
++    msg.name = (struct sockaddr *)&localhost6;
++    msg.namelen = sizeof(localhost6);
++
++    iovec.buf = data_buffer;
++    iovec.len = sizeof(data_buffer);
++    memset( control_buffer, 0, sizeof(control_buffer) );
++    msg.Control.buf = control_buffer;
++    msg.Control.len = sizeof(control_buffer);
++    cmsg = WSA_CMSG_FIRSTHDR(&msg);
++    ok(!!cmsg, "got NULL.\n");
++
++    control_len = 0;
++
++    cmsg->cmsg_level = IPPROTO_IPV6;
++    cmsg->cmsg_type = IPV6_ECN;
++    cmsg->cmsg_len = WSA_CMSG_LEN(sizeof(int));
++    *(int *)WSA_CMSG_DATA(cmsg) = 2;
++    control_len += WSA_CMSG_ALIGN(WSA_CMSG_LEN(sizeof(int)));
++
++    msg.Control.len = control_len;
++
++    ret = pWSASendMsg( sock, &msg, 0, &sent, NULL, NULL );
++    ok( !ret, "got error %u.\n", WSAGetLastError() );
++
++    memset( recv_control_buffer, 0xcc, sizeof(recv_control_buffer) );
++    recvmsg.Control.buf = recv_control_buffer;
++    recvmsg.Control.len = sizeof(recv_control_buffer);
++    ret = pWSARecvMsg(server, &recvmsg, &sent, NULL, NULL);
++    ok(!ret, "got error %u.\n", WSAGetLastError() );
++    cmsg = WSA_CMSG_FIRSTHDR(&recvmsg);
++    ok(!!cmsg, "got NULL.\n");
++    data = (int *)(cmsg + 1);
++    ok(cmsg->cmsg_level == IPPROTO_IPV6, "got %d.\n", cmsg->cmsg_level);
++    ok(cmsg->cmsg_type == IPV6_ECN, "got %d.\n", cmsg->cmsg_type);
++    ok(cmsg->cmsg_len == sizeof(*cmsg) + sizeof(int), "got %Iu.\n", cmsg->cmsg_len);
++    ok(*data == 2, "got %d\n", *data);
++
++    closesocket( server );
++    closesocket( sock );
++}
++
+ static void test_WSASendTo(void)
+ {
+     SOCKET s;
+@@ -15147,6 +15540,7 @@ START_TEST( sock )
+     test_backlog_query();
+     test_get_interface_list();
+     test_keepalive_vals();
++    test_multicast_interface_index();
+     test_sioRoutingInterfaceQuery();
+     test_sioAddressListChange();
+     test_base_handle();
+@@ -15155,6 +15549,7 @@ START_TEST( sock )
+     test_unsupported_ioctls();
+ 
+     test_WSASendMsg();
++    test_WSASendMsg_control();
+     test_WSASendTo();
+     test_WSARecv();
+     test_WSAPoll();
+diff --git a/include/wine/afd.h b/include/wine/afd.h
+index b7b12ef6227..2dc4000e9fe 100644
+--- a/include/wine/afd.h
++++ b/include/wine/afd.h
+@@ -291,6 +291,8 @@ C_ASSERT( sizeof(struct afd_get_events_params) == 56 );
+ #define IOCTL_AFD_WINE_SET_TCP_KEEPCNT                  WINE_AFD_IOC(302)
+ #define IOCTL_AFD_WINE_GET_TCP_KEEPINTVL                WINE_AFD_IOC(303)
+ #define IOCTL_AFD_WINE_SET_TCP_KEEPINTVL                WINE_AFD_IOC(304)
++#define IOCTL_AFD_WINE_GET_UDP_SEND_MSG_SIZE            WINE_AFD_IOC(305)
++#define IOCTL_AFD_WINE_SET_UDP_SEND_MSG_SIZE            WINE_AFD_IOC(306)
+ #define IOCTL_AFD_WINE_GET_IP_RECVECN                   WINE_AFD_IOC(307)
+ #define IOCTL_AFD_WINE_SET_IP_RECVECN                   WINE_AFD_IOC(308)
+ #define IOCTL_AFD_WINE_GET_IPV6_RECVECN                 WINE_AFD_IOC(309)
+@@ -339,6 +341,7 @@ C_ASSERT( sizeof(struct afd_recvmsg_params) == 48 );
+ 
+ struct afd_sendmsg_params
+ {
++    ULONGLONG control_ptr; /* WSABUF */
+     ULONGLONG addr_ptr; /* const struct WS(sockaddr) */
+     unsigned int addr_len;
+     unsigned int ws_flags;
+@@ -346,7 +349,7 @@ struct afd_sendmsg_params
+     unsigned int count;
+     ULONGLONG buffers_ptr; /* const WSABUF[] */
+ };
+-C_ASSERT( sizeof(struct afd_sendmsg_params) == 32 );
++C_ASSERT( sizeof(struct afd_sendmsg_params) == 40 );
+ 
+ struct afd_transmit_params
+ {
+diff --git a/include/winnt.h b/include/winnt.h
+index d28d420f2a5..c7ace437d60 100644
+--- a/include/winnt.h
++++ b/include/winnt.h
+@@ -83,6 +83,16 @@ extern "C" {
+ # endif
+ #endif
+ 
++#ifndef DECLSPEC_ALLOCATE
++# if __has_declspec_attribute(allocate) && !defined(MIDL_PASS)
++#  define DECLSPEC_ALLOCATE(x) __declspec(allocate(x))
++# elif defined(__GNUC__)
++#  define DECLSPEC_ALLOCATE(x) __attribute__((section(x)))
++# else
++#  define DECLSPEC_ALLOCATE(x)
++# endif
++#endif
++
+ #ifndef DECLSPEC_NOTHROW
+ # ifdef __GNUC__
+ #  define DECLSPEC_NOTHROW __attribute__((nothrow))
+diff --git a/include/winternl.h b/include/winternl.h
+index b34b1eb2d24..8efb3c85070 100644
+--- a/include/winternl.h
++++ b/include/winternl.h
+@@ -2826,6 +2826,41 @@ typedef struct _PROCESS_CYCLE_TIME_INFORMATION {
+     ULONGLONG   CurrentCycleCount;
+ } PROCESS_CYCLE_TIME_INFORMATION, *PPROCESS_CYCLE_TIME_INFORMATION;
+ 
++typedef struct _THREAD_TLS_INFORMATION
++{
++    ULONG Flags;
++    union
++    {
++        void *TlsVector;
++        void *TlsModulePointer;
++    };
++    ULONG_PTR ThreadId;
++} THREAD_TLS_INFORMATION, * PTHREAD_TLS_INFORMATION;
++
++#define THREAD_TLS_INFORMATION_ASSIGNED 0x2
++
++typedef enum _PROCESS_TLS_INFORMATION_TYPE
++{
++    ProcessTlsReplaceIndex,
++    ProcessTlsReplaceVector,
++    MaxProcessTlsOperation
++} PROCESS_TLS_INFORMATION_TYPE, *PPROCESS_TLS_INFORMATION_TYPE;
++
++typedef struct _PROCESS_TLS_INFORMATION
++{
++    ULONG Flags;
++    ULONG OperationType;
++    ULONG ThreadDataCount;
++    union
++    {
++        ULONG TlsIndex;
++        ULONG TlsVectorLength;
++    };
++    THREAD_TLS_INFORMATION ThreadData[1];
++} PROCESS_TLS_INFORMATION, *PPROCESS_TLS_INFORMATION;
++
++#define PROCESS_TLS_INFORMATION_WOW64 1
++
+ typedef struct _PROCESS_STACK_ALLOCATION_INFORMATION
+ {
+     SIZE_T ReserveSize;
+diff --git a/include/ws2def.h b/include/ws2def.h
+index dc3201924c1..3500f30f42f 100644
+--- a/include/ws2def.h
++++ b/include/ws2def.h
+@@ -287,6 +287,9 @@ typedef struct _WSAMSG {
+ #define WSA_CMSG_DATA(cmsg)     ((UCHAR*)((WSACMSGHDR*)(cmsg)+1))
+ #define WSA_CMSG_FIRSTHDR(mhdr) ((mhdr)->Control.len >= sizeof(WSACMSGHDR) ? (WSACMSGHDR *) (mhdr)->Control.buf : (WSACMSGHDR *) 0)
+ #define WSA_CMSG_ALIGN(len)     (((len) + sizeof(SIZE_T) - 1) & ~(sizeof(SIZE_T) - 1))
++
++#define WSA_CMSG_LEN(len)       (WSA_CMSG_ALIGN(sizeof(WSACMSGHDR)) + len)
++
+ /*
+  * Next Header: If the response is too short (or the next message in the response
+  * is too short) then return NULL, otherwise return the next control message.
+diff --git a/include/ws2ipdef.h b/include/ws2ipdef.h
+index d13aa502074..89000cbe259 100644
+--- a/include/ws2ipdef.h
++++ b/include/ws2ipdef.h
+@@ -293,6 +293,12 @@ typedef struct WS(in6_pktinfo) {
+ #define WS_IPV6_USER_MTU                76
+ #endif /* USE_WS_PREFIX */
+ 
++#ifndef USE_WS_PREFIX
++#define UDP_SEND_MSG_SIZE              2
++#else
++#define WS_UDP_SEND_MSG_SIZE           2
++#endif
++
+ #ifndef USE_WS_PREFIX
+ #define TCP_OFFLOAD_NO_PREFERENCE       0
+ #define TCP_OFFLOAD_NOT_PREFERRED       1
+diff --git a/server/file.c b/server/file.c
+index 4154108ae8a..ca9116d540d 100644
+--- a/server/file.c
++++ b/server/file.c
+@@ -427,7 +427,7 @@ mode_t sd_to_mode( const struct security_descriptor *sd, const struct sid *owner
+                     {
+                         bits_to_set &= ~((mode << 6) | (mode << 3));  /* user + group */
+                     }
+-                    else if (equal_sid( sid, owner ))
++                    else if (equal_sid( sid, owner ) || equal_sid( sid, &owner_rights_sid ))
+                     {
+                         bits_to_set &= ~(mode << 6);  /* user only */
+                     }
+@@ -446,7 +446,7 @@ mode_t sd_to_mode( const struct security_descriptor *sd, const struct sid *owner
+                         new_mode |= mode & bits_to_set;
+                         bits_to_set &= ~mode;
+                     }
+-                    else if (equal_sid( sid, owner ))
++                    else if (equal_sid( sid, owner ) || equal_sid( sid, &owner_rights_sid ))
+                     {
+                         mode = (mode << 6);  /* user only */
+                         new_mode |= mode & bits_to_set;
+diff --git a/server/handle.c b/server/handle.c
+index fd4fa6fbba4..34c02215eda 100644
+--- a/server/handle.c
++++ b/server/handle.c
+@@ -848,6 +848,7 @@ static int enum_handles( struct process *process, void *user )
+         handle->access     = entry->access & ~RESERVED_ALL;
+         handle->type       = entry->ptr->ops->type->index;
+         handle->attributes = 0;
++        handle->object     = (client_ptr_t)(ULONG_PTR)entry->ptr | (client_ptr_t)0xffff800000000000;
+         if (entry->access & RESERVED_INHERIT) handle->attributes |= OBJ_INHERIT;
+         if (entry->access & RESERVED_CLOSE_PROTECT) handle->attributes |= OBJ_PROTECT_CLOSE;
+         info->count--;
+diff --git a/server/process.c b/server/process.c
+index ee11f893cad..103a6ca72b7 100644
+--- a/server/process.c
++++ b/server/process.c
+@@ -596,6 +596,7 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
+                                 unsigned int handle_count, struct token *token )
+ {
+     struct process *process;
++    struct job *job;
+ 
+     if (!(process = alloc_object( &process_ops )))
+     {
+@@ -677,9 +678,12 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
+     {
+         obj_handle_t std_handles[3];
+ 
+-        std_handles[0] = info->hstdin;
+-        std_handles[1] = info->hstdout;
+-        std_handles[2] = info->hstderr;
++        if (flags & PROCESS_CREATE_FLAGS_INHERIT_HANDLES)
++        {
++            std_handles[0] = info->hstdin;
++            std_handles[1] = info->hstdout;
++            std_handles[2] = info->hstderr;
++        }
+ 
+         process->parent_id = parent->id;
+         if (flags & PROCESS_CREATE_FLAGS_INHERIT_HANDLES)
+@@ -695,6 +699,22 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
+     process->session_id = token_get_session_id( process->token );
+ 
+     set_fd_events( process->msg_fd, POLLIN );  /* start listening to events */
++
++    if (!parent) return process;
++    job = parent->job;
++    while (job)
++    {
++        if (!(job->limit_flags & JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK)
++                && !(flags & PROCESS_CREATE_FLAGS_BREAKAWAY
++                && job->limit_flags & JOB_OBJECT_LIMIT_BREAKAWAY_OK))
++        {
++            add_job_process( job, process );
++            assert( !get_error() );
++            break;
++        }
++        job = job->parent;
++    }
++
+     return process;
+ 
+  error:
+@@ -1273,20 +1293,6 @@ DECL_HANDLER(new_process)
+     process->machine = req->machine;
+     process->startup_info = (struct startup_info *)grab_object( info );
+ 
+-    job = parent->job;
+-    while (job)
+-    {
+-        if (!(job->limit_flags & JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK)
+-                && !(req->flags & PROCESS_CREATE_FLAGS_BREAKAWAY
+-                && job->limit_flags & JOB_OBJECT_LIMIT_BREAKAWAY_OK))
+-        {
+-            add_job_process( job, process );
+-            assert( !get_error() );
+-            break;
+-        }
+-        job = job->parent;
+-    }
+-
+     for (i = 0; i < job_handle_count; ++i)
+     {
+         job = get_job_obj( current->process, job_handles[i], JOB_OBJECT_ASSIGN_PROCESS );
+diff --git a/server/protocol.def b/server/protocol.def
+index e34d99faf0f..c1b1db1c2d6 100644
+--- a/server/protocol.def
++++ b/server/protocol.def
+@@ -1387,9 +1387,11 @@ typedef volatile struct
+ 
+ /* Suspend a thread */
+ @REQ(suspend_thread)
+-    obj_handle_t handle;       /* thread handle */
++    obj_handle_t handle;        /* thread handle */
++    obj_handle_t waited_handle; /* handle waited on */
+ @REPLY
+-    int          count;        /* new suspend count */
++    int          count;         /* new suspend count */
++    obj_handle_t wait_handle;   /* handle to wait on */
+ @END
+ 
+ 
+@@ -3685,11 +3687,13 @@ enum caret_state
+ 
+ struct handle_info
+ {
++    client_ptr_t object;
+     process_id_t owner;
+     obj_handle_t handle;
+     unsigned int access;
+     unsigned int attributes;
+     unsigned int type;
++    unsigned int __pad;
+ };
+ 
+ /* Return a list of all opened handles */
+diff --git a/server/registry.c b/server/registry.c
+index 349e1cef6d8..82be76c2c1f 100644
+--- a/server/registry.c
++++ b/server/registry.c
+@@ -103,6 +103,7 @@ struct key
+ #define KEY_WOWSHARE 0x0010  /* key is a Wow64 shared key (used for Software\Classes) */
+ #define KEY_PREDEF   0x0020  /* key is marked as predefined */
+ #define KEY_HIVE     0x0040  /* key is the root of a hive with a file of its own */
++#define KEY_NOWOW    0x0080  /* a Wow6432Node subkey is an ordinary key here */
+ 
+ #define OBJ_KEY_WOW64 0x100000 /* magic flag added to attributes for WoW64 redirection */
+ 
+@@ -644,7 +645,7 @@ static int key_link_name( struct object *obj, struct object_name *name, struct o
+     for (i = ++parent_key->last_subkey; i > index; i--)
+         parent_key->subkeys[i] = parent_key->subkeys[i - 1];
+     parent_key->subkeys[index] = (struct key *)grab_object( key );
+-    if (is_wow6432node( name->name, name->len ) &&
++    if (!(parent_key->flags & KEY_NOWOW) && is_wow6432node( name->name, name->len ) &&
+         !is_wow6432node( parent_key->obj.name->name, parent_key->obj.name->len ))
+         parent_key->wow6432node = key;
+     name->parent = parent;
+@@ -2655,6 +2656,8 @@ void init_registry(void)
+                                                'M','a','c','h','i','n','e','\\',
+                                                'S','y','s','t','e','m','\\',
+                                                'C','o','n','t','r','o','l','S','e','t','0','0','1'};
++    static const WCHAR softwareW[] = {'S','o','f','t','w','a','r','e'};
++    static const struct unicode_str software_name = { softwareW, sizeof(softwareW) };
+     static const struct unicode_str root_name = { REGISTRY, sizeof(REGISTRY) };
+     static const struct unicode_str HKLM_name = { HKLM, sizeof(HKLM) };
+     static const struct unicode_str HKU_name = { HKU_default, sizeof(HKU_default) };
+@@ -2721,6 +2724,14 @@ void init_registry(void)
+         fatal_error( "could not create HKEY_CURRENT_USER registry key\n" );
+     load_init_registry_from_file( "user.reg", hkcu );
+ 
++    /* HKCU\\Software is the same for 32-bit and 64-bit programs, even if somebody creates Wow6432Node in it */
++    if ((key = create_key_recursive( hkcu, software_name, current_time )))
++    {
++        key->flags |= KEY_NOWOW;
++        key->wow6432node = NULL;
++        release_object( key );
++    }
++
+     /* set the shared flag on Software\Classes\Wow6432Node for all platforms */
+     for (i = 1; i < supported_machines_count; i++)
+     {
+diff --git a/server/request.c b/server/request.c
+index 5135ed50cfd..4fbb37d7fd1 100644
+--- a/server/request.c
++++ b/server/request.c
+@@ -537,10 +537,38 @@ static void master_socket_poll_event( struct fd *fd, int event )
+         struct process *process;
+         struct sockaddr_un dummy;
+         socklen_t len = sizeof(dummy);
++        struct thread *thread = NULL;
++
+         int client = accept( get_unix_fd( master_socket->fd ), (struct sockaddr *) &dummy, &len );
+         if (client == -1) return;
+         fcntl( client, F_SETFL, O_NONBLOCK );
+-        if ((process = create_process( client, NULL, 0, NULL, NULL, NULL, 0, NULL )))
++#ifdef SO_PEERCRED
++        {
++            struct ucred ucred;
++
++            len = sizeof(ucred);
++            if (!getsockopt( client, SOL_SOCKET, SO_PEERCRED, &ucred, &len ))
++            {
++                pid_t ppid;
++                char s[256];
++                FILE *f;
++
++                sprintf( s, "/proc/%d/status", ucred.pid );
++                if ((f = fopen( s, "r" )))
++                {
++                    while (fgets( s, sizeof(s), f ))
++                    {
++                        if (sscanf( s, "PPid:%d", &ppid ) != 1) continue;
++                        thread = get_thread_from_pid( ppid );
++                        break;
++                    }
++                    fclose( f );
++                }
++            }
++        }
++#endif
++        if (thread) clear_error();
++        if ((process = create_process( client, thread ? thread->process : NULL, 0, NULL, NULL, NULL, 0, NULL )))
+         {
+             struct thread *thread = create_thread( -1, process, NULL );
+             if (thread) add_process_thread( process, thread );
+diff --git a/server/security.h b/server/security.h
+index f4dff679179..61098d54de8 100644
+--- a/server/security.h
++++ b/server/security.h
+@@ -44,6 +44,7 @@ extern const struct luid SeManageVolumePrivilege;
+ extern const struct luid SeImpersonatePrivilege;
+ extern const struct luid SeCreateGlobalPrivilege;
+ 
++extern const struct sid owner_rights_sid;
+ extern const struct sid world_sid;
+ extern const struct sid local_user_sid;
+ extern const struct sid local_system_sid;
+diff --git a/server/sock.c b/server/sock.c
+index 55a8dea93c2..087e1404dea 100644
+--- a/server/sock.c
++++ b/server/sock.c
+@@ -306,6 +306,15 @@ static int is_tcp_socket( struct sock *sock )
+     return sock->type == WS_SOCK_STREAM && (sock->family == WS_AF_INET || sock->family == WS_AF_INET6);
+ }
+ 
++static void reset_tcp_user_timeout( int sock_fd )
++{
++#ifdef TCP_USER_TIMEOUT
++    int value = 0;
++
++    setsockopt( sock_fd, IPPROTO_TCP, TCP_USER_TIMEOUT, &value, sizeof(value) );
++#endif
++}
++
+ static int addr_compare( const void *key, const struct wine_rb_entry *entry )
+ {
+     const struct bound_addr *bound_addr = RB_ENTRY_VALUE(entry, struct bound_addr, entry);
+@@ -1419,6 +1428,7 @@ static void sock_poll_event( struct fd *fd, int event )
+             sock->state = SOCK_CONNECTED;
+             sock->connect_time = current_time;
+             sock->errors[AFD_POLL_BIT_CONNECT_ERR] = 0;
++            reset_tcp_user_timeout( get_unix_fd( fd ));
+         }
+         break;
+ 
+@@ -2027,9 +2037,11 @@ static int init_socket( struct sock *sock, int family, int type, int protocol )
+     {
+         value = 1;
+         setsockopt( sockfd, SOL_SOCKET, SO_REUSEADDR, &value, sizeof(value) );
+-#ifdef TCP_SYNCNT
+-        value = 4;
+-        setsockopt( sockfd, IPPROTO_TCP, TCP_SYNCNT, &value, sizeof(value) );
++#ifdef TCP_USER_TIMEOUT
++        /* 4 retransmissions, initial RTT wait time 1sec, but with default settings the last wait is only 6 sec
++         * on Windows. */
++        value = 21 * 1000;
++        setsockopt( sockfd, IPPROTO_TCP, TCP_USER_TIMEOUT, &value, sizeof(value) );
+ #endif
+     }
+ 
+@@ -2094,6 +2106,8 @@ static struct sock *accept_socket( struct sock *sock )
+             return NULL;
+         }
+ 
++        reset_tcp_user_timeout( acceptfd );
++
+         /* newly created socket gets the same properties of the listening socket */
+         acceptsock->state               = SOCK_CONNECTED;
+         acceptsock->bound               = 1;
+@@ -2788,6 +2802,7 @@ static void sock_ioctl( struct fd *fd, ioctl_code_t code, struct async *async )
+             {
+                 sock->state = SOCK_CONNECTED;
+                 sock->connect_time = current_time;
++                reset_tcp_user_timeout( unix_fd );
+             }
+ 
+             if (!send_len) return;
+diff --git a/server/thread.c b/server/thread.c
+index 986cf5d2bc5..25e9c2dae5c 100644
+--- a/server/thread.c
++++ b/server/thread.c
+@@ -198,23 +198,30 @@ void init_threading(void)
+         setrlimit( RLIMIT_NICE, &rlimit );
+         if (rlimit.rlim_max <= 40) nice_limit = 20 - rlimit.rlim_max;
+         else if (rlimit.rlim_max == -1) nice_limit = -20;
+-        if (nice_limit >= 0 && debug_level) fprintf(stderr, "wine: RLIMIT_NICE is <= 20, unable to use setpriority safely\n");
++        if (nice_limit > 0 && debug_level) fprintf(stderr, "wine: RLIMIT_NICE is < 20, unable to use setpriority safely\n");
+     }
+-    if (nice_limit < 0 && debug_level) fprintf(stderr, "wine: Using setpriority to control niceness in the [%d,%d] range\n", nice_limit, -nice_limit );
++    if (nice_limit <= 0 && debug_level) fprintf(stderr, "wine: Using setpriority to control niceness in the [19, %d] range\n", nice_limit);
++}
++
++static int get_unix_niceness( int effective_priority )
++{
++    /* Map an NT application band [1, 15] priority to [19, nice_limit], where nice_limit <= 0.
++     * For low NT priorities [1, 8], map linearly to [19, 0], and
++     * for higher NT priorities [8, 15], map linearly to [0, nice_limit]. */
++    if (effective_priority <= 8) return 19 - (effective_priority - 1) * 19 / 7;
++    return (effective_priority - 8) * nice_limit / 7;
+ }
+ 
+ static void apply_thread_priority( struct thread *thread )
+ {
+-    int min = -nice_limit, max = nice_limit, range = max - min, niceness;
+     int effective_priority = get_effective_thread_priority( thread );
+ 
+-    if (nice_limit >= 0) return;
++    /* HACK: If nice_limit > 0, still allow threads themselves to lower their priorities. */
++    if (nice_limit > 0 && (thread->base_priority >= 0 || effective_priority > 8)) return;
+ 
+     /* FIXME: handle realtime priorities using SCHED_RR if possible */
+     if (effective_priority >= LOW_REALTIME_PRIORITY) effective_priority = LOW_REALTIME_PRIORITY - 1;
+-    /* map an NT application band [1,15] priority to [-nice_limit, nice_limit] */
+-    niceness = (min + (effective_priority - 1) * range / 14);
+-    setpriority( PRIO_PROCESS, thread->unix_tid, niceness );
++    setpriority( PRIO_PROCESS, thread->unix_tid, get_unix_niceness( effective_priority ) );
+ }
+ 
+ #elif defined(__APPLE__)
+@@ -1895,12 +1902,32 @@ DECL_HANDLER(suspend_thread)
+ {
+     struct thread *thread;
+ 
+-    if ((thread = get_thread_from_handle( req->handle, THREAD_SUSPEND_RESUME )))
++    if (req->waited_handle)
+     {
+-        if (thread->state == TERMINATED) set_error( STATUS_ACCESS_DENIED );
+-        else reply->count = suspend_thread( thread );
+-        release_object( thread );
++        struct context *context;
++
++        if (!(context = (struct context *)get_handle_obj( current->process, req->waited_handle,
++                                                          0, &context_ops )))
++            return;
++        close_handle( current->process, req->waited_handle ); /* avoid extra server call */
++        set_error( context->status );
++        release_object( context );
++        return;
+     }
++
++    if (!(thread = get_thread_from_handle( req->handle, THREAD_SUSPEND_RESUME ))) return;
++
++    if (thread->state != RUNNING) set_error( STATUS_ACCESS_DENIED );
++    else
++    {
++        reply->count = suspend_thread( thread );
++        if (!get_error() && thread != current && thread->context && thread->context->status == STATUS_PENDING)
++        {
++            set_error( STATUS_PENDING );
++            reply->wait_handle = alloc_handle( current->process, thread->context, SYNCHRONIZE, 0 );
++        }
++    }
++    release_object( thread );
+ }
+ 
+ /* resume a thread */
+@@ -2032,9 +2059,7 @@ DECL_HANDLER(select)
+         {
+             union apc_call *data;
+             data_size_t size = sizeof(*data) + (ctx->regs[CTX_WOW].flags ? 2 : 1) * sizeof(struct context_data);
+-            unsigned int flags = system_flags & ctx->regs[CTX_NATIVE].flags;
+ 
+-            if (flags) set_thread_context( current, &ctx->regs[CTX_NATIVE], flags );
+             size = min( size, get_reply_max_size() );
+             if ((data = set_reply_data_size( size )))
+             {
+@@ -2306,7 +2331,7 @@ DECL_HANDLER(set_thread_context)
+         unsigned int flags = system_flags & contexts[CTX_NATIVE].flags;
+ 
+         if (thread != current) stop_thread( thread );
+-        else if (flags) set_thread_context( thread, &contexts[CTX_NATIVE], flags );
++        if (flags) set_thread_context( thread, &contexts[CTX_NATIVE], flags );
+ 
+         if (thread->context && !get_error())
+         {
+diff --git a/server/token.c b/server/token.c
+index c6f61077937..7a5300f0d69 100644
+--- a/server/token.c
++++ b/server/token.c
+@@ -70,6 +70,7 @@ struct sid_attrs
+     unsigned int      attrs;
+ };
+ 
++const struct sid owner_rights_sid = { SID_REVISION, 1, SECURITY_CREATOR_SID_AUTHORITY, { SECURITY_CREATOR_OWNER_RIGHTS_RID } };
+ const struct sid world_sid = { SID_REVISION, 1, SECURITY_WORLD_SID_AUTHORITY, { SECURITY_WORLD_RID } };
+ const struct sid local_system_sid = { SID_REVISION, 1, SECURITY_NT_AUTHORITY, { SECURITY_LOCAL_SYSTEM_RID } };
+ const struct sid local_user_sid = { SID_REVISION, 5, SECURITY_NT_AUTHORITY, { SECURITY_NT_NON_UNIQUE, 0, 0, 0, 1000 } };
+diff --git a/tools/make_requests b/tools/make_requests
+index 27d97ee2799..d5a98f7a3e4 100755
+--- a/tools/make_requests
++++ b/tools/make_requests
+@@ -48,7 +48,7 @@ my %formats =
+     "union debug_event_data"   => [ 160, 8 ],
+     "struct filesystem_event"  => [ 12, 4 ],
+     "struct generic_map"       => [ 16, 4 ],
+-    "struct handle_info"       => [ 20, 4 ],
++    "struct handle_info"       => [ 32, 8 ],
+     "union hw_input"           => [ 40, 8 ],
+     "union irp_params"         => [ 32, 8 ],
+     "struct luid"              => [  8, 4 ],

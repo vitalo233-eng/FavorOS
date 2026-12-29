@@ -1,0 +1,4 @@
+# Lenovo Tab Pen Plus: its button tells over Bluetooth how often it was pressed, in numbers of the
+# maker that the kernel takes for "unknown". Here they become the last macro keys, which favor-comp
+# takes for the button of a pen (pen_button.rs): once, twice, three times, held.
+ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEY}=="1", ATTRS{id/vendor}=="17ef", ATTRS{id/product}=="617f", ENV{KEYBOARD_KEY_c0600}="macro27", ENV{KEYBOARD_KEY_c0601}="macro28", ENV{KEYBOARD_KEY_c0602}="macro29", ENV{KEYBOARD_KEY_c0603}="macro30", RUN{builtin}+="keyboard"

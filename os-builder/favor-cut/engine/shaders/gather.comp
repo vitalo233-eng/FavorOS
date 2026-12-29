@@ -1,0 +1,34 @@
+#version 450
+#if NCNN_fp16_storage
+#extension GL_EXT_shader_16bit_storage: require
+#endif
+#if NCNN_fp16_arithmetic
+#extension GL_EXT_shader_explicit_arithmetic_types_float16: require
+#endif
+// The picture and how unsharp every place of it is, smaller. Minus: nearer than what is sharp.
+layout (binding = 0) readonly buffer src_blob { uint src[]; };
+layout (binding = 1) readonly buffer far_blob { float far[]; };
+layout (binding = 2) writeonly buffer top_blob { vec4 top[]; };
+layout (push_constant) uniform parameter { int sw; int sh; int w; int h; float focus; float zone; float lights; } p;
+void main()
+{
+    ivec2 g = ivec2(gl_GlobalInvocationID.xy);
+    if (g.x >= p.w || g.y >= p.h) return;
+    vec2 stride = vec2(p.sw, p.sh) / vec2(p.w, p.h);
+    ivec2 n = clamp(ivec2(ceil(stride - 0.01)), ivec2(1), ivec2(8));
+    vec3 c = vec3(0);
+    float all = 0.0, un = 0.0;
+    for (int y = 0; y < n.y; ++y)
+        for (int x = 0; x < n.x; ++x) {
+            ivec2 q = clamp(ivec2((vec2(g) + (vec2(x, y) + 0.5) / vec2(n)) * stride), ivec2(0), ivec2(p.sw - 1, p.sh - 1));
+            int i = q.y * p.sw + q.x;
+            vec3 s = unpackUnorm4x8(src[i]).rgb;
+            s *= s;
+            float k = 1.0 + p.lights * pow(max(s.r, max(s.g, s.b)), 3.0);
+            c += s * k;
+            all += k;
+            float off = p.focus - far[i];
+            un += sign(off) * clamp((abs(off) - p.zone) / max(0.05, 0.75 - p.zone), 0.0, 1.0);
+        }
+    top[g.y * p.w + g.x] = vec4(c / all, un / float(n.x * n.y));
+}

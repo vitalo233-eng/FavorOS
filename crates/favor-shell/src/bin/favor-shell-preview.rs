@@ -601,6 +601,10 @@ fn render_screenshot_previews(out: &Path) -> Result<usize, Box<dyn std::error::E
             actions: ModelRc::default(),
             reply_at: -1,
             reply_hint: SharedString::default(),
+            loud: true,
+            fixed: false,
+            sleeps: false,
+            quiet_head: false,
         };
         ui.set_notices(ModelRc::new(VecModel::from(vec![shot_notice])));
         let actions: Vec<SharedString> = ["Открыть", "Показать в папке", "Копировать"]
@@ -909,6 +913,10 @@ fn populate_preview_ui(ui: &ShellPreview) {
             actions: ModelRc::default(),
             reply_at: -1,
             reply_hint: SharedString::default(),
+            loud: true,
+            fixed: false,
+            sleeps: false,
+            quiet_head: false,
     };
     ui.set_notices(ModelRc::new(VecModel::from(vec![
         notice("Обновления", icons.get_update(), 0x6366F1, 0x8B5CF6, "Доступно обновление 0.1.15", "Новая оболочка, брандмауэр и установщик. Перезагрузка займёт меньше минуты.", "04:12"),

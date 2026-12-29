@@ -80,6 +80,8 @@ export component Dock inherits Rectangle {
     callback drag-move(string, length, length);
     callback drag-end(string, length, length);
     in-out property <string> drag-id;
+    /// This one is on its way here with its window: its place is empty until it lands.
+    in property <string> flying-id;
     // The icon whose menu was opened: no name tip over the menu until the pointer leaves it.
     private property <string> menu-app-id;
     private property <bool> suppress-click;
@@ -176,6 +178,16 @@ export component Dock inherits Rectangle {
         border-radius: 22px;
     }
     ta := TouchArea { enabled: !root.external-pointer; }
+    // Between the icons and beside them: the menu of the dock itself.
+    TouchArea {
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
+                root.context("", self.absolute-position.x + self.mouse-x, root.vertical
+                    ? self.absolute-position.y + self.mouse-y
+                    : self.absolute-position.y + self.height - (root.panel ? root.panel-h : root.icon-size + 2 * root.pad + 6px));
+            }
+        }
+    }
 
     row := HorizontalLayout {
         visible: !root.vertical;
@@ -253,6 +265,7 @@ export component Dock inherits Rectangle {
                     animate width, height, y { duration: Theme.animations ? 90ms : 0ms; }
                 }
                 if !is-drop-slot && !is-spacer && app.icon.width > 0: Image {
+                    visible: root.flying-id != app.id;
                     width: sz;
                     height: sz;
                     x: (s - sz) / 2;
@@ -261,6 +274,7 @@ export component Dock inherits Rectangle {
                     image-fit: contain;
                 }
                 if !is-drop-slot && !is-spacer && app.icon.width == 0: AppTile {
+                    visible: root.flying-id != app.id;
                     width: sz;
                     height: sz;
                     x: (s - sz) / 2;
@@ -270,7 +284,7 @@ export component Dock inherits Rectangle {
                     color-b: app.color-b;
                 }
                 // Unread messages: a red counter on the icon's top right corner.
-                if app.badge > 0 && !is-drop-slot && !is-spacer: Rectangle {
+                if app.badge > 0 && root.flying-id != app.id && !is-drop-slot && !is-spacer: Rectangle {
                     private property <length> h: root.panel ? 15px : max(16px, s * 0.34);
                     height: h;
                     width: max(h, count.preferred-width + h * 0.6);
@@ -414,7 +428,7 @@ export component Dock inherits Rectangle {
                 width: tip.preferred-width + 22px;
                 height: 28px;
                 border-radius: 9px;
-                background: Theme.dark ? #0B1222F0 : #FFFFFFF2;
+                background: Theme.dark ? Theme.glass-dark.with-alpha(0.94) : #FFFFFFF2;
                 border-width: 1px;
                 border-color: Theme.border;
                 drop-shadow-blur: 12px;
@@ -518,6 +532,7 @@ export component Dock inherits Rectangle {
                     animate width, height, x { duration: Theme.animations ? 90ms : 0ms; }
                 }
                 if !is-drop-slot && !is-spacer && app.icon.width > 0: Image {
+                    visible: root.flying-id != app.id;
                     width: sz;
                     height: sz;
                     x: root.position == 1 ? 0px : (root.icon-size - sz);
@@ -526,6 +541,7 @@ export component Dock inherits Rectangle {
                     image-fit: contain;
                 }
                 if !is-drop-slot && !is-spacer && app.icon.width == 0: AppTile {
+                    visible: root.flying-id != app.id;
                     width: sz;
                     height: sz;
                     x: root.position == 1 ? 0px : (root.icon-size - sz);
@@ -535,7 +551,7 @@ export component Dock inherits Rectangle {
                     color-b: app.color-b;
                 }
                 // Unread messages: a red counter on the icon's top right corner.
-                if app.badge > 0 && !is-drop-slot && !is-spacer: Rectangle {
+                if app.badge > 0 && root.flying-id != app.id && !is-drop-slot && !is-spacer: Rectangle {
                     private property <length> h: root.panel ? 15px : max(16px, s * 0.34);
                     height: h;
                     width: max(h, count2.preferred-width + h * 0.6);
@@ -670,7 +686,7 @@ export component Dock inherits Rectangle {
                 width: vtip.preferred-width + 22px;
                 height: 28px;
                 border-radius: 9px;
-                background: Theme.dark ? #0B1222F0 : #FFFFFFF2;
+                background: Theme.dark ? Theme.glass-dark.with-alpha(0.94) : #FFFFFFF2;
                 border-width: 1px;
                 border-color: Theme.border;
                 drop-shadow-blur: 12px;

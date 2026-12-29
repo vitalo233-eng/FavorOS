@@ -1,0 +1,147 @@
+// Settings → Apps → a program: what Android 17 shows as "App info" (`AppInfoDashboardFragment`),
+// of the things FavorOS knows about a program.
+import { Theme, Icons, Row, PreferencesGroup, Button, ButtonKind, IconButton } from "@favor";
+
+export global AppUi {
+    in property <int> index: -1;
+    in property <string> name;
+    in property <string> source;
+    in property <image> icon;
+    in property <int> kind;
+    in property <bool> removable;
+    in property <bool> compat;
+    in property <int> movable;
+    in property <bool> running;
+    // Being read; then what it takes and may use, as far as known.
+    in property <bool> measuring;
+    in property <string> size;
+    in property <string> version;
+    in property <bool> limited;
+    in property <string> permissions;
+    callback stop();
+}
+
+component BigButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <color> tint: Theme.accent;
+    callback clicked();
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 100px;
+    min-height: max(72px, inside.preferred-height);
+    border-radius: Theme.radius-l;
+    background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : Theme.surface;
+    opacity: root.enabled ? 1.0 : 0.48;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { ta.clicked(); }
+    animate background { duration: Theme.fast; }
+    inside := VerticalLayout {
+        alignment: center;
+        padding: 10px;
+        spacing: 6px;
+        HorizontalLayout {
+            alignment: center;
+            Image { source: root.icon; width: Theme.icon-l; height: Theme.icon-l; colorize: root.tint; }
+        }
+        Text { text: root.text; color: root.tint; font-size: Theme.font-m; font-weight: 600; horizontal-alignment: center; overflow: elide; }
+    }
+    ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+export component AppInfoPage inherits VerticalLayout {
+    in property <int> busy: -1;
+    in property <string> error;
+    in-out property <int> confirm;
+    callback back();
+    callback open(int);
+    callback remove(int);
+    callback move(int);
+    callback compat(int);
+    callback notifications(string);
+    callback go(int);
+    spacing: 18px;
+    alignment: start;
+    HorizontalLayout {
+        alignment: start;
+        IconButton { size: 36px; icon: Icons.back; accessible-role: button; accessible-label: @tr("Back"); clicked => { root.back(); } }
+    }
+    VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            alignment: center;
+            if AppUi.icon.width > 0: Image { source: AppUi.icon; width: 72px; height: 72px; image-fit: contain; }
+            if AppUi.icon.width == 0: Rectangle {
+                width: 72px;
+                height: 72px;
+                border-radius: 20px;
+                background: Theme.accent-soft;
+                Image { source: Icons.apps; width: 36px; height: 36px; colorize: Theme.accent; }
+            }
+        }
+        Text { text: AppUi.name; color: Theme.text; font-size: Theme.font-xl; font-weight: 700; horizontal-alignment: center; wrap: word-wrap; }
+        Text { text: AppUi.source; color: Theme.text-dim; font-size: Theme.font-m; horizontal-alignment: center; wrap: word-wrap; }
+    }
+    if root.confirm != AppUi.index: HorizontalLayout {
+        spacing: 8px;
+        BigButton { icon: Icons.external; text: @tr("Open"); clicked => { root.open(AppUi.index); } }
+        BigButton { icon: Icons.trash; text: @tr("Remove"); tint: Theme.danger; enabled: AppUi.removable && root.busy == -1; clicked => { root.confirm = AppUi.index; } }
+        BigButton { icon: Icons.close; text: @tr("Close"); enabled: AppUi.running; clicked => { AppUi.stop(); } }
+    }
+    if root.confirm == AppUi.index: HorizontalLayout {
+        spacing: 8px;
+        alignment: center;
+        Button { text: @tr("Remove"); kind: ButtonKind.danger; clicked => { root.confirm = -1; root.remove(AppUi.index); } }
+        Button { text: @tr("Cancel"); kind: ButtonKind.flat; clicked => { root.confirm = -1; } }
+    }
+    if root.error != "": Text { text: @tr("Could not remove {}", root.error); color: Theme.danger; font-size: Theme.font-s; wrap: word-wrap; }
+    PreferencesGroup {
+        Row {
+            icon: Icons.bell;
+            title: @tr("Notifications");
+            clickable: true;
+            show-chevron: true;
+            clicked => { root.notifications(AppUi.name); }
+        }
+        if AppUi.limited || AppUi.kind == 4: Row {
+            icon: Icons.shield;
+            title: @tr("App permissions");
+            subtitle: !AppUi.limited ? "" : AppUi.permissions != "" ? AppUi.permissions : @tr("No permissions granted");
+            clickable: AppUi.kind == 4;
+            show-chevron: AppUi.kind == 4;
+            clicked => { root.go(26); }
+        }
+        if AppUi.compat: Row {
+            icon: Icons.settings;
+            title: @tr("Compatibility");
+            clickable: true;
+            show-chevron: true;
+            clicked => { root.compat(AppUi.index); }
+        }
+        if AppUi.movable != 0: Row {
+            icon: AppUi.movable == 1 ? Icons.drive : Icons.info;
+            title: @tr("Move");
+            clickable: true;
+            show-chevron: true;
+            clicked => { root.move(AppUi.index); }
+        }
+        Row {
+            icon: Icons.drive;
+            title: @tr("Storage");
+            subtitle: AppUi.size != "" ? AppUi.size : AppUi.measuring ? @tr("Calculating…") : "";
+            clickable: true;
+            show-chevron: true;
+            divider: false;
+            clicked => { root.go(35); }
+        }
+    }
+    if AppUi.version != "": Text {
+        text: @tr("Version {}", AppUi.version);
+        color: Theme.text-dim;
+        font-size: Theme.font-s;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+}

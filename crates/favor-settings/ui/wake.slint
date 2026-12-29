@@ -6,6 +6,8 @@ export global WakeUi {
     in-out property <bool> on-tap;
     // Nothing, the screen off, sleep.
     in-out property <int> desktop-tap;
+    // The power button with louder: nothing, vibration, silence.
+    in-out property <int> hush;
     // What this device notices.
     in-out property <bool> can-lift;
     in property <bool> can-tap;
@@ -31,8 +33,8 @@ export component WakeGroup inherits VerticalLayout {
             toggled => { root.changed(); }
         }
         if WakeUi.has-touch: ComboRow {
-            title: @tr("Double tap on the desktop");
-            subtitle: @tr("With a finger on an empty place. The screen locks too.");
+            title: @tr("Double tap to turn off screen");
+            subtitle: @tr("Double tap an empty space on the home or lock screen to turn off the screen.");
             items: [@tr("Do nothing"), @tr("Turn off screen"), @tr("Sleep")];
             current <=> WakeUi.desktop-tap;
             popup-width: 220px;

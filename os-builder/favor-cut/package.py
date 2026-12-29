@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import sys
 
 ROOT, ARCH, VERSION, OUT = sys.argv[1].rstrip("/"), sys.argv[2], sys.argv[3], sys.argv[4]
@@ -95,7 +96,7 @@ def main():
         if elf:
             placed[to] = src
 
-    for f in ("favor-cut", "favor-cut-hardware", "favor-cut-parts", "kdenlive_render", "melt-7"):
+    for f in sorted(os.path.basename(p) for p in glob.glob(f"{OPT}/bin/favor-cut*")) + ["kdenlive_render", "melt-7"]:
         put(f"{OPT}/bin/{f}", f"bin/{f}")
     os.symlink("melt-7", f"{top}/bin/melt")
     for f in TOOLS:
@@ -150,6 +151,10 @@ def main():
     # The pictures of its buttons: the system has a theme of its own.
     shutil.copytree(f"{ROOT}/usr/share/icons/breeze-dark", f"{top}/share/icons/breeze-dark", symlinks=True)
     # The words of the window toolkit, for the languages the editor speaks.
+    # gettext translates nothing in the locale "C", and a system may have no other: one of ours for that case (main.cpp).
+    with tempfile.TemporaryDirectory() as t:
+        subprocess.run(["localedef", "--no-archive", "-i", "en_US", "-f", "UTF-8", f"{t}/en_US.UTF-8"], check=True)
+        shutil.copytree(f"{t}/en_US.UTF-8/LC_MESSAGES", f"{top}/lib/locale/en_US.UTF-8/LC_MESSAGES")
     langs = set(os.listdir(f"{OPT}/share/locale"))
     for f in glob.glob(f"{ROOT}/usr/share/locale/*/LC_MESSAGES/*6*.mo") + glob.glob(f"{ROOT}/usr/share/locale/*/LC_MESSAGES/kio*.mo"):
         lang = f.split("/")[-3]

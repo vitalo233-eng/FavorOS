@@ -78,6 +78,8 @@ export component TextArea inherits VerticalLayout {
         animate border-color { duration: Theme.fast; }
         TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
         input := TextInput {
+            selection-background-color: Theme.accent;
+            selection-foreground-color: Theme.text-on-accent;
             x: 12px;
             y: 10px;
             width: parent.width - 24px;

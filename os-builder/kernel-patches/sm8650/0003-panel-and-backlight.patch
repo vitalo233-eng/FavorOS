@@ -1,0 +1,681 @@
+The panel of the TB321FU (CSOT and BOE) and its backlight
+
+Source: https://github.com/enij90/armada-tb321fu (of https://github.com/armada-os/armada), moved to 7.3.8;
+drivers there first published by https://github.com/GUF296/linux.
+The driver of the panel is written for FavorOS from the tables of that port.
+
+---
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_plane.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_plane.c
+index 7b92082d3..8e6a05d04 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_plane.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_plane.c
+@@ -54,6 +54,15 @@
+ #define DPU_QSEED3_DEFAULT_PRELOAD_V 0x3
+ #define DPU_QSEED4_DEFAULT_PRELOAD_V 0x2
+ #define DPU_QSEED4_DEFAULT_PRELOAD_H 0x4
++/*
++ * With the true inline rotator in front of it, QSEED4 needs three more
++ * pixels of horizontal preload: with the default of 4 every rotated pipe
++ * repeats its first output pixel four times and then runs three source
++ * lines late, which on a panel split across two mixers drops three lines
++ * at the seam. Measured on SM8650 by writing back the mixer output (1:1 and
++ * upscaled): 4 -> 3 lines late, 5 -> 2, 6 -> 1, 7 -> exact, 8 -> 1 early.
++ */
++#define DPU_QSEED4_ROT90_PRELOAD_H 0x7
+ 
+ #define DEFAULT_REFRESH_RATE	60
+ 
+@@ -468,7 +477,10 @@ static void _dpu_plane_setup_scaler3(struct dpu_hw_sspp *pipe_hw,
+ 		}
+ 
+ 		if (pipe_hw->cap->sblk->scaler_blk.version >= 0x3000) {
+-			scale_cfg->preload_x[i] = DPU_QSEED4_DEFAULT_PRELOAD_H;
++			scale_cfg->preload_x[i] = inline_rotation &&
++				pipe_hw->mdss_ver->core_major_ver == 10 ?
++				DPU_QSEED4_ROT90_PRELOAD_H :
++				DPU_QSEED4_DEFAULT_PRELOAD_H;
+ 			scale_cfg->preload_y[i] = DPU_QSEED4_DEFAULT_PRELOAD_V;
+ 		} else {
+ 			scale_cfg->preload_x[i] = DPU_QSEED3_DEFAULT_PRELOAD_H;
+diff --git a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
+index 9d289dcd0..097da6f8f 100644
+--- a/drivers/gpu/drm/panel/Kconfig
++++ b/drivers/gpu/drm/panel/Kconfig
+@@ -654,6 +654,18 @@ config DRM_PANEL_NOVATEK_NT35950
+ 	  Sharp panels used in Sony Xperia Z5 Premium and XZ Premium
+ 	  mobile phones.
+ 
++config DRM_PANEL_LENOVO_TB321FU
++	tristate "Lenovo Legion Y700 Gen 3 (TB321FU) panels"
++	depends on OF
++	depends on DRM_MIPI_DSI
++	depends on BACKLIGHT_CLASS_DEVICE
++	select DRM_DISPLAY_DSC_HELPER
++	select DRM_DISPLAY_HELPER
++	help
++	  Say Y here if you want to enable support for the CSOT and BOE panels
++	  of the Lenovo Legion Y700 Gen 3 (TB321FU): 1600x2560 at up to 165 Hz
++	  on two C-PHY links, with DSC.
++
+ config DRM_PANEL_NOVATEK_NT36523
+ 	tristate "Novatek NT36523 panel driver"
+ 	depends on OF
+diff --git a/drivers/gpu/drm/panel/Makefile b/drivers/gpu/drm/panel/Makefile
+index 888f797d3..4478c34b1 100644
+--- a/drivers/gpu/drm/panel/Makefile
++++ b/drivers/gpu/drm/panel/Makefile
+@@ -63,6 +63,7 @@ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35510) += panel-novatek-nt35510.o
+ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35532) += panel-novatek-nt35532.o
+ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35560) += panel-novatek-nt35560.o
+ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35950) += panel-novatek-nt35950.o
++obj-$(CONFIG_DRM_PANEL_LENOVO_TB321FU) += panel-lenovo-tb321fu.o
+ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT36523) += panel-novatek-nt36523.o
+ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT36532) += panel-novatek-nt36532.o
+ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT36536) += panel-novatek-nt36536.o
+diff --git a/drivers/gpu/drm/panel/panel-lenovo-tb321fu.c b/drivers/gpu/drm/panel/panel-lenovo-tb321fu.c
+new file mode 100644
+index 000000000..8336f9bc2
+--- /dev/null
++++ b/drivers/gpu/drm/panel/panel-lenovo-tb321fu.c
+@@ -0,0 +1,508 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Panels of the Lenovo Legion Y700 Gen 3 (TB321FU, "kirby"): CSOT and BOE, both 1600x2560 with a
++ * Novatek NT36523 on two C-PHY links, DSC 1.1, up to 165 Hz.
++ *
++ * The start sequences and timings are those of Lenovo's Android, found by GUF296
++ * (https://github.com/GUF296/linux) and the Armada project (https://github.com/enij90/armada-tb321fu).
++ */
++
++#include <linux/backlight.h>
++#include <linux/delay.h>
++#include <linux/gpio/consumer.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_graph.h>
++#include <linux/regulator/consumer.h>
++
++#include <drm/display/drm_dsc.h>
++#include <drm/display/drm_dsc_helper.h>
++#include <drm/drm_connector.h>
++#include <drm/drm_crtc.h>
++#include <drm/drm_mipi_dsi.h>
++#include <drm/drm_modes.h>
++#include <drm/drm_of.h>
++#include <drm/drm_panel.h>
++
++struct tb321fu_cmd {
++	u8 len;
++	u8 data[19];
++};
++
++#define CMD(...) { sizeof((const u8[]){ __VA_ARGS__ }), { __VA_ARGS__ } }
++
++struct tb321fu_desc {
++	const struct tb321fu_cmd *init;
++	unsigned int num_init;
++	const struct drm_display_mode *modes;
++	unsigned int num_modes;
++};
++
++struct tb321fu_panel {
++	struct drm_panel panel;
++	struct mipi_dsi_device *dsi[2];
++	const struct tb321fu_desc *desc;
++	enum drm_panel_orientation orientation;
++	struct drm_connector *connector;
++	struct gpio_desc *reset_gpio;
++	struct regulator *vddio, *enp, *enn;
++	/* The DSI host fills the picture size and the rate control in. */
++	struct drm_dsc_config dsc;
++};
++
++static inline struct tb321fu_panel *to_tb321fu(struct drm_panel *panel)
++{
++	return container_of(panel, struct tb321fu_panel, panel);
++}
++
++/*
++ * B2 and B3 say when, within a picture, the chip looks for the pen. These are the values of Android
++ * for 120, 60 and 30 Hz; the fast modes have their own, see fast_pen.
++ */
++static const struct tb321fu_cmd csot_init[] = {
++	CMD(0xff, 0x10),
++	CMD(0xfb, 0x01),
++	CMD(0xf0, 0xaa),
++	CMD(0xf1, 0x55),
++	CMD(0xf2, 0x99),
++	CMD(0xff, 0x25),
++	CMD(0x0f, 0x20),
++	CMD(0xff, 0x27),
++	CMD(0xfb, 0x01),
++	CMD(0xd0, 0x01),
++	CMD(0xd1, 0x54),
++	CMD(0xde, 0x03),
++	CMD(0xdf, 0x02),
++	CMD(0xff, 0xd0),
++	CMD(0xfb, 0x01),
++	CMD(0x00, 0x30),
++	CMD(0x09, 0xee),
++	CMD(0x1c, 0x99),
++	CMD(0x1d, 0x09),
++	CMD(0xff, 0xf0),
++	CMD(0xfb, 0x01),
++	CMD(0x24, 0x02),
++	CMD(0xff, 0x25),
++	CMD(0xfb, 0x01),
++	CMD(0x17, 0xcf),
++	CMD(0x19, 0x1f),
++	CMD(0x1b, 0x5b),
++	CMD(0x1c, 0xf0),
++	CMD(0xf2, 0x00),
++	CMD(0xf3, 0x00),
++	CMD(0xff, 0x10),
++	CMD(0xfb, 0x01),
++	CMD(0x35, 0x00),
++	CMD(0x51, 0x07, 0xff),
++	CMD(0x53, 0x2c),
++	CMD(0x55, 0x00),
++	CMD(0x90, 0x03),
++	CMD(0x91, 0x89, 0x28, 0x00, 0x14, 0xc2, 0x00, 0x02, 0x91, 0x02,
++	    0x47, 0x00, 0x0b, 0x05, 0x0e, 0x03, 0x68),
++	CMD(0x92, 0x10, 0xe0),
++	CMD(0xb2, 0x91),
++	CMD(0xb3, 0x01),
++	CMD(0xbb, 0x13),
++	CMD(0x3b, 0x03, 0x04, 0x1e, 0x04, 0x04, 0x01),
++	CMD(0x11),
++};
++
++static const struct tb321fu_cmd boe_init[] = {
++	CMD(0xff, 0x10),
++	CMD(0xfb, 0x01),
++	CMD(0xf0, 0xaa),
++	CMD(0xf1, 0x55),
++	CMD(0xf2, 0x99),
++	CMD(0xff, 0x25),
++	CMD(0x0f, 0x20),
++	CMD(0xff, 0x27),
++	CMD(0xfb, 0x01),
++	CMD(0xd0, 0x01),
++	CMD(0xd1, 0x54),
++	CMD(0xde, 0x03),
++	CMD(0xdf, 0x02),
++	CMD(0xff, 0xd0),
++	CMD(0xfb, 0x01),
++	CMD(0x00, 0x30),
++	CMD(0x09, 0xee),
++	CMD(0x1c, 0x99),
++	CMD(0x1d, 0x09),
++	CMD(0xff, 0xf0),
++	CMD(0xfb, 0x01),
++	CMD(0x24, 0x02),
++	CMD(0xff, 0x25),
++	CMD(0xfb, 0x01),
++	CMD(0x17, 0xcf),
++	CMD(0x19, 0x1f),
++	CMD(0x1b, 0x5b),
++	CMD(0xff, 0x10),
++	CMD(0xfb, 0x01),
++	CMD(0x35, 0x00),
++	CMD(0x3b, 0x03, 0x04, 0x1e, 0x04, 0x04, 0x01),
++	CMD(0x51, 0x0f, 0xff),
++	CMD(0x53, 0x2c),
++	CMD(0x55, 0x00),
++	CMD(0x90, 0x03),
++	CMD(0x91, 0x89, 0x28, 0x00, 0x14, 0xc2, 0x00, 0x02, 0x91, 0x02,
++	    0x47, 0x00, 0x0b, 0x05, 0x0e, 0x03, 0x68),
++	CMD(0x92, 0x10, 0xe0),
++	CMD(0xb2, 0x91),
++	CMD(0xb3, 0x01),
++	CMD(0xbb, 0x13),
++	CMD(0x11),
++};
++
++/* Android's for 165 Hz; the pen is not seen in the fast modes. */
++static const struct tb321fu_cmd fast_pen[] = {
++	CMD(0xff, 0x10),
++	CMD(0xb2, 0x80),
++	CMD(0xb3, 0x20),
++};
++
++static const struct tb321fu_cmd display_on[] = {
++	CMD(0x29),
++	CMD(0xff, 0x10),
++	CMD(0xfb, 0x01),
++	CMD(0xf0, 0x55),
++	CMD(0xf1, 0xaa),
++	CMD(0xf2, 0x66),
++};
++
++/*
++ * As in Android there are two speeds of the link, and within each the rate falls by more blank
++ * lines. The pen is only seen at the slow one. The two panels part sync and back porch differently.
++ */
++#define TB321FU_SLOW	791388		/* 2314 * 2850 * 120 Hz */
++#define TB321FU_FAST	1088159		/* 2314 * 2850 * 165 Hz */
++
++#define TB321FU_MODE(khz, vfp, vsync, vbp)			\
++	{							\
++		.clock = (khz),					\
++		.hdisplay = 1600,				\
++		.hsync_start = 1600 + 566,			\
++		.hsync_end = 1600 + 566 + 40,			\
++		.htotal = 1600 + 566 + 40 + 108,		\
++		.vdisplay = 2560,				\
++		.vsync_start = 2560 + (vfp),			\
++		.vsync_end = 2560 + (vfp) + (vsync),		\
++		.vtotal = 2560 + (vfp) + (vsync) + (vbp),	\
++	}
++
++/* The first one is preferred. */
++#define TB321FU_MODES(vsync, vbp)						\
++	{									\
++		TB321FU_MODE(TB321FU_SLOW, 30, vsync, vbp),	/* 120 Hz */	\
++		TB321FU_MODE(TB321FU_FAST, 30, vsync, vbp),	/* 165 Hz */	\
++		TB321FU_MODE(TB321FU_FAST, 446, vsync, vbp),	/* 144 Hz */	\
++		TB321FU_MODE(TB321FU_FAST, 2405, vsync, vbp),	/* 90 Hz */	\
++		TB321FU_MODE(TB321FU_SLOW, 2880, vsync, vbp),	/* 60 Hz */	\
++	}
++
++static const struct drm_display_mode csot_modes[] = TB321FU_MODES(4, 256);
++static const struct drm_display_mode boe_modes[] = TB321FU_MODES(2, 258);
++
++static const struct tb321fu_desc csot_desc = {
++	.init = csot_init,
++	.num_init = ARRAY_SIZE(csot_init),
++	.modes = csot_modes,
++	.num_modes = ARRAY_SIZE(csot_modes),
++};
++
++static const struct tb321fu_desc boe_desc = {
++	.init = boe_init,
++	.num_init = ARRAY_SIZE(boe_init),
++	.modes = boe_modes,
++	.num_modes = ARRAY_SIZE(boe_modes),
++};
++
++static void tb321fu_write(struct mipi_dsi_multi_context *ctx, struct tb321fu_panel *p,
++			  const struct tb321fu_cmd *cmd, unsigned int num)
++{
++	unsigned int i, link;
++
++	for (i = 0; i < num; i++) {
++		for (link = 0; link < ARRAY_SIZE(p->dsi); link++) {
++			ctx->dsi = p->dsi[link];
++			mipi_dsi_dcs_write_buffer_multi(ctx, cmd[i].data, cmd[i].len);
++		}
++	}
++}
++
++static int tb321fu_power_on(struct tb321fu_panel *p)
++{
++	int ret;
++
++	ret = regulator_enable(p->vddio);
++	if (ret)
++		return ret;
++
++	ret = regulator_enable(p->enp);
++	if (ret)
++		goto off_vddio;
++	usleep_range(5000, 5100);
++
++	ret = regulator_enable(p->enn);
++	if (ret)
++		goto off_enp;
++	usleep_range(11000, 11100);
++
++	/* Android's: low 11 ms, high 1 ms, low 3 ms, high 10 ms */
++	gpiod_set_value_cansleep(p->reset_gpio, 1);
++	usleep_range(11000, 11100);
++	gpiod_set_value_cansleep(p->reset_gpio, 0);
++	usleep_range(1000, 1100);
++	gpiod_set_value_cansleep(p->reset_gpio, 1);
++	usleep_range(3000, 3100);
++	gpiod_set_value_cansleep(p->reset_gpio, 0);
++	usleep_range(10000, 10100);
++
++	return 0;
++
++off_enp:
++	regulator_disable(p->enp);
++off_vddio:
++	regulator_disable(p->vddio);
++	return ret;
++}
++
++static void tb321fu_power_off(struct tb321fu_panel *p)
++{
++	gpiod_set_value_cansleep(p->reset_gpio, 1);
++	regulator_disable(p->enn);
++	usleep_range(5000, 5100);
++	regulator_disable(p->enp);
++	usleep_range(5000, 5100);
++	regulator_disable(p->vddio);
++}
++
++/* Whether the mode being set is one of the fast link. */
++static bool tb321fu_fast(struct tb321fu_panel *p)
++{
++	struct drm_connector_state *conn = p->connector ? p->connector->state : NULL;
++
++	return conn && conn->crtc && conn->crtc->state &&
++	       conn->crtc->state->adjusted_mode.clock > (TB321FU_SLOW + TB321FU_FAST) / 2;
++}
++
++static int tb321fu_prepare(struct drm_panel *panel)
++{
++	struct tb321fu_panel *p = to_tb321fu(panel);
++	struct mipi_dsi_multi_context ctx = { };
++	struct drm_dsc_picture_parameter_set pps;
++	struct drm_dsc_config per_link;
++	unsigned int link;
++	int ret;
++
++	ret = tb321fu_power_on(p);
++	if (ret) {
++		dev_err(panel->dev, "failed to power the panel: %d\n", ret);
++		return ret;
++	}
++
++	tb321fu_write(&ctx, p, p->desc->init, p->desc->num_init);
++	mipi_dsi_msleep(&ctx, 105);
++
++	/* The host counts the whole picture; each half of the panel is told of its own 800 pixels. */
++	per_link = p->dsc;
++	per_link.pic_width = per_link.slice_width;
++	drm_dsc_pps_payload_pack(&pps, &per_link);
++	for (link = 0; link < ARRAY_SIZE(p->dsi); link++) {
++		ctx.dsi = p->dsi[link];
++		mipi_dsi_picture_parameter_set_multi(&ctx, &pps);
++	}
++	for (link = 0; link < ARRAY_SIZE(p->dsi); link++) {
++		ctx.dsi = p->dsi[link];
++		mipi_dsi_compression_mode_multi(&ctx, true);
++	}
++	mipi_dsi_msleep(&ctx, 28);
++
++	if (tb321fu_fast(p))
++		tb321fu_write(&ctx, p, fast_pen, ARRAY_SIZE(fast_pen));
++	tb321fu_write(&ctx, p, display_on, ARRAY_SIZE(display_on));
++
++	if (ctx.accum_err) {
++		dev_err(panel->dev, "failed to start the panel: %d\n", ctx.accum_err);
++		tb321fu_power_off(p);
++	}
++
++	return ctx.accum_err;
++}
++
++static int tb321fu_disable(struct drm_panel *panel)
++{
++	struct tb321fu_panel *p = to_tb321fu(panel);
++	unsigned int link;
++
++	/* An error on one link does not keep the other one on. */
++	for (link = 0; link < ARRAY_SIZE(p->dsi); link++) {
++		struct mipi_dsi_multi_context ctx = { .dsi = p->dsi[link] };
++
++		mipi_dsi_dcs_set_display_off_multi(&ctx);
++	}
++	for (link = 0; link < ARRAY_SIZE(p->dsi); link++) {
++		struct mipi_dsi_multi_context ctx = { .dsi = p->dsi[link] };
++
++		mipi_dsi_dcs_enter_sleep_mode_multi(&ctx);
++	}
++	msleep(70);
++
++	return 0;
++}
++
++static int tb321fu_unprepare(struct drm_panel *panel)
++{
++	tb321fu_power_off(to_tb321fu(panel));
++	return 0;
++}
++
++static int tb321fu_get_modes(struct drm_panel *panel, struct drm_connector *connector)
++{
++	struct tb321fu_panel *p = to_tb321fu(panel);
++	unsigned int i;
++
++	p->connector = connector;
++	for (i = 0; i < p->desc->num_modes; i++) {
++		struct drm_display_mode *mode;
++
++		mode = drm_mode_duplicate(connector->dev, &p->desc->modes[i]);
++		if (!mode)
++			return -ENOMEM;
++
++		mode->type = DRM_MODE_TYPE_DRIVER;
++		if (!i)
++			mode->type |= DRM_MODE_TYPE_PREFERRED;
++		drm_mode_set_name(mode);
++		drm_mode_probed_add(connector, mode);
++	}
++
++	connector->display_info.width_mm = 118;
++	connector->display_info.height_mm = 190;
++	connector->display_info.bpc = 8;
++
++	return p->desc->num_modes;
++}
++
++static enum drm_panel_orientation tb321fu_get_orientation(struct drm_panel *panel)
++{
++	return to_tb321fu(panel)->orientation;
++}
++
++static const struct drm_panel_funcs tb321fu_funcs = {
++	.disable = tb321fu_disable,
++	.prepare = tb321fu_prepare,
++	.unprepare = tb321fu_unprepare,
++	.get_modes = tb321fu_get_modes,
++	.get_orientation = tb321fu_get_orientation,
++};
++
++static int tb321fu_probe(struct mipi_dsi_device *dsi)
++{
++	const struct mipi_dsi_device_info info = { .type = "tb321fu-panel" };
++	struct device *dev = &dsi->dev;
++	struct mipi_dsi_host *host;
++	struct device_node *node;
++	struct tb321fu_panel *p;
++	unsigned int link;
++	int ret;
++
++	p = devm_drm_panel_alloc(dev, struct tb321fu_panel, panel, &tb321fu_funcs,
++				 DRM_MODE_CONNECTOR_DSI);
++	if (IS_ERR(p))
++		return PTR_ERR(p);
++
++	p->desc = of_device_get_match_data(dev);
++	if (!p->desc)
++		return -ENODEV;
++
++	p->vddio = devm_regulator_get(dev, "vddio");
++	if (IS_ERR(p->vddio))
++		return dev_err_probe(dev, PTR_ERR(p->vddio), "failed to get vddio\n");
++	p->enp = devm_regulator_get(dev, "enp");
++	if (IS_ERR(p->enp))
++		return dev_err_probe(dev, PTR_ERR(p->enp), "failed to get enp\n");
++	p->enn = devm_regulator_get(dev, "enn");
++	if (IS_ERR(p->enn))
++		return dev_err_probe(dev, PTR_ERR(p->enn), "failed to get enn\n");
++
++	p->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
++	if (IS_ERR(p->reset_gpio))
++		return dev_err_probe(dev, PTR_ERR(p->reset_gpio), "failed to get the reset gpio\n");
++
++	ret = drm_of_get_panel_orientation(dev->of_node, &p->orientation);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to get the orientation\n");
++
++	node = of_graph_get_remote_node(dev->of_node, 1, -1);
++	if (!node)
++		return dev_err_probe(dev, -ENODEV, "no second DSI link\n");
++	host = of_find_mipi_dsi_host_by_node(node);
++	of_node_put(node);
++	if (!host)
++		return dev_err_probe(dev, -EPROBE_DEFER, "the second DSI host is not there yet\n");
++
++	p->dsi[0] = dsi;
++	p->dsi[1] = devm_mipi_dsi_device_register_full(dev, host, &info);
++	if (IS_ERR(p->dsi[1]))
++		return dev_err_probe(dev, PTR_ERR(p->dsi[1]), "failed to register the second link\n");
++	mipi_dsi_set_drvdata(dsi, p);
++
++	p->dsc.dsc_version_major = 1;
++	p->dsc.dsc_version_minor = 1;
++	p->dsc.slice_height = 20;
++	p->dsc.slice_width = 800;
++	p->dsc.slice_count = 1;		/* on each link */
++	p->dsc.bits_per_component = 8;
++	p->dsc.bits_per_pixel = 8 << 4;
++	p->dsc.block_pred_enable = true;
++
++	p->panel.prepare_prev_first = true;
++	ret = drm_panel_of_backlight(&p->panel);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to get the backlight\n");
++
++	drm_panel_add(&p->panel);
++
++	for (link = 0; link < ARRAY_SIZE(p->dsi); link++) {
++		p->dsi[link]->lanes = 3;
++		p->dsi[link]->format = MIPI_DSI_FMT_RGB888;
++		p->dsi[link]->mode_flags = MIPI_DSI_MODE_VIDEO | MIPI_DSI_MODE_VIDEO_BURST |
++					   MIPI_DSI_MODE_NO_EOT_PACKET |
++					   MIPI_DSI_CLOCK_NON_CONTINUOUS | MIPI_DSI_MODE_LPM;
++		p->dsi[link]->dsc = &p->dsc;
++
++		ret = devm_mipi_dsi_attach(dev, p->dsi[link]);
++		if (ret < 0) {
++			drm_panel_remove(&p->panel);
++			return dev_err_probe(dev, ret, "failed to attach to link %u\n", link);
++		}
++	}
++
++	return 0;
++}
++
++static void tb321fu_remove(struct mipi_dsi_device *dsi)
++{
++	struct tb321fu_panel *p = mipi_dsi_get_drvdata(dsi);
++
++	drm_panel_remove(&p->panel);
++}
++
++static const struct of_device_id tb321fu_of_match[] = {
++	{ .compatible = "lenovo,tb321fu-panel-csot", .data = &csot_desc },
++	{ .compatible = "lenovo,tb321fu-panel-boe", .data = &boe_desc },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, tb321fu_of_match);
++
++static struct mipi_dsi_driver tb321fu_driver = {
++	.probe = tb321fu_probe,
++	.remove = tb321fu_remove,
++	.driver = {
++		.name = "panel-lenovo-tb321fu",
++		.of_match_table = tb321fu_of_match,
++	},
++};
++module_mipi_dsi_driver(tb321fu_driver);
++
++MODULE_DESCRIPTION("Panels of the Lenovo Legion Y700 Gen 3 (TB321FU)");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/video/backlight/ktz8866.c b/drivers/video/backlight/ktz8866.c
+index cdb50b11d..39c38fa65 100644
+--- a/drivers/video/backlight/ktz8866.c
++++ b/drivers/video/backlight/ktz8866.c
+@@ -48,6 +48,8 @@
+ /* definition */
+ #define BL_EN_BIT BIT(6)
+ #define BL_EN_SINKS GENMASK(5, 0)
++#define BLED_MAP_LINEAR BIT(3)
++#define PWM_EN BIT(0)
+ #define LCD_BIAS_EN 0x9F
+ #define PWM_HYST 0x5
+ 
+@@ -92,6 +94,9 @@ struct ktz8866 {
+ 	enum ktz8866_variant variant;
+ 	struct led_classdev led;
+ 	unsigned int bl_en;
++	/* Optional: level floor_level is driven at code floor_code (see probe). */
++	u32 floor_level;
++	u32 floor_code;
+ };
+ 
+ /* The datasheet register map has no 0x00, 0x06 or 0x07. */
+@@ -126,6 +131,24 @@ static int ktz8866_update_bits(struct ktz8866 *ktz, unsigned int reg,
+ 	return regmap_update_bits(ktz->regmap, reg, mask, val);
+ }
+ 
++/*
++ * Map a brightness level to the chip code. Without a floor this is the
++ * identity. With one, floor_level lands on floor_code, the levels below it
++ * scale down to it and the ones above stay linear up to the maximum, so a
++ * userspace minimum can reach the lowest current the panel still shows.
++ */
++static unsigned int ktz8866_code(struct ktz8866 *ktz, unsigned int level)
++{
++	unsigned int from = ktz->floor_level, to = ktz->floor_code;
++
++	if (!from || !level)
++		return level;
++	if (level <= from)
++		return max(1U, DIV_ROUND_CLOSEST(level * to, from));
++	return to + DIV_ROUND_CLOSEST((level - from) * (MAX_BRIGHTNESS - to),
++				      MAX_BRIGHTNESS - from);
++}
++
+ static void ktz8868_write_brightness(struct ktz8866 *ktz, unsigned int brightness)
+ {
+ 	ktz8866_write(ktz, BL_BRT_LSB, brightness & 0x7);
+@@ -178,6 +201,8 @@ static int ktz8866_set_brightness(struct ktz8866 *ktz, unsigned int brightness)
+ 		ktz->led_on = false;
+ 	}
+ 
++	brightness = ktz8866_code(ktz, brightness);
++
+ 	/* Set brightness */
+ 	ret = ktz8866_write(ktz, BL_BRT_LSB, brightness & 0x7);
+ 	if (ret)
+@@ -276,6 +301,17 @@ static int ktz8866_init_chip(struct ktz8866 *ktz, const struct device_node *np)
+ 	unsigned int val = 0;
+ 	int ret;
+ 
++	/*
++	 * Brightness is a linear scale set over I2C, but a boot loader may
++	 * leave exponential mapping and the PWM input on (that of the Lenovo
++	 * TB321FU writes 0xd3). Back to the power-on mapping.
++	 */
++	if (of_property_present(np, "lenovo,brightness-floor")) {
++		ret = ktz8866_update_bits(ktz, BL_CFG1, BLED_MAP_LINEAR | PWM_EN, BLED_MAP_LINEAR);
++		if (ret)
++			return ret;
++	}
++
+ 	if (!of_property_read_u32(np, "current-num-sinks", &val))
+ 		ret = ktz8866_update_bits(ktz, BL_EN, BL_EN_SINKS, BIT(val) - 1);
+ 	else
+@@ -632,6 +668,17 @@ static int ktz8866_probe(struct i2c_client *client)
+ 	if (led_node)
+ 		return ktz8868_register_led(ktz, led_node);
+ 
++	{
++		u32 floor[2];
++
++		if (!of_property_read_u32_array(client->dev.of_node, "lenovo,brightness-floor",
++						floor, 2) &&
++		    floor[0] < MAX_BRIGHTNESS && floor[1] >= 1 && floor[1] <= floor[0]) {
++			ktz->floor_level = floor[0];
++			ktz->floor_code = floor[1];
++		}
++	}
++
+ 	memset(&props, 0, sizeof(props));
+ 	props.type = BACKLIGHT_RAW;
+ 	props.max_brightness = MAX_BRIGHTNESS;

@@ -8,11 +8,17 @@ pub fn is_tb323fu() -> bool {
     has_compatible(&std::fs::read("/proc/device-tree/compatible").unwrap_or_default(), &["lenovo,tb323fu", "lenovo,baldur"])
 }
 
+/// A Legion Y700 with a pen display built upright and held lying: gen 5, gen 3 (TB321FU, board "kirby").
+pub fn is_legion_y700() -> bool {
+    is_tb323fu() || has_compatible(&std::fs::read("/proc/device-tree/compatible").unwrap_or_default(), &["lenovo,tb321fu"])
+}
+
 /// The highest refresh rate at which the pen of the built-in screen is seen. One chip drives the
 /// picture and looks for the pen, in the pause between two pictures. On the TB323FU the maker
-/// leaves a long pause at 120, 60 and 30 Hz only (330 lines; 50 at 90, 144 and 165 Hz).
+/// leaves a long pause at 120, 60 and 30 Hz only (330 lines; 50 at 90, 144 and 165 Hz). On the
+/// TB321FU the pen is seen at the slow speed of the link, that of 120 and 60 Hz.
 pub fn pen_max_hz() -> Option<u32> {
-    is_tb323fu().then_some(120)
+    is_legion_y700().then_some(120)
 }
 
 /// `pen_max_hz` when `output` is the built-in screen of a tablet.
@@ -41,6 +47,7 @@ pub fn soc_name(root: &Path) -> Option<&'static str> {
     [
         ("qcom,kaanapali", "Qualcomm Snapdragon 8 Elite Gen 5"),
         ("qcom,sm8750", "Qualcomm Snapdragon 8 Elite"),
+        ("qcom,sm8650", "Qualcomm Snapdragon 8 Gen 3"),
         ("qcom,sm8450", "Qualcomm Snapdragon 8 Gen 1"),
     ]
     .into_iter()

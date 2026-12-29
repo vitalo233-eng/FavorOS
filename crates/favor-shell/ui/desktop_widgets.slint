@@ -1,0 +1,283 @@
+// Widgets of the home screen, the frame that changes their size and the list they come from.
+// After Launcher3, DeskClock, Calendar and Music of Android 17, Copyright The Android Open Source
+// Project, Apache License 2.0.
+import { Theme, Icons } from "@favor";
+
+export struct DesktopWidget { kind: int, x: length, y: length, w: length, h: length, carried: bool }
+export struct WidgetLine { title: string, detail: string, value: string, percent: int }
+export struct WidgetCard { kind: int, x: length, y: length, w: length, h: length, words: length, size: string, shape: float, chosen: bool }
+
+// What the widgets say; desktop_widgets.rs keeps it up to date.
+export global DeskWidgets {
+    in property <string> time: "12:00";
+    in property <string> day;
+    in property <string> date;
+    // Parts of a whole turn.
+    in property <float> hour-hand;
+    in property <float> minute-hand;
+    in property <bool> song-there;
+    in property <string> song;
+    in property <string> artist;
+    in property <image> cover;
+    in property <bool> playing;
+    in property <bool> can-next;
+    in property <bool> can-previous;
+    in property <[WidgetLine]> events;
+    in property <string> events-empty;
+    in property <[WidgetLine]> batteries;
+    in property <string> batteries-empty;
+    in property <[WidgetLine]> notes;
+    in property <string> notes-empty;
+
+    pure public function name(kind: int) -> string {
+        kind == 0 ? @tr("Digital clock")
+        : kind == 1 ? @tr("Analog clock")
+        : kind == 2 ? @tr("Calendar")
+        : kind == 3 ? @tr("Music")
+        : kind == 4 ? @tr("Batteries")
+        : @tr("Notes")
+    }
+}
+
+component Hand inherits Path {
+    in property <float> turn;
+    in property <float> long;
+    viewbox-width: 1176;
+    viewbox-height: 1176;
+    stroke-line-cap: round;
+    // The two empty corners keep the line in its place: a path is fitted to what it holds.
+    MoveTo { x: 0; y: 0; }
+    MoveTo { x: 588 - 60 * sin(root.turn * 360deg); y: 588 + 60 * cos(root.turn * 360deg); }
+    LineTo { x: 588 + root.long * sin(root.turn * 360deg); y: 588 - root.long * cos(root.turn * 360deg); }
+}
+
+component Lines inherits Rectangle {
+    in property <string> head;
+    in property <string> under;
+    in property <[WidgetLine]> lines;
+    in property <string> empty;
+    border-radius: min(28px, self.height / 4);
+    clip: true;
+    background: Theme.dark ? #0E1626E0 : #FFFFFFE0;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 6px;
+        alignment: start;
+        Text { text: root.head; color: Theme.accent; font-size: Theme.font-l; font-weight: 600; overflow: elide; }
+        if root.under != "": Text { text: root.under; color: Theme.text-dim; font-size: Theme.font-s; overflow: elide; }
+        for l in root.lines: VerticalLayout {
+            spacing: 3px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: l.title; color: Theme.text; font-size: Theme.font-m; font-weight: 600; overflow: elide; }
+                Text { text: l.value; color: Theme.text-dim; font-size: Theme.font-s; vertical-alignment: center; }
+            }
+            if l.detail != "": Text { text: l.detail; color: Theme.text-dim; font-size: Theme.font-s; overflow: elide; }
+            if l.percent >= 0: Rectangle {
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.dark ? #FFFFFF26 : #0F172A1F;
+                Rectangle {
+                    x: 0px;
+                    width: parent.width * clamp(l.percent, 0, 100) / 100;
+                    height: parent.height;
+                    border-radius: 3px;
+                    background: l.percent <= 20 ? Theme.danger : Theme.accent;
+                }
+            }
+        }
+        if root.lines.length == 0: Text { text: root.empty; color: Theme.text-dim; font-size: Theme.font-m; wrap: word-wrap; }
+    }
+}
+
+component SongButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> can: true;
+    width: 44px;
+    height: 44px;
+    opacity: root.can ? 1 : 0.35;
+    Image { width: 24px; height: 24px; source: root.icon; colorize: Theme.text; }
+}
+
+component Song inherits Rectangle {
+    border-radius: min(28px, self.height / 3);
+    clip: true;
+    background: Theme.dark ? #0E1626E0 : #FFFFFFE0;
+    property <length> pic: min(root.height - 20px, 72px);
+    // A narrow one has only the middle button; song_button in desktop_widgets.rs knows it too.
+    property <bool> narrow: root.width < 270px;
+    property <length> buttons: !DeskWidgets.song-there ? 12px : root.narrow ? 56px : 144px;
+    Rectangle {
+        x: 12px;
+        width: root.pic;
+        height: root.pic;
+        border-radius: 12px;
+        clip: true;
+        background: Theme.accent.transparentize(0.75);
+        if DeskWidgets.cover.width > 0 && DeskWidgets.song-there: Image { width: 100%; height: 100%; source: DeskWidgets.cover; image-fit: cover; }
+        if !(DeskWidgets.cover.width > 0 && DeskWidgets.song-there): Image { width: 45%; height: 45%; source: Icons.music; colorize: Theme.accent; }
+    }
+    VerticalLayout {
+        x: root.pic + 24px;
+        width: max(1px, parent.width - self.x - root.buttons);
+        alignment: center;
+        spacing: 2px;
+        Text { text: DeskWidgets.song-there ? DeskWidgets.song : @tr("Nothing is playing"); color: Theme.text; font-size: Theme.font-m; font-weight: 600; overflow: elide; }
+        if DeskWidgets.song-there && DeskWidgets.artist != "": Text { text: DeskWidgets.artist; color: Theme.text-dim; font-size: Theme.font-s; overflow: elide; }
+    }
+    if DeskWidgets.song-there && !root.narrow: SongButton { x: parent.width - 144px; icon: Icons.track-previous; can: DeskWidgets.can-previous; }
+    if DeskWidgets.song-there: SongButton { x: parent.width - (root.narrow ? 56px : 100px); icon: DeskWidgets.playing ? Icons.pause : Icons.play; }
+    if DeskWidgets.song-there && !root.narrow: SongButton { x: parent.width - 56px; icon: Icons.track-next; can: DeskWidgets.can-next; }
+}
+
+export component WidgetView inherits Rectangle {
+    in property <int> kind;
+    in property <color> ink: white;
+    if root.kind == 0: Rectangle {
+        property <length> size: min(self.height * 0.56, self.width / (max(5, DeskWidgets.time.character-count) * 0.62));
+        VerticalLayout {
+            alignment: center;
+            Text { text: DeskWidgets.time; color: root.ink; font-size: size; font-weight: 300; horizontal-alignment: center; }
+            Text { text: DeskWidgets.day; color: root.ink; font-size: clamp(size * 0.24, 8px, 18px); font-weight: 600; horizontal-alignment: center; overflow: elide; }
+        }
+    }
+    if root.kind == 1: Rectangle {
+        property <length> dial: min(self.width, self.height);
+        Rectangle {
+            width: dial;
+            height: dial;
+            Rectangle {
+                width: parent.width * 0.866;
+                height: self.width;
+                border-radius: self.width / 2;
+                border-width: max(2px, dial * 0.022);
+                border-color: root.ink;
+            }
+            Hand { width: 100%; height: 100%; turn: DeskWidgets.hour-hand; long: 212; stroke: root.ink; stroke-width: max(3px, dial * 0.026); }
+            Hand { width: 100%; height: 100%; turn: DeskWidgets.minute-hand; long: 404; stroke: root.ink; stroke-width: max(2px, dial * 0.014); }
+        }
+    }
+    if root.kind == 2: Lines { width: 100%; height: 100%; head: DeskWidgets.date; lines: DeskWidgets.events; empty: DeskWidgets.events-empty; }
+    if root.kind == 3: Song { width: 100%; height: 100%; }
+    if root.kind == 4: Lines { width: 100%; height: 100%; head: @tr("Batteries"); lines: DeskWidgets.batteries; empty: DeskWidgets.batteries-empty; }
+    if root.kind == 5: Lines { width: 100%; height: 100%; head: @tr("Notes"); lines: DeskWidgets.notes; empty: DeskWidgets.notes-empty; }
+}
+
+component Dot inherits Rectangle {
+    in property <bool> shown;
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    border-width: 2px;
+    border-color: Theme.accent;
+    background: Theme.dark ? #1B2436 : #FFFFFF;
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: Theme.animations ? 120ms : 0ms; }
+}
+
+component SizeButton inherits Rectangle {
+    in property <bool> grows;
+    in property <bool> can;
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    border-width: 2px;
+    border-color: Theme.accent;
+    background: Theme.dark ? #1B2436 : #FFFFFF;
+    opacity: root.can ? 1 : 0;
+    animate opacity { duration: Theme.animations ? 180ms : 0ms; }
+    Image { width: 20px; height: 20px; source: root.grows ? Icons.plus : Icons.minus; colorize: Theme.accent; }
+}
+
+export component WidgetFrame inherits Rectangle {
+    // -1 left or top, 1 right or bottom: the edges a finger holds, and the one with the buttons.
+    in property <int> held-x;
+    in property <int> held-y;
+    in property <int> button-x;
+    in property <int> button-y;
+    in property <bool> grows;
+    in property <bool> shrinks;
+    property <bool> free: root.held-x == 0 && root.held-y == 0;
+    property <duration> snaps: Theme.animations && root.free ? 220ms : 0ms;
+    animate x, y, width, height { duration: root.snaps; easing: ease-out; }
+    border-radius: 28px;
+    border-width: 2px;
+    border-color: Theme.accent;
+    Dot { x: -8px; y: (parent.height - 16px) / 2; shown: root.button-x != -1 && (root.free || root.held-x == -1); }
+    Dot { x: parent.width - 8px; y: (parent.height - 16px) / 2; shown: root.button-x != 1 && (root.free || root.held-x == 1); }
+    Dot { y: -8px; x: (parent.width - 16px) / 2; shown: root.button-y != -1 && (root.free || root.held-y == -1); }
+    Dot { y: parent.height - 8px; x: (parent.width - 16px) / 2; shown: root.button-y != 1 && (root.free || root.held-y == 1); }
+    if root.button-x != 0 || root.button-y != 0: Rectangle {
+        width: 0px;
+        height: 0px;
+        x: root.width * (root.button-x + 1) / 2;
+        y: root.height * (root.button-y + 1) / 2;
+        SizeButton { x: 24px * root.button-x - 20px; y: 24px * root.button-y - 20px; grows: true; can: root.grows; }
+        SizeButton { x: -24px * root.button-x - 20px; y: -24px * root.button-y - 20px; can: root.shrinks; }
+    }
+}
+
+export component WidgetPicker inherits Rectangle {
+    in property <bool> shown;
+    in property <length> px;
+    in property <length> py;
+    in property <length> pw;
+    in property <length> ph;
+    in property <[WidgetCard]> cards;
+    background: #00000066;
+    opacity: root.shown ? 1 : 0;
+    visible: self.opacity > 0;
+    animate opacity { duration: Theme.animations ? 220ms : 0ms; easing: ease-out; }
+    Rectangle {
+        x: root.px;
+        y: root.py + (root.shown ? 0px : 90px);
+        animate y { duration: Theme.animations ? 260ms : 0ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
+        width: root.pw;
+        height: root.ph;
+        border-radius: 28px;
+        background: Theme.dark ? #131D33 : #F1F5F9;
+        VerticalLayout {
+            x: 16px;
+            y: 14px;
+            width: parent.width - 32px;
+            spacing: 4px;
+            alignment: start;
+            Text { text: @tr("Widgets"); color: Theme.text; font-size: Theme.font-xl; font-weight: 500; horizontal-alignment: center; overflow: elide; }
+            Text { text: @tr("Touch & hold to move a widget."); color: Theme.text-dim; font-size: Theme.font-s; horizontal-alignment: center; wrap: word-wrap; }
+        }
+        for c in root.cards: Rectangle {
+            x: c.x;
+            y: c.y;
+            width: c.w;
+            height: c.h;
+            border-radius: 20px;
+            background: Theme.dark ? #1E2A44 : #DCE5F2;
+            clip: true;
+            Rectangle {
+                property <length> most: max(1px, parent.height - c.words - 16px);
+                y: 8px + (self.most - self.height) / 2;
+                width: min(parent.width - 20px, self.most * c.shape);
+                height: min(self.most, self.width / max(0.1, c.shape));
+                // Bare hands and digits are seen on both grounds.
+                WidgetView { width: 100%; height: 100%; kind: c.kind; ink: Theme.text; }
+            }
+            if !c.chosen: VerticalLayout {
+                y: parent.height - c.words;
+                height: c.words;
+                alignment: center;
+                padding-left: 8px;
+                padding-right: 8px;
+                Text { text: DeskWidgets.name(c.kind); color: Theme.text; font-size: Theme.font-m; font-weight: 500; horizontal-alignment: center; overflow: elide; }
+                Text { text: c.size; color: Theme.text-dim; font-size: Theme.font-s; horizontal-alignment: center; }
+            }
+            if c.chosen: Rectangle {
+                y: parent.height - c.words + 4px;
+                width: min(parent.width - 16px, add.preferred-width + 48px);
+                height: c.words - 12px;
+                border-radius: self.height / 2;
+                background: Theme.accent;
+                add := Text { text: @tr("Add"); color: Theme.text-on-accent; font-size: Theme.font-m; font-weight: 600; }
+            }
+        }
+    }
+}

@@ -129,6 +129,45 @@ msgstr "Празно: град ваше временске зоне. Место 
 msgid "Temperature"
 msgstr "Температура"
 
+msgid "Back"
+msgstr "Назад"
+
+msgid "Open"
+msgstr "Отвори"
+
+msgid "Remove"
+msgstr "Уклони"
+
+msgid "Close"
+msgstr "Затвори"
+
+msgid "Cancel"
+msgstr "Откажи"
+
+msgid "Could not remove {}"
+msgstr "Није могуће уклонити {}"
+
+msgid "App permissions"
+msgstr "Дозволе"
+
+msgid "No permissions granted"
+msgstr "Ниједна дозвола није одобрена"
+
+msgid "Compatibility"
+msgstr "Компатибилност"
+
+msgid "Move"
+msgstr "Премести"
+
+msgid "Storage"
+msgstr "Складиште"
+
+msgid "Calculating…"
+msgstr "Израчунавање…"
+
+msgid "Version {}"
+msgstr "Верзија {}"
+
 msgid "Goes in now"
 msgstr "Пуни се сада"
 
@@ -194,9 +233,6 @@ msgstr "Посматрам две секунде…"
 
 msgid "The computer is resting"
 msgstr "Рачунар мирује"
-
-msgid "Back"
-msgstr "Назад"
 
 msgid "Live captions"
 msgstr "Титлови уживо"
@@ -335,9 +371,6 @@ msgstr "Повежите најмање 4 тачке"
 
 msgid "From 4 to 16 digits"
 msgstr "Од 4 до 16 цифара"
-
-msgid "Cancel"
-msgstr "Откажи"
 
 msgid "Next"
 msgstr "Даље"
@@ -545,6 +578,15 @@ msgstr "Шта докови других монитора приказују п�
 
 msgid "Drag to change the order, turn off what you do not need"
 msgstr "Превуците да промените редослед, искључите непотребно"
+
+msgid "Programs in the player"
+msgstr "Програми у плејеру"
+
+msgid "Turn off those whose music and video the player should not show"
+msgstr "Искључите оне чију музику и видео плејер не треба да приказује"
+
+msgid "Programs appear here once they have played something"
+msgstr "Програми се појављују овде када нешто пусте"
 
 msgid "Face"
 msgstr "Лице"
@@ -1011,15 +1053,6 @@ msgstr "Привремене датотеке"
 msgid "Free"
 msgstr "Слободно"
 
-msgid "Close"
-msgstr "Затвори"
-
-msgid "Move"
-msgstr "Премести"
-
-msgid "Storage"
-msgstr "Складиште"
-
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Шта заузима простор, шта може да се уклони и где се чувају нове ствари"
 
@@ -1040,9 +1073,6 @@ msgstr "Шта може да се уклони"
 
 msgid "Nothing is removed until you look through the list and agree."
 msgstr "Ништа се не уклања док не прегледате списак и не сложите се."
-
-msgid "Calculating…"
-msgstr "Израчунавање…"
 
 msgid "Nothing here yet"
 msgstr "Овде још нема ничега"
@@ -1155,6 +1185,36 @@ msgstr "Ознаке и историја"
 msgid "Write a tag, look at what was read"
 msgstr "Уписивање ознаке, преглед прочитаног"
 
+msgid "Notification history"
+msgstr "Историја обавештења"
+
+msgid "Show recent and snoozed notifications"
+msgstr "Погледајте недавна и одложена обавештења"
+
+msgid "Use notification history"
+msgstr "Користи историју обавештења"
+
+msgid "No recent notifications"
+msgstr "Нема недавних обавештења"
+
+msgid "Notification history turned off"
+msgstr "Историја обавештења је искључена"
+
+msgid "Your recent and snoozed notifications will appear here"
+msgstr "Овде се приказују недавна и одложена обавештења"
+
+msgid "Turn on notification history to see recent notifications and snoozed notifications"
+msgstr "Укључите историју обавештења да бисте видели недавна и одложена обавештења"
+
+msgid "Snoozed"
+msgstr "Одложено"
+
+msgid "Recently dismissed"
+msgstr "Недавно одбачено"
+
+msgid "Last 24 hours"
+msgstr "Последњих 24 с"
+
 msgid "Privacy"
 msgstr "Приватност"
 
@@ -1196,9 +1256,6 @@ msgstr "Лозинке"
 
 msgid "Passwords, one-time codes, keys and notes under one master password"
 msgstr "Лозинке, једнократни кодови, кључеви и белешке под једном главном лозинком"
-
-msgid "Open"
-msgstr "Отвори"
 
 msgid "Time Capsule"
 msgstr "Временска капсула"
@@ -2154,15 +2211,6 @@ msgstr "Овде се уклањају апликације са Flathub-а, Lin
 msgid "Search apps"
 msgstr "Претражи апликације"
 
-msgid "Could not remove {}"
-msgstr "Није могуће уклонити {}"
-
-msgid "Remove"
-msgstr "Уклони"
-
-msgid "Compatibility"
-msgstr "Компатибилност"
-
 msgid "Default apps"
 msgstr "Подразумеване апликације"
 
@@ -2424,6 +2472,9 @@ msgstr "Само програм и број"
 msgid "Everything with its text"
 msgstr "Све заједно са текстом"
 
+msgid "Allow notification snoozing"
+msgstr "Омогући одлагање обавештења"
+
 msgid "App notifications"
 msgstr "Обавештења апликација"
 
@@ -2546,6 +2597,24 @@ msgstr "Прикажи тастатуру када се додирне поље 
 
 msgid "Comes up under the finger and leaves by itself; the window rises so that the text stays in sight"
 msgstr "Појављује се под прстом и сама нестаје; прозор се подиже да текст остане на видику"
+
+msgid "Show correction suggestions"
+msgstr "Прикажи предлоге за исправку"
+
+msgid "Display suggested words while typing"
+msgstr "Приказивање предложених речи током уноса текста"
+
+msgid "Auto-correction"
+msgstr "Аутом. исправљање"
+
+msgid "Spacebar and punctuation automatically correct mistyped words"
+msgstr "Размак и интерпункција аутоматски исправљају грешке у куцању"
+
+msgid "Enable gesture typing"
+msgstr "Омогући унос покретом"
+
+msgid "Input a word by sliding through the letters"
+msgstr "Унесите реч превлачењем прста преко од слова до слова на екрану"
 
 msgid "Screen reader"
 msgstr "Читач екрана"
@@ -2955,11 +3024,74 @@ msgstr "Линија уз доњу ивицу"
 msgid "Shows where gestures begin"
 msgstr "Показује одакле почињу покрети"
 
+msgid "One-handed mode"
+msgstr "Режим једном руком"
+
+msgid "Swipe down near the bottom edge of the screen"
+msgstr "Превуците надоле у дну екрана"
+
+msgid "Swipe down to"
+msgstr "Превуците надоле за"
+
+msgid "The top of the screen will move into reach of your thumb."
+msgstr "Врх екрана ће се померити надохват палца."
+
+msgid "Notifications and settings will appear."
+msgstr "Приказаће се обавештења и подешавања."
+
+msgid "Pull screen into reach"
+msgstr "Повлачење екрана надохват палца"
+
+msgid "App pinning"
+msgstr "Качење апликација"
+
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Стално ће се приказивати док је не откачите. Превуците нагоре и задржите да бисте је откачили."
+
+msgid "Lock device when unpinning"
+msgstr "Закључај уређај при откачињању"
+
+msgid "Quickly open camera"
+msgstr "Брзо отварајте камеру"
+
+msgid "To quickly open camera, press the power button twice. Works from any screen."
+msgstr "Да бисте брзо отворили камеру, двапут притисните дугме за укључивање. Ово функционише на сваком екрану."
+
+msgid "Prevent ringing"
+msgstr "Спречи звоњење"
+
+msgid "Press Power & Volume Up together to"
+msgstr "Дугме за укључивање и појачавање звука истовремено:"
+
+msgid "Vibrate"
+msgstr "Вибрирај"
+
+msgid "Silent"
+msgstr "Искључи звук"
+
 msgid "Gestures"
 msgstr "Покрети"
 
 msgid "Shows them one after another to try them out"
 msgstr "Приказује их једну за другом да бисте их испробали"
+
+msgid "Left shortcut"
+msgstr "Лева пречица"
+
+msgid "Flashlight"
+msgstr "Батеријска лампа"
+
+msgid "Video camera"
+msgstr "Видео камера"
+
+msgid "Right shortcut"
+msgstr "Десна пречица"
+
+msgid "Show media on lock screen"
+msgstr "Приказуј медијски садржај на закључаном екрану"
+
+msgid "To quickly resume playback, media player stays open on lock screen"
+msgstr "Да бисте брзо наставили репродукцију, медија плејер остаје отворен на закључаном екрану"
 
 msgid "Desktop"
 msgstr "Радна површина"
@@ -3834,9 +3966,6 @@ msgstr "FavorOS {} се три пута заредом није покренуо
 msgid "Roll back"
 msgstr "Врати верзију"
 
-msgid "Version {}"
-msgstr "Верзија {}"
-
 msgid "About"
 msgstr "О систему"
 
@@ -4572,6 +4701,12 @@ msgstr "Подразумевано се прослеђује програмим�
 msgid "Upper pen button preset"
 msgstr "Предложак горњег дугмета писаљке"
 
+msgid "Pen with a Bluetooth button"
+msgstr "Оловка са Bluetooth дугметом"
+
+msgid "Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music"
+msgstr "Прво упарите оловку. Један притисак је доње дугме, два су горње. Даље од екрана управља слајдовима, камером и музиком"
+
 msgid "Programs without pen support"
 msgstr "Програми без подршке за писаљку"
 
@@ -4761,6 +4896,39 @@ msgstr "Повезан је iPhone или iPad. Он нема такав реж�
 msgid "No Webcam in the list? That phone cannot do it: some makers leave it out. The microphone of the phone is not used. Without a cable this does not work yet."
 msgstr "Нема „Веб-камере“ на листи? Тај телефон то не може: неки произвођачи то изостављају. Микрофон телефона се не користи. Без кабла ово још не ради."
 
+msgid "Extra dim"
+msgstr "Додатно затамњено"
+
+msgid "Dim screen beyond the minimum brightness"
+msgstr "Затамните екран више од минималне осветљености"
+
+msgid "Intensity"
+msgstr "Интензитет"
+
+msgid "Colour inversion"
+msgstr "Инверзија боја"
+
+msgid "Color inversion turns light screens dark. It also turns dark screens light."
+msgstr "Инверзија боја мења светле екране у тамне. Такође претвара тамне екране у светле."
+
+msgid "Colour correction"
+msgstr "Корекција боја"
+
+msgid "Red-green, green weak"
+msgstr "Црвено-зелено, делимично слепило за зелену"
+
+msgid "Red-green, red weak"
+msgstr "Црвено-зелено, делимично слепило за црвену"
+
+msgid "Blue-yellow"
+msgstr "Плаво-жуто"
+
+msgid "Grayscale"
+msgstr "Сивило"
+
+msgid "Mode"
+msgstr "Режим"
+
 msgid "Taps and picking up"
 msgstr "Додири и узимање у руку"
 
@@ -4773,11 +4941,11 @@ msgstr "Ради и у режиму спавања"
 msgid "Double tap to wake"
 msgstr "Укључи екран двоструким додиром"
 
-msgid "Double tap on the desktop"
-msgstr "Двоструки додир радне површине"
+msgid "Double tap to turn off screen"
+msgstr "Двапут додирните да бисте искључили екран"
 
-msgid "With a finger on an empty place. The screen locks too."
-msgstr "Прстом на празно место. Екран се такође закључава."
+msgid "Double tap an empty space on the home or lock screen to turn off the screen."
+msgstr "Двапут додирните празан простор на почетном или закључаном екрану да бисте искључили екран."
 
 msgid "Widgets"
 msgstr "Виџети"

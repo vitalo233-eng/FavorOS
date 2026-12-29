@@ -194,7 +194,7 @@ impl InputBackend for MockInputBackend {
 }
 
 struct Harness {
-    _evloop: EventLoop<'static, FavorState<HeadlessBackend>>,
+    evloop: EventLoop<'static, FavorState<HeadlessBackend>>,
     state: FavorState<HeadlessBackend>,
     output: Output,
     renderer: PixmanRenderer,
@@ -284,7 +284,7 @@ impl Harness {
 
         let renderer = PixmanRenderer::new().expect("pixman");
         let mut h = Self {
-            _evloop: evloop,
+            evloop,
             state,
             output,
             renderer,
@@ -316,7 +316,7 @@ impl Harness {
 
     /// Runs the capture pipeline for pending screenshot targets on `OUTPUT_NAME` and completes
     /// them (flash, clipboard copy, notification banner).
-    fn execute_pending_screenshots(&mut self) -> Vec<(PathBuf, Result<(), String>)> {
+    fn execute_pending_screenshots(&mut self) -> Vec<favor_comp::screenshot::CaptureResult> {
         self.state.prepare_shell_render(&self.output, &mut self.renderer);
         let targets = self.state.screenshots.targets_for_output(OUTPUT_NAME);
         if targets.is_empty() {
@@ -352,6 +352,15 @@ impl Harness {
             &targets,
         );
         self.state.complete_screenshot_output(OUTPUT_NAME, &results);
+        assert!(!self.state.screenshots.has_pending_for_output(OUTPUT_NAME), "it is not taken a second time");
+        // The file is written meanwhile; the desktop hears of it.
+        for _ in 0..500 {
+            if !self.state.screenshots.has_any_pending() {
+                break;
+            }
+            self.evloop.dispatch(Some(Duration::from_millis(10)), &mut self.state).expect("dispatch");
+        }
+        assert!(!self.state.screenshots.has_any_pending());
         results
     }
 
@@ -780,4 +789,88 @@ fn screen_recording_end_to_end_produces_valid_h264_mp4_and_notification() {
     assert_eq!(note.summary, "Запись экрана сохранена");
     let action_keys: Vec<&str> = note.actions.iter().map(|(k, _)| k.as_str()).collect();
     assert_eq!(action_keys, vec!["open", "folder"]);
+}
+
+/// Touch mode: the tile opens the bar, "Start" counts three seconds, the recording goes with what
+/// was chosen, the chip opens the bar again and "Stop" ends it.
+#[test]
+fn under_a_finger_a_recording_is_chosen_counted_down_and_ended() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = Harness::new("record-panel", 412, 916, 1.0, false);
+    h.state.wm.settings.desktop.tablet_mode = true;
+    h.state.on_shell_settings_changed();
+    let frames = |h: &mut Harness, ms: u64| {
+        let until = Instant::now() + Duration::from_millis(ms);
+        while Instant::now() < until {
+            h.evloop.dispatch(Some(Duration::from_millis(5)), &mut h.state).expect("dispatch");
+            h.render_frame();
+        }
+    };
+    let press = |h: &mut Harness, x: f64, y: f64| {
+        h.drag_left(x, y, x, y);
+        frames(h, 60);
+    };
+    frames(&mut h, 60);
+    h.state.record_tile_pressed();
+    frames(&mut h, 60);
+    assert!(h.state.builtin_shell.is_record_panel_open() && !h.state.recording.is_active());
+    // Beside the bar: away with it.
+    press(&mut h, 200.0, 800.0);
+    assert!(!h.state.builtin_shell.is_record_panel_open());
+
+    h.state.record_tile_pressed();
+    frames(&mut h, 60);
+    // "Show touches", the third switch.
+    press(&mut h, 200.0, 42.0 + 68.0 + 12.0 + 80.0 + 128.0 + 32.0);
+    press(&mut h, 240.0, 74.0);
+    assert!(!h.state.builtin_shell.is_record_panel_open() && !h.state.recording.is_active());
+    // The tile takes it back while it is counted down.
+    h.state.record_tile_pressed();
+    frames(&mut h, 3200);
+    assert!(!h.state.recording.is_active() && !h.state.builtin_shell.is_record_panel_open());
+
+    h.state.record_tile_pressed();
+    frames(&mut h, 60);
+    press(&mut h, 200.0, 42.0 + 68.0 + 12.0 + 80.0 + 128.0 + 32.0);
+    press(&mut h, 240.0, 74.0);
+    frames(&mut h, 2400);
+    assert!(!h.state.recording.is_active());
+    frames(&mut h, 800);
+    assert!(h.state.recording.is_active(), "it did not begin");
+    assert!(h.state.wm.spots.wanted, "no touches");
+
+    // The chip leads back to the bar, now with "Stop".
+    h.state.record_chip_pressed();
+    frames(&mut h, 60);
+    assert!(h.state.builtin_shell.is_record_panel_open() && h.state.recording.is_active());
+    press(&mut h, 270.0, 74.0);
+    assert!(!h.state.recording.is_active() && !h.state.wm.spots.wanted && !h.state.builtin_shell.is_record_panel_open());
+}
+
+/// With a mouse a click on the tile records at once; the right button asks what to record first.
+#[test]
+fn with_a_mouse_the_right_button_asks_what_to_record() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = Harness::new("record-mouse", 1280, 800, 1.0, false);
+    let frames = |h: &mut Harness, ms: u64| {
+        let until = Instant::now() + Duration::from_millis(ms);
+        while Instant::now() < until {
+            h.evloop.dispatch(Some(Duration::from_millis(5)), &mut h.state).expect("dispatch");
+            h.render_frame();
+        }
+    };
+    frames(&mut h, 60);
+    h.state.record_tile_held();
+    frames(&mut h, 60);
+    assert!(h.state.builtin_shell.is_record_panel_open() && !h.state.recording.is_active());
+    // Beside it: away with it.
+    h.drag_left(100.0, 700.0, 100.0, 700.0);
+    frames(&mut h, 60);
+    assert!(!h.state.builtin_shell.is_record_panel_open() && !h.state.recording.is_active());
+    h.state.record_tile_pressed();
+    frames(&mut h, 60);
+    assert!(h.state.recording.is_active() && !h.state.builtin_shell.is_record_panel_open());
+    h.state.record_tile_pressed();
+    frames(&mut h, 60);
+    assert!(!h.state.recording.is_active());
 }

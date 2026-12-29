@@ -2,6 +2,9 @@
 //! installed `.desktop` applications (`apps::search`), window-card drag-to-workspace,
 //! and embedded GPU/software Slint layer (`OverviewLayer`).
 
+use crate::split_select::{Look, Place, Staged};
+use crate::ui::StagedCard;
+use crate::card_row::{CardMotions, Release};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -45,6 +48,9 @@ const DRAG_THRESHOLD_PX: f32 = 6.0;
 // Applications grid geometry (mirrors `ui/overview.slint`).
 const GRID_TOP: f32 = 120.0;
 /// Upper edge of the sheet of tablet mode, and of the programs on it.
+/// `fastscroll_thumb_height`, and how far from the edge a finger reaches it.
+const FAST_THUMB: f32 = 52.0;
+const FAST_TOUCH: f32 = 32.0;
 const SHEET_TOP: f32 = 46.0;
 const SHEET_HEAD: f32 = 92.0;
 /// Room above the first row of the sheet and below the last one.
@@ -204,6 +210,8 @@ pub fn arrange(sizes: &[(f32, f32)], area: Rect, gap: f32) -> Vec<Rect> {
 /// Share of its own size a window has in the row of tablet mode.
 pub const ROW_SCALE: f32 = 0.64;
 const ROW_GAP: f32 = 30.0;
+/// From the edge of the screen to the button at the end of the row.
+const CLEAR_EDGE: f32 = 24.0;
 
 /// The windows of tablet mode in a row, as pages of a book: the first in the middle of the
 /// screen, each next one to the left of it. All keep the same scale, so a window is as large
@@ -219,35 +227,35 @@ pub struct CardRow {
 
 /// `strip`: the desktops are shown above the row.
 pub fn arrange_row(sizes: &[(f32, f32)], output: (f32, f32), strip: bool) -> CardRow {
+    arrange_row_beside(sizes, output, strip, None)
+}
+
+/// `beside`: a program waits at the edge for its partner, the row keeps off it.
+fn arrange_row_beside(sizes: &[(f32, f32)], output: (f32, f32), strip: bool, beside: Option<Place>) -> CardRow {
     let (w, h) = output;
     // The name above the card; below it the button and the dock. They grow with the sizes chosen
     // in Settings.
     let elements = crate::elements();
     let words = elements * (1.0 + (crate::text() - 1.0).max(0.0) * 0.6);
     let top = if strip { 192.0 } else { 30.0 } + 64.0 * words;
-    let top = top.min(h * 0.4);
+    let top = top.max(beside.filter(|p| p.upright).map_or(0.0, |p| p.seen + 64.0 * words)).min(h * 0.4);
+    let side = beside.filter(|p| !p.upright).map_or(0.0, |p| if p.first { p.seen } else { -p.seen });
     let bottom = (h - 64.0 - 64.0 * elements - 44.0 * words).max(top + 80.0);
     let tallest = sizes.iter().map(|s| s.1).fold(1.0, f32::max);
     let widest = sizes.iter().map(|s| s.0).fold(1.0, f32::max);
-    let k = ROW_SCALE.min((bottom - top) / tallest).min(0.78 * w / widest);
+    let k = ROW_SCALE.min((bottom - top) / tallest).min(0.78 * (w - side.abs()) / widest);
     let middle = (top + bottom) / 2.0;
     let mut row = CardRow { bottom: middle + tallest * k / 2.0, ..Default::default() };
-    let mut center = w / 2.0;
+    let mut center = (w + side) / 2.0;
     for (i, &(cw, ch)) in sizes.iter().enumerate() {
         let (cw, ch) = ((cw * k).max(1.0), (ch * k).max(1.0));
         if let Some(prev) = i.checked_sub(1) {
             center -= sizes[prev].0 * k / 2.0 + ROW_GAP + cw / 2.0;
         }
         row.rects.push(Rect::new(center - cw / 2.0, middle - ch / 2.0, cw, ch));
-        row.stops.push(w / 2.0 - center);
+        row.stops.push((w + side) / 2.0 - center);
     }
     row
-}
-
-/// A card fades as it leaves its place upwards.
-fn swipe_alpha(base: Rect, y: f32) -> f32 {
-    let gone = ((base.y - y) / (0.9 * base.h).max(160.0)).clamp(0.0, 1.0);
-    1.0 - gone * gone
 }
 
 /// Computes the free logical rectangle reserved for arranged window cards in Overview,
@@ -364,10 +372,16 @@ pub struct OverviewDragVisual {
 }
 
 /// Actions emitted by user interactions with the Overview layer.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum OverviewAction {
+    /// The program that waits for its partner goes back into the row.
+    CancelSplit,
     ActivateWindow(u64),
     CloseWindow(u64),
+    /// Tablet mode: a screenshot of the program in the middle, whose card is at `card`.
+    ShotWindow { window_id: u64, card: Rect },
+    /// Tablet mode: the chip above a card was touched, or the card was held; the menu goes to `(x, y)`.
+    CardMenu { window_id: u64, x: i32, y: i32 },
     SwitchWorkspace(u32),
     AddWorkspace,
     MoveWindowToWorkspace { window_id: u64, workspace: u32 },
@@ -378,6 +392,8 @@ pub enum OverviewAction {
         id: String,
         exec: Vec<String>,
         terminal: bool,
+        /// Its icon as it is seen (output-local), when it has one.
+        from: Option<RectF>,
     },
     ModeChanged(i32),
     Dismiss,
@@ -401,6 +417,8 @@ pub enum AppMenuEffect {
     TogglePin(String),
     AddToDesktop(String),
     ShowInStore(String),
+    /// Its page in Settings.
+    Info(String),
     /// Settings → Apps with this app's removal to confirm.
     Uninstall(String),
 }
@@ -408,8 +426,13 @@ pub enum AppMenuEffect {
 /// Apps the user installed (Flatpak, distro boxes, Windows programs) — they can be removed;
 /// FavorOS's own and the system's cannot.
 fn removable_app(app: &crate::apps::App) -> bool {
-    app.id.starts_with("favorbox-")
-        || app.exec.iter().any(|e| {
+    removable(&app.id, &app.exec)
+}
+
+/// A program the person installed can be taken off again; those of the system stay.
+pub fn removable(id: &str, exec: &[String]) -> bool {
+    id.starts_with("favorbox-")
+        || exec.iter().any(|e| {
             let base = e.rsplit('/').next().unwrap_or(e);
             matches!(base, "flatpak" | "favor-box" | "favor-win" | "wine" | "wine64")
         })
@@ -510,16 +533,18 @@ impl SwipeSpeed {
 /// A card thrown off the screen; its window is asked to close once the card is gone.
 #[derive(Debug, Clone, Copy)]
 struct LeavingCard {
-    /// px per second, upwards.
-    speed: f32,
     /// It starts this much later (seconds): a wave when all of them leave.
     wait: f32,
     asked: Option<std::time::Instant>,
 }
 
+/// How far up a card is out of sight, also when the row is at its smallest.
+fn way_out(place: Rect) -> f32 {
+    (place.y + place.h) / 0.975 + 40.0
+}
+
 /// A window that is still there after this long has a question of its own: its card returns.
 const LEAVING_PATIENCE: std::time::Duration = std::time::Duration::from_millis(900);
-const SWIPE_FLING: f32 = 0.5;
 /// A press this long lifts the card for the desktops instead of swiping it.
 const CARD_LIFT: std::time::Duration = std::time::Duration::from_millis(350);
 
@@ -636,6 +661,7 @@ pub fn app_tile_style(
 
 #[derive(Debug, Clone)]
 enum SlintCallbackEvent {
+    SplitCancelled,
     Search(String),
     ActivateWindow(i32),
     CloseWindow(i32),
@@ -649,6 +675,7 @@ enum SlintCallbackEvent {
     OpenFile(i32),
     PowerMenu,
     CloseAll,
+    ShotCard,
 }
 
 /// Embedded Slint `OverviewWindowLayer` supporting GPU (FemtoVG) and software rendering.
@@ -682,6 +709,15 @@ pub struct OverviewLayer {
     /// Tablet mode: cards are swiped away.
     swipe_cards: bool,
     leaving: HashMap<u64, LeavingCard>,
+    /// The first program of a pair to be, and one that goes back into the row to its place.
+    staged: Option<Staged>,
+    returning: Option<(u64, usize)>,
+    staged_down: bool,
+    /// How far the overview is open, also while it is drawn as a sheet.
+    open: f32,
+    motions: CardMotions,
+    /// The chip under the finger, and where it was touched.
+    chip_down: Option<(u64, f32, f32)>,
     ws_count: usize,
     current_workspace: u32,
     ws_thumbs: HashMap<u32, Image>,
@@ -712,6 +748,8 @@ pub struct OverviewLayer {
     apps_model: Rc<VecModel<LauncherApp>>,
     folder_apps_model: Rc<VecModel<LauncherApp>>,
     grid_scroll: f32,
+    /// A finger holds the thumb of the bar beside the programs, so far below its upper end.
+    fast_held: Option<f32>,
     last_pointer: Cell<LogicalPosition>,
     pointer_inside: Cell<bool>,
     sw_buf: Vec<PremultipliedRgbaColor>,
@@ -842,8 +880,20 @@ impl OverviewLayer {
         }
         {
             let q = slint_events.clone();
+            component.on_split_cancelled(move || {
+                q.borrow_mut().push(SlintCallbackEvent::SplitCancelled);
+            });
+        }
+        {
+            let q = slint_events.clone();
             component.on_close_all(move || {
                 q.borrow_mut().push(SlintCallbackEvent::CloseAll);
+            });
+        }
+        {
+            let q = slint_events.clone();
+            component.on_shot_card(move || {
+                q.borrow_mut().push(SlintCallbackEvent::ShotCard);
             });
         }
         {
@@ -894,6 +944,12 @@ impl OverviewLayer {
             cards_anim_at: None,
             swipe_cards: false,
             leaving: HashMap::new(),
+            staged: None,
+            returning: None,
+            staged_down: false,
+            open: 0.0,
+            motions: CardMotions::default(),
+            chip_down: None,
             ws_count: 1,
             current_workspace: 1,
             ws_thumbs: HashMap::new(),
@@ -924,6 +980,7 @@ impl OverviewLayer {
             apps_model: Rc::new(VecModel::default()),
             folder_apps_model: Rc::new(VecModel::default()),
             grid_scroll: 0.0,
+            fast_held: None,
             last_pointer: Cell::new(LogicalPosition::new(0.0, 0.0)),
             pointer_inside: Cell::new(false),
             sw_buf: Vec::new(),
@@ -990,8 +1047,15 @@ impl OverviewLayer {
 
     /// Returns the arranged target rectangle for `window_id`, if present on the current workspace.
     pub fn window_rect_for(&self, window_id: u64) -> Option<Rect> {
+        if let Some((s, look)) = self.staged_look().filter(|(s, _)| s.id == window_id) {
+            // The picture keeps its shape in the middle of the cover.
+            let r = look.rect;
+            let h = r.w * s.from.h / s.from.w.max(1.0);
+            let h = h + (r.h - h) * (1.0 - self.open);
+            return Some(Rect::new(r.x, r.y + (r.h - h) / 2.0, r.w, h));
+        }
         if let Some((r, _)) = self.shown.get(&window_id) {
-            return Some(*r);
+            return Some(self.shrunk(*r));
         }
         self.arranged
             .iter()
@@ -1000,7 +1064,105 @@ impl OverviewLayer {
 
     /// Opacity of a window's card (a new window fades in).
     pub fn card_alpha(&self, window_id: u64) -> f32 {
+        if let Some((_, look)) = self.staged_look().filter(|(s, _)| s.id == window_id) {
+            return look.picture;
+        }
         self.shown.get(&window_id).map_or(1.0, |(_, a)| *a)
+    }
+
+    fn split_place(&self) -> Place {
+        let (w, h) = self.logical_size;
+        crate::split_select::place((w as f32, h as f32), crate::topbar::TOP_BAR_HEIGHT as f32 * crate::elements())
+    }
+
+    fn staged_look(&self) -> Option<(&Staged, Look)> {
+        let s = self.staged.as_ref()?;
+        let ms = if self.component.get_animations() { s.since.elapsed().as_secs_f32() * 1000.0 } else { f32::MAX };
+        Some((s, s.look(self.split_place(), ms, self.open)))
+    }
+
+    /// The program that waits for its partner, and its side (`true`: left, upper).
+    pub fn staged(&self) -> Option<(u64, bool)> {
+        self.staged.as_ref().filter(|s| s.to.is_none()).map(|s| (s.id, self.split_place().first))
+    }
+
+    /// The card goes to the edge of the screen and waits there for the second program. The windows
+    /// are to be synced after it.
+    pub fn stage(&mut self, window_id: u64) -> bool {
+        let Some(index) = self.cards.iter().position(|c| c.window_id == window_id).filter(|_| self.swipe_cards) else {
+            return false;
+        };
+        let Some(from) = self.window_rect_for(window_id) else { return false };
+        self.cancel_drag();
+        self.chip_down = None;
+        self.staged = Some(Staged { id: window_id, index, from, since: std::time::Instant::now(), to: None });
+        self.cards_anim_at = None;
+        self.push_staged();
+        true
+    }
+
+    /// Back into the row with it. The windows are to be synced after it.
+    pub fn unstage(&mut self) -> bool {
+        let Some(at) = self.staged.as_ref().filter(|s| s.to.is_none()).and_then(|s| self.window_rect_for(s.id)) else {
+            return false;
+        };
+        if let Some(s) = self.staged.take() {
+            self.returning = Some((s.id, s.index));
+            self.shown.insert(s.id, (at, 0.0));
+            self.arranged.push((s.id, at));
+        }
+        self.cards_anim_at = None;
+        self.push_staged();
+        true
+    }
+
+    /// The pair is made: the first one goes to `half` as the overview closes.
+    pub fn confirm_staged(&mut self, half: Rect) {
+        if let Some(s) = self.staged.as_mut() {
+            s.to = Some(half);
+        }
+        self.push_staged();
+    }
+
+    fn push_staged(&self) {
+        let Some((s, look)) = self.staged_look() else {
+            self.component.set_staged(StagedCard::default());
+            self.adapter.request_redraw_now();
+            return;
+        };
+        let place = self.split_place();
+        let shown = Rect::new(
+            look.rect.x.max(0.0),
+            look.rect.y.max(0.0),
+            (look.rect.x + look.rect.w).min(self.logical_size.0 as f32) - look.rect.x.max(0.0),
+            look.rect.y + look.rect.h - look.rect.y.max(0.0),
+        );
+        // On an upright screen the bar on top lies over it.
+        let bar = if place.upright { (crate::topbar::TOP_BAR_HEIGHT as f32 * crate::elements() - shown.y).clamp(0.0, shown.h / 2.0) } else { 0.0 };
+        let was = self.component.get_staged();
+        let (icon, glyph, color_a, color_b) = if was.on {
+            (was.icon, was.glyph, was.color_a, was.color_b)
+        } else {
+            self.cards.iter().find(|c| c.window_id == s.id).map(|c| self.card_icon(&c.app_id)).unwrap_or_default()
+        };
+        self.component.set_staged(StagedCard {
+            on: true,
+            x: look.rect.x,
+            y: look.rect.y,
+            w: look.rect.w,
+            h: look.rect.h,
+            icon_x: shown.x + shown.w / 2.0,
+            icon_y: shown.y + bar + (shown.h - bar) / 2.0,
+            cover: 1.0 - look.picture,
+            icon_alpha: look.icon,
+            words: look.words,
+            unfold: look.unfold,
+            icon,
+            glyph,
+            color_a,
+            color_b,
+        });
+        self.adapter.request_redraw_now();
     }
 
     /// Glides the cards to their places after windows came or went; `true` while moving.
@@ -1015,32 +1177,14 @@ impl OverviewLayer {
         // Critically damped feel: ~90% of the way in 0.25 s.
         let k = 1.0 - (-dt / 0.11).exp();
         let mut moving = false;
-        let held = match self.drag {
-            CardDragState::Swipe { window_id, .. } => Some(window_id),
-            _ => None,
-        };
-        let now = std::time::Instant::now();
-        self.leaving.retain(|id, l| self.arranged.iter().any(|(a, _)| a == id) && l.asked.is_none_or(|t| now.duration_since(t) < LEAVING_PATIENCE));
-        for &(id, t) in &self.arranged {
-            if let Some(l) = self.leaving.get_mut(&id) {
-                moving = true;
-                l.wait -= dt;
-                if l.wait <= 0.0 && l.asked.is_none() {
-                    let (r, a) = self.shown.entry(id).or_insert((t, 1.0));
-                    l.speed += 5200.0 * dt;
-                    r.y -= l.speed * dt;
-                    *a = a.min(swipe_alpha(t, r.y));
-                    if *a <= 0.02 {
-                        *a = 0.0;
-                        l.asked = Some(now);
-                        self.actions.push(OverviewAction::CloseWindow(id));
-                    }
-                }
-                continue;
-            }
-            if held == Some(id) {
-                continue;
-            }
+        if self.swipe_cards {
+            moving = self.tick_row(dt, k, now);
+        }
+        if let Some((_, look)) = self.staged_look() {
+            self.push_staged();
+            moving |= !look.done;
+        }
+        for &(id, t) in self.arranged.iter().filter(|_| !self.swipe_cards) {
             let e = self.shown.entry(id).or_insert((t, 1.0));
             let (r, a) = e;
             let d = (t.x - r.x).abs() + (t.y - r.y).abs() + (t.w - r.w).abs() + (t.h - r.h).abs();
@@ -1065,11 +1209,109 @@ impl OverviewLayer {
         moving
     }
 
+    /// The row of tablet mode: every card by its own springs.
+    fn tick_row(&mut self, dt: f32, k: f32, now: std::time::Instant) -> bool {
+        let patient = |l: &LeavingCard| l.asked.is_none_or(|t| now.duration_since(t) < LEAVING_PATIENCE);
+        self.leaving.retain(|id, l| self.arranged.iter().any(|(a, _)| a == id) && patient(l));
+        let row: Vec<u64> = self.arranged.iter().map(|(id, _)| *id).collect();
+        let leaving = &self.leaving;
+        let mut moving = self.motions.advance(&row, |id| leaving.contains_key(&id), dt);
+        for &(id, t) in &self.arranged {
+            let (r, a) = self.shown.entry(id).or_insert((t, 1.0));
+            if let Some(l) = self.leaving.get_mut(&id) {
+                moving = true;
+                l.wait -= dt;
+                if l.wait <= 0.0 && l.asked.is_none() && self.motions.fly(id, way_out(t), dt) {
+                    *a = 0.0;
+                    l.asked = Some(now);
+                    self.actions.push(OverviewAction::CloseWindow(id));
+                }
+                continue;
+            }
+            // A new window grows into its place.
+            if (t.w - r.w).abs() > 0.3 || (t.h - r.h).abs() > 0.3 || *a < 0.995 {
+                r.w += (t.w - r.w) * k;
+                r.h += (t.h - r.h) * k;
+                *a += (1.0 - *a) * k;
+                moving = true;
+            } else {
+                (r.w, r.h, *a) = (t.w, t.h, 1.0);
+            }
+        }
+        self.place_shown();
+        moving
+    }
+
+    /// Puts the cards of the row where their springs have them.
+    fn place_shown(&mut self) {
+        for &(id, t) in &self.arranged {
+            let (r, _) = self.shown.entry(id).or_insert((t, 1.0));
+            let (dx, dy) = self.motions.offset(id);
+            r.x = t.x + t.w / 2.0 + dx - r.w / 2.0;
+            r.y = t.y + t.h / 2.0 + dy - r.h / 2.0;
+        }
+    }
+
+    /// The whole row is a little smaller while a card is pulled out of it.
+    fn shrunk(&self, r: Rect) -> Rect {
+        let k = if self.swipe_cards { self.motions.scale() } else { 1.0 };
+        let (cx, cy) = (self.logical_size.0 as f32 / 2.0, self.arranged.first().map_or(0.0, |(_, t)| t.y + t.h / 2.0));
+        let r = Rect::new(cx + (r.x - cx) * k, cy + (r.y - cy) * k, r.w * k, r.h * k);
+        // Around the card that is pulled down the row comes nearer, until that card fills the screen.
+        let Some((id, near)) = self.growing() else { return r };
+        let Some((card, (_, from))) = self.cards.iter().find(|c| c.window_id == id).zip(self.arranged.iter().find(|(a, _)| *a == id)) else {
+            return r;
+        };
+        let whole = (card.size.0 / from.w.max(1.0)).max(1.0);
+        let k = 1.0 + (whole - 1.0) * near;
+        let (fx, fy) = (from.x + from.w / 2.0, from.y + from.h / 2.0);
+        let (sw, sh) = (self.logical_size.0 as f32, self.logical_size.1 as f32);
+        let (tx, ty) = (fx + (sw / 2.0 - fx) * near, fy + (sh - card.size.1 / 2.0 - fy) * near);
+        Rect::new(tx + (r.x - fx) * k, ty + (r.y - fy) * k, r.w * k, r.h * k)
+    }
+
+    fn names_seen(&self) -> f32 {
+        self.growing().map_or(1.0, |(_, near)| (1.0 - near * 2.5).max(0.0))
+    }
+
+    /// The card that is pulled down to the whole screen, `0..=1`.
+    fn growing(&self) -> Option<(u64, f32)> {
+        self.motions.growing().filter(|_| self.swipe_cards)
+    }
+
+    /// Under the finger: a card will go now, or will not any more.
+    pub fn take_felt(&mut self) -> bool {
+        self.motions.take_felt()
+    }
+
+    /// The places have changed from `before`: the cards go to the new ones from where they are.
+    fn go_from(&mut self, before: &[(u64, Rect)]) {
+        if !self.swipe_cards {
+            return;
+        }
+        for &(id, t) in &self.arranged {
+            if let Some((_, b)) = before.iter().find(|(old, _)| *old == id) {
+                self.motions.moved(id, b.x + b.w / 2.0 - t.x - t.w / 2.0, b.y + b.h / 2.0 - t.y - t.h / 2.0);
+            }
+        }
+        if let Some(hole) = before.iter().position(|(id, _)| self.arranged.iter().all(|(a, _)| a != id)) {
+            self.motions.closed(hole);
+        }
+        let there = &self.arranged;
+        self.motions.retain(|id| there.iter().any(|(a, _)| *a == id));
+        self.place_shown();
+    }
+
     /// Moves the Slint cards (titles, close buttons) with the shown rectangles.
     fn push_card_rects(&self) {
         use slint::Model;
+        self.component.set_row_near(self.growing().map_or(0.0, |(_, near)| near));
+        self.place_row_buttons();
         for (i, c) in self.cards.iter().enumerate() {
             let (r, alpha) = self.shown.get(&c.window_id).copied().unwrap_or((c.rect, 1.0));
+            let r = self.shrunk(r);
+            // The names go as the row comes nearer.
+            let alpha = alpha * self.names_seen();
             let held = self.swipe_cards
                 || self.leaving.contains_key(&c.window_id)
                 || matches!(self.drag, CardDragState::Swipe { window_id, .. } if window_id == c.window_id);
@@ -1131,6 +1373,7 @@ impl OverviewLayer {
             self.show_cells();
             self.recompute_card_rects();
             self.sync_folder_origin_rect();
+            self.push_fast_bar();
         }
         changed
     }
@@ -1202,6 +1445,10 @@ impl OverviewLayer {
         self.cards_anim_at = None;
         self.drag = CardDragState::None;
         self.leaving.clear();
+        self.staged = None;
+        self.returning = None;
+        self.push_staged();
+        self.motions.clear();
         self.app_drag = AppDrag::None;
         self.pending_slot = None;
         self.drag_last_motion = None;
@@ -1209,6 +1456,7 @@ impl OverviewLayer {
         self.open_folder = None;
         self.grid_scroll = 0.0;
         self.component.set_grid_scroll(0.0);
+        self.fast_end();
         self.component.set_drag_active(false);
         self.component.set_drag_tilt(0.0);
         self.clear_settle();
@@ -1263,6 +1511,13 @@ impl OverviewLayer {
 
     /// Updates spring open/close progress (`0.0..=1.0`).
     pub fn set_progress(&mut self, progress: f32) {
+        self.open = progress.clamp(0.0, 1.0);
+        if self.staged.is_some() {
+            if self.open <= 0.001 {
+                self.staged = None;
+            }
+            self.push_staged();
+        }
         // The sheet is moved as a picture: it is always drawn as it stands open.
         let p = if self.sheet { 1.0 } else { progress.clamp(0.0, 1.0) };
         if (self.progress - p).abs() > 1e-4 {
@@ -1294,9 +1549,24 @@ impl OverviewLayer {
     /// Updates arranged window cards for the active workspace.
     pub fn sync_windows(&mut self, windows: &[OverviewWindowInput]) {
         let mut windows: Vec<&OverviewWindowInput> = windows.iter().collect();
+        if let Some(id) = self.staged.as_ref().map(|s| s.id) {
+            let there = windows.len();
+            windows.retain(|w| w.id != id);
+            if windows.len() == there {
+                // It closed itself meanwhile.
+                self.staged = None;
+                self.push_staged();
+            }
+        }
         if self.swipe_cards && !self.snap_cards {
             // The row keeps its order while it is open; new windows come first.
             windows.sort_by_key(|w| self.cards.iter().position(|c| c.window_id == w.id).map_or(0, |i| i + 1));
+            if let Some((id, to)) = self.returning.take() {
+                if let Some(at) = windows.iter().position(|w| w.id == id) {
+                    let w = windows.remove(at);
+                    windows.insert(to.min(windows.len()), w);
+                }
+            }
         }
         if self.snap_cards {
             self.row_scroll = 0.0;
@@ -1305,7 +1575,7 @@ impl OverviewLayer {
         let rects = self.place_cards(&sizes);
 
         self.cards.clear();
-        self.arranged.clear();
+        let before = std::mem::take(&mut self.arranged);
         for (idx, (w, r)) in windows.into_iter().zip(rects).enumerate() {
             let slint_id = (idx as i32) + 1;
             self.cards.push(CardEntry {
@@ -1331,6 +1601,7 @@ impl OverviewLayer {
                     (Rect::new(r.x + (r.w - w) / 2.0, r.y + (r.h - h) / 2.0, w, h), 0.0)
                 });
             }
+            self.go_from(&before);
         }
 
         // Cancel drag if the dragged window closed or moved away.
@@ -1353,9 +1624,18 @@ impl OverviewLayer {
         if !self.swipe_cards {
             return arrange(sizes, overview_windows_area(w, h), OVERVIEW_WINDOW_GAP);
         }
-        let row = arrange_row(sizes, (w, h), self.ws_count > 1);
+        let beside = self.staged.is_some().then(|| self.split_place());
+        let row = arrange_row_beside(sizes, (w, h), self.ws_count > 1 && beside.is_none(), beside);
         self.component.set_row_bottom(row.bottom);
         self.row_stops = row.stops;
+        // Beyond the last card there is the button that closes them all: one more place to stop
+        // where it would not fit beside the card.
+        if let (Some(r), Some(&stop), None) = (row.rects.last(), self.row_stops.last(), beside) {
+            let hidden = CLEAR_EDGE + self.component.get_clear_w() + ROW_GAP - (r.x + stop);
+            if hidden > 1.0 {
+                self.row_stops.push(stop + hidden);
+            }
+        }
         let dx = self.row_scroll;
         row.rects.into_iter().map(|r| Rect::new(r.x + dx, r.y, r.w, r.h)).collect()
     }
@@ -1373,6 +1653,28 @@ impl OverviewLayer {
     pub fn row_stop_of(&self, window_id: u64) -> Option<f32> {
         let i = self.cards.iter().position(|c| c.window_id == window_id)?;
         self.row_stops.get(i).copied()
+    }
+
+    /// The card that is in the middle of the row.
+    fn middle_card(&self) -> Option<&CardEntry> {
+        let far = |stop: &f32| (stop - self.row_scroll).abs();
+        let (i, _) = self.row_stops.iter().enumerate().min_by(|a, b| far(a.1).total_cmp(&far(b.1)))?;
+        self.cards.get(i)
+    }
+
+    /// The button at the end of the row goes with the last card, the one under the row leaves
+    /// when no card is in the middle.
+    fn place_row_buttons(&self) {
+        let Some(last) = self.cards.last().filter(|_| self.swipe_cards) else { return };
+        let shown = self.shrunk(self.shown.get(&last.window_id).map_or(last.rect, |(r, _)| *r));
+        let c = &self.component;
+        c.set_clear_x(shown.x - ROW_GAP - c.get_clear_w());
+        c.set_clear_y(last.rect.y + last.rect.h / 2.0);
+        let near = match (self.row_stops.get(self.cards.len() - 1), self.row_stops.get(self.cards.len())) {
+            (Some(card), Some(end)) => 1.0 - ((self.row_scroll - card) / (end - card).max(1.0)).clamp(0.0, 1.0),
+            _ => 1.0,
+        };
+        c.set_card_near(near);
     }
 
     /// Moves the row, every card at once.
@@ -1401,33 +1703,38 @@ impl OverviewLayer {
         }
         let sizes: Vec<(f32, f32)> = self.cards.iter().map(|c| c.size).collect();
         let rects = self.place_cards(&sizes);
-        self.arranged.clear();
+        let before = std::mem::take(&mut self.arranged);
         for (card, r) in self.cards.iter_mut().zip(rects) {
             card.rect = r;
             self.arranged.push((card.window_id, r));
         }
+        self.go_from(&before);
         self.push_windows_to_slint();
     }
 
+    /// The program of the menu whose window calls itself `name`.
+    pub fn app_of(&self, name: &str) -> Option<String> {
+        apps::for_window(&self.catalog, name).map(|a| a.id.clone())
+    }
+
+    fn card_icon(&self, app_id: &str) -> (Image, Image, slint::Color, slint::Color) {
+        let matched = apps::for_window(&self.catalog, app_id);
+        let cats: &[String] = matched.map(|a| a.categories.as_slice()).unwrap_or(&[]);
+        let id = matched.map(|a| a.id.as_str()).unwrap_or(app_id);
+        let name = matched.map(|a| a.icon.as_str()).unwrap_or("");
+        let (glyph, a, b) = app_tile_style(&self.component.global::<Icons>(), id, name, cats);
+        let icon = crate::dock::real_app_icon_with_overrides(&self.component.global::<AppIcons>(), &self.data_dirs, &self.icon_overrides, id, name);
+        (icon, glyph, a, b)
+    }
+
     fn push_windows_to_slint(&self) {
-        let icons = self.component.global::<Icons>();
-        let app_icons = self.component.global::<AppIcons>();
         let model: Vec<OverviewWindow> = self
             .cards
             .iter()
             .map(|c| {
+                let r = self.shrunk(self.shown.get(&c.window_id).map_or(c.rect, |(r, _)| *r));
                 let matched = apps::for_window(&self.catalog, &c.app_id);
-                let cats: &[String] = matched.map(|a| a.categories.as_slice()).unwrap_or(&[]);
-                let resolved_id = matched.map(|a| a.id.as_str()).unwrap_or(c.app_id.as_str());
-                let icon_name = matched.map(|a| a.icon.as_str()).unwrap_or("");
-                let (glyph, color_a, color_b) = app_tile_style(&icons, resolved_id, icon_name, cats);
-                let icon = crate::dock::real_app_icon_with_overrides(
-                    &app_icons,
-                    &self.data_dirs,
-                    &self.icon_overrides,
-                    resolved_id,
-                    icon_name,
-                );
+                let (icon, glyph, color_a, color_b) = self.card_icon(&c.app_id);
                 let label = if c.title.is_empty() {
                     matched
                         .map(|a| a.name.as_str())
@@ -1442,17 +1749,18 @@ impl OverviewLayer {
                     icon,
                     color_a,
                     color_b,
-                    x: self.shown.get(&c.window_id).map_or(c.rect.x, |(r, _)| r.x),
-                    y: self.shown.get(&c.window_id).map_or(c.rect.y, |(r, _)| r.y),
-                    w: self.shown.get(&c.window_id).map_or(c.rect.w, |(r, _)| r.w),
-                    h: self.shown.get(&c.window_id).map_or(c.rect.h, |(r, _)| r.h),
+                    x: r.x,
+                    y: r.y,
+                    w: r.w,
+                    h: r.h,
                     thumb: Image::default(),
-                    alpha: self.shown.get(&c.window_id).map_or(1.0, |(_, a)| *a),
+                    alpha: self.shown.get(&c.window_id).map_or(1.0, |(_, a)| *a) * self.names_seen(),
                     held: self.swipe_cards || self.leaving.contains_key(&c.window_id),
                 }
             })
             .collect();
         update_model(&self.windows_model, model);
+        self.place_row_buttons();
     }
 
     /// Updates workspace strip counts, thumbnails, and active workspace (`1`-based).
@@ -1517,6 +1825,7 @@ impl OverviewLayer {
         self.push_apps_to_slint();
         self.push_folder_to_slint();
         self.push_files_to_slint();
+        self.push_fast_bar();
     }
 
     fn push_files_to_slint(&mut self) {
@@ -1541,7 +1850,7 @@ impl OverviewLayer {
         let (prog, args) = crate::file_search::open_command(hit);
         let mut exec = vec![prog];
         exec.extend(args);
-        self.actions.push(OverviewAction::LaunchApp { id: String::new(), exec, terminal: false });
+        self.actions.push(OverviewAction::LaunchApp { id: String::new(), exec, terminal: false, from: None });
     }
 
     fn launcher_app(&self, item: &GridItem, slot: usize) -> LauncherApp {
@@ -1692,14 +2001,30 @@ impl OverviewLayer {
         let idx = self.grid_items.iter().position(|item| {
             matches!(item, GridItem::Folder { name: n, .. } if n == name)
         })?;
+        Some(self.tile_rect(idx, TILE_SIZE))
+    }
+
+    /// The picture of a tile (`key`: a program or `folder:NAME`) that a menu stands by.
+    pub fn menu_icon(&self, key: &str) -> Option<RectF> {
+        if let Some(i) = self.open_folder.as_ref().and_then(|_| self.folder_members().iter().position(|a| a.id == key)) {
+            let (r, k) = (self.folder_slot_rect(i)?, self.cells().k);
+            let side = 60.0 * k;
+            return Some(RectF::new(r.x + (r.w - side) * 0.5, r.y + (ICON_ROOM * k - side) * 0.5, side, side));
+        }
+        let idx = self.grid_items.iter().position(|item| item.key() == key)?;
+        let r = self.tile_rect(idx, 66.0);
+        Some(RectF::new(r.x, r.y, r.w, r.h))
+    }
+
+    fn tile_rect(&self, idx: usize, size: f32) -> Rect {
         let slots = self.display_slots();
         let slot = slots.get(idx).copied().unwrap_or(idx);
         let r = self.slot_rect(slot);
         let g = self.grid_rect();
-        let tile = TILE_SIZE * self.cells().k;
+        let tile = size * self.cells().k;
         let tx = r.x + (self.item_w() - tile) * 0.5;
         let ty = (r.y + (ICON_ROOM * self.cells().k - tile) * 0.5).clamp(g.y, (g.y + g.h - tile).max(g.y));
-        Some(Rect::new(tx, ty, tile, tile))
+        Rect::new(tx, ty, tile, tile)
     }
 
     fn sync_folder_origin_rect(&self) {
@@ -1922,6 +2247,13 @@ impl OverviewLayer {
         Some((row * cols + col).min(n - 1))
     }
 
+    /// The picture of program `id` in the list or the open folder.
+    pub fn app_icon(&self, id: &str) -> Option<RectF> {
+        let (x, y) = if self.open_folder.is_some() { self.folder_icon_center_for_id(id)? } else { self.grid_icon_center_for_key(id)? };
+        let side = 56.0 * self.cells().k;
+        Some(RectF::new(x - side / 2.0, y - side / 2.0, side, side))
+    }
+
     fn grid_icon_center_for_key(&self, key: &str) -> Option<(f32, f32)> {
         let idx = self.grid_items.iter().position(|item| item.key() == key)?;
         let r = self.slot_rect(idx);
@@ -2051,6 +2383,7 @@ impl OverviewLayer {
             id: app.id.clone(),
             exec: app.exec.clone(),
             terminal: app.terminal,
+            from: self.app_icon(&app.id),
         });
     }
 
@@ -2325,7 +2658,50 @@ impl OverviewLayer {
         if self.apps_cfg.custom_order {
             v.push(item(c.get_tr_sort_alpha(), icons.get_sort(), false, true));
         }
+        if self.swipe_cards {
+            v.push(item(c.get_tr_app_info(), icons.get_info(), false, true));
+        }
         v
+    }
+
+    /// What the program itself offers, for the top of its menu under a finger
+    /// (`PopupPopulator.MAX_SHORTCUTS`).
+    pub fn action_items(&self, key: &str) -> Vec<(MenuItem, Vec<String>)> {
+        const MOST: usize = 4;
+        if !self.catalog.iter().any(|a| a.id == key) {
+            return Vec::new();
+        }
+        let text = apps::desktop_file_path(&self.data_dirs, key).and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+        let icons = self.component.global::<Icons>();
+        apps::parse_actions(&text, &self.language)
+            .into_iter()
+            .take(MOST)
+            .map(|a| {
+                let document = a.exec.get(2).is_some_and(|x| x.starts_with('/'));
+                let icon = if document { icons.get_file_text() } else { icons.get_external() };
+                (MenuItem { title: a.name.into(), icon, enabled: true, ..Default::default() }, a.exec)
+            })
+            .collect()
+    }
+
+    /// "Split the screen" for a program.
+    pub fn split_item(&self, key: &str) -> Option<MenuItem> {
+        self.catalog.iter().any(|a| a.id == key).then(|| MenuItem {
+            title: self.component.get_tr_split(),
+            icon: self.component.global::<Icons>().get_columns(),
+            enabled: true,
+            ..Default::default()
+        })
+    }
+
+    /// The program goes into a circle at the edge.
+    pub fn bubble_item(&self, key: &str, title: &str) -> Option<MenuItem> {
+        self.catalog.iter().any(|a| a.id == key).then(|| MenuItem {
+            title: title.into(),
+            icon: self.component.global::<Icons>().get_bubble(),
+            enabled: true,
+            ..Default::default()
+        })
     }
 
     /// "Run as administrator" for an application tile (not for folders).
@@ -2478,11 +2854,15 @@ impl OverviewLayer {
             }
             i += 1;
         }
-        if self.apps_cfg.custom_order && idx == i {
-            self.apps_cfg.custom_order = false;
-            self.save_layout();
+        if self.apps_cfg.custom_order {
+            if idx == i {
+                self.apps_cfg.custom_order = false;
+                self.save_layout();
+                return None;
+            }
+            i += 1;
         }
-        None
+        (self.swipe_cards && idx == i).then_some(AppMenuEffect::Info(app.id))
     }
 
     /// Scrolls the applications grid (wheel / touchpad).
@@ -2549,6 +2929,79 @@ impl OverviewLayer {
             self.component.set_grid_scroll(next);
             self.adapter.request_redraw_now();
         }
+        self.push_fast_bar();
+    }
+
+    /// The bar beside the programs in touch mode: upper end, length and place of its thumb. None
+    /// where everything is seen at once or something is searched for.
+    fn fast_bar(&self) -> Option<(f32, f32, f32)> {
+        let end = self.grid_scroll_end();
+        if !self.sheet || self.mode != 1 || end < 1.0 || !self.query.trim().is_empty() {
+            return None;
+        }
+        let g = self.grid_rect();
+        let below = self.logical_size.1 as f32 - g.y - g.h;
+        let long = g.h - SHEET_PAD - SHEET_END - (self.covered - below).max(0.0);
+        (long > FAST_THUMB * 2.0).then(|| (g.y + SHEET_PAD, long, (self.grid_scroll / end).clamp(0.0, 1.0) * (long - FAST_THUMB)))
+    }
+
+    fn push_fast_bar(&self) {
+        let Some((top, long, thumb)) = self.fast_bar() else { return self.component.set_fast_thumb(-1.0) };
+        self.component.set_fast_top(top);
+        self.component.set_fast_height(long);
+        self.component.set_fast_thumb(thumb);
+    }
+
+    /// Whether a finger at this place is on the thumb.
+    pub fn on_fast_thumb(&self, x: f32, y: f32) -> bool {
+        let s = self.sheet_rect();
+        self.grid_is_free()
+            && self.fast_bar().is_some_and(|(top, _, thumb)| {
+                (s.x + s.w - FAST_TOUCH..=s.x + s.w).contains(&x) && (0.0..=FAST_THUMB).contains(&(y - top - thumb))
+            })
+    }
+
+    /// The finger takes the thumb.
+    pub fn fast_begin(&mut self, y: f32) {
+        let Some((top, _, thumb)) = self.fast_bar() else { return };
+        self.fast_held = Some((y - top - thumb).clamp(0.0, FAST_THUMB));
+        self.component.set_fast_letter(SharedString::new());
+        self.component.set_fast_held(true);
+        self.adapter.request_redraw_now();
+    }
+
+    /// The finger with the thumb is at `y`. Returns true when it has come to another letter.
+    pub fn fast_to(&mut self, y: f32) -> bool {
+        let (Some(held), Some((top, long, _))) = (self.fast_held, self.fast_bar()) else { return false };
+        let part = ((y - top - held) / (long - FAST_THUMB)).clamp(0.0, 1.0);
+        self.set_grid_scroll(part * self.grid_scroll_end());
+        let letter = self.letter_at(part);
+        let other = self.component.get_fast_letter() != letter;
+        if other {
+            self.component.set_fast_letter(letter);
+            self.adapter.request_redraw_now();
+        }
+        other
+    }
+
+    pub fn fast_end(&mut self) {
+        if self.fast_held.take().is_some() {
+            self.component.set_fast_held(false);
+            self.adapter.request_redraw_now();
+        }
+    }
+
+    /// The first letter of the programs so far down the list; empty where the person has put them
+    /// in an order of their own.
+    fn letter_at(&self, part: f32) -> SharedString {
+        if self.apps_cfg.custom_order || self.grid_items.is_empty() {
+            return SharedString::new();
+        }
+        let i = (part * (self.grid_items.len() - 1) as f32).round() as usize;
+        match self.grid_items[i].title().chars().next() {
+            Some(c) if c.is_alphabetic() => c.to_uppercase().collect::<String>().into(),
+            _ => "#".into(),
+        }
     }
 
     /// The finger may scroll the programs: nothing lies over them and none is carried.
@@ -2569,39 +3022,36 @@ impl OverviewLayer {
         }
     }
 
-    /// The swiped card under the finger: up with it, down only a little.
+    /// The swiped card under the finger: up with it, down it grows.
     fn swipe_to(&mut self, y: f32, now: std::time::Instant) {
-        let CardDragState::Swipe { window_id, start_y, base, ref mut speed } = self.drag else { return };
+        let CardDragState::Swipe { start_y, ref mut speed, .. } = self.drag else { return };
         speed.follow(y, now);
-        let dy = y - start_y;
-        let shift = if dy < 0.0 { dy } else { 48.0 * (1.0 - (-dy / 120.0).exp()) };
-        let mut r = base;
-        r.y += shift;
-        self.shown.insert(window_id, (r, swipe_alpha(base, r.y)));
+        self.motions.pull(y - start_y);
+        self.place_shown();
         self.push_card_rects();
         self.adapter.request_redraw_now();
     }
 
-    fn end_swipe(&mut self, window_id: u64, dy: f32, base: Rect, v: f32) {
+    fn end_swipe(&mut self, window_id: u64, base: Rect, v: f32) {
         // Flicked, or carried far enough and not on its way back.
-        if (v < -SWIPE_FLING && dy < 0.0) || (dy < -0.45 * base.h && v < 0.2) {
-            self.throw_card(window_id, (-v * 1000.0).max(900.0), 0.0);
-        } else if (v > SWIPE_FLING && dy > 0.0) || dy > 90.0 {
-            self.actions.push(OverviewAction::ActivateWindow(window_id));
+        match self.motions.let_go(v, base.h) {
+            Release::Away => self.throw_card(window_id, 0.0),
+            Release::Open => self.actions.push(OverviewAction::ActivateWindow(window_id)),
+            Release::Back => {}
         }
         self.cards_anim_at = None;
         self.adapter.request_redraw_now();
     }
 
-    fn throw_card(&mut self, window_id: u64, speed: f32, wait: f32) {
-        self.leaving.entry(window_id).or_insert(LeavingCard { speed, wait, asked: None });
+    fn throw_card(&mut self, window_id: u64, wait: f32) {
+        self.leaving.entry(window_id).or_insert(LeavingCard { wait, asked: None });
     }
 
     /// Every card leaves, one after another; each window is asked to close.
     pub fn close_all(&mut self) {
         let ids: Vec<u64> = self.cards.iter().map(|c| c.window_id).collect();
         for (i, id) in ids.into_iter().enumerate() {
-            self.throw_card(id, 500.0, (i as f32 * 0.045).min(0.4));
+            self.throw_card(id, (i as f32 * 0.045).min(0.4));
         }
         self.cards_anim_at = None;
         self.adapter.request_redraw_now();
@@ -2644,6 +3094,25 @@ impl OverviewLayer {
             }
         }
         None
+    }
+
+    /// The chip above a card of tablet mode: as wide as a finger needs.
+    fn chip_at(&self, x: f32, y: f32) -> Option<(u64, Rect)> {
+        if self.mode != 0 || !self.swipe_cards {
+            return None;
+        }
+        let high = 54.0 * crate::elements();
+        self.cards
+            .iter()
+            .map(|c| (c.window_id, c.rect))
+            .find(|(_, r)| Rect::new(r.x, r.y - high, r.w, high).contains(x, y) && (x - r.x - r.w / 2.0).abs() < (r.w / 2.0).min(150.0))
+    }
+
+    /// The card goes the way it goes under a finger; its window is asked to close.
+    pub fn dismiss_card(&mut self, window_id: u64) {
+        self.throw_card(window_id, 0.0);
+        self.cards_anim_at = None;
+        self.adapter.request_redraw_now();
     }
 
     /// Delivers pointer motion in output-local logical coordinates.
@@ -2697,8 +3166,13 @@ impl OverviewLayer {
                 if dist >= DRAG_THRESHOLD_PX && self.swipe_cards && dy.abs() > dx.abs() && at.elapsed() < CARD_LIFT {
                     let now = std::time::Instant::now();
                     self.leaving.remove(&window_id);
+                    self.motions.take(window_id, way_out(base_rect), self.logical_size.1 as f32 - base_rect.y - base_rect.h);
                     self.drag = CardDragState::Swipe { window_id, start_y, base: base_rect, speed: SwipeSpeed::new(start_y, at) };
                     self.swipe_to(local_y, now);
+                    return;
+                }
+                if dist >= DRAG_THRESHOLD_PX && self.staged.is_some() {
+                    self.drag = CardDragState::None;
                     return;
                 }
                 if dist >= DRAG_THRESHOLD_PX {
@@ -2765,6 +3239,11 @@ impl OverviewLayer {
         self.process_slint_events();
     }
 
+    /// Whether a press here is for a handle or the toolbar of the text in the search.
+    pub fn text_is_at(&self, x: f32, y: f32) -> bool {
+        self.adapter.text_is_at(x, y)
+    }
+
     /// Delivers pointer exit from the overview layer.
     pub fn on_pointer_leave(&mut self) {
         if self.pointer_inside.replace(false) {
@@ -2778,7 +3257,9 @@ impl OverviewLayer {
         let position = self.last_pointer.get();
         let (x, y) = (position.x, position.y);
 
-        if self.apps_grid_active() && (evdev_button == 0x110 || evdev_button == 0x111) {
+        // The handles and the toolbar of the search lie over the programs.
+        let on_text = pressed && evdev_button == 0x110 && self.adapter.text_is_at(x, y);
+        if !on_text && self.apps_grid_active() && (evdev_button == 0x110 || evdev_button == 0x111) {
             let right = evdev_button == 0x111;
             if pressed {
                 if let Some(name) = self.open_folder.clone() {
@@ -2828,8 +3309,27 @@ impl OverviewLayer {
             }
         }
 
+        if let Some((id, _)) = self.staged().filter(|_| evdev_button == 0x110) {
+            let on = |r: Rect| r.contains(x, y);
+            if pressed && self.staged_look().is_some_and(|(_, l)| on(l.rect)) {
+                self.staged_down = true;
+                return;
+            }
+            if !pressed && std::mem::take(&mut self.staged_down) {
+                // A touch of the one that waits: it opens alone.
+                if self.staged_look().is_some_and(|(_, l)| on(l.rect)) {
+                    self.actions.push(OverviewAction::ActivateWindow(id));
+                }
+                return;
+            }
+        }
+
         if evdev_button == 0x110 {
             if pressed {
+                self.chip_down = self.chip_at(x, y).map(|(id, _)| (id, x, y));
+                if self.chip_down.is_some() {
+                    return;
+                }
                 if let Some((card, is_close)) = self.card_at(x, y) {
                     if !is_close {
                         self.drag = CardDragState::Pending {
@@ -2840,19 +3340,37 @@ impl OverviewLayer {
                             base_rect: card.rect,
                             at: std::time::Instant::now(),
                         };
+                        self.motions.hasten();
                         return;
                     }
                 }
             } else {
+                if let Some((id, sx, sy)) = self.chip_down.take() {
+                    let still = (x - sx).hypot(y - sy) < DRAG_THRESHOLD_PX;
+                    if let Some((_, r)) = self.chip_at(x, y).filter(|(at, _)| still && *at == id) {
+                        if self.staged().is_some() {
+                            self.actions.push(OverviewAction::ActivateWindow(id));
+                            return;
+                        }
+                        self.actions.push(OverviewAction::CardMenu { window_id: id, x: (r.x + (r.w / 2.0 - 180.0).max(0.0)) as i32, y: r.y as i32 });
+                    }
+                    return;
+                }
                 match self.drag {
+                    // Held and let go in its place: the menu, as of the chip.
+                    CardDragState::Pending { window_id, at, .. } if self.swipe_cards && self.staged().is_none() && at.elapsed() >= CARD_LIFT => {
+                        self.drag = CardDragState::None;
+                        self.actions.push(OverviewAction::CardMenu { window_id, x: x as i32, y: y as i32 });
+                        return;
+                    }
                     CardDragState::Pending { window_id, .. } => {
                         self.drag = CardDragState::None;
                         self.actions.push(OverviewAction::ActivateWindow(window_id));
                         return;
                     }
-                    CardDragState::Swipe { window_id, start_y, base, speed } => {
+                    CardDragState::Swipe { window_id, base, speed, .. } => {
                         self.drag = CardDragState::None;
-                        self.end_swipe(window_id, y - start_y, base, speed.at_release(std::time::Instant::now()));
+                        self.end_swipe(window_id, base, speed.at_release(std::time::Instant::now()));
                         return;
                     }
                     CardDragState::Dragging { window_id, .. } if self.card_side().is_some() => {
@@ -3092,6 +3610,12 @@ impl OverviewLayer {
                     self.actions.push(OverviewAction::Dismiss);
                 }
                 SlintCallbackEvent::CloseAll => self.close_all(),
+                SlintCallbackEvent::ShotCard => {
+                    if let Some(c) = self.middle_card() {
+                        self.actions.push(OverviewAction::ShotWindow { window_id: c.window_id, card: c.rect });
+                    }
+                }
+                SlintCallbackEvent::SplitCancelled => self.actions.push(OverviewAction::CancelSplit),
                 SlintCallbackEvent::PowerMenu => {
                     self.actions.push(OverviewAction::PowerMenu);
                 }
@@ -3448,6 +3972,7 @@ mod tests {
                 id: "org.gnome.Calculator".into(),
                 exec: vec!["gnome-calculator".into()],
                 terminal: false,
+                from: ov.app_icon("org.gnome.Calculator"),
             }]
         );
 
@@ -3484,6 +4009,55 @@ mod tests {
         assert_eq!(arrange_row(&[], (1280.0, 800.0), false).stops, Vec::<f32>::new());
     }
 
+    /// Under the card of the middle: its screenshot. Beyond the last one: the button that closes all.
+    #[test]
+    fn the_buttons_of_the_row() {
+        let mut settings = Settings::default();
+        settings.locale.language = "en".into();
+        settings.desktop.tablet_mode = true;
+        for (w, h) in [(432u32, 960u32), (1280, 800)] {
+            let mut ov = OverviewLayer::new_software_with_dirs(w, h, 1.0, vec![], &settings).unwrap();
+            ov.apply_settings(&settings);
+            ov.prepare_open(0);
+            ov.set_progress(1.0);
+            let win = |id: u64| OverviewWindowInput { id, app_id: "a".into(), title: "A".into(), size: (w as f32, h as f32 - 34.0) };
+            ov.sync_windows(&[win(1), win(2)]);
+            let tap = |ov: &mut OverviewLayer, x: f32, y: f32| {
+                let _ = ov.render_software_if_needed();
+                ov.on_pointer_motion(x, y);
+                ov.on_pointer_button(0x110, true);
+                ov.on_pointer_button(0x110, false);
+                ov.take_actions()
+            };
+            let bottom = ov.component.get_row_bottom() + 42.0;
+            let shot = |a: &[OverviewAction]| match a {
+                [OverviewAction::ShotWindow { window_id, .. }] => Some(*window_id),
+                _ => None,
+            };
+            let middle = w as f32 / 2.0;
+            assert_eq!(shot(&tap(&mut ov, middle, bottom)), Some(1));
+            let stops = ov.row_stops().to_vec();
+            assert_eq!(stops.len(), if w < 600 { 3 } else { 2 }, "a wide screen has room beside the card");
+            ov.set_row_scroll(stops[1]);
+            assert_eq!(shot(&tap(&mut ov, middle, bottom)), Some(2));
+            ov.set_row_scroll(*stops.last().unwrap());
+            if w < 600 {
+                assert_eq!(shot(&tap(&mut ov, middle, bottom)), None, "no card is in the middle");
+                ov.take_actions();
+                assert!((ov.component.get_clear_x() - CLEAR_EDGE).abs() < 0.5);
+            }
+            let (x, y) = (ov.component.get_clear_x() + 30.0, ov.component.get_clear_y());
+            assert!(x > 30.0);
+            tap(&mut ov, x, y);
+            for _ in 0..90 {
+                ov.tick_cards();
+                std::thread::sleep(std::time::Duration::from_millis(8));
+            }
+            let closed = ov.take_actions();
+            assert!(closed.contains(&OverviewAction::CloseWindow(1)) && closed.contains(&OverviewAction::CloseWindow(2)), "{closed:?}");
+        }
+    }
+
     #[test]
     fn the_sheet_holds_all_programs_and_scrolls() {
         let tmp = std::env::temp_dir().join(format!("favor-sheet-test-{}", std::process::id()));
@@ -3513,6 +4087,19 @@ mod tests {
             let last = ov.slot_rect(59);
             assert!(last.y + last.h < h as f32 && last.y + last.h > h as f32 - 80.0, "{last:?}");
             assert_eq!(ov.grid_entry_at(last.x + 20.0, last.y + 20.0), Some(Ok("p59".into())));
+            // The bar at the edge: its thumb brings any place at once and tells the letter.
+            let (top, long, thumb) = ov.fast_bar().unwrap();
+            assert_eq!(thumb, long - FAST_THUMB, "at the end");
+            let x = ov.sheet_rect().x + ov.sheet_rect().w - 10.0;
+            assert!(ov.on_fast_thumb(x, top + thumb + 20.0) && !ov.on_fast_thumb(x, top + 20.0) && !ov.on_fast_thumb(x - 60.0, top + thumb + 20.0));
+            ov.fast_begin(top + thumb + 20.0);
+            assert!(ov.fast_to(top + 20.0), "a letter");
+            assert_eq!((ov.grid_scroll(), ov.component.get_fast_letter().as_str()), (0.0, "P"));
+            assert!(!ov.fast_to(top + 20.0 + (long - FAST_THUMB) / 2.0));
+            assert!((ov.grid_scroll() - ov.grid_scroll_end() / 2.0).abs() < 1.0);
+            ov.fast_end();
+            assert!(!ov.fast_to(top) && ov.grid_scroll() > 1.0);
+            ov.set_grid_scroll(1.0e6);
             // Also of the keyboard on the screen; without it the grid lies as before.
             ov.set_covered(300.0);
             ov.set_grid_scroll(1.0e6);
@@ -3575,7 +4162,8 @@ mod tests {
 
         // A little up and let go slowly: it comes back, nothing closes.
         let home = swipe(&mut ov, 10, &[-12.0, -20.0, -24.0, -25.0, -25.0]);
-        assert!((ov.window_rect_for(10).unwrap().y - (home.y - 25.0)).abs() < 0.5, "it is under the finger");
+        let y = ov.window_rect_for(10).unwrap().y;
+        assert!(y < home.y - 6.0 && y > home.y - 14.0, "it holds on to its place: {y} {}", home.y);
         std::thread::sleep(std::time::Duration::from_millis(100));
         ov.on_pointer_button(0x110, false);
         settle(&mut ov, 700);
@@ -3594,10 +4182,27 @@ mod tests {
         assert_eq!((ov.window_rect_for(10), ov.card_alpha(10)), (Some(home), 1.0));
         assert!(!ov.tick_cards(), "at rest");
 
-        // Down: the window opens. A tap as well.
-        swipe(&mut ov, 20, &[14.0, 28.0, 42.0]);
+        // The chip above it opens its menu; so does holding the card.
+        ov.on_pointer_motion(home.x + home.w * 0.5, home.y - 25.0);
+        ov.on_pointer_button(0x110, true);
+        ov.on_pointer_button(0x110, false);
+        assert!(matches!(ov.take_actions()[..], [OverviewAction::CardMenu { window_id: 10, .. }]));
+        swipe(&mut ov, 20, &[]);
+        std::thread::sleep(CARD_LIFT + std::time::Duration::from_millis(20));
+        ov.on_pointer_button(0x110, false);
+        assert!(matches!(ov.take_actions()[..], [OverviewAction::CardMenu { window_id: 20, .. }]));
+
+        // Far enough down: the window opens. A tap as well.
+        let r = ov.window_rect_for(20).unwrap();
+        swipe(&mut ov, 20, &[14.0, 28.0, 0.7 * (800.0 - r.y - r.h)]);
         ov.on_pointer_button(0x110, false);
         assert_eq!(ov.take_actions(), vec![OverviewAction::ActivateWindow(20)]);
+        settle(&mut ov, 700);
+        // It closed on the open window and is called again.
+        ov.prepare_close();
+        ov.prepare_open(0);
+        ov.set_progress(1.0);
+        ov.sync_windows(&wins);
         settle(&mut ov, 700);
         swipe(&mut ov, 20, &[]);
         ov.on_pointer_button(0x110, false);
@@ -3722,6 +4327,13 @@ mod tests {
         // Context menu: «Ungroup folder» puts the apps back.
         let fkey = "folder:Folder";
         assert_eq!(ov.app_context_menu_items(fkey, false).len(), 3);
+        // A menu stands by the picture of its tile.
+        for (key, i) in [(fkey, 0), ("a.calc", 2)] {
+            let (r, (x, y)) = (ov.menu_icon(key).unwrap(), icon_center(&ov, i));
+            assert!((r.x + r.w / 2.0 - x).abs() < 1.0 && r.contains(x, y), "{key}: {r:?} {x} {y}");
+        }
+        assert!(ov.menu_icon("no.such").is_none());
+        assert!(ov.split_item("a.calc").is_some() && ov.split_item(fkey).is_none() && ov.action_items(fkey).is_empty());
         assert_eq!(ov.apply_app_menu(fkey, 2), None);
         assert!(ov.apps_cfg.folders.is_empty());
         assert_eq!(ov.apply_app_menu("a.calc", 2), Some(AppMenuEffect::AddToDesktop("a.calc".into())));

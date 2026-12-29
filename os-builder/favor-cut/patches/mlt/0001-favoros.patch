@@ -72,6 +72,354 @@ index d8b851e..f396f02 100644
  
      // Get the frame from the queue.
      pthread_mutex_lock(&priv->queue_mutex);
+diff --git a/src/framework/mlt_field.c b/src/framework/mlt_field.c
+index 70e98a5..3c9c874 100644
+--- a/src/framework/mlt_field.c
++++ b/src/framework/mlt_field.c
+@@ -168,6 +168,9 @@ mlt_properties mlt_field_properties(mlt_field self)
+ 
+ int mlt_field_plant_filter(mlt_field self, mlt_filter that, int track)
+ {
++    // A consumer may be walking the chain in its own thread: what is taken out of it is closed right after
++    mlt_service_lock(mlt_field_service(self));
++
+     // Connect the filter to the last producer
+     int result = mlt_filter_connect(that, self->producer, track);
+ 
+@@ -178,7 +181,10 @@ int mlt_field_plant_filter(mlt_field self, mlt_filter that, int track)
+ 
+         // Reconnect tractor to new producer
+         mlt_tractor_connect(self->tractor, self->producer);
++    }
++    mlt_service_unlock(mlt_field_service(self));
+ 
++    if (result == 0) {
+         // Fire an event
+         mlt_events_fire(mlt_field_properties(self), "service-changed", mlt_event_data_none());
+     }
+@@ -198,6 +204,9 @@ int mlt_field_plant_filter(mlt_field self, mlt_filter that, int track)
+ 
+ int mlt_field_plant_transition(mlt_field self, mlt_transition that, int a_track, int b_track)
+ {
++    // A consumer may be walking the chain in its own thread: what is taken out of it is closed right after
++    mlt_service_lock(mlt_field_service(self));
++
+     // Connect the transition to the last producer
+     int result = mlt_transition_connect(that, self->producer, a_track, b_track);
+ 
+@@ -208,7 +217,10 @@ int mlt_field_plant_transition(mlt_field self, mlt_transition that, int a_track,
+ 
+         // Reconnect tractor to new producer
+         mlt_tractor_connect(self->tractor, self->producer);
++    }
++    mlt_service_unlock(mlt_field_service(self));
+ 
++    if (result == 0) {
+         // Fire an event
+         mlt_events_fire(mlt_field_properties(self), "service-changed", mlt_event_data_none());
+     }
+@@ -240,6 +252,8 @@ void mlt_field_close(mlt_field self)
+ 
+ void mlt_field_disconnect_service(mlt_field self, mlt_service service)
+ {
++    // A consumer may be walking the chain in its own thread: what is taken out of it is closed right after
++    mlt_service_lock(mlt_field_service(self));
+     mlt_service p = mlt_service_producer(service);
+     mlt_service c = mlt_service_consumer(service);
+     int i;
+@@ -259,5 +273,6 @@ void mlt_field_disconnect_service(mlt_field self, mlt_service service)
+     default:
+         break;
+     }
++    mlt_service_unlock(mlt_field_service(self));
+     mlt_events_fire(mlt_field_properties(self), "service-changed", mlt_event_data_none());
+ }
+diff --git a/src/framework/mlt_service.c b/src/framework/mlt_service.c
+index 24bc803..14aa810 100644
+--- a/src/framework/mlt_service.c
++++ b/src/framework/mlt_service.c
+@@ -97,7 +97,12 @@ int mlt_service_init(mlt_service self, void *child)
+         mlt_events_init(&self->parent);
+         mlt_events_register(&self->parent, "service-changed");
+         mlt_events_register(&self->parent, "property-changed");
+-        pthread_mutex_init(&((mlt_service_base *) self->local)->mutex, NULL);
++        // Recursive: who holds a tractor may still change its tracks and its field
++        pthread_mutexattr_t attr;
++        pthread_mutexattr_init(&attr);
++        pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_RECURSIVE);
++        pthread_mutex_init(&((mlt_service_base *) self->local)->mutex, &attr);
++        pthread_mutexattr_destroy(&attr);
+     }
+ 
+     return error;
+diff --git a/src/framework/mlt_tractor.c b/src/framework/mlt_tractor.c
+index 66c9511..df80ef0 100644
+--- a/src/framework/mlt_tractor.c
++++ b/src/framework/mlt_tractor.c
+@@ -245,7 +245,11 @@ int mlt_tractor_connect(mlt_tractor self, mlt_service producer)
+ 
+ int mlt_tractor_set_track(mlt_tractor self, mlt_producer producer, int index)
+ {
+-    return mlt_multitrack_connect(mlt_tractor_multitrack(self), producer, index);
++    // The consumer may be reading the tracks in its own thread
++    mlt_service_lock(MLT_TRACTOR_SERVICE(self));
++    int error = mlt_multitrack_connect(mlt_tractor_multitrack(self), producer, index);
++    mlt_service_unlock(MLT_TRACTOR_SERVICE(self));
++    return error;
+ }
+ 
+ /** Insert a producer before a specific track.
+@@ -261,6 +265,7 @@ int mlt_tractor_set_track(mlt_tractor self, mlt_producer producer, int index)
+ 
+ int mlt_tractor_insert_track(mlt_tractor self, mlt_producer producer, int index)
+ {
++    mlt_service_lock(MLT_TRACTOR_SERVICE(self));
+     int error = mlt_multitrack_insert(mlt_tractor_multitrack(self), producer, index);
+     if (!error) {
+         // Update the track indices of transitions and track filters.
+@@ -287,6 +292,7 @@ int mlt_tractor_insert_track(mlt_tractor self, mlt_producer producer, int index)
+             service = mlt_service_producer(service);
+         }
+     }
++    mlt_service_unlock(MLT_TRACTOR_SERVICE(self));
+     return error;
+ }
+ 
+@@ -300,6 +306,7 @@ int mlt_tractor_insert_track(mlt_tractor self, mlt_producer producer, int index)
+ 
+ int mlt_tractor_remove_track(mlt_tractor self, int index)
+ {
++    mlt_service_lock(MLT_TRACTOR_SERVICE(self));
+     int error = mlt_multitrack_disconnect(mlt_tractor_multitrack(self), index);
+     if (!error) {
+         // Update the track indices of transitions and track filters.
+@@ -329,6 +336,7 @@ int mlt_tractor_remove_track(mlt_tractor self, int index)
+             service = mlt_service_producer(service);
+         }
+     }
++    mlt_service_unlock(MLT_TRACTOR_SERVICE(self));
+     return error;
+ }
+ 
+@@ -539,6 +547,9 @@ static int producer_get_frame(mlt_producer parent, mlt_frame_ptr frame, int trac
+                 mlt_properties_pass_list(frame_properties,
+                                          video_properties,
+                                          "meta.media.width, meta.media.height");
++                // The way a clip lies on the tracks below is asked of the track, which is a tractor itself
++                if (mlt_properties_exists(video_properties, "qtblend.mode"))
++                    mlt_properties_pass_property(frame_properties, video_properties, "qtblend.mode");
+                 mlt_properties_set_int(frame_properties,
+                                        "progressive",
+                                        mlt_properties_get_int(video_properties, "progressive"));
+diff --git a/src/framework/mlt_transition.c b/src/framework/mlt_transition.c
+index 7c352a4..12bf994 100644
+--- a/src/framework/mlt_transition.c
++++ b/src/framework/mlt_transition.c
+@@ -152,9 +152,10 @@ void mlt_transition_set_in_and_out(mlt_transition self, mlt_position in, mlt_pos
+ 
+ void mlt_transition_set_tracks(mlt_transition self, int a_track, int b_track)
+ {
++    // The frames kept are as many as the tracks between: both change at once
++    pthread_mutex_lock(&self->mutex);
+     mlt_properties_set_int(MLT_TRANSITION_PROPERTIES(self), "a_track", a_track);
+     mlt_properties_set_int(MLT_TRANSITION_PROPERTIES(self), "b_track", b_track);
+-    pthread_mutex_lock(&self->mutex);
+     free(self->frames);
+     self->frames = NULL;
+     pthread_mutex_unlock(&self->mutex);
+@@ -514,6 +515,9 @@ static int transition_get_frame(mlt_service service, mlt_frame_ptr frame, int in
+ 
+     mlt_properties properties = MLT_TRANSITION_PROPERTIES(self);
+ 
++    // Only act on this operation once per multitrack iteration from the tractor
++    pthread_mutex_lock(&self->mutex);
++
+     int accepts_blanks = mlt_properties_get_int(properties, "accepts_blanks");
+     int a_track = mlt_properties_get_int(properties, "a_track");
+     int b_track = mlt_properties_get_int(properties, "b_track");
+@@ -532,8 +536,6 @@ static int transition_get_frame(mlt_service service, mlt_frame_ptr frame, int in
+     a_track = a_track < 0 ? 0 : a_track;
+     b_track = b_track < 0 ? 0 : b_track;
+ 
+-    // Only act on this operation once per multitrack iteration from the tractor
+-    pthread_mutex_lock(&self->mutex);
+     if (!self->held) {
+         int active = 0;
+         int i = 0;
+diff --git a/src/modules/avformat/producer_avformat.c b/src/modules/avformat/producer_avformat.c
+index 669d865..391925f 100644
+--- a/src/modules/avformat/producer_avformat.c
++++ b/src/modules/avformat/producer_avformat.c
+@@ -68,6 +68,8 @@
+ 
+ #define POSITION_INITIAL (-2)
+ #define POSITION_INVALID (-1)
++#define MAX_BEHIND (256)
++#define BEHIND_BYTES (256 << 20)
+ 
+ #define MAX_AUDIO_STREAMS (32)
+ #define MAX_AUDIO_FRAME_SIZE (192000) // 1 second of 48khz 32bit audio
+@@ -140,6 +142,13 @@ struct producer_avformat_s
+     int video_send_result;
+     int reset_image_cache;
+     struct
++    {
++        AVFrame *frame;
++        int64_t position;
++    } behind[MAX_BEHIND]; // decoded on the way to a frame, for those who walk backwards
++    int behind_count;
++    mlt_position last_asked;
++    struct
+     {
+         int pix_fmt;
+         int device_type;
+@@ -2748,6 +2757,47 @@ static void init_cache(mlt_properties properties, mlt_cache *cache)
+         mlt_cache_set_size(*cache, cache_size);
+ }
+ 
++/** Frames kept for walking backwards. Between two key frames a film can only be decoded forwards, so without them
++    every step back would decode everything from the key frame again.
++*/
++
++static void behind_clear(producer_avformat self)
++{
++    for (int i = 0; i < self->behind_count; i++)
++        av_frame_free(&self->behind[i].frame);
++    self->behind_count = 0;
++}
++
++static void behind_put(producer_avformat self, const AVFrame *frame, int64_t position)
++{
++    int size = av_image_get_buffer_size(frame->format, frame->width, frame->height, 32);
++    int most = FFMIN(FFMAX(BEHIND_BYTES / FFMAX(size, 1), 4), MAX_BEHIND);
++
++    // Those nearest to the wanted frame come last and are needed first.
++    while (self->behind_count >= most) {
++        av_frame_free(&self->behind[0].frame);
++        self->behind_count--;
++        memmove(self->behind, self->behind + 1, self->behind_count * sizeof(self->behind[0]));
++    }
++    AVFrame *copy = av_frame_clone(frame);
++    if (copy) {
++        self->behind[self->behind_count].frame = copy;
++        self->behind[self->behind_count++].position = position;
++    }
++}
++
++/** The first kept frame at or after a position; -1 if it is not certain that this is the right one. */
++
++static int behind_find(producer_avformat self, int64_t position)
++{
++    if (!self->behind_count || self->behind[0].position > position)
++        return -1;
++    for (int i = 0; i < self->behind_count; i++)
++        if (self->behind[i].position >= position)
++            return i;
++    return -1;
++}
++
+ /** Get an image from a frame.
+ */
+ 
+@@ -2797,6 +2847,7 @@ static int producer_get_image(mlt_frame frame,
+         mlt_cache_close(self->image_cache);
+         self->image_cache = NULL;
+         av_frame_free(&self->video_frame);
++        behind_clear(self);
+     }
+ 
+     // Fetch the video format context
+@@ -2864,7 +2915,14 @@ static int producer_get_image(mlt_frame frame,
+     // Seek if necessary
+     double speed = mlt_producer_get_speed(producer);
+     int preseek = must_decode && self->video_codec->has_b_frames && speed >= 0.0 && speed <= 1.0;
+-    int paused = seek_video(self, position, req_position, preseek);
++    // One of the frames passed on the way here before?
++    int backwards = must_decode && self->video_seekable && position < self->last_asked
++                    && self->last_asked - position <= 32;
++    int kept = behind_find(self, req_position);
++    self->last_asked = position;
++    if (kept < 0)
++        behind_clear(self);
++    int paused = kept < 0 ? seek_video(self, position, req_position, preseek) : 0;
+ 
+     // Seek might have reopened the file
+     context = self->video_format;
+@@ -2877,7 +2935,7 @@ static int producer_get_image(mlt_frame frame,
+                                 *format);
+ 
+     // Duplicate the last image if necessary
+-    if (self->video_frame && self->video_frame->linesize[0]
++    if (kept < 0 && self->video_frame && self->video_frame->linesize[0]
+         && (self->pkt.stream_index == self->video_index)
+         && (paused || self->current_position >= req_position)) {
+         // Duplicate it
+@@ -2912,8 +2970,20 @@ static int producer_get_image(mlt_frame frame,
+             self->is_thread_init = 1;
+         }
+ 
+-        while (!got_picture && ignore_send_packet_result(self->video_send_result)) {
+-            if (self->video_send_result != AVERROR(EAGAIN)) {
++        int served = kept >= 0
++                     && av_frame_ref(self->video_frame, self->behind[kept].frame) >= 0;
++        if (served) {
++            got_picture = 1;
++            int_position = self->behind[kept].position;
++            // The decoder is somewhere else: whoever goes on forwards has to seek.
++            self->last_position = POSITION_INVALID;
++            while (self->behind_count > kept + 8)
++                av_frame_free(&self->behind[--self->behind_count].frame);
++        }
++
++        while (served
++               || (!got_picture && ignore_send_packet_result(self->video_send_result))) {
++            if (!served && self->video_send_result != AVERROR(EAGAIN)) {
+                 // Read a packet
+                 if (self->pkt.stream_index == self->video_index)
+                     av_packet_unref(&self->pkt);
+@@ -2960,7 +3030,7 @@ static int producer_get_image(mlt_frame frame,
+             }
+ 
+             // We only deal with video from the selected video_index
+-            if (self->pkt.stream_index == self->video_index) {
++            if (!served && self->pkt.stream_index == self->video_index) {
+                 int64_t pts = best_pts(self, self->pkt.pts, self->pkt.dts);
+                 if (pts != AV_NOPTS_VALUE) {
+                     if (!self->video_seekable && self->first_pts == AV_NOPTS_VALUE)
+@@ -3007,7 +3077,7 @@ static int producer_get_image(mlt_frame frame,
+ #if LIBAVCODEC_VERSION_MAJOR < 61
+                     self->video_codec->reordered_opaque = int_position;
+ #endif
+-                    if (int_position >= req_position)
++                    if (int_position >= req_position || backwards)
+                         self->video_codec->skip_loop_filter = AVDISCARD_NONE;
+                     self->video_send_result = avcodec_send_packet(self->video_codec, &self->pkt);
+                     mlt_log_debug(MLT_PRODUCER_SERVICE(producer),
+@@ -3117,6 +3187,8 @@ static int producer_get_image(mlt_frame frame,
+                                                   + 0.5);
+                     }
+ 
++                    if (backwards)
++                        behind_put(self, self->video_frame, int_position);
+                     if (int_position < req_position)
+                         got_picture = 0;
+                     else if (int_position >= req_position)
+@@ -3224,6 +3296,7 @@ static int producer_get_image(mlt_frame frame,
+             if (self->pkt.stream_index != self->video_index
+                 && !(!self->video_seekable && self->pkt.stream_index == self->audio_index))
+                 av_packet_unref(&self->pkt);
++            served = 0;
+         }
+     }
+ 
+@@ -4618,6 +4691,7 @@ static void producer_avformat_close(producer_avformat self)
+     self->hwaccel.filters_initialized = 0;
+ 
+     // Cleanup caches.
++    behind_clear(self);
+     mlt_cache_close(self->image_cache);
+     mlt_cache_close(self->audio_cache);
+     if (self->last_good_frame)
 diff --git a/src/modules/qt/filter_qtcrop.cpp b/src/modules/qt/filter_qtcrop.cpp
 index 9d484f3..01ad39e 100644
 --- a/src/modules/qt/filter_qtcrop.cpp

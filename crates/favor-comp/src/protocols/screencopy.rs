@@ -1298,7 +1298,7 @@ impl<R: Renderer, E: RenderElement<R>> RenderElement<R> for OffsetElement<'_, E>
         damage: &[Rectangle<i32, Physical>],
         opaque_regions: &[Rectangle<i32, Physical>],
     ) -> Result<(), R::Error> {
-        self.inner.draw(frame, src, dst, damage, opaque_regions)
+        crate::render::drawn_moved(Point::from((0, 0)) - self.offset, || self.inner.draw(frame, src, dst, damage, opaque_regions))
     }
 
     fn underlying_storage(&self, renderer: &mut R) -> Option<UnderlyingStorage<'_>> {

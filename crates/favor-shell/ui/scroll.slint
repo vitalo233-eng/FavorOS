@@ -4,7 +4,7 @@ import { Theme, Icons } from "@favor";
 // is seen: the edge fades, and a round button with an arrow leads there.
 export component ScrollPart inherits Rectangle {
     in property <length> body-height;
-    in property <color> fade-surface: Theme.dark ? #0B1222 : #F8FAFF;
+    in property <color> fade-surface: Theme.dark ? Theme.glass-dark : Theme.glass-light;
     // It reaches the corners of a panel: `border-radius` as the panel has.
     // Something is carried over it: the finger does not scroll.
     in property <bool> still;

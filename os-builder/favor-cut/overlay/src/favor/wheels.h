@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include <QPointF>
-#include <QTimer>
-#include <QWidget>
-#include <array>
-#include <memory>
+#include "palette.h"
 
-class AssetParameterModel;
-class QLabel;
-
-/** Lift, gamma and gain as three wheels with a master roller under each: the primary correction of
- *  the picture under the playhead (else of the selected clip). The effect appears with the first touch. */
-class ColorWheels : public QWidget
+/** The primary correction of the current node: lift, gamma, gain and offset as wheels with a master roller under each,
+ *  temperature, contrast and the like above them, saturation, shadows and the like below. */
+class ColorWheels : public Palette
 {
     Q_OBJECT
 public:
@@ -21,30 +14,25 @@ public:
 
 protected:
     void paintEvent(QPaintEvent *) override;
-    void mousePressEvent(QMouseEvent *) override;
-    void mouseMoveEvent(QMouseEvent *) override;
-    void mouseReleaseEvent(QMouseEvent *) override;
-    void mouseDoubleClickEvent(QMouseEvent *) override;
+    void place() override;
+    bool pressed(const QPointF &, Qt::KeyboardModifiers, Qt::MouseButton) override;
+    void dragged(const QPointF &, Qt::KeyboardModifiers) override;
+    void released() override;
+    void hovered(const QPointF &) override;
+    bool doubled(const QPointF &) override;
     void wheelEvent(QWheelEvent *) override;
-    void leaveEvent(QEvent *) override;
 
 private:
-    using Rgb = std::array<double, 3>;
     struct Place
     {
         QRectF whole, ring, roller, reset, values;
     };
-    std::array<Rgb, 3> m_value;
-    std::array<double, 3> m_roll{};
-    QTimer m_watch;
-    int m_clip = -1;
+    std::array<Place, 4> m_places;
+    std::array<double, 4> m_roll{};
     int m_drag = -1; // wheel * 2 + (roller ? 1 : 0)
     int m_hover = -1;
     QPointF m_last;
 
-    Place place(int i) const;
     int hit(const QPointF &p, bool *reset = nullptr) const;
-    std::shared_ptr<AssetParameterModel> effect(bool make);
-    void read();
-    void write(int i, const Rgb &v);
+    void paintWheel(QPainter &p, int i);
 };

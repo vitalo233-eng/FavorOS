@@ -95,6 +95,9 @@
 7 days	7 күн
 <not installed>	<орнатылмаған>
 === PE analysis: {} ===	=== PE талдауы: {} ===
+Programs appear here once they have played something	Бағдарламалар бірдеңе ойнатқаннан кейін осында шығады
+Programs in the player	Плеердегі бағдарламалар
+Turn off those whose music and video the player should not show	Музыкасы мен бейнесін плеер көрсетпеуі керек бағдарламаларды өшіріңіз
 [Preview] Checking {} selected disks and clearing old metadata...	[Алдын ала қарау] Таңдалған {} дискіні тексеру және ескі метадеректерді тазалау...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Алдын ала қарау] FavorOS 0.5 және C:\\Users\\{} профилін орнату (құпиясөз: {}, автокіру: {})
 [Preview] mdadm {}	[Алдын ала қарау] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	Зарядтау ажыратылды
 Charging	Зарядталуда
 charging	зарядталуда
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	Зарядтау өндіруші шешкен жерде ертерек тоқтайды. Батарея жылдар бойы ұзағырақ қызмет етеді.
+Chat	Чат
 Check	Тексеру
 Check again	Қайта тексеру
 Check and connect missing system libraries to run natively on the host.	Хостта табиғи іске қосу үшін жетіспейтін жүйелік кітапханаларды тексеріп, қосыңыз.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	wpa_supplicant қатесі: {}
 Wrap	Тасымалдау
 Write	Жазу
 write	жазу
+Write a message…	Хабарлама жазыңыз…
 Write a message… Ctrl+Enter sends it	Хабарлама жазыңыз… Ctrl+Enter жібереді
 Write a reply	Жауап жазу
 Write a tag	Белгіге жазу
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	Барлығын қалдыру
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	«{}» көшіру үзілді, ал қалта содан бері өзгерді. Ештеңе жойылған жоқ, көшірмелер мұнда: {}. Аяқтау үшін: Баптаулар → Сақтау орны
 From another computer or an earlier system	Басқа компьютерден немесе бұрынғы жүйеден
+Choose another app to use split screen	Экранды бөлу үшін басқа қолданбаны таңдаңыз
+App info	Қолданба ақпараты
+Ring	Шылдырлау
+Vibrate	Діріл
+Uninstall	Жою
+Item removed	Элемент жойылды
+Touch & hold shortcut	Таңбашаны басып тұрыңыз.
+Left shortcut	Сол жақ жылдам пәрмен
+Right shortcut	Оң жақ жылдам пәрмен
+Show media on lock screen	Медиа ойнатқышты құлыптаулы экранда көрсету
+To quickly resume playback, media player stays open on lock screen	Ойнатуды оңай жалғастыру үшін медиа ойнатқыш құлыптаулы экранда ашық тұрады.
+Silent	Дыбысын өшіру
+Calls and notifications will ring ({})	Қоңыраулар мен хабарландырулар дыбысы қосулы ({})
+Calls and notifications will be muted	Қоңыраулар мен хабарландырулардың дыбыстық сигналы өшіріледі
+Calls and notifications will vibrate	Қоңыраулар мен хабарландырулардың дірілі болады.
+Video camera	Бейнекамера
+Edit tiles	Бөлшектерді өзгерту
+Select tiles to rearrange and resize	Ретін және өлшемін өзгерту қажет бөлшектерді таңдаңыз
+Tap to position tile	Бөлшекті орналастыру үшін түрту
+Reset all tiles?	Барлық бөлшекті бастапқы күйге қайтару керек пе?
+All Quick Settings tiles will reset to the device’s original settings	Барлық \"Жылдам параметрлер\" бөлшегі құрылғының бастапқы параметрлеріне қайтарылады.
+Connectivity	Байланыс
+App permissions	Рұқсаттар
+No permissions granted	Ешқандай рұқсат берілмеген
+Show correction suggestions	Түзету ұсыныстарын көрсету
+Display suggested words while typing	Теру кезінде ұсынылған сөздерді көрсету
+Auto-correction	Авто түзету
+Spacebar and punctuation automatically correct mistyped words	Бос орын және тыныс белгі автоматты түрде қателерді түзетеді
+Enable gesture typing	Қимылмен теруді қосу
+Input a word by sliding through the letters	Әріптерді сипап өту арқылы сөз енгізу
+Digital clock	Сандық сағат
+Analog clock	Аналогтық сағат
+Touch & hold to move a widget.	Виджетті жылжыту үшін басып тұрыңыз.
+Nothing is playing	Ештеңе ойнатылып жатқан жоқ
+App is pinned	Қолданба бекітілді
+This keeps it in view until you unpin. Swipe up & hold to unpin.	Өзіңіз босатқанша ашық тұрады. Босату үшін экранды жоғары сырғытып, ұстап тұрыңыз.
+Personal data may be accessible (such as contacts and email content).	Жеке деректер (мысалы, контактілер мен электрондық хаттар) көрінуі мүмкін.
+Pinned app may open other apps.	Бекітілген қолданба басқа қолданбаларды ашуы мүмкін.
+To unpin this app, swipe up & hold	Бұл қолданбаны босату үшін экранды жоғары сырғытып, ұстап тұрыңыз
+Got it	Түсінікті
+No thanks	Жоқ, рақмет
+App pinned	Қолданба бекітілді
+App unpinned	Қолданба босатылды
+Pin	Бекіту
+App pinning	Қолданбаны бекіту
+Lock device when unpinning	Босатқанда құрылғыны құлыптау
+Capture more	Тағы суретке түсіру
+Clipboard Editor	Буфер редакторы
+Recent app use	Қолданбалардың соңғы рет пайдалануы
+See recent access	Соңғы рет пайдаланғандар
+Close this app	Осы қолданбаны жабу
+{} closed	{} қолданбасы жабылды.
+In use by {}	{} қолданбасы пайдаланып жатыр.
+Recently used by {}	Соңғы рет {} қолданбасы пайдаланды.
+Pen with a Bluetooth button	Bluetooth түймесі бар қалам
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	Алдымен қаламды жұптаңыз. Бір басу — төменгі түйме, екі басу — жоғарғы. Экраннан алыста слайдтарды, камераны және музыканы басқарады
+One-handed mode	Бір қолмен басқару режимі
+Swipe down to	Келесі әрекеттерді орындау үшін төмен сырғытыңыз:
+Pull screen into reach	Экранды бармақ жететіндей кішірейту
+The top of the screen will move into reach of your thumb.	Экранның жоғарғы бөлігі бас бармағыңыз жететіндей аралыққа кішірейеді.
+Notifications and settings will appear.	Хабарландырулар мен параметрлер көрсетіледі.
+Swipe down near the bottom edge of the screen	Экранның төменгі шетіне қарай сырғытыңыз
+Using one-handed mode	Бір қолмен басқару режимі қосылып тұр
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	Шығу үшін экранның төменгі жағынан жоғары қарай сырғытыңыз немесе қолданбаның үстіндегі кез келген жерді түртіңіз.
+1.5	1,5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	64 биттік Windows та мұндай бағдарламаларды іске қоспайды. Әзірлеушіден жаңарақ нұсқасын іздеңіз.
+A 16-bit program for old versions of Windows	Windows жүйесінің ескі нұсқаларына арналған 16 биттік бағдарлама
+A program for DOS	DOS бағдарламасы
+Access	Қол жеткізу
+Allow this program to change the system?	Бұл бағдарламаға жүйені өзгертуге рұқсат беру керек пе?
+Always allow	Әрқашан рұқсат беру
+and {0} more	және тағы {0}
+Another installer ran at the same time, so it is not certain what belongs to which.	Сол уақытта басқа орнатқыш жұмыс істеді, сондықтан не кімдікі екенін дәл айту мүмкін емес.
+Asking the programs…	Бағдарламалардан сұралуда…
+Built for a {0} processor	{0} процессорына арналған
+Download it again from the developer's site.	Оны әзірлеушінің сайтынан қайта жүктеп алыңыз.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	Кәдімгі компьютерлерге арналған нұсқасын жүктеп алыңыз: атауында көбіне x64, x86-64 немесе x86 болады.
+Entries: {0}	Жазбалар: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	Ол Windows әкімшісінің құқықтарын сұрайды. FavorOS әкімшісінің құқықтарын алмайды.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	Онымен бірге Windows ядросына арналған драйвер бар. Linux мұндай драйверлерді жүктемейді, онсыз бағдарлама жұмыс істемеуі мүмкін.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	Ол өздігінен іске қосылмайды. Құрылғы драйвері жанындағы .inf файлынан орнатылады.
+Nothing for these files	Бұл файлдар үшін ештеңе жоқ
+Nothing is left of it.	Одан ештеңе қалмады.
+Nothing was changed.	Ештеңе өзгертілген жоқ.
+Online play is not available	Желідегі ойын қолжетімсіз
+Online play is not available, and FavorOS cannot change that. Single player may work.	Желідегі ойын қолжетімсіз, FavorOS мұны өзгерте алмайды. Жалғыз ойнау режимі жұмыс істеуі мүмкін.
+Only what the installer added and nobody changed since is removed.	Тек орнатқыш қосқан және содан бері өзгермеген нәрселер жойылады.
+Program folders on C:\\, the shared registry and Windows services	C:\\ дискісіндегі бағдарлама қалталары, ортақ тізілім және Windows қызметтері
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	Мұндай бағдарламалар DOS эмуляторында, мысалы Favor Store дүкеніндегі DOSBox ішінде жұмыс істейді.
+Reason	Себебі
+Registry	Тізілім
+Registry copy	Тізілім көшірмесі
+Shortcuts	Жарлықтар
+Some files or entries are still in place. The files already removed are in the Trash.	Кейбір файлдар немесе жазбалар орнында қалды. Алынған файлдар себетте жатыр.
+Start anyway	Бәрібір іске қосу
+Start the program it belongs to.	Ол тиесілі бағдарламаны іске қосыңыз.
+Start without this window	Бұл терезесіз іске қосу
+Stays	Қалады
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	Ойын әзірлеушісі Easy Anti-Cheat ішінде Linux қолдауын қоспаған
+The file is damaged or is not a Windows program	Файл бүлінген немесе бұл Windows бағдарламасы емес
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	Файлдар себетке түседі, ал тізілім жазбалары файлға сақталады, сондықтан екеуін де қайтаруға болады.
+The installation cannot be undone	Орнатуды болдырмау мүмкін емес
+The installation is not fully undone	Орнату толық болдырылмады
+The installation is undone	Орнату болдырылмады
+The program closed with an error	Бағдарлама қатемен жабылды
+The program is running. Close it and try again.	Бағдарлама жұмыс істеп тұр. Оны жауып, қайталап көріңіз.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	Linux үшін ол жоқ, сондықтан ойын іске қосылмауы немесе желіге кірмеуі әбден мүмкін. FavorOS мұны өзгерте алмайды.
+This is a library, not a program	Бұл бағдарлама емес, кітапхана
+This is a Windows driver, not a program	Бұл бағдарлама емес, Windows драйвері
+This program cannot run	Бұл бағдарламаны іске қосу мүмкін емес
+Undo installation	Орнатуды болдырмау
+Undo the installation of this program?	Бұл бағдарламаны орнатуды болдырмау керек пе?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	Бағдарлама файлдарын Windows Installer жояды, оларды себеттен қайтару мүмкін емес.
+{0} uses its folder too.	{0} да оның қалтасын пайдаланады.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} жүйені өзгерткісі келеді, бұған рұқсат беру керек. Оны жұмыс үстелінде ашыңыз.
+{0} works only in the kernel of Windows	{0} тек Windows ядросында жұмыс істейді
+The {0} module for Linux is not on this computer	Компьютерде {0} қорғанысының Linux модулі жоқ
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	Ол тегін: Steam кітапханасында құралдарды көрсетуді қосып, «{0}» орнатыңыз. Желідегі ойын әзірлеуші Linux жүйесіне рұқсат берген болса ғана жұмыс істейді.
+Dismiss	Жабу
+Turn off	Өшіру
+May ring or vibrate based on device settings	Құрылғы параметрлеріне байланысты шырылдауы не дірілдеуі мүмкін
+No sound or vibration	Дыбыс не діріл болмайды.
+These notifications can't be modified.	Бұл хабарландыруларды өзгерту мүмкін емес.
+All {} notifications	Барлық {} хабарландырулары
+Snoozed for {}	{} кейінге қалдырылды
+Allow notification snoozing	Хабарландыруларды кейінге қалдыруға рұқсат беру
+Snooze	Кейінге қалдыру
+15 minutes	15 минут
+30 minutes	30 минут
+Quickly open camera	Камераны жылдам ашу
+To quickly open camera, press the power button twice. Works from any screen.	Камераны жылдам ашу үшін қуат түймесін екі рет басыңыз. Кез келген экраннан жұмыс істейді.
+Clear all silent notifications	Барлық үнсіз хабарландыруларды өшіру
+Double tap to turn off screen	Экранды өшіру үшін екі рет түртіңіз
+Double tap an empty space on the home or lock screen to turn off the screen.	Экранды өшіру үшін негізгі немесе құлыптаулы экрандағы бос жерді екі рет түртіңіз.
+Prevent ringing	Қоңырау дыбысын өшіру
+Press Power & Volume Up together to	Қуат және дыбысты арттыру түймелерін қатар басу
+Extra dim	Экранды қарайту
+Dim screen beyond the minimum brightness	Экранның минималды жарықтығынан артық күңгірттеу
+Colour inversion	Түс инверсиясы
+Color inversion turns light screens dark. It also turns dark screens light.	Түс инверсиясы жарық экранды қарайтады немесе қараңғы экранды жарық қылады.
+Colour correction	Түсті түзету
+Red-green, green weak	Қызыл мен жасыл, жасылды нашар көру
+Red-green, red weak	Қызыл мен жасыл, қызылды нашар көру
+Blue-yellow	Көк пен сары
+Grayscale	Сұр түстер
+Intensity	Қарқындылық
+Notification history	Хабарландыру тарихы
+Show recent and snoozed notifications	Соңғы және кейінге қалған хабарландыруларды көрсету
+Use notification history	Хабарландыру тарихын пайдалану
+Notification history turned off	Хабарландыру тарихы өшірулі
+Turn on notification history to see recent notifications and snoozed notifications	Соңғы алынған және кейінге қалған хабарландыруларды көру үшін хабарландыру тарихын іске қосыңыз.
+No recent notifications	Жаңа хабарландырулар жоқ
+Your recent and snoozed notifications will appear here	Соңғы және кейінге қалған хабарландырулар осы жерге шығады.
+Snoozed	Кейінге қалдырылды
+Recently dismissed	Жақында жабылғандар
+Last 24 hours	Соңғы 24 сағат
+Lockdown	Құлыптау
+PIN is required after lockdown	Құлыпталғаннан кейін PIN кодын енгізу қажет.
+Password is required after lockdown	Құлыпталғаннан кейін құпия сөз енгізу қажет.
+Pattern is required after lockdown	Құлыпталғаннан кейін өрнек енгізу қажет.
+Entire screen	Бүкіл экран
+Single app	Бір қолданба
+App to record	Жазылатын қолданба
+Single app (Open an app to choose)	Бір қолданба (қолданбаны ашыңыз)
+Record device audio	Құрылғы аудиосын жазу
+Record microphone	Микрофонды жазу
+Can't change audio settings while recording	Жазу кезінде аудио параметрлерін өзгерту мүмкін емес.
+Show touches	Түрту әрекетін көрсету
+Choose an app to record	Жазылатын қолданбаны таңдаңыз
+Screen recording settings	Экран жазу параметрлері
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Бүкіл экранды жазған кезде, онда көрінетін барлық нәрсе жазылады. Сондықтан құпия сөздерге, төлем туралы мәліметке, хабарларға, фотосуреттерге, дыбыстар мен бейнелерге сақ болыңыз.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Қолданбаны жазған кезде, онда көрінетін не ойнатылатын барлық нәрсе жазылады. Сондықтан құпия сөздерге, төлем туралы мәліметке, хабарларға, фотосуреттерге, дыбыстар мен бейнелерге сақ болыңыз.
+Turn on Battery Saver?	Батареяны үнемдеу режимі қосылсын ба?
+Pause	Кідірту
+Video saved	Бейне сақталды.
+Video deleted	Бейне жойылды.
+Delete this recording?	Бұл жазбаны жою қажет пе?
+Playing {} on	{} ойнатылатын құрылғы:
+Media will play on	Мультимедиа ойнатылады:
+Other device	Басқа құрылғы
+Media volume	Mультимeдианың дыбыс деңгейі
+Flashlight strength	Қолшам күші
+Open app as a bubble	Қолданбаны қалқыма терезе түрінде ашу
+Move to fullscreen	Толық экранға ауысу
+Always show the dock	Докты үнемі көрсету
+Show selfie camera	Селфи камерасын көрсету
+Pinch, drag, and tap selfie to adjust	Селфиді реттеу үшін екі саусақ арасын қосып, сүйреңіз және түртіңіз.

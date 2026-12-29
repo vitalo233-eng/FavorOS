@@ -68,13 +68,20 @@ pub fn path_of(event: &str) -> Option<PathBuf> {
     p.is_file().then_some(p)
 }
 
+/// The settings of sound, unless the ring is off: then the system is silent, as Android's
+/// ring, notification and system streams are.
+fn audible() -> Option<crate::Audio> {
+    let s = crate::Settings::load(&crate::favor_root());
+    (s.ring() == crate::Ring::Sound).then_some(s.audio)
+}
+
 /// Plays `event` unless system sounds are off. The same event is not repeated within 80 ms
 /// (a held volume key, a burst of notifications).
 pub fn play(event: &str) {
     let event = event.to_string();
     // Reading the settings and starting the player stay off the caller's thread (the compositor).
     std::thread::spawn(move || {
-        let audio = crate::Settings::load(&crate::favor_root()).audio;
+        let Some(audio) = audible() else { return };
         if audio.system_sounds_enabled
             && audio.system_sounds_volume > 0
             && !audio.muted_sounds.iter().any(|e| *e == event)
@@ -96,7 +103,7 @@ fn readable_by_user(file: &Path) -> bool {
 pub fn play_file(file: &Path) {
     let file = file.to_path_buf();
     std::thread::spawn(move || {
-        let audio = crate::Settings::load(&crate::favor_root()).audio;
+        let Some(audio) = audible() else { return };
         if audio.system_sounds_enabled && audio.system_sounds_volume > 0 && readable_by_user(&file) {
             spawn_player(&file, audio.system_sounds_volume);
         }
@@ -119,7 +126,7 @@ pub fn play_at(event: &str, volume_pct: u32) {
 /// Plays `file` (system sounds on and audible) and returns the player, so the caller can stop
 /// it (the release intro's soundtrack when the scene is skipped). The caller reaps it.
 pub fn play_file_tracked(file: &Path) -> Option<std::process::Child> {
-    let audio = crate::Settings::load(&crate::favor_root()).audio;
+    let audio = audible()?;
     if !audio.system_sounds_enabled || audio.system_sounds_volume == 0 || !file.is_file() || !Path::new(PLAYER).exists() {
         return None;
     }

@@ -111,11 +111,14 @@ struct Motor {
 }
 
 impl Motor {
-    fn find() -> Option<Self> {
-        let dev = favor_config::motors().iter().find_map(|p| OpenOptions::new().read(true).write(true).open(p).ok())?;
-        let mut m = Self { dev, effect: -1, set: (0, 0) };
-        let _ = m.event(FF_GAIN, 0xffff);
-        Some(m)
+    /// All of the device: some have one at each side.
+    fn all() -> Vec<Self> {
+        let open = |p: &std::path::PathBuf| {
+            let mut m = Self { dev: OpenOptions::new().read(true).write(true).open(p).ok()?, effect: -1, set: (0, 0) };
+            let _ = m.event(FF_GAIN, 0xffff);
+            Some(m)
+        };
+        favor_config::motors().iter().filter_map(open).collect()
     }
 
     fn event(&mut self, code: u16, value: i32) -> std::io::Result<()> {
@@ -148,14 +151,15 @@ impl Motor {
 }
 
 fn push(orders: Receiver<Feel>) {
-    let mut motor = None;
+    let mut motors: Vec<Motor> = Vec::new();
     while let Ok(what) = orders.recv() {
         // The driver may come later than the first touch.
-        motor = motor.or_else(Motor::find);
+        if motors.is_empty() {
+            motors = Motor::all();
+        }
         for (ms, force, rest) in what.pushes() {
-            let ok = motor.as_mut().is_some_and(|m| m.push(*ms, (force * 65535.0) as u16).is_ok());
-            if !ok {
-                motor = None;
+            motors.retain_mut(|m| m.push(*ms, (force * 65535.0) as u16).is_ok());
+            if motors.is_empty() {
                 break;
             }
             if *rest > 0 {
@@ -170,12 +174,22 @@ const RATE: usize = 48_000;
 const BLOCK: usize = RATE / 100;
 const SILENCE: Duration = Duration::from_secs(3);
 
-/// The sound card, set up for its speakers; it needs its own processor, which starts late.
-fn card() -> bool {
+/// The sound card, set up for its speakers, and the output they are at; it needs its own
+/// processor, which starts late.
+fn card() -> Option<String> {
     if fs::read_to_string("/proc/asound/cards").map_or(true, |t| !t.trim_start().starts_with('0')) {
-        return false;
+        return None;
     }
-    Command::new("alsaucm").args(["-c", "hw:0", "set", "_verb", "HiFi", "set", "_enadev", "Speaker"]).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+    let speakers = ["-c", "hw:0", "set", "_verb", "HiFi", "set", "_enadev", "Speaker"];
+    let ucm = |more: &[&str]| Command::new("alsaucm").args(speakers).args(more).stdin(Stdio::null()).stderr(Stdio::null()).output().ok().filter(|o| o.status.success());
+    let said = ucm(&["get", "PlaybackPCM/Speaker"]).or_else(|| ucm(&[]))?;
+    Some(output(&String::from_utf8_lossy(&said.stdout)))
+}
+
+/// `PlaybackPCM/Speaker=_ucm0001.hw:CARD,1`: the number at the end; the first output when it is not told.
+fn output(said: &str) -> String {
+    let n = said.trim().rsplit_once("hw:").and_then(|(_, at)| at.split(',').nth(1)?.trim().parse::<u8>().ok());
+    format!("hw:0,{}", n.unwrap_or(0))
 }
 
 /// The ear hears even steps of a slider that the numbers do not have.
@@ -184,7 +198,7 @@ fn loudness(percent: u32) -> f32 {
 }
 
 fn play(orders: Receiver<Feel>, volume: &AtomicU32) {
-    let mut ready = false;
+    let mut ready: Option<String> = None;
     let mut looked: Option<Instant> = None;
     let mut known: HashMap<&'static str, Vec<i16>> = HashMap::new();
     let mut voices: Vec<(&'static str, usize, f32)> = Vec::new();
@@ -198,11 +212,11 @@ fn play(orders: Receiver<Feel>, volume: &AtomicU32) {
                 Err(RecvTimeoutError::Disconnected) => return,
             }
         };
-        if !ready && looked.is_none_or(|t| t.elapsed() > Duration::from_secs(3)) {
+        if ready.is_none() && looked.is_none_or(|t| t.elapsed() > Duration::from_secs(3)) {
             looked = Some(Instant::now());
             ready = card();
         }
-        if let Some((name, force)) = order.and_then(Feel::sound).filter(|_| ready) {
+        if let (Some((name, force)), Some(output)) = (order.and_then(Feel::sound), &ready) {
             known.entry(name).or_insert_with(|| favor_config::sound::samples_of(name).unwrap_or_default());
             if voices.len() >= 5 {
                 voices.remove(0);
@@ -210,7 +224,7 @@ fn play(orders: Receiver<Feel>, volume: &AtomicU32) {
             voices.push((name, 0, force));
             last = Instant::now();
             if stream.is_none() {
-                stream = Command::new("aplay").args(["-q", "-D", "hw:0,0", "-t", "raw", "-f", "S16_LE", "-c", "2", "-r", "48000", "--buffer-time=60000"]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok();
+                stream = Command::new("aplay").args(["-q", "-D", output, "-t", "raw", "-f", "S16_LE", "-c", "2", "-r", "48000", "--buffer-time=60000"]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok();
                 if let Some(pipe) = stream.as_ref().and_then(|c| c.stdin.as_ref()) {
                     // What the pipe holds is what a click waits for.
                     // SAFETY: the descriptor of the pipe is open.
@@ -229,7 +243,7 @@ fn play(orders: Receiver<Feel>, volume: &AtomicU32) {
             let _ = child.wait();
             stream = None;
             // Without a stream the card is looked at anew.
-            ready = ready && !gone;
+            ready = ready.filter(|_| !gone);
         }
     }
 }
@@ -250,6 +264,13 @@ fn mix(known: &HashMap<&'static str, Vec<i16>>, voices: &mut Vec<(&'static str, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_speakers_are_where_the_card_says() {
+        assert_eq!(output("  PlaybackPCM/Speaker=_ucm0001.hw:LenovoY700TB321,1\n"), "hw:0,1");
+        assert_eq!(output("  PlaybackPCM/Speaker=hw:card,0\n"), "hw:0,0");
+        assert_eq!([output(""), output("x=hw:card")], ["hw:0,0", "hw:0,0"]);
+    }
 
     #[test]
     fn sounds_add_up_and_end() {

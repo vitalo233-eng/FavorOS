@@ -712,7 +712,7 @@ fn wire(ui: &CameraWindow, kept: Kept) {
     });
 }
 
-pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(film: bool) -> Result<(), Box<dyn std::error::Error>> {
     favor_ui::prefer_software_renderer();
     let settings = favor_config::Settings::load(&favor_config::favor_root());
     let ui = CameraWindow::new()?;
@@ -724,6 +724,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     theme.set_animations(settings.appearance.animations);
     theme.on_feel(|what| favor_config::feel(&what));
     wire(&ui, Kept::load());
+    if film {
+        // Read once a camera is opened: before that the remembered one would be forgotten.
+        ui.set_mode(2);
+    }
     std::thread::spawn(|| {
         if let Some((p, small)) = newest() {
             let _ = slint::invoke_from_event_loop(move || {
@@ -777,7 +781,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn desk(ui: &CameraWindow) -> Option<Desk> {
+pub(crate) fn desk(ui: &impl ComponentHandle) -> Option<Desk> {
     use slint::winit_030::winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
     use slint::winit_030::WinitWindowAccessor;
     ui.window()

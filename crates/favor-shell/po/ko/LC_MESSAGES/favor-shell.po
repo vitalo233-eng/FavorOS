@@ -45,6 +45,15 @@ msgstr "키패드 숨기기"
 msgid "End"
 msgstr "종료"
 
+msgid "Share"
+msgstr "공유"
+
+msgid "Edit"
+msgstr "편집"
+
+msgid "Clipboard"
+msgstr "클립보드"
+
 msgid "Write a reply"
 msgstr "답장 쓰기"
 
@@ -56,6 +65,15 @@ msgstr "취소"
 
 msgid "Connect"
 msgstr "연결"
+
+msgid "Flashlight strength"
+msgstr "손전등 밝기"
+
+msgid "Turn off"
+msgstr "사용 중지"
+
+msgid "Done"
+msgstr "완료"
 
 msgid "Wired"
 msgstr "유선"
@@ -116,6 +134,18 @@ msgstr "핫스팟"
 
 msgid "Mobile data"
 msgstr "모바일 데이터"
+
+msgid "Extra dim"
+msgstr "더 어둡게"
+
+msgid "Colour inversion"
+msgstr "색상 반전"
+
+msgid "Colour correction"
+msgstr "색상 보정"
+
+msgid "One-handed mode"
+msgstr "한 손 사용 모드"
 
 msgid "VPN"
 msgstr "VPN"
@@ -201,6 +231,15 @@ msgstr "노트북 스피커"
 msgid "Concert hall"
 msgstr "콘서트홀"
 
+msgid "Connectivity"
+msgstr "연결"
+
+msgid "Utilities"
+msgstr "유틸리티"
+
+msgid "Display"
+msgstr "디스플레이"
+
 msgid "Available networks"
 msgstr "사용 가능한 네트워크"
 
@@ -249,6 +288,21 @@ msgstr "메뉴에 없음"
 msgid "Drag here what you do not need"
 msgstr "필요 없는 것을 여기로 끌어다 놓으세요"
 
+msgid "Reset"
+msgstr "초기화"
+
+msgid "Select tiles to rearrange and resize"
+msgstr "타일을 선택하여 재정렬하고 크기를 조절합니다"
+
+msgid "Remove"
+msgstr "제거"
+
+msgid "Edit tiles"
+msgstr "타일 수정"
+
+msgid "Tap to position tile"
+msgstr "탭하여 타일 위치 지정"
+
 msgid "Output device"
 msgstr "출력 장치"
 
@@ -288,8 +342,11 @@ msgstr "약 {}분 남음"
 msgid "As it was"
 msgstr "원래대로"
 
-msgid "Done"
-msgstr "완료"
+msgid "Reset all tiles?"
+msgstr "모든 타일을 재설정하시겠습니까?"
+
+msgid "All Quick Settings tiles will reset to the device’s original settings"
+msgstr "모든 빠른 설정 타일이 기기의 원래 설정으로 재설정됩니다."
 
 msgid "No notifications"
 msgstr "알림 없음"
@@ -297,11 +354,26 @@ msgstr "알림 없음"
 msgid "Show less"
 msgstr "간략히 보기"
 
+msgid "Snooze"
+msgstr "다시 울림"
+
 msgid "Notifications"
 msgstr "알림"
 
+msgid "Notification history"
+msgstr "알림 기록"
+
+msgid "Settings"
+msgstr "설정"
+
 msgid "Clear"
 msgstr "지우기"
+
+msgid "Silent"
+msgstr "음소거"
+
+msgid "Clear all silent notifications"
+msgstr "무음 알림 모두 삭제"
 
 msgid "Good morning, {}"
 msgstr "좋은 아침입니다, {}님"
@@ -317,6 +389,42 @@ msgstr "안녕히 주무세요, {}님"
 
 msgid "Delete permanently"
 msgstr "영구 삭제"
+
+msgid "Digital clock"
+msgstr "디지털 시계"
+
+msgid "Analog clock"
+msgstr "아날로그 시계"
+
+msgid "Calendar"
+msgstr "캘린더"
+
+msgid "Batteries"
+msgstr "배터리"
+
+msgid "Notes"
+msgstr "메모"
+
+msgid "Nothing is playing"
+msgstr "재생 중인 항목 없음"
+
+msgid "Widgets"
+msgstr "위젯"
+
+msgid "Touch & hold to move a widget."
+msgstr "길게 터치하여 위젯을 이동하세요."
+
+msgid "Add"
+msgstr "추가"
+
+msgid "Uninstall"
+msgstr "제거"
+
+msgid "Item removed"
+msgstr "항목 삭제됨"
+
+msgid "Undo"
+msgstr "실행 취소"
 
 msgid "Network name"
 msgstr "네트워크 이름"
@@ -335,12 +443,6 @@ msgstr "다른 프로그램: {}"
 
 msgid "Other users"
 msgstr "다른 사용자"
-
-msgid "Swipe up to unlock"
-msgstr "위로 스와이프하여 잠금 해제"
-
-msgid "Click to unlock"
-msgstr "클릭하여 잠금 해제"
 
 msgid "Checking…"
 msgstr "확인 중…"
@@ -363,11 +465,29 @@ msgstr "패턴이 틀렸습니다. 다시 시도하세요."
 msgid "Wrong password. Try again."
 msgstr "암호가 올바르지 않습니다. 다시 시도하세요."
 
+msgid "Touch & hold shortcut"
+msgstr "바로가기를 길게 터치하세요."
+
+msgid "Swipe up to unlock"
+msgstr "위로 스와이프하여 잠금 해제"
+
+msgid "Click to unlock"
+msgstr "클릭하여 잠금 해제"
+
 msgid "Swipe up to sign in"
 msgstr "위로 스와이프하여 로그인"
 
 msgid "Click to sign in"
 msgstr "클릭하여 로그인"
+
+msgid "PIN is required after lockdown"
+msgstr "기기가 잠겨 PIN을 입력해야 합니다."
+
+msgid "Pattern is required after lockdown"
+msgstr "기기가 잠겨 패턴을 입력해야 합니다."
+
+msgid "Password is required after lockdown"
+msgstr "기기가 잠겨 비밀번호를 입력해야 합니다."
 
 msgid "PIN"
 msgstr "PIN"
@@ -432,8 +552,47 @@ msgstr "눈을 뜨세요"
 msgid "After a restart, the password is needed once"
 msgstr "다시 시작한 후에는 비밀번호가 한 번 필요합니다"
 
-msgid "Settings"
-msgstr "설정"
+msgid "15 minutes"
+msgstr "15분"
+
+msgid "30 minutes"
+msgstr "30분"
+
+msgid "2 hours"
+msgstr "2시간"
+
+msgid "1 hour"
+msgstr "1시간"
+
+msgid "These notifications can't be modified."
+msgstr "이 알림은 수정할 수 없습니다."
+
+msgid "Default"
+msgstr "기본값"
+
+msgid "May ring or vibrate based on device settings"
+msgstr "기기 설정에 따라 벨소리나 진동이 울릴 수 있음"
+
+msgid "No sound or vibration"
+msgstr "소리 또는 진동 없음"
+
+msgid "Dismiss"
+msgstr "닫기"
+
+msgid "Apply"
+msgstr "적용"
+
+msgid "All {} notifications"
+msgstr "모든 {} 알림"
+
+msgid "Snoozed for {}"
+msgstr "{} 동안 일시 중지됨"
+
+msgid "Using one-handed mode"
+msgstr "한 손 모드 사용하기"
+
+msgid "To exit, swipe up from the bottom of the screen or tap anywhere above the app"
+msgstr "화면 하단에서 위로 스와이프하거나 앱 상단을 탭하여 종료합니다."
 
 msgid "Type to search apps and files"
 msgstr "앱 및 파일을 검색하려면 입력하세요"
@@ -452,6 +611,9 @@ msgstr "이 바탕 화면에 창이 없습니다"
 
 msgid "Nothing found"
 msgstr "검색 결과 없음"
+
+msgid "Choose another app to use split screen"
+msgstr "화면 분할을 사용하려면 다른 앱을 선택하세요"
 
 msgid "Close all"
 msgstr "모두 닫기"
@@ -498,8 +660,14 @@ msgstr "저장"
 msgid "Again"
 msgstr "다시"
 
-msgid "What do you want to do?"
-msgstr "무엇을 하시겠습니까?"
+msgid "Not now"
+msgstr "나중에"
+
+msgid "Try again"
+msgstr "다시 시도"
+
+msgid "Lockdown"
+msgstr "잠금"
 
 msgid "Lock"
 msgstr "잠금"
@@ -519,8 +687,92 @@ msgstr "다시 시작"
 msgid "Shut down"
 msgstr "시스템 종료"
 
+msgid "What do you want to do?"
+msgstr "무엇을 하시겠습니까?"
+
 msgid "Press Esc to cancel"
 msgstr "취소하려면 Esc를 누르세요"
+
+msgid "In use now"
+msgstr "지금 사용 중"
+
+msgid "Camera"
+msgstr "카메라"
+
+msgid "Screen"
+msgstr "화면"
+
+msgid "{} closed"
+msgstr "{} 종료됨"
+
+msgid "In use by {}"
+msgstr "{}에서 사용 중"
+
+msgid "Recently used by {}"
+msgstr "최근 {}에서 사용됨"
+
+msgid "Close this app"
+msgstr "이 앱 종료"
+
+msgid "Privacy"
+msgstr "개인정보 보호"
+
+msgid "Recent app use"
+msgstr "최근 앱 사용"
+
+msgid "See recent access"
+msgstr "최근 액세스 보기"
+
+msgid "Pinch, drag, and tap selfie to adjust"
+msgstr "조정하려면 셀피를 손가락으로 모으고 드래그한 후 탭하세요"
+
+msgid "Close"
+msgstr "닫기"
+
+msgid "Screen recording settings"
+msgstr "화면 녹화 설정"
+
+msgid "Stop"
+msgstr "중지"
+
+msgid "Start"
+msgstr "시작"
+
+msgid "Single app"
+msgstr "단일 앱"
+
+msgid "Entire screen"
+msgstr "전체 화면"
+
+msgid "App to record"
+msgstr "녹화할 앱"
+
+msgid "Record device audio"
+msgstr "기기 오디오 녹음"
+
+msgid "Record microphone"
+msgstr "마이크 녹음"
+
+msgid "Show selfie camera"
+msgstr "셀피 카메라 표시"
+
+msgid "Show touches"
+msgstr "터치한 항목 표시"
+
+msgid "When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "앱을 녹화하면 앱에 표시되거나 앱에서 재생되는 모든 항목이 녹화됩니다. 그러므로 비밀번호, 결제 세부정보, 메시지, 사진, 오디오 및 동영상 등이 노출되지 않도록 주의하세요."
+
+msgid "When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "전체 화면을 녹화하면 화면에 표시되는 모든 항목이 녹화됩니다. 그러므로 비밀번호, 결제 세부정보, 메시지, 사진, 오디오 및 동영상 등이 노출되지 않도록 주의하세요."
+
+msgid "Single app (Open an app to choose)"
+msgstr "단일 앱(앱을 열어 선택)"
+
+msgid "Back"
+msgstr "뒤로"
+
+msgid "Choose an app to record"
+msgstr "녹화할 앱 선택"
 
 msgid "No open windows"
 msgstr "열려 있는 창 없음"
@@ -528,17 +780,23 @@ msgstr "열려 있는 창 없음"
 msgid "Selection"
 msgstr "선택 영역"
 
-msgid "Screen"
-msgstr "화면"
-
 msgid "Window"
 msgstr "창"
 
 msgid "Show pointer"
 msgstr "포인터 표시"
 
+msgid "Copy"
+msgstr "복사"
+
 msgid "Open"
 msgstr "열기"
+
+msgid "Delete"
+msgstr "삭제"
+
+msgid "Capture more"
+msgstr "더 캡처하기"
 
 msgid "Run"
 msgstr "실행"
@@ -585,9 +843,6 @@ msgstr "연결 프로그램"
 msgid "Cut"
 msgstr "잘라내기"
 
-msgid "Copy"
-msgstr "복사"
-
 msgid "Duplicate"
 msgstr "복제"
 
@@ -611,6 +866,12 @@ msgstr "휴지통으로 이동"
 
 msgid "Properties"
 msgstr "속성"
+
+msgid "App info"
+msgstr "앱 정보"
+
+msgid "Split the screen"
+msgstr "화면 분할"
 
 msgid "Create"
 msgstr "만들기"
@@ -732,8 +993,11 @@ msgstr "방화벽"
 msgid "New window"
 msgstr "새 창"
 
-msgid "Split the screen"
-msgstr "화면 분할"
+msgid "Always show the dock"
+msgstr "독 항상 표시"
+
+msgid "Dock and top bar"
+msgstr "독과 상단 바"
 
 msgid "Pin to dock"
 msgstr "독에 고정"
@@ -777,11 +1041,38 @@ msgstr "폴더 그룹 해제"
 msgid "Sort alphabetically"
 msgstr "이름순 정렬"
 
+msgid "Calls and notifications will ring ({})"
+msgstr "전화 및 알림이 오면 벨소리가 울립니다({})."
+
+msgid "Calls and notifications will be muted"
+msgstr "전화 및 알림 소리가 음소거됩니다."
+
+msgid "Calls and notifications will vibrate"
+msgstr "전화 및 알림이 오면 진동이 사용됩니다."
+
 msgid "Restart now"
 msgstr "지금 다시 시작"
 
 msgid "Later"
 msgstr "나중에"
+
+msgid "Playing {} on"
+msgstr "{} 재생 위치:"
+
+msgid "Media will play on"
+msgstr "미디어 재생 위치"
+
+msgid "Other device"
+msgstr "기타 기기"
+
+msgid "Media volume"
+msgstr "미디어 볼륨"
+
+msgid "Volume"
+msgstr "음량"
+
+msgid "App is pinned"
+msgstr "앱 고정됨"
 
 msgid "Swipe up from the bottom edge"
 msgstr "아래쪽 가장자리에서 위로 스와이프"
@@ -807,6 +1098,9 @@ msgstr "독의 아이콘에 손가락을 올려 두세요"
 msgid "That is all"
 msgstr "이상입니다"
 
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "고정 해제할 때까지 계속 표시됩니다. 고정 해제하려면 위로 스와이프한 다음 탭한 상태를 유지하세요."
+
 msgid "All programs come up after the finger. Over a program, a short swipe from the edge brings the dock."
 msgstr "모든 프로그램이 손가락을 따라 올라옵니다. 프로그램 위에서는 가장자리에서 짧게 쓸어 올리면 독이 나타납니다."
 
@@ -831,5 +1125,26 @@ msgstr "해당 메뉴가 열립니다. 계속 움직이면 아이콘이 따라�
 msgid "The mouse does the same: press the left button and drag. Settings show the gestures again."
 msgstr "마우스로도 같습니다. 왼쪽 버튼을 누른 채 끄세요. 설정에서 제스처를 다시 볼 수 있습니다."
 
+msgid "Personal data may be accessible (such as contacts and email content)."
+msgstr "개인 정보가 표시될 수 있습니다(연락처, 이메일 내용 등)."
+
+msgid "Pinned app may open other apps."
+msgstr "고정된 앱을 통해 다른 앱이 열릴 수 있습니다."
+
+msgid "No thanks"
+msgstr "거부"
+
+msgid "Got it"
+msgstr "확인"
+
 msgid "Skip"
 msgstr "건너뛰기"
+
+msgid "Ring"
+msgstr "벨소리"
+
+msgid "Mute"
+msgstr "음소거"
+
+msgid "Vibrate"
+msgstr "진동"

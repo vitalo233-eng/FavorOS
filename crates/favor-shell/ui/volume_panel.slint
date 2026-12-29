@@ -1,0 +1,231 @@
+// The volume of a touch device: an upright slider at the right edge. Ported from the Android Open
+// Source Project (Apache License 2.0): `volume/dialog` of SystemUI, with its sizes and times.
+import { Theme, Icons } from "@favor";
+
+component PanelButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> on;
+    callback clicked();
+    width: 48px;
+    height: 48px;
+    border-radius: root.on ? 14px : 24px;
+    background: root.on ? Theme.accent : ta.pressed ? Theme.surface-press : transparent;
+    animate background { duration: Theme.fast; }
+    animate border-radius { duration: Theme.animations ? 200ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    accessible-role: button;
+    accessible-action-default => { root.clicked(); }
+    Image {
+        source: root.icon;
+        width: 22px;
+        height: 22px;
+        colorize: root.on ? Theme.text-on-accent : Theme.text;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+// One of the ring modes (`VolumeDialogRingerDrawer`): the others come out of the one in use.
+component RingButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> name;
+    in property <bool> current;
+    // 0 the drawer is closed, 1 open.
+    in property <float> open;
+    callback clicked();
+    width: 48px;
+    height: 48px;
+    border-radius: root.current ? 14px + 6px * root.open : 14px;
+    background: root.current && (root.open > 0.01 || root.marked) ? Theme.accent : ta.pressed ? Theme.surface-press : root.current ? transparent : Theme.surface.with-alpha(root.open * Theme.surface.alpha);
+    opacity: root.current ? 1.0 : root.open;
+    // Not the usual state: seen without opening.
+    in property <bool> marked;
+    animate background { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => { root.clicked(); }
+    Image {
+        source: root.icon;
+        width: 22px;
+        height: 22px;
+        colorize: root.current && (root.open > 0.01 || root.marked) ? Theme.text-on-accent : Theme.text;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component VolumePanel inherits Rectangle {
+    in property <image> icon;
+    // 0..100, as the system has it.
+    in property <float> value;
+    in property <bool> muted;
+    in property <length> slider-height: 254px;
+    callback set(float);
+    // Calls and notifications: 0 sound, 1 silent, 2 vibrate, in the order of Android.
+    in property <int> ring;
+    in property <bool> vibrates;
+    in property <bool> side;
+    in-out property <bool> open;
+    callback ring-picked(int);
+    property <float> drawer: root.open ? 1 : 0;
+    animate drawer { duration: Theme.animations ? 400ms : 0ms; easing: cubic-bezier(0.22, 1.04, 0.36, 1.0); }
+    property <int> last-mode: root.vibrates ? 2 : 1;
+    out property <length> way: root.last-mode * 52px * root.drawer;
+    callback settings();
+    // A finger is on it or has just been.
+    callback used();
+    // The end of the way under the finger.
+    callback felt();
+
+    // Under the finger its own value leads; the system follows.
+    property <bool> held: ta.pressed;
+    property <float> aim: 0;
+    property <float> level: clamp((root.held ? root.aim : root.muted ? 0 : root.value) / 100, 0, 1);
+    animate level { duration: root.held || !Theme.animations ? 0ms : 200ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+
+    width: 60px;
+    height: root.slider-height + 116px;
+
+    if root.side && root.drawer > 0: Rectangle {
+        x: -root.way;
+        y: 0px;
+        width: 60px + root.way;
+        height: 60px;
+        border-radius: 30px;
+        background: Theme.glass-base.with-alpha(Theme.pane-opacity);
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: #00000050;
+        TouchArea { }
+    }
+    Rectangle {
+        y: root.side ? 0px : -root.way;
+        height: root.height - self.y;
+        border-radius: 30px;
+        background: Theme.glass-base.with-alpha(Theme.pane-opacity);
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: #00000050;
+        TouchArea { }
+    }
+    // The drawer at the side and the panel are one.
+    if root.side && root.drawer > 0: Rectangle {
+        x: -4px;
+        y: 1px;
+        width: 40px;
+        height: 58px;
+        background: Theme.glass-base.with-alpha(min(1, root.way / 34px) * Theme.pane-opacity);
+    }
+
+    for mode in [
+        { id: 0, icon: Icons.bell, name: @tr("Ring") },
+        { id: 1, icon: Icons.bell-off, name: @tr("Mute") },
+        { id: 2, icon: Icons.vibrate, name: @tr("Vibrate") },
+    ]: RingButton {
+        // From the place of the button to its own in the drawer; the one in use on top.
+        property <length> off: (root.last-mode - mode.id) * 52px * root.drawer;
+        visible: mode.id <= root.last-mode && (self.current || root.drawer > 0.01);
+        z: self.current ? 1 : 0;
+        x: 6px - (root.side ? self.off : 0px);
+        y: 6px - (root.side ? 0px : self.off);
+        icon: mode.icon;
+        name: mode.name;
+        current: root.ring == mode.id;
+        marked: mode.id != 0;
+        open: root.drawer;
+        clicked => {
+            root.used();
+            if root.open && !self.current {
+                root.ring-picked(mode.id);
+            }
+            root.open = !root.open;
+        }
+    }
+
+    slider := Rectangle {
+        // Where the handle stands, from the top.
+        property <length> at: (1 - root.level) * (self.height - 4px) + 2px;
+        x: 4px;
+        y: 58px;
+        width: 52px;
+        height: root.slider-height;
+
+        property <length> knob-y: clamp(self.at, 20px, self.height - 20px);
+        Rectangle {
+            x: 6px;
+            y: 0px;
+            width: 40px;
+            height: 100%;
+            border-radius: 20px;
+            background: Theme.surface-press;
+            border-width: 1px;
+            border-color: Theme.border;
+        }
+        Rectangle {
+            x: 6px;
+            y: slider.knob-y - 20px;
+            width: 40px;
+            height: slider.height - self.y;
+            border-radius: 20px;
+            background: @linear-gradient(180deg, Theme.accent 0%, Theme.accent.mix(#000000, 0.72) 100%);
+        }
+        // Light gathers under it while it is held.
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: slider.knob-y - self.height / 2;
+            width: root.held ? 34px : 30px;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: #FFFFFF;
+            drop-shadow-blur: root.held ? 20px : 8px;
+            drop-shadow-color: root.held ? Theme.accent : #00000059;
+            animate width, drop-shadow-blur, drop-shadow-color { duration: Theme.fast; easing: ease-out; }
+        }
+        // The sign lies at the bottom of what is set, or just above the handle when that is too short.
+        Image {
+            property <bool> inside: slider.height - slider.at - 20px >= 36px;
+            x: (parent.width - self.width) / 2;
+            y: self.inside ? slider.height - 30px : slider.knob-y - 46px;
+            width: 20px;
+            height: 20px;
+            source: root.icon;
+            colorize: self.inside ? Theme.text-on-accent : Theme.text;
+        }
+        ta := TouchArea {
+            function lead() {
+                root.aim = clamp((1 - (self.mouse-y - 2px) / (self.height - 4px)) * 100, 0, 100);
+            }
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    self.lead();
+                    root.used();
+                    root.set(root.aim);
+                } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                    root.used();
+                }
+            }
+            moved => {
+                if self.pressed {
+                    root.was = root.aim;
+                    self.lead();
+                    if root.aim != root.was {
+                        root.used();
+                        root.set(root.aim);
+                        if root.aim == 0 || root.aim == 100 {
+                            root.felt();
+                        }
+                    }
+                }
+            }
+        }
+    }
+    property <float> was;
+
+    PanelButton {
+        x: 6px;
+        y: root.height - 54px;
+        icon: Icons.settings;
+        clicked => { root.settings(); }
+    }
+}

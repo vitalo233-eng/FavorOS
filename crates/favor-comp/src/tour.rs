@@ -148,6 +148,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.tour_leaves();
     }
 
+    /// Another card takes the place of the lessons.
+    pub(crate) fn tour_makes_room(&mut self) {
+        (self.tour.wait, self.tour.lesson) = (None, None);
+    }
+
     fn tour_leaves(&mut self) {
         if let Some(l) = self.tour.lesson.as_mut() {
             (l.phase, l.left) = (Phase::Leaves, LEAVE);

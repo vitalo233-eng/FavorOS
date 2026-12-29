@@ -386,6 +386,23 @@ mod tests {
     }
 
     #[test]
+    fn the_older_legion_answers_as_its_own_loader_does() {
+        // The answers of a TB321FU; its loader gives nothing back to compare.
+        let l: List = serde_json::from_str(r#"{"format":1,"version":"0.7.6","devices":[
+            {"product":"kirby","name":"Lenovo Legion Y700 Gen 3","tablet":true,"unlock":"https://www.zui.com/iunlock","room":25769803776,
+             "parts":[{"partition":"boot","file":"b","packed":1,"size":64,"sha256":""}]}]}"#).unwrap();
+        let mut d = fake::Device::default();
+        for (k, v) in [("product", "kirby"), ("unlocked", "yes"), ("battery-soc-ok", "yes"), ("is-userspace", "no"), ("current-slot", "a"), ("slot-count", "2"), ("max-download-size", "805306368"),
+            ("partition-size:boot_a", "0x6000000"), ("partition-size:userdata", "0x3900000000")] {
+            d.vars.insert(k.into(), v.into());
+        }
+        let Look::Known(r) = look(&mut Loader(&mut d), &l).unwrap() else { panic!() };
+        assert!(r.ready(), "{:?}", r.checks);
+        write(&mut Loader(&mut d), &l, &r, &[vec![9; 64]], &mut |_, _| {}).unwrap();
+        assert_eq!(d.written, [("boot_a".to_string(), vec![9; 64])]);
+    }
+
+    #[test]
     fn what_does_not_fit_is_said_and_nothing_is_written() {
         for (var, value, check) in [("unlocked", Some("no"), Check::Unlocked), ("unlocked", None, Check::Unlocked), ("battery-soc-ok", Some("no"), Check::Battery),
             ("is-userspace", Some("yes"), Check::Loader), ("current-slot", None, Check::Places), ("partition-size:boot_a", Some("0x40"), Check::Places),

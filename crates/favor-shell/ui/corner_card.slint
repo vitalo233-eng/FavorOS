@@ -1,0 +1,107 @@
+// What the cards in the corner of tablet mode have in common: their buttons and the way they are
+// thrown away. Sizes and movements of `shelf_action_chip.xml` and `SwipeGestureListener` of SystemUI
+// (Android Open Source Project, Apache License 2.0).
+import { Theme } from "@favor";
+
+export component Chip inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    // The first of them is lit, the others are quiet glass.
+    in property <bool> primary;
+    property <color> ink: root.primary ? Theme.text-on-accent : Theme.text;
+    callback clicked();
+    height: 48px;
+    border-radius: 24px;
+    background: root.primary
+        ? @linear-gradient(160deg, Theme.accent.mix(#FFFFFF, 0.84) 0%, Theme.accent 55%, Theme.accent.mix(#000000, 0.90) 100%)
+        : @linear-gradient(160deg, Theme.accent.with-alpha(0.20) 0%, Theme.accent.with-alpha(0.12) 100%);
+    drop-shadow-blur: root.primary ? (ta.pressed ? 22px : 12px) : 0px;
+    drop-shadow-color: root.primary ? Theme.accent.with-alpha(ta.pressed ? 0.75 : 0.40) : transparent;
+    animate drop-shadow-blur, drop-shadow-color { duration: Theme.fast; }
+    transform-scale: ta.pressed ? 0.96 : 1;
+    animate transform-scale { duration: Theme.animations ? 180ms : 0ms; easing: cubic-bezier(0.22, 1.2, 0.36, 1.0); }
+    Rectangle {
+        border-radius: root.border-radius;
+        background: ta.pressed ? #FFFFFF33 : ta.has-hover ? #FFFFFF1A : transparent;
+        animate background { duration: Theme.fast; }
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: root.label == "" ? 12px : 16px;
+        spacing: 8px;
+        Image { width: 24px; source: root.icon; colorize: root.primary ? root.ink : Theme.accent; }
+        if root.label != "": Text { text: root.label; color: root.ink; font-size: Theme.font-s; font-weight: 600; vertical-alignment: center; }
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+// A card in the corner that is thrown away to a side.
+export component CornerCard inherits Rectangle {
+    in-out property <bool> leaving;
+    // Goes by itself in another way.
+    in property <bool> fading;
+    // The finger is on it.
+    out property <bool> held: hand.swiping;
+    // How far it is moved and how much is left of it.
+    out property <length> shift: root.leaving ? root.from + root.gone-by(root.t) * 1px : root.drag;
+    out property <float> seen: root.leaving ? clamp(1 - abs(root.gone-by(root.t)) / 250, 0, 1) : 1;
+    callback gone();
+
+    property <duration> since;
+    property <length> from: 0px;
+    property <float> speed;
+    property <float> way: -1;
+    property <length> drag: 0px;
+    property <length> last;
+    property <duration> last-at;
+    animate drag { duration: hand.swiping || root.leaving || !Theme.animations ? 0ms : 300ms; easing: ease-in-out; }
+    property <float> t: root.leaving ? max(0, (animation-tick() - root.since) / 1s) : 0;
+    // A spring without a bounce (stiffness 200) to a place a little farther than it is seen.
+    pure function gone-by(t: float) -> float {
+        return 300 * root.way + (-300 * root.way + (root.speed - 14.14 * 300 * root.way) * t) * exp(-14.14 * t);
+    }
+
+    public function leave(v: float) {
+        if root.leaving { return; }
+        root.from = root.drag;
+        root.way = v > 0 ? 1 : -1;
+        root.speed = root.way * max(600, abs(v));
+        root.since = animation-tick();
+        root.leaving = true;
+        if !Theme.animations { root.gone(); }
+    }
+    Timer {
+        interval: 420ms;
+        running: root.leaving;
+        triggered => { root.gone(); }
+    }
+
+    hand := SwipeGestureHandler {
+        width: 100%;
+        height: 100%;
+        enabled: !root.leaving && !root.fading;
+        handle-swipe-left: true;
+        handle-swipe-right: true;
+        moved => {
+            if animation-tick() > root.last-at {
+                root.speed = (self.current-position.x - self.pressed-position.x - root.last) / 1px / ((animation-tick() - root.last-at) / 1s);
+                root.last = self.current-position.x - self.pressed-position.x;
+                root.last-at = animation-tick();
+            }
+            root.drag = self.current-position.x - self.pressed-position.x;
+        }
+        swiped => {
+            if animation-tick() - root.last-at > 80ms { root.speed = 0; }
+            if abs(root.speed) > 800 {
+                root.leave(root.speed);
+            } else if abs(root.drag) > 80px {
+                root.leave(root.drag / 1px);
+            } else {
+                root.drag = 0px;
+            }
+        }
+        cancelled => { root.drag = 0px; }
+
+        @children
+    }
+}

@@ -14,7 +14,8 @@ use std::process::{Child, ChildStdin};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
-use favor_config::Feedback;
+use favor_config::{Feedback, Ring};
+use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 
 use crate::state::{Backend, FavorState};
 
@@ -104,6 +105,8 @@ pub struct Feeler {
     orders: Option<Sender<Order>>,
     /// The last time a finger or a pen that acts as one was on the screen.
     touched: Option<Instant>,
+    /// Tests have no motors.
+    pub shakes: bool,
     /// The newest last, for `feel` on the control socket.
     pub(crate) lately: std::collections::VecDeque<Feel>,
 }
@@ -112,6 +115,11 @@ pub struct Feeler {
 const TOUCH_COUNTS: Duration = Duration::from_millis(1500);
 
 impl Feeler {
+    /// There is something to shake the device with.
+    pub(crate) fn vibrates(&self) -> bool {
+        self.shakes || !favor_config::motors().is_empty()
+    }
+
     fn give(&mut self, order: Order) {
         let orders = self.orders.get_or_insert_with(|| {
             let (to, from) = channel();
@@ -144,7 +152,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// Something happened under a finger. Mice and touchpads feel and sound as they are.
     pub(crate) fn feel(&mut self, what: Feel) {
         if self.feeler.touched.is_some_and(|t| t.elapsed() < TOUCH_COUNTS) {
-            let sounds = self.wm.settings.audio.system_sounds_enabled;
+            let sounds = self.wm.settings.audio.system_sounds_enabled && self.wm.settings.ring() == Ring::Sound;
             let set = self.wm.settings.feedback.clone();
             self.feeler.does(&set, sounds, what);
             self.feeler.lately.push_back(what);
@@ -156,10 +164,35 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// A call rings, whatever was touched before.
     pub(crate) fn feel_ring(&mut self) {
+        if self.wm.settings.ring() != Ring::Silent {
+            self.shake(900);
+        }
+    }
+
+    /// A notification that cannot be heard is felt (`config_defaultNotificationVibePattern`).
+    pub(crate) fn feel_note(&mut self) {
+        if self.wm.settings.ring() == Ring::Vibrate {
+            self.feel_twice(350, 250, 350);
+        }
+    }
+
+    fn shake(&mut self, ms: u16) {
         let set = &self.wm.settings.feedback;
         if set.vibration {
             let level = (set.strength.clamp(40, 100) as f32 / 100.0 * 65535.0) as u16;
-            self.feeler.give(Order::Push { ms: 900, level });
+            self.feeler.give(Order::Push { ms, level });
+        }
+    }
+
+    pub(crate) fn feel_twice(&mut self, first: u16, rest: u16, second: u16) {
+        self.shake(first);
+        let again = Timer::from_duration(Duration::from_millis(u64::from(first + rest)));
+        let made = self.handle.insert_source(again, move |_, _, state| {
+            state.shake(second);
+            TimeoutAction::Drop
+        });
+        if let Err(err) = made {
+            tracing::warn!(%err, "no second push");
         }
     }
 

@@ -43,10 +43,13 @@ pub mod sound;
 pub mod sound_fx;
 pub mod sun;
 pub mod sync;
+pub mod note_log;
+pub mod players;
 pub mod tablet;
 pub mod touch;
 pub mod users;
 pub mod versions;
+pub mod vision;
 
 pub use layout_shortcut::{LayoutSwitchShortcut, DEFAULT_LAYOUT_SWITCH, PRESET_LAYOUT_SWITCHES};
 pub use tablet::{
@@ -339,9 +342,9 @@ pub fn window_bg_opacity(level: u8, dark: bool) -> f32 {
     match (level.min(WINDOW_TRANSPARENCY_MAX), dark) {
         (0, _) => 1.0,
         (1, true) => 0.72,
-        (1, false) => 0.78,
+        (1, false) => 0.84,
         (_, true) => 0.45,
-        (_, false) => 0.52,
+        (_, false) => 0.66,
     }
 }
 
@@ -562,6 +565,8 @@ pub struct Dock {
     pub other_monitors: bool,
     /// Parts of the area at the end of the dock, see [`dock_parts`]; empty is a new system's.
     pub parts: Vec<String>,
+    /// Programs the player does not show, by the name each says of itself, see [`players`].
+    pub player_hidden: Vec<String>,
     /// Pinned apps by desktop-entry id (e.g. `favor-files`).
     pub pinned: Vec<String>,
     /// Apps already offered in the dock once (added to existing setups by an update): not
@@ -620,6 +625,7 @@ impl Default for Dock {
             window_previews: true,
             other_monitors: false,
             parts: Vec::new(),
+            player_hidden: Vec::new(),
             pinned: [
                 "favor-launcher",
                 system_browser(),
@@ -670,8 +676,22 @@ pub struct Desktop {
     pub tablet_auto: TabletAuto,
     /// Tablet mode: the thin line at the bottom edge that shows where gestures begin.
     pub gesture_hint: bool,
+    /// Tablet mode: a program can be pinned to the screen; unpinning it locks the screen.
+    pub app_pinning: bool,
+    pub pin_locks: bool,
+    /// Tablet mode: two quick presses of the power button open the camera.
+    pub power_camera: bool,
+    /// Tablet mode: a swipe down at the bottom edge brings the top of an upright screen into reach,
+    /// or shows the notifications instead.
+    pub one_hand: bool,
+    pub one_hand_shade: bool,
     /// The gestures of tablet mode were shown to this person.
     pub gestures_shown: bool,
+    /// Tablet mode: the shortcuts in the lower corners of the lock screen.
+    pub lock_left: LockShortcut,
+    pub lock_right: LockShortcut,
+    /// Tablet mode: what plays is on the lock screen too.
+    pub lock_player: bool,
     /// Greeting with the user name and date in the top-left corner.
     pub greeting: bool,
     pub icons: bool,
@@ -716,7 +736,15 @@ impl Default for Desktop {
             tablet_mode: board::new_system_is_for_fingers(),
             tablet_auto: TabletAuto::Never,
             gesture_hint: true,
+            app_pinning: false,
+            power_camera: true,
+            pin_locks: true,
+            one_hand: false,
+            one_hand_shade: false,
             gestures_shown: false,
+            lock_left: LockShortcut::Flashlight,
+            lock_right: LockShortcut::Camera,
+            lock_player: true,
             greeting: true,
             icons: true,
             workspaces: 4,
@@ -777,6 +805,32 @@ impl Desktop {
     /// Thresholds for the configured [`Self::hot_corner_pressure`].
     pub fn hot_corner_thresholds(&self) -> HotCornerThresholds {
         hot_corner_thresholds(self.hot_corner_pressure)
+    }
+}
+
+/// What a corner of the lock screen does (`BuiltInKeyguardQuickAffordanceKeys` of Android).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum LockShortcut {
+    #[default]
+    None,
+    Flashlight,
+    Camera,
+    DoNotDisturb,
+    Mute,
+    VideoCamera,
+}
+
+impl LockShortcut {
+    /// In the order of the numbers of the lock screen and of Settings.
+    pub const ALL: [LockShortcut; 6] = [Self::None, Self::Flashlight, Self::Camera, Self::DoNotDisturb, Self::Mute, Self::VideoCamera];
+
+    pub fn index(self) -> i32 {
+        Self::ALL.iter().position(|s| *s == self).unwrap_or(0) as i32
+    }
+
+    pub fn at(index: i32) -> Self {
+        usize::try_from(index).ok().and_then(|i| Self::ALL.get(i).copied()).unwrap_or_default()
     }
 }
 
@@ -852,10 +906,16 @@ pub struct Notifications {
     pub off_lock_screen: Vec<String>,
     /// Apps that get through «Do not disturb».
     pub important_apps: Vec<String>,
+    /// Apps whose notifications are not shown at all.
+    pub off_apps: Vec<String>,
+    /// A notification may be put to sleep for a while from the list (touch mode).
+    pub snooze: bool,
     /// What the lock screen shows of the notifications that came while it is up.
     pub lock_screen: LockNotes,
     /// Banners wait (a profile switches it).
     pub do_not_disturb: bool,
+    /// Those of the last day are kept and shown in Settings.
+    pub history: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -875,6 +935,8 @@ pub struct NotifyRule {
     pub sound: bool,
     pub lock_screen: bool,
     pub important: bool,
+    /// Nothing of it is shown.
+    pub off: bool,
 }
 
 impl Notifications {
@@ -885,6 +947,7 @@ impl Notifications {
             sound: !has(&self.silent_apps),
             lock_screen: !has(&self.off_lock_screen),
             important: has(&self.important_apps),
+            off: has(&self.off_apps),
         }
     }
 
@@ -894,6 +957,7 @@ impl Notifications {
             (&mut self.silent_apps, !r.sound),
             (&mut self.off_lock_screen, !r.lock_screen),
             (&mut self.important_apps, r.important),
+            (&mut self.off_apps, r.off),
         ];
         for (list, on) in lists {
             list.retain(|a| !a.eq_ignore_ascii_case(app));
@@ -1004,6 +1068,7 @@ pub struct Display {
     /// "HH:MM".
     pub night_light_from: String,
     pub night_light_to: String,
+    pub vision: vision::Vision,
 }
 
 impl Default for Display {
@@ -1019,6 +1084,7 @@ impl Default for Display {
             night_light_scheduled: false,
             night_light_from: "20:00".into(),
             night_light_to: "07:00".into(),
+            vision: vision::Vision::default(),
         }
     }
 }
@@ -1074,6 +1140,12 @@ pub struct Audio {
     pub system_sounds_enabled: bool,
     /// Events whose sound is switched off (names from `sound::ALL`).
     pub muted_sounds: Vec<String>,
+    /// What calls and notifications do on a touch device; see [`Settings::ring`].
+    pub ring: Ring,
+    /// Tablet mode: the power button and louder pressed together.
+    pub hush: Hush,
+    /// How often the volume panel has said in words what a ring mode does.
+    pub ring_hints: u8,
     /// Equalizer, effects and microphone processing (favor-soundd).
     pub fx: sound_fx::SoundFx,
 }
@@ -1085,9 +1157,36 @@ impl Default for Audio {
             system_sounds_volume: 70,
             system_sounds_enabled: true,
             muted_sounds: vec!["audio-volume-change".into()],
+            ring: Ring::Sound,
+            hush: Hush::Off,
+            ring_hints: 0,
             fx: sound_fx::SoundFx::default(),
         }
     }
+}
+
+/// The ringer mode of Android (`AudioManager.RINGER_MODE_*`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Ring {
+    #[default]
+    Sound,
+    Silent,
+    Vibrate,
+}
+
+/// What the power button together with louder does (`Settings.Secure.VOLUME_HUSH_GESTURE`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Hush {
+    #[default]
+    Off,
+    Vibrate,
+    Mute,
+}
+
+impl Hush {
+    pub const ALL: [Self; 3] = [Self::Off, Self::Vibrate, Self::Mute];
 }
 
 /// What touches feel and sound like: the motors of the device and quiet clicks.
@@ -1585,6 +1684,12 @@ pub struct Accessibility {
     pub screen_keyboard: bool,
     /// It comes up by itself when a finger touches a text field.
     pub screen_keyboard_auto: bool,
+    /// It offers words while one types.
+    pub keyboard_suggestions: bool,
+    /// A space or a full stop puts a mistyped word right.
+    pub keyboard_correction: bool,
+    /// A word may be drawn in one stroke over the letters.
+    pub keyboard_glide: bool,
     /// Read out focused windows, notifications and menu items (espeak-ng).
     pub screen_reader: bool,
 }
@@ -1599,6 +1704,9 @@ impl Default for Accessibility {
             sticky_keys: false,
             screen_keyboard: false,
             screen_keyboard_auto: true,
+            keyboard_suggestions: true,
+            keyboard_correction: true,
+            keyboard_glide: true,
             screen_reader: false,
         }
     }
@@ -2065,6 +2173,12 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// How calls and notifications tell of themselves. Only tablet mode has the button for it;
+    /// without it nothing stays silent.
+    pub fn ring(&self) -> Ring {
+        if self.desktop.tablet_mode { self.audio.ring } else { Ring::Sound }
+    }
+
     /// Whether Favor Game Bar should play smooth open/close animations.
     pub fn effective_gamebar_animations(&self) -> bool {
         self.appearance.animations && !self.appearance.effects_auto_off

@@ -13,6 +13,20 @@ export struct QuickTileItem {
     wide: bool,
     // The person asked for the whole row; otherwise a wide tile only has nothing beside it.
     asked-wide: bool,
+    // Cells it takes in a row, and whether only its sign is seen (under a finger).
+    span: int,
+    small: bool,
+    // Its place on the shelf under a finger, where the tiles of the menu are seen as well.
+    section: int,
+    shelf-row: int,
+    shelf-col: int,
+}
+
+// A part of that shelf: 0 connections, 1 tools, 2 the screen.
+export struct QuickSection {
+    kind: int,
+    row: int,
+    rows: int,
 }
 
 export component QuickTile inherits Rectangle {
@@ -23,6 +37,8 @@ export component QuickTile inherits Rectangle {
     in property <bool> danger-on: false;
     in property <bool> enabled: true;
     in property <bool> expandable: false;
+    // Only the sign (`SmallTileContent`).
+    in property <bool> small;
     // Free room at the right end, for the buttons of the edit mode.
     in property <length> trailing;
     in property <bool> expanded: false;
@@ -31,24 +47,42 @@ export component QuickTile inherits Rectangle {
         duration: Theme.animations ? 240ms : 0ms;
         easing: cubic-bezier(0.22, 1.08, 0.36, 1.0);
     }
+    // Under a finger the tile is as in Android 17 (`infinitegrid/Tile.kt`): one with a list opens it,
+    // its sign switches it, and only the sign shows that it is on.
+    property <bool> dual: Theme.touch && root.expandable;
+    property <bool> lit: root.on && root.enabled && !root.dual;
+    property <length> sign: root.tight ? Theme.icon-m : root.dual ? 46px : Theme.sized(30px, 38px);
+    // Pressed, for the tile and its neighbours to give way; held (or the right button): its page
+    // of Settings.
+    out property <bool> down: ta.pressed || ita.pressed;
+    callback held();
+    // A name nods when it is touched.
+    property <bool> nod;
+    property <float> nodded: root.nod ? 1.06 : 1.0;
+    animate nodded { duration: Theme.animations && Theme.touch ? 167ms : 0ms; easing: root.nod ? cubic-bezier(0.05, 0.0, 0.0, 1.0) : cubic-bezier(1.0, 0.0, 0.95, 1.0); }
+    nodding := Timer { interval: 167ms; running: false; triggered => { self.running = false; root.nod = false; } }
+    function touched() {
+        if Theme.touch && Theme.animations { root.nod = true; nodding.running = true; nodding.restart(); }
+    }
     // Large text in half a phone: the name takes the room of the rest.
     property <bool> tight: root.width < 130px * Theme.text-scale;
     // Room for the name; a name longer than that goes on two lines instead of being cut.
-    property <length> room: root.width - 18px - (root.tight ? Theme.icon-m : Theme.sized(30px, 38px))
-        - (root.trailing > 0px ? root.trailing : root.expandable ? 7px + Theme.sized(34px, 40px) : 10px);
+    property <length> room: root.width - 18px - root.sign
+        - (root.trailing > 0px ? root.trailing : root.expandable ? 7px + Theme.sized(34px, 24px) : 10px);
     property <bool> long: root.title.character-count * 0.58 * Theme.font-s > root.room
         || Theme.fits(root.title, root.room, Theme.font-s) < Theme.font-s;
     callback toggled();
     callback more();
     height: Theme.tall(62px, 72px);
-    border-radius: Theme.sized(18px, 24px);
+    border-radius: !Theme.touch ? 18px : root.lit ? 24px : min(36px, self.height / 2);
+    animate border-radius { duration: Theme.animations ? 200ms : 0ms; easing: ease-out; }
     clip: true;
     opacity: root.enabled ? 1.0 : 0.48;
     border-width: root.expanded ? 1px : 0px;
-    border-color: (root.on && root.enabled)
+    border-color: root.lit
         ? #FFFFFF4C
         : Theme.accent.transparentize(0.45);
-    background: (on && root.enabled)
+    background: root.lit
         ? (root.danger-on ? #EF4444 : Theme.accent.transparentize(Theme.dark ? 0.15 : 0.05))
         : Theme.surface-2;
     animate background, border-color { duration: Theme.normal; }
@@ -59,51 +93,97 @@ export component QuickTile inherits Rectangle {
         Rectangle {
             horizontal-stretch: 1;
             background: !root.enabled ? transparent
-                : root.on
+                : root.lit
                     ? (ta.pressed ? #00000024 : ta.has-hover ? #FFFFFF18 : transparent)
                     : (ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent);
             animate background { duration: Theme.fast; }
             ta := TouchArea {
                 enabled: root.enabled;
                 mouse-cursor: root.enabled ? pointer : default;
-                clicked => { root.toggled(); }
+                clicked => {
+                    if holding.fired { return; }
+                    root.touched();
+                    if root.dual { root.more(); } else { root.toggled(); }
+                }
+                // The right button does what holding does.
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { root.held(); }
+                }
+                changed pressed => {
+                    if self.pressed && Theme.touch { holding.fired = false; holding.running = true; holding.restart(); } else { holding.running = false; }
+                }
+            }
+            holding := Timer {
+                property <bool> fired;
+                interval: 500ms;
+                running: false;
+                triggered => {
+                    self.running = false;
+                    if ta.pressed || ita.pressed { self.fired = true; root.held(); }
+                }
+            }
+            if root.small: Image {
+                source: root.icon;
+                width: Theme.icon-xl;
+                height: self.width;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                colorize: root.lit ? (root.danger-on ? #FFFFFF : Theme.text-on-accent) : Theme.text;
+                transform-scale: root.nodded;
             }
             HorizontalLayout {
+                visible: !root.small;
                 padding-left: root.tight ? 8px : 10px;
                 padding-right: root.trailing > 0px ? root.trailing : root.expandable ? (root.tight ? 4px : 6px) : root.tight ? 8px : 10px;
                 spacing: root.tight ? 6px : 8px;
                 Rectangle {
                     y: (parent.height - self.height) / 2;
-                    width: root.tight ? Theme.icon-m : Theme.sized(30px, 38px);
+                    width: root.sign;
                     height: self.width;
-                    border-radius: self.width / 2;
-                    background: root.tight ? transparent : (on && root.enabled) ? #FFFFFF40 : Theme.surface-press;
+                    border-radius: root.dual && root.on ? min(14px, self.width / 2) : self.width / 2;
+                    background: root.dual && root.on && root.enabled ? Theme.accent : root.tight || (Theme.touch && !root.dual) ? transparent : root.lit ? #FFFFFF40 : Theme.surface-press;
                     animate background { duration: Theme.normal; }
-                    Image { source: root.icon; width: Theme.icon-m; height: Theme.icon-m; colorize: (root.on && root.enabled) ? (root.danger-on ? #FFFFFF : Theme.text-on-accent) : Theme.text; }
+                    animate border-radius { duration: Theme.animations ? 200ms : 0ms; easing: ease-out; }
+                    Image { source: root.icon; width: Theme.icon-m; height: Theme.icon-m; colorize: root.lit || (root.dual && root.on && root.enabled) ? (root.danger-on ? #FFFFFF : Theme.text-on-accent) : Theme.text; }
                 }
                 VerticalLayout {
                     horizontal-stretch: 1;
                     alignment: center;
+                    transform-scale: root.nodded;
+                    transform-origin: { x: 0px, y: self.height / 2 };
                     spacing: 1px;
-                    Text { text: root.title; color: (root.on && root.enabled) ? (root.danger-on ? #FFFFFF : Theme.text-on-accent) : Theme.text; font-size: root.tight ? Theme.fits(root.title, root.width - (root.expandable ? 69px : 48px), Theme.font-s) : root.long ? Theme.fits(root.title, root.room, Theme.font-s) : Theme.font-s; font-weight: 650; wrap: root.tight || root.long ? word-wrap : no-wrap; overflow: elide; }
-                    if root.detail != "" && !root.tight: Text { text: root.detail; color: (root.on && root.enabled) ? (root.danger-on ? #FFFFFFD0 : Theme.text-on-accent.transparentize(0.25)) : Theme.text-dim; font-size: Theme.font-xs; overflow: elide; }
+                    Text { text: root.title; color: root.lit ? (root.danger-on ? #FFFFFF : Theme.text-on-accent) : Theme.text; font-size: root.tight ? Theme.fits(root.title, root.width - (root.expandable ? 69px : 48px), Theme.font-s) : root.long ? Theme.fits(root.title, root.room, Theme.font-s) : Theme.font-s; font-weight: 650; wrap: root.tight || root.long ? word-wrap : no-wrap; overflow: elide; }
+                    if root.detail != "" && !root.tight: Text { text: root.detail; color: root.lit ? (root.danger-on ? #FFFFFFD0 : Theme.text-on-accent.transparentize(0.25)) : Theme.text-dim; font-size: Theme.font-xs; overflow: elide; }
+                }
+            }
+            // The sign of a tile with a list switches it.
+            ita := TouchArea {
+                x: 0px;
+                width: root.dual && root.enabled ? root.sign + 14px : 0px;
+                clicked => {
+                    if holding.fired { return; }
+                    root.touched();
+                    root.toggled();
+                }
+                changed pressed => {
+                    if self.pressed { holding.fired = false; holding.running = true; holding.restart(); } else { holding.running = false; }
                 }
             }
         }
         // Subtle separator + chevron disclosure zone on expandable tiles (Wi-Fi, Bluetooth).
-        if root.expandable: Rectangle {
+        if root.expandable && !Theme.touch: Rectangle {
             width: 1px;
             Rectangle {
                 y: (parent.height - self.height) / 2;
                 width: 1px;
                 height: 28px;
-                background: (root.on && root.enabled) ? #FFFFFF36 : Theme.border-strong;
+                background: root.lit ? #FFFFFF36 : Theme.border-strong;
             }
         }
         if root.expandable: Rectangle {
-            width: root.tight ? 24px : Theme.sized(34px, 40px);
+            width: root.tight ? 24px : Theme.sized(34px, 28px);
             background: !root.enabled ? transparent
-                : root.on
+                : root.lit
                     ? (mta.pressed ? #00000028 : (mta.has-hover || root.expanded) ? #FFFFFF22 : transparent)
                     : (mta.pressed ? Theme.surface-press : (mta.has-hover || root.expanded) ? Theme.surface-hover : transparent);
             animate background { duration: Theme.fast; }
@@ -111,7 +191,7 @@ export component QuickTile inherits Rectangle {
                 source: root.chevron-rot >= 45deg ? Icons.chevron-down : Icons.chevron-right;
                 width: Theme.icon-s;
                 height: Theme.icon-s;
-                colorize: (root.on && root.enabled)
+                colorize: root.lit
                     ? (root.danger-on ? #FFFFFF : Theme.text-on-accent)
                     : (root.expanded ? (Theme.dark ? Theme.accent : Theme.accent.darker(0.35)) : Theme.text-dim);
                 transform-rotation: root.chevron-rot >= 45deg ? (root.chevron-rot - 90deg) : root.chevron-rot;

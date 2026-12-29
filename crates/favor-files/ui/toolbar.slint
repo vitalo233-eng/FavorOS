@@ -520,6 +520,8 @@ export component Toolbar inherits Rectangle {
                             horizontal-stretch: 1;
                             clip: true;
                             path-edit := TextInput {
+                                selection-background-color: Theme.accent;
+                                selection-foreground-color: Theme.text-on-accent;
                                 property <length> scroll-x;
                                 x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.scroll-x));
                                 width: max(parent.width - self.text-cursor-width, self.preferred-width);
@@ -779,6 +781,8 @@ export component Toolbar inherits Rectangle {
                             Rectangle {
                                 horizontal-stretch: 1;
                                 search-edit := TextInput {
+                                    selection-background-color: Theme.accent;
+                                    selection-foreground-color: Theme.text-on-accent;
                                     text <=> root.search-text;
                                     font-size: Theme.font-m;
                                     color: Theme.text;

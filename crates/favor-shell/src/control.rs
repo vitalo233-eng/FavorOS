@@ -24,7 +24,7 @@ use crate::platform::{
 };
 use crate::topbar::SoftwareFrame;
 use crate::ui::{
-    AppVolume, BannerItem, QuickTileItem, BannerStackWindow, BtDeviceItem, CalendarPopoverWindow, ControlCenterWindow,
+    AppVolume, BannerItem, BannerSpot, QuickTileItem, QuickSection, BannerStackWindow, BtDeviceItem, CalendarPopoverWindow, ControlCenterWindow,
     DayCell, DisplayLight, Icons, Notice, OsdWindow, ShellState, Theme, WifiNetItem,
 };
 
@@ -36,6 +36,8 @@ pub const POPOVER_PAD_BOTTOM: f32 = 40.0;
 pub const POPOVER_TOP_Y: f32 = 42.0;
 /// Bottom screen clearance kept below a height-clamped popover.
 pub const POPOVER_BOTTOM_MARGIN: f32 = 12.0;
+/// Room under the words at the bottom for their shadow; `said` in `shell.slint` keeps it as well.
+const HINT_SHADOW: f32 = 16.0;
 const MIN_POPOVER_HEIGHT: f32 = 120.0;
 const MIN_BANNER_HEIGHT: f32 = 60.0;
 
@@ -61,6 +63,8 @@ pub const NOTICE_CLEAR_STAGGER_MS: u64 = 35;
 /// Duration a single dismissed card stays in the model while sliding out & spring-collapsing
 /// (45 ms lead + 240 ms collapse + 10 ms settle margin).
 pub const NOTICE_DISMISS_DURATION_MS: u64 = 295;
+/// The same for a card a finger threw out: it first leaves the screen, in 400 ms at most.
+const NOTICE_SWEEP_DURATION_MS: u64 = 590;
 /// How long a card folds away (a group closing) before its row leaves the list.
 pub const NOTICE_FOLD_DURATION_MS: u64 = 330;
 
@@ -321,6 +325,8 @@ pub struct SystemStatus {
     pub kbd_light: Option<(u32, u32)>,
     /// The lamp at the camera is lit; `None` without one.
     pub torch: Option<bool>,
+    /// Its level and the most it has; `None`: it is only on or off.
+    pub torch_level: Option<(u32, u32)>,
     /// Mobile networks; `None` without a modem.
     pub mobile: Option<MobileStatus>,
     /// NFC is on; `None` without an adapter.
@@ -343,6 +349,8 @@ pub struct SystemStatus {
     /// Name, percent, and whether it is charging.
     pub tablet_battery: Option<(String, u8, bool)>,
     pub dnd: bool,
+    /// Calls and notifications (`Settings::ring`).
+    pub ring: favor_config::Ring,
     pub airplane: bool,
     /// 0 power saver, 1 balanced, 2 performance; `None` without a power profile backend.
     pub power_mode: Option<u8>,
@@ -379,6 +387,7 @@ impl Default for SystemStatus {
             has_backlight: false,
             kbd_light: None,
             torch: None,
+            torch_level: None,
             mobile: None,
             nfc: None,
             brightness: 80.0,
@@ -390,6 +399,7 @@ impl Default for SystemStatus {
             battery_minutes: None,
             tablet_battery: None,
             dnd: false,
+            ring: favor_config::Ring::Sound,
             airplane: false,
             power_mode: None,
             vpn: None,
@@ -549,6 +559,12 @@ pub fn apply_system_status_to_shell_state(st: &ShellState<'_>, status: &SystemSt
         st.set_torch(status.torch == Some(true));
         changed = true;
     }
+    let (tl, tm) = status.torch_level.map_or((0, 0), |(l, m)| (l as i32, m as i32));
+    if st.get_torch_max() != tm || st.get_torch_level() != tl {
+        st.set_torch_max(tm);
+        st.set_torch_level(tl);
+        changed = true;
+    }
     let (kl, km) = status.kbd_light.map(|(l, m)| (l.min(m), m)).unwrap_or((0, 0));
     if st.get_kbd_light_max() != km as i32 {
         st.set_kbd_light_max(km as i32);
@@ -623,6 +639,9 @@ pub fn apply_system_status_to_shell_state(st: &ShellState<'_>, status: &SystemSt
         st.set_tablet_battery_name(tname.into());
         changed = true;
     }
+    if st.get_ring() != status.ring as i32 {
+        st.set_ring(status.ring as i32);
+    }
     if st.get_dnd() != status.dnd {
         st.set_dnd(status.dnd);
         changed = true;
@@ -661,6 +680,10 @@ pub enum ControlAction {
     ToggleNightLight,
     ToggleKeepAwake,
     ToggleTorch,
+    /// The light of the camera at a level, 0: out; `true`: the finger left the slider.
+    SetTorch(u32, bool),
+    /// A tile that is only a setting: «dim», «invert», «correct», «onehand».
+    ToggleSetting(String),
     ToggleMobile,
     ToggleNfc,
     OpenGameBar,
@@ -683,6 +706,8 @@ pub enum ControlAction {
     SetAppMute { ids: Vec<u32>, mute: bool },
     Screenshot,
     ToggleRecord,
+    /// Asks what to record and with which sound first.
+    ChooseRecord,
     SetVolume(f32),
     ToggleMute,
     SetBrightness(f32),
@@ -691,6 +716,12 @@ pub enum ControlAction {
     /// Keyboard backlight slider, 0.0..=100.0 (snapped to the hardware's levels).
     SetKbdLight(f32),
     OpenSettings,
+    /// "Close this app" in the list of who uses the camera: the name of its file.
+    ClosePrivacyApp(String),
+    /// A page of Settings, of a tile that was held.
+    OpenSettingsPage(String),
+    /// The player: as [`crate::dock::DockAction::Player`].
+    Player { name: String, command: String },
     /// Sound effects of the output on or off (Settings → Sound).
     ToggleSoundFx,
     /// Microphone processing (noise suppression) on or off.
@@ -705,15 +736,47 @@ pub enum ControlAction {
 struct QuickTiles {
     tiles: Vec<quick::QuickTile>,
     model: Rc<VecModel<QuickTileItem>>,
+    sections: Rc<VecModel<QuickSection>>,
     /// Tiles whose hardware or connection this computer does not have now.
     missing: Vec<&'static str>,
     columns: u32,
+    /// For a finger: half a tile is a cell too.
+    fine: bool,
+    /// How they stood before each step of the editing.
+    before: Vec<Vec<quick::QuickTile>>,
 }
 
 impl QuickTiles {
+    fn grid(&self) -> quick::Grid {
+        quick::Grid { cols: self.columns, fine: self.fine }
+    }
+
+    /// A step back leads somewhere: a tile lifted and put where it was is no step.
+    fn can_undo(&self) -> bool {
+        self.before.iter().any(|b| *b != self.tiles)
+    }
+
+    fn undo(&mut self) {
+        while let Some(b) = self.before.pop() {
+            if b != self.tiles {
+                self.tiles = b;
+                break;
+            }
+        }
+    }
+
+    /// The tile selected once `id` is gone: the next one, or the one before; without `id` the first.
+    fn beside(&self, id: &str) -> &'static str {
+        let seen: Vec<_> = self.tiles.iter().map(|t| t.id).filter(|t| !self.missing.contains(t)).collect();
+        match seen.iter().position(|t| *t == id) {
+            Some(i) => seen.get(i + 1).or(i.checked_sub(1).and_then(|i| seen.get(i))).copied().unwrap_or(""),
+            None => seen.first().copied().unwrap_or(""),
+        }
+    }
+
     /// Puts the current places on screen; returns the rows of the menu and of the shelf.
     fn show(&self) -> (i32, i32) {
-        let l = quick::layout(&self.tiles, self.columns, |id| !self.missing.contains(&id));
+        let l = quick::layout_in(&self.tiles, self.grid(), |id| !self.missing.contains(&id));
         for (i, p) in l.places.iter().enumerate() {
             let item = QuickTileItem {
                 id: p.id.into(),
@@ -723,6 +786,11 @@ impl QuickTiles {
                 col: p.col as i32,
                 wide: p.wide,
                 asked_wide: p.asked_wide,
+                span: p.span as i32,
+                small: p.small,
+                section: p.shelf.0 as i32,
+                shelf_row: p.shelf.1 as i32,
+                shelf_col: p.shelf.2 as i32,
             };
             if self.model.row_data(i).as_ref() != Some(&item) {
                 if i < self.model.row_count() {
@@ -731,6 +799,10 @@ impl QuickTiles {
                     self.model.push(item);
                 }
             }
+        }
+        let sections: Vec<_> = l.sections.iter().map(|&(kind, row, rows)| QuickSection { kind: kind as i32, row: row as i32, rows: rows as i32 }).collect();
+        if !self.sections.iter().eq(sections.iter().cloned()) {
+            self.sections.set_vec(sections);
         }
         (l.rows as i32, l.shelf_rows as i32)
     }
@@ -741,6 +813,7 @@ pub struct ControlCenterLayer {
     component: ControlCenterWindow,
     adapter: Rc<LayerWindowAdapter>,
     actions: Rc<RefCell<Vec<ControlAction>>>,
+    player: Option<crate::tray::Player>,
     open: bool,
     has_backlight: bool,
     /// Screens with their own brightness slider (0 when there is one slider).
@@ -754,6 +827,8 @@ pub struct ControlCenterLayer {
     /// Settings → Games: the game bar is on.
     game_bar: bool,
     can_sense_light: bool,
+    /// The screen can mix colours, for the tile «Colour correction».
+    mixes_colours: bool,
     has_rendered: bool,
     output_w: f32,
     output_h: f32,
@@ -976,8 +1051,16 @@ impl ControlCenterLayer {
         bind_cb!(on_auto_rotate_toggled, ControlAction::ToggleAutoRotate);
         bind_cb!(on_auto_light_toggled, ControlAction::ToggleAutoLight);
         bind_cb!(on_torch_toggled, ControlAction::ToggleTorch);
+        component.on_torch_changed({
+            let q = actions.clone();
+            move |level, last| q.borrow_mut().push(ControlAction::SetTorch(level.max(0) as u32, last))
+        });
         bind_cb!(on_mobile_toggled, ControlAction::ToggleMobile);
         bind_cb!(on_nfc_toggled, ControlAction::ToggleNfc);
+        {
+            let q = actions.clone();
+            component.on_setting_toggled(move |id| q.borrow_mut().push(ControlAction::ToggleSetting(id.into())));
+        }
         bind_cb!(on_game_bar, ControlAction::OpenGameBar);
         bind_cb!(on_screen_keyboard_toggled, ControlAction::ToggleScreenKeyboard);
         bind_cb!(on_vpn_toggled, ControlAction::ToggleVpn);
@@ -986,11 +1069,38 @@ impl ControlCenterLayer {
         bind_cb!(on_record_toggled, ControlAction::ToggleRecord);
         bind_cb!(on_mute_toggled, ControlAction::ToggleMute);
         bind_cb!(on_open_settings, ControlAction::OpenSettings);
+        bind_cb!(on_privacy_more, ControlAction::OpenSettingsPage("privacy".into()));
+        {
+            let (q, weak) = (actions.clone(), component.as_weak());
+            component.on_privacy_close(move |i| {
+                use slint::Model;
+                let Some(c) = weak.upgrade() else { return };
+                if let Some(u) = c.global::<ShellState>().get_privacy_uses().row_data(i as usize) {
+                    q.borrow_mut().push(ControlAction::ClosePrivacyApp(u.program.to_string()));
+                }
+            });
+        }
         bind_cb!(on_fx_toggled, ControlAction::ToggleSoundFx);
         bind_cb!(on_denoise_toggled, ControlAction::ToggleDenoise);
         bind_cb!(on_open_sound_settings, ControlAction::OpenSoundSettings);
         bind_cb!(on_lock, ControlAction::Lock);
         bind_cb!(on_power_menu, ControlAction::PowerMenu);
+        {
+            let q = actions.clone();
+            crate::tray::on_player_command(&component.global::<ShellState>(), component.as_weak(), move |name, command| {
+                q.borrow_mut().push(ControlAction::Player { name, command });
+            });
+        }
+        {
+            let q = actions.clone();
+            component.on_tile_held(move |page| {
+                if page == "record" {
+                    q.borrow_mut().push(ControlAction::ChooseRecord);
+                } else if !page.is_empty() {
+                    q.borrow_mut().push(ControlAction::OpenSettingsPage(page.to_string()));
+                }
+            });
+        }
         {
             let q = actions.clone();
             component.on_volume_changed(move |v| {
@@ -1022,36 +1132,74 @@ impl ControlCenterLayer {
         let quick = Rc::new(RefCell::new(QuickTiles {
             tiles: quick::tiles(&settings.panel.quick_tiles),
             model: Rc::new(VecModel::default()),
+            sections: Rc::new(VecModel::default()),
             missing: Vec::new(),
             columns: 2,
+            fine: component.global::<Theme>().get_touch(),
+            before: Vec::new(),
         }));
         component.set_quick_tiles(ModelRc::from(quick.borrow().model.clone()));
+        component.set_shelf_sections(ModelRc::from(quick.borrow().sections.clone()));
         macro_rules! edit_tiles {
             ($on:ident, |$tiles:ident, $missing:ident, $columns:ident $(, $arg:ident)*| $body:expr) => {{
                 let (state, weak) = (quick.clone(), component.as_weak());
                 component.$on(move |$($arg),*| {
                     let rows = {
                         let mut state = state.borrow_mut();
-                        let QuickTiles { tiles: $tiles, missing: $missing, columns: $columns, .. } = &mut *state;
+                        let $columns = state.grid();
+                        let QuickTiles { tiles: $tiles, missing: $missing, .. } = &mut *state;
                         $body;
                         state.show()
                     };
                     if let Some(c) = weak.upgrade() {
                         c.set_quick_rows(rows.0);
                         c.set_shelf_rows(rows.1);
+                        c.set_can_undo(state.borrow().can_undo());
                     }
                 });
             }};
         }
-        edit_tiles!(on_tile_placed, |tiles, missing, columns, id, row, col| {
-            quick::place(tiles, &id, *columns, row.max(0) as u32, col.max(0) as u32, |t| !missing.contains(&t))
+        edit_tiles!(on_tile_placed, |tiles, missing, grid, id, row, col| {
+            quick::place_in(tiles, &id, grid, row.max(0) as u32, col.max(0) as u32, |t| !missing.contains(&t))
         });
-        edit_tiles!(on_tile_hidden, |tiles, _missing, _columns, id| quick::hide(tiles, &id));
-        edit_tiles!(on_tile_resized, |tiles, _missing, _columns, id| quick::toggle_wide(tiles, &id));
-        edit_tiles!(on_tiles_reset, |tiles, _missing, _columns| *tiles = quick::tiles(&[]));
+        edit_tiles!(on_tile_hidden, |tiles, _missing, _grid, id| quick::hide(tiles, &id));
+        edit_tiles!(on_tile_resized, |tiles, _missing, grid, id| if grid.fine { quick::toggle_small(tiles, &id) } else { quick::toggle_wide(tiles, &id) });
+        edit_tiles!(on_tiles_reset, |tiles, _missing, _grid| *tiles = quick::tiles(&[]));
+        {
+            let state = quick.clone();
+            component.on_tiles_mark(move || {
+                let state = &mut *state.borrow_mut();
+                if state.before.last() != Some(&state.tiles) {
+                    state.before.push(state.tiles.clone());
+                }
+            });
+        }
+        {
+            let (state, weak) = (quick.clone(), component.as_weak());
+            component.on_tiles_undo(move || {
+                let rows = {
+                    let mut state = state.borrow_mut();
+                    state.undo();
+                    state.show()
+                };
+                if let Some(c) = weak.upgrade() {
+                    c.set_quick_rows(rows.0);
+                    c.set_shelf_rows(rows.1);
+                    c.set_can_undo(state.borrow().can_undo());
+                    if !state.borrow().tiles.iter().any(|t| c.get_selected_tile() == t.id) {
+                        c.set_selected_tile(state.borrow().beside("").into());
+                    }
+                }
+            });
+        }
+        {
+            let state = quick.clone();
+            component.on_tile_beside(move |id| state.borrow().beside(&id).into());
+        }
         {
             let (state, q) = (quick.clone(), actions.clone());
             component.on_tiles_done(move || {
+                state.borrow_mut().before.clear();
                 q.borrow_mut().push(ControlAction::SetQuickTiles(quick::to_saved(&state.borrow().tiles)));
             });
         }
@@ -1101,6 +1249,8 @@ impl ControlCenterLayer {
             can_rotate: favor_config::board::can_rotate(),
             game_bar: false,
             can_sense_light: favor_config::board::can_sense_light(),
+            mixes_colours: false,
+            player: None,
             has_rendered: false,
             output_w: output_w.max(1) as f32,
             output_h: output_h.max(1) as f32,
@@ -1210,8 +1360,28 @@ impl ControlCenterLayer {
         }
     }
 
+    /// For pictures: the end of the page where the tiles are edited, and the question about a reset.
+    #[doc(hidden)]
+    pub fn show_edit_end(&self, asking: bool) {
+        self.component.invoke_to_end();
+        self.component.set_asking(asking);
+        self.adapter.request_redraw_now();
+    }
+
+    /// For pictures.
+    #[doc(hidden)]
+    pub fn show_torch_card(&self) {
+        self.component.set_torch_open(true);
+        self.adapter.request_redraw_now();
+    }
+
     /// Puts the tiles where the person keeps them.
     fn show_quick_tiles(&self) {
+        {
+            let mut q = self.quick.borrow_mut();
+            q.fine = self.component.global::<Theme>().get_touch();
+            self.component.set_cells(q.grid().cells() as i32);
+        }
         let (rows, shelf) = self.quick.borrow().show();
         self.component.set_quick_rows(rows);
         self.component.set_shelf_rows(shelf);
@@ -1223,6 +1393,7 @@ impl ControlCenterLayer {
             return false;
         }
         self.component.set_editing(false);
+        self.component.set_can_undo(false);
         self.component.invoke_tiles_done();
         self.adapter.request_redraw_now();
         true
@@ -1237,6 +1408,10 @@ impl ControlCenterLayer {
             st.set_auto_light(lights);
             self.adapter.request_redraw_now();
         }
+    }
+
+    pub fn set_mixes_colours(&mut self, can: bool) {
+        self.mixes_colours = can;
     }
 
     /// Night light tile state (on now, manually or by schedule).
@@ -1265,6 +1440,11 @@ impl ControlCenterLayer {
             st.set_show_battery_percent(settings.panel.show_battery_percent);
         }
         st.set_tablet_mode(settings.desktop.tablet_mode);
+        let v = &settings.display.vision;
+        st.set_dim(v.dim);
+        st.set_invert(v.invert);
+        st.set_correct(v.correct);
+        st.set_one_hand(settings.desktop.one_hand);
         self.set_sensor_tiles(&settings.display);
         self.game_bar = settings.gaming.gamebar_enabled;
         // Not while the person moves them.
@@ -1313,6 +1493,10 @@ impl ControlCenterLayer {
             ("gamebar", self.game_bar),
             ("mobile", status.mobile.is_some()),
             ("nfc", status.nfc.is_some()),
+            ("dim", st.get_tablet_mode()),
+            ("invert", st.get_tablet_mode()),
+            ("correct", st.get_tablet_mode() && self.mixes_colours),
+            ("onehand", st.get_tablet_mode()),
         ]
         .into_iter()
         .filter_map(|(id, has)| (!has).then_some(id))
@@ -1341,9 +1525,9 @@ impl ControlCenterLayer {
     }
 
     /// Updates the screen-recording tile state ("Screen recording" / "Stop recording" + timer).
-    pub fn set_recording(&mut self, active: bool, elapsed_secs: u64) -> bool {
+    pub fn set_recording(&mut self, active: bool, time: crate::topbar::RecordTime) -> bool {
         let st = self.component.global::<ShellState>();
-        let time_str = crate::topbar::format_recording_elapsed(elapsed_secs);
+        let time_str = time.text();
         let mut changed = false;
         if st.get_recording() != active {
             st.set_recording(active);
@@ -1376,10 +1560,58 @@ impl ControlCenterLayer {
         changed
     }
 
+    /// The program that plays now; none closes its card.
+    /// Who uses the camera, the microphone and the screen: whether it can be closed, and whether
+    /// it still does. What did not change is left alone: an open card stays open.
+    pub fn set_privacy_uses(&mut self, uses: &[(bool, favor_config::privacy::Usage, bool)]) {
+        use slint::Model;
+        let new: Vec<crate::ui::PrivacyUse> = uses
+            .iter()
+            .map(|(closable, u, active)| crate::ui::PrivacyUse {
+                sensor: match u.sensor.as_str() {
+                    "camera" => 0,
+                    "microphone" => 1,
+                    _ => 2,
+                },
+                app: u.app.as_str().into(),
+                program: u.program.as_str().into(),
+                active: *active,
+                closable: *closable,
+            })
+            .collect();
+        let st = self.component.global::<ShellState>();
+        if !st.get_privacy_uses().iter().eq(new.iter().cloned()) {
+            st.set_privacy_uses(std::rc::Rc::new(slint::VecModel::from(new)).into());
+            self.adapter.request_redraw_now();
+        }
+    }
+
+    pub fn show_privacy_list(&mut self) {
+        self.component.global::<ShellState>().set_privacy_list(true);
+        self.adapter.request_redraw_now();
+    }
+
+    pub fn set_player(&mut self, player: Option<&crate::tray::Player>) {
+        self.player = player.cloned();
+        crate::tray::show_player(&self.component.global::<ShellState>(), player);
+        self.recompute_layout(false);
+        self.adapter.request_redraw_now();
+    }
+
+    /// Opens the list of what the sound can go to.
+    pub fn show_sound_outputs(&mut self) {
+        self.component.set_sinks_open(true);
+    }
+
     pub fn open(&mut self) {
+        self.component.global::<ShellState>().set_privacy_list(false);
         self.open = true;
         self.pointer_pressed.set(false);
         self.actions.borrow_mut().clear();
+        // Where the song is by now.
+        let st = self.component.global::<ShellState>();
+        crate::tray::show_player(&st, self.player.as_ref());
+        st.set_player_seen(true);
         self.component.set_expanded_drawer(0);
         self.component.invoke_to_top();
         self.component.set_pending_wifi_ssid(SharedString::new());
@@ -1399,8 +1631,10 @@ impl ControlCenterLayer {
     pub fn close(&mut self) {
         if self.open {
             self.open = false;
+            self.component.global::<ShellState>().set_player_seen(false);
             self.pointer_pressed.set(false);
             self.component.set_editing(false);
+            self.component.set_torch_open(false);
             self.component.set_expanded_drawer(0);
             self.component.set_pending_wifi_ssid(SharedString::new());
             self.component.set_wifi_password(SharedString::new());
@@ -1417,11 +1651,11 @@ impl ControlCenterLayer {
     /// Middle of the button that opens the list of the tile `id`, in the panel not yet scrolled.
     pub fn list_button(&self, id: &str) -> (f32, f32) {
         let q = self.quick.borrow();
-        let l = quick::layout(&q.tiles, q.columns, |id| !q.missing.contains(&id));
+        let l = quick::layout_in(&q.tiles, q.grid(), |id| !q.missing.contains(&id));
         let Some(p) = l.places.iter().find(|p| p.id == id) else { return (0.0, 0.0) };
         let grid = self.component.get_panel_w() - 28.0 - if self.component.get_beside() { QUICK_SIDE_W + 12.0 } else { 0.0 };
-        let step = (grid + 10.0) / q.columns as f32;
-        let end = 14.0 + (p.col + if p.wide { 2 } else { 1 }) as f32 * step - 10.0;
+        let step = (grid + 10.0) / q.grid().cells() as f32;
+        let end = 14.0 + (p.col + p.span) as f32 * step - 10.0;
         (end - 17.0, 14.0 + (p.row as f32 + 0.5) * self.tile_size().1 - 5.0)
     }
 
@@ -1464,6 +1698,18 @@ impl ControlCenterLayer {
             self.actions
                 .borrow_mut()
                 .push(ControlAction::PasswordInputActive(false));
+            self.adapter.request_redraw_now();
+            return true;
+        }
+        if self.component.get_torch_open() {
+            self.component.set_torch_open(false);
+            self.adapter.request_redraw_now();
+            return true;
+        }
+        // "Back" first leaves the question and the choice of a place.
+        if self.component.get_asking() || self.component.get_placing() {
+            self.component.set_asking(false);
+            self.component.set_placing(false);
             self.adapter.request_redraw_now();
             return true;
         }
@@ -1510,9 +1756,11 @@ impl ControlCenterLayer {
     /// Everything in the panel but the tiles: edges, gaps, sliders and the row of buttons.
     fn rest_height(&self) -> f32 {
         let touch = self.component.global::<Theme>().get_touch();
-        let (slider, button) = if touch { (48.0, 48.0) } else { (32.0, 38.0) };
+        let (slider, button) = if touch { (52.0, 48.0) } else { (32.0, 38.0) };
         let sliders = 1.0 + f32::from(u8::from(self.has_backlight)) + f32::from(u8::from(self.has_kbd_light));
-        28.0 + 24.0 + 20.0 + sliders * (slider + 6.0) - 6.0 + button
+        // What plays stands above the tiles.
+        let player = if touch && self.player.is_some() { 92.0 } else { 0.0 };
+        player + 28.0 + 24.0 + 20.0 + sliders * (slider + 6.0) - 6.0 + button
     }
 
     fn estimated_panel_height(&self) -> f32 {
@@ -1535,7 +1783,7 @@ impl ControlCenterLayer {
         }
         let (cols, w, beside) = {
             let q = self.quick.borrow();
-            let rows = |c| quick::layout(&q.tiles, c, |id| !q.missing.contains(&id)).rows;
+            let rows = |cols| quick::layout_in(&q.tiles, quick::Grid { cols, fine: q.fine }, |id| !q.missing.contains(&id)).rows;
             quick_columns(self.output_w, self.max_panel_height(), self.rest_height(), self.tile_size(), rows)
         };
         self.component.set_panel_w(w);
@@ -1746,6 +1994,10 @@ impl ControlCenterLayer {
 /// User actions emitted by `CalendarPopover`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CalendarAction {
+    /// The player: as [`crate::dock::DockAction::Player`].
+    Player { name: String, command: String },
+    /// The card under the finger came off its place, or caught there again.
+    Felt,
     ClearNotices,
     DismissNotice(u32),
     OpenNotice(u32),
@@ -1754,9 +2006,25 @@ pub enum CalendarAction {
     /// A field for an answer opened or closed.
     Typing { id: u32, on: bool },
     Reply { id: u32, text: String },
+    /// These come back after so many minutes.
+    Snooze { ids: Vec<u32>, minutes: u32 },
+    /// The program of a note may make itself heard, or not.
+    Loud { id: u32, loud: bool },
+    /// The program of a note says nothing more.
+    TurnOff(u32),
+    /// The page of the settings about the program of a note.
+    NoteSettings(u32),
+    /// The buttons beside «Clear» in touch mode: a page of Settings.
+    Page(&'static str),
+    /// The notes without a sound are not needed any more.
+    ClearQuiet(Vec<u32>),
 }
 
 struct CalendarNoticeState {
+    /// Touch mode: the notes without a sound, which stand last.
+    quiet: Vec<u32>,
+    /// The note whose card says for how long it is put to sleep; it goes when the card closes.
+    snooze: Option<(u32, u32)>,
     model: Rc<VecModel<Notice>>,
     displayed_ids: Vec<u32>,
     departing: HashMap<u32, Instant>,
@@ -1780,6 +2048,13 @@ impl CalendarNoticeState {
     fn note_at(&self, row: i32) -> Option<u32> {
         let id = *self.displayed_ids.get(usize::try_from(row).ok()?)?;
         (self.clear_anim_until.is_none() && !self.departing.contains_key(&id)).then_some(id)
+    }
+
+    /// The chosen sleep; a closed group sleeps as a whole.
+    fn take_snooze(&mut self) -> Option<CalendarAction> {
+        let (id, minutes) = self.snooze.take()?;
+        let ids = std::iter::once(id).chain(self.folded.get(&id).into_iter().flatten().copied()).collect();
+        Some(CalendarAction::Snooze { ids, minutes })
     }
 
     fn set_groups(&mut self, rows: &[NoticeRow<'_>]) {
@@ -1864,6 +2139,7 @@ pub struct CalendarLayer {
     component: CalendarPopoverWindow,
     adapter: Rc<LayerWindowAdapter>,
     actions: Rc<RefCell<Vec<CalendarAction>>>,
+    player: Option<crate::tray::Player>,
     nav_delta: Rc<Cell<i32>>,
     notice_state: Rc<RefCell<CalendarNoticeState>>,
     cleanup_timer: Rc<slint::Timer>,
@@ -1878,6 +2154,9 @@ pub struct CalendarLayer {
     view_month: u32,
     today: DateTime,
     cached_notes: Vec<NotifyNote>,
+    rules: favor_config::Notifications,
+    /// Notes of the system itself, which no rule holds for.
+    fixed_notes: HashSet<u32>,
     /// Apps whose grouped notifications are opened out (closed again with the panel).
     expanded_groups: HashSet<String>,
     output_w: f32,
@@ -1899,6 +2178,12 @@ pub struct CalendarLayer {
 }
 
 impl CalendarLayer {
+    /// How many times a card of the list was pressed or opened.
+    #[doc(hidden)]
+    pub fn note_opened(&self) -> i32 {
+        self.component.get_note_turn()
+    }
+
     pub fn new_gl(
         display: &EGLDisplay,
         share: &EGLContext,
@@ -1951,6 +2236,8 @@ impl CalendarLayer {
         let init_model = Rc::new(VecModel::<Notice>::default());
         component.set_notices(ModelRc::from(init_model.clone()));
         let notice_state = Rc::new(RefCell::new(CalendarNoticeState {
+            quiet: Vec::new(),
+            snooze: None,
             model: init_model,
             displayed_ids: Vec::new(),
             departing: HashMap::new(),
@@ -2000,10 +2287,22 @@ impl CalendarLayer {
         }
         {
             let q = actions.clone();
+            crate::tray::on_player_command(&component.global::<ShellState>(), component.as_weak(), move |name, command| {
+                q.borrow_mut().push(CalendarAction::Player { name, command });
+            });
+        }
+        {
+            let q = actions.clone();
+            component.on_felt(move || q.borrow_mut().push(CalendarAction::Felt));
+        }
+        {
+            let q = actions.clone();
             let st = notice_state.clone();
             let tm = cleanup_timer.clone();
             let ad = adapter.clone();
+            let weak = component.as_weak();
             component.on_dismiss(move |idx| {
+                let touch = weak.upgrade().is_some_and(|c| c.global::<Theme>().get_touch());
                 if idx >= 0 {
                     let mut dismissed_id = None;
                     let mut need_timer = false;
@@ -2014,7 +2313,7 @@ impl CalendarLayer {
                             if guard.open && guard.animations && guard.clear_anim_until.is_none() {
                                 guard.departing.insert(
                                     id,
-                                    Instant::now() + Duration::from_millis(NOTICE_DISMISS_DURATION_MS),
+                                    Instant::now() + Duration::from_millis(if touch { NOTICE_SWEEP_DURATION_MS } else { NOTICE_DISMISS_DURATION_MS }),
                                 );
                                 need_timer = true;
                             }
@@ -2076,6 +2375,37 @@ impl CalendarLayer {
         }
 
         {
+            let st = notice_state.clone();
+            component.on_snooze(move |idx, minutes| {
+                let mut st = st.borrow_mut();
+                st.snooze = st.note_at(idx).zip(u32::try_from(minutes).ok().filter(|m| *m > 0));
+            });
+        }
+        {
+            let (q, st) = (actions.clone(), notice_state.clone());
+            component.on_snooze_done(move |_| q.borrow_mut().extend(st.borrow_mut().take_snooze()));
+        }
+        {
+            let (q, st) = (actions.clone(), notice_state.clone());
+            component.on_note_rule(move |idx, loud| {
+                if let Some(id) = st.borrow().note_at(idx) {
+                    q.borrow_mut().push(CalendarAction::Loud { id, loud });
+                }
+            });
+        }
+        {
+            let (q, st) = (actions.clone(), notice_state.clone());
+            let (all, quiet) = (q.clone(), st.clone());
+            component.on_clear_quiet(move || all.borrow_mut().push(CalendarAction::ClearQuiet(quiet.borrow().quiet.clone())));
+            component.on_note_off(move |idx| q.borrow_mut().extend(st.borrow().note_at(idx).map(CalendarAction::TurnOff)));
+        }
+        {
+            let (q, st) = (actions.clone(), notice_state.clone());
+            let q2 = q.clone();
+            component.on_notes_page(move |history| q2.borrow_mut().push(CalendarAction::Page(if history { "notification-history" } else { "notifications" })));
+            component.on_note_settings(move |idx| q.borrow_mut().extend(st.borrow().note_at(idx).map(CalendarAction::NoteSettings)));
+        }
+        {
             let (q, st) = (actions.clone(), notice_state.clone());
             component.on_toggle_group(move |idx| {
                 if idx >= 0 {
@@ -2113,6 +2443,7 @@ impl CalendarLayer {
             data_dirs,
             icon_cache: HashMap::new(),
             open: false,
+            player: None,
             has_rendered: false,
             lang: settings.locale.language.clone(),
             timezone: settings.locale.timezone.clone(),
@@ -2121,6 +2452,8 @@ impl CalendarLayer {
             view_month: today.month,
             today,
             cached_notes: Vec::new(),
+            rules: settings.notifications.clone(),
+            fixed_notes: HashSet::new(),
             expanded_groups: HashSet::new(),
             output_w: output_w.max(1) as f32,
             output_h: output_h.max(1) as f32,
@@ -2199,6 +2532,7 @@ impl CalendarLayer {
         self.lang = settings.locale.language.clone();
         self.timezone = settings.locale.timezone.clone();
         self.clock_24h = settings.panel.clock_24h;
+        self.rules = settings.notifications.clone();
         self.today = clock::now(&self.timezone);
         self.rebuild_calendar_model();
         let notes = self.cached_notes.clone();
@@ -2225,11 +2559,23 @@ impl CalendarLayer {
         changed
     }
 
+    /// The program that plays now; none closes its card.
+    pub fn set_player(&mut self, player: Option<&crate::tray::Player>) {
+        self.player = player.cloned();
+        crate::tray::show_player(&self.component.global::<ShellState>(), player);
+        self.recompute_layout(false);
+        self.adapter.request_redraw_now();
+    }
+
     /// Opens the calendar popover reset to the current month.
     pub fn open(&mut self) {
         self.open = true;
         self.pointer_pressed.set(false);
         self.actions.borrow_mut().clear();
+        // Where the song is by now.
+        let st = self.component.global::<ShellState>();
+        crate::tray::show_player(&st, self.player.as_ref());
+        st.set_player_seen(true);
         self.nav_delta.set(0);
         self.notice_state.borrow_mut().open = true;
         self.replace_notices_model();
@@ -2244,6 +2590,7 @@ impl CalendarLayer {
     pub fn close(&mut self) {
         if self.open {
             self.open = false;
+            self.component.global::<ShellState>().set_player_seen(false);
             self.pointer_pressed.set(false);
             self.notice_state.borrow_mut().open = false;
             // Groups open closed again for the next time the panel is shown.
@@ -2252,6 +2599,17 @@ impl CalendarLayer {
             self.on_pointer_leave();
             self.actions.borrow_mut().clear();
         }
+    }
+
+    /// The panel goes: what sleeps goes to sleep.
+    pub fn take_snooze(&mut self) -> Option<CalendarAction> {
+        self.notice_state.borrow_mut().take_snooze()
+    }
+
+    /// The rules of the programs, and the notes these do not hold for.
+    pub fn set_note_rules(&mut self, rules: &favor_config::Notifications, fixed: HashSet<u32>) {
+        self.rules = rules.clone();
+        self.fixed_notes = fixed;
     }
 
     /// Refreshes today's date highlight on clock ticks.
@@ -2276,13 +2634,10 @@ impl CalendarLayer {
         let icons = self.component.global::<Icons>();
         for row in &rows {
             ids.push(row.note.id);
-            slint_notices.push(row.apply(build_slint_notice(
-                row.note,
-                &self.data_dirs,
-                &mut self.icon_cache,
-                &icons,
-                self.clock_24h,
-            )));
+            let notice = build_slint_notice(row.note, &self.data_dirs, &mut self.icon_cache, &icons, self.clock_24h);
+            let mut notice = row.apply(with_rules(notice, row.note, &self.rules, &self.fixed_notes));
+            notice.quiet_head = self.notice_state.borrow().quiet.first() == Some(&row.note.id);
+            slint_notices.push(notice);
         }
         let fresh_model = Rc::new(VecModel::from(slint_notices));
         {
@@ -2313,9 +2668,39 @@ impl CalendarLayer {
         self.notice_state.borrow().displayed_ids.len()
     }
 
+    /// The card of a note opens to what may be done with its program, as if it had been held.
+    pub fn open_card_of(&mut self, id: u32) {
+        let row = {
+            let st = self.notice_state.borrow();
+            st.displayed_ids.iter().position(|d| *d == id || st.folded.get(d).is_some_and(|f| f.contains(&id)))
+        };
+        // Said once the rows are there.
+        self.component.set_guts_wanted(-1);
+        let weak = self.component.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(60), move || {
+            if let Some((c, row)) = weak.upgrade().zip(row) {
+                c.set_guts_wanted(row as i32);
+            }
+        });
+        self.adapter.request_redraw_now();
+    }
+
     /// Updates the notification history displayed in the left column (newest first).
     pub fn set_notices(&mut self, notes: &[NotifyNote]) {
         self.cached_notes = notes.iter().take(MAX_POPOVER_NOTICES).cloned().collect();
+        let mut quiet = Vec::new();
+        if self.component.global::<Theme>().get_touch() {
+            let mute = |n: &NotifyNote| {
+                let rule = self.rules.rule(&n.app);
+                n.urgency == 0 || (!n.app.trim().is_empty() && !self.fixed_notes.contains(&n.id) && !(rule.sound && rule.banners))
+            };
+            // The notes of a program stay together.
+            let loud: HashSet<String> = self.cached_notes.iter().filter(|n| !mute(n)).map(|n| n.app.clone()).collect();
+            let of_quiet = |n: &NotifyNote| if n.app.is_empty() { mute(n) } else { !loud.contains(&n.app) };
+            quiet = self.cached_notes.iter().filter(|n| of_quiet(n)).map(|n| n.id).collect();
+            self.cached_notes.sort_by_key(|n| quiet.contains(&n.id));
+        }
+        self.notice_state.borrow_mut().quiet = quiet;
         self.show_notices();
     }
 
@@ -2374,12 +2759,11 @@ impl CalendarLayer {
             target_ids.push(row.note.id);
             target_map.insert(
                 row.note.id,
-                row.apply(build_slint_notice(
+                row.apply(with_rules(
+                    build_slint_notice(row.note, &self.data_dirs, &mut self.icon_cache, &icons, self.clock_24h),
                     row.note,
-                    &self.data_dirs,
-                    &mut self.icon_cache,
-                    &icons,
-                    self.clock_24h,
+                    &self.rules,
+                    &self.fixed_notes,
                 )),
             );
         }
@@ -2387,6 +2771,9 @@ impl CalendarLayer {
         {
             let mut st = self.notice_state.borrow_mut();
             st.set_groups(&rows);
+            if let Some(first) = st.quiet.first().and_then(|id| target_map.get_mut(id)) {
+                first.quiet_head = true;
+            }
             // If an ID that was departing re-appeared (replacement), stop treating it as departing.
             for id in &target_ids {
                 st.departing.remove(id);
@@ -2746,6 +3133,32 @@ pub enum OsdKind {
     KbdBacklight,
 }
 
+/// What a finger does on the volume panel.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum OsdAction {
+    SetVolume(f32),
+    /// Calls and notifications from now on.
+    Ring(favor_config::Ring),
+    OpenSettings,
+    /// It is in use: it stays longer.
+    Used,
+    Felt,
+    /// The screen is to turn the way the device is held.
+    Turn,
+}
+
+/// Size of the volume panel without its slider, the slider, and the way to the edge (`dimens.xml`).
+const PANEL_WIDTH: f32 = 60.0;
+/// A button of the ring modes and the way to the next.
+const RING_STEP: f32 = 52.0;
+const PANEL_BUTTONS: f32 = 116.0;
+const PANEL_SLIDER: f32 = 254.0;
+const PANEL_MARGIN: f32 = 12.0;
+const PANEL_PAD: f32 = 24.0;
+/// The button that turns the screen, and its way to the corner.
+const TURN_SIZE: f32 = 52.0;
+const TURN_MARGIN: f32 = 20.0;
+
 /// Embedded Slint `OsdWindow` layer shown above the dock for 1.5 s on volume/brightness keys.
 pub struct OsdLayer {
     component: OsdWindow,
@@ -2766,6 +3179,11 @@ pub struct OsdLayer {
     anchor: Option<[f32; 5]>,
     /// Near the top: a call covers the screen, its buttons are at the bottom.
     on_top: bool,
+    /// The corner of the button that turns the screen: right, bottom, and how far from the edges above
+    /// and below it stays.
+    turn_corner: (bool, bool, f32),
+    actions: Rc<RefCell<Vec<OsdAction>>>,
+    last_pointer: Cell<LogicalPosition>,
 }
 
 impl OsdLayer {
@@ -2845,7 +3263,30 @@ impl OsdLayer {
             hiding: false,
             anchor: None,
             on_top: false,
+            turn_corner: (false, true, 0.0),
+            actions: Rc::default(),
+            last_pointer: Cell::default(),
         };
+        let push = |a: &Rc<RefCell<Vec<OsdAction>>>| {
+            let a = a.clone();
+            move |what| a.borrow_mut().push(what)
+        };
+        let q = push(&layer.actions);
+        layer.component.on_set(move |v| q(OsdAction::SetVolume(v)));
+        let q = push(&layer.actions);
+        layer.component.on_ring_picked(move |to| q(OsdAction::Ring(match to {
+            1 => favor_config::Ring::Silent,
+            2 => favor_config::Ring::Vibrate,
+            _ => favor_config::Ring::Sound,
+        })));
+        let q = push(&layer.actions);
+        layer.component.on_settings(move || q(OsdAction::OpenSettings));
+        let q = push(&layer.actions);
+        layer.component.on_used(move || q(OsdAction::Used));
+        let q = push(&layer.actions);
+        layer.component.on_felt(move || q(OsdAction::Felt));
+        let q = push(&layer.actions);
+        layer.component.on_turn(move || q(OsdAction::Turn));
         layer.apply_settings(settings);
         layer.recompute_layout(true);
         Ok(layer)
@@ -2853,6 +3294,28 @@ impl OsdLayer {
 
     pub fn is_visible(&self) -> bool {
         self.visible
+    }
+
+    /// The glass of the level or of the languages: the place, the radius, how much is seen.
+    pub fn pill_glass(&self) -> Option<(RectF, f32, f32)> {
+        let c = &self.component;
+        let (w, h) = (c.get_pill_width(), c.get_pill_height());
+        if !self.visible || w <= 0.0 {
+            return None;
+        }
+        let k = crate::elements();
+        Some((RectF::new(self.window_rect.x + c.get_pill_x(), self.window_rect.y + c.get_pill_y(), w, h).times(k), c.get_pill_radius() * k, c.get_pill_shown()))
+    }
+
+    /// The glass of the volume slider with its ring modes, where it is now.
+    pub fn volume_glass(&self) -> Option<RectF> {
+        let c = &self.component;
+        if !self.visible || !c.get_panel_mode() {
+            return None;
+        }
+        let up = if c.get_ring_side() { 0.0 } else { c.get_volume_way() };
+        let r = RectF { x: self.window_rect.x + c.get_volume_x(), y: self.window_rect.y + c.get_volume_y() - up, w: 60.0, h: c.get_slider_height() + 116.0 + up };
+        Some(r.times(crate::elements()))
     }
 
     pub fn window_rect(&self) -> RectF {
@@ -2866,6 +3329,12 @@ impl OsdLayer {
     /// Applies dark mode, accent colour, and animation settings through the shared helper.
     pub fn apply_theme(&mut self, theme: crate::ShellTheme) -> bool {
         let changed = crate::apply_theme_to_global(&self.component.global::<Theme>(), theme.scaled_whole());
+        if (self.component.get_panel_mode() || self.component.get_turn_mode()) && !theme.touch {
+            self.hide();
+            self.component.set_panel_mode(false);
+            self.component.set_turn_mode(false);
+            self.recompute_layout(false);
+        }
         if changed && self.visible {
             self.adapter.request_redraw_now();
         }
@@ -2926,9 +3395,12 @@ impl OsdLayer {
             OsdKind::Brightness => icons.get_brightness(),
             OsdKind::KbdBacklight => icons.get_keyboard(),
         };
-        if self.component.get_layout_mode() || self.component.get_toast_mode() {
+        let panel = kind == OsdKind::Volume && !self.on_top && self.component.global::<Theme>().get_touch();
+        if self.component.get_layout_mode() || self.component.get_toast_mode() || self.component.get_panel_mode() != panel || self.component.get_turn_mode() {
             self.component.set_layout_mode(false);
             self.component.set_toast_mode(false);
+            self.component.set_turn_mode(false);
+            self.component.set_panel_mode(panel);
             self.recompute_layout(false);
         }
         self.component.set_osd_icon(icon);
@@ -2940,10 +3412,95 @@ impl OsdLayer {
         self.adapter.request_redraw_now();
     }
 
+    /// What the button of calls and notifications shows; `vibrates`: there is a motor.
+    pub fn set_ring(&mut self, ring: favor_config::Ring, vibrates: bool) {
+        self.component.set_ring(ring as i32);
+        if self.component.get_vibrates() != vibrates {
+            self.component.set_vibrates(vibrates);
+            self.recompute_layout(false);
+        }
+    }
+
     pub fn hide(&mut self) {
+        self.component.set_ring_open(false);
         self.component.set_shown(false);
         self.hiding = false;
         self.visible = false;
+    }
+
+    /// The volume panel is there and takes the finger.
+    pub fn is_panel(&self) -> bool {
+        self.visible && !self.hiding && self.component.get_panel_mode()
+    }
+
+    /// The button that turns the screen is there.
+    pub fn is_turn(&self) -> bool {
+        self.visible && !self.hiding && self.component.get_turn_mode()
+    }
+
+    /// Offers to turn the screen, `left` or right, from the corner given by `right` and `bottom`;
+    /// `clear` is kept free at that edge.
+    pub fn show_turn(&mut self, left: bool, right: bool, bottom: bool, clear: f32) {
+        self.component.set_layout_mode(false);
+        self.component.set_toast_mode(false);
+        self.component.set_panel_mode(false);
+        self.component.set_turn_mode(true);
+        self.component.set_turn_left(left);
+        self.turn_corner = (right, bottom, clear / crate::elements());
+        self.recompute_layout(false);
+        self.component.set_shown(true);
+        self.hiding = false;
+        self.visible = true;
+        self.adapter.request_redraw_now();
+    }
+
+    /// How far the drawer of the ring modes opens.
+    fn ring_room(&self) -> f32 {
+        RING_STEP * if self.component.get_vibrates() { 2.0 } else { 1.0 }
+    }
+
+    /// Where the panel itself is.
+    pub fn panel_rect(&self) -> RectF {
+        let r = self.window_rect;
+        if self.component.get_turn_mode() {
+            return RectF::new(r.x + PANEL_PAD, r.y + PANEL_PAD, TURN_SIZE, r.h - 2.0 * PANEL_PAD).times(crate::elements());
+        }
+        // The drawer of the ring modes takes the finger only while it is open.
+        let (side, up) = match (self.component.get_ring_open(), self.component.get_ring_side()) {
+            (true, _) => (0.0, 0.0),
+            (false, true) => (self.ring_room(), 0.0),
+            (false, false) => (0.0, self.ring_room()),
+        };
+        RectF::new(r.x + PANEL_PAD + side, r.y + PANEL_PAD + up, r.w - PANEL_PAD - PANEL_MARGIN - side, r.h - 2.0 * PANEL_PAD - up).times(crate::elements())
+    }
+
+    pub fn on_pointer_motion(&self, x: f32, y: f32) {
+        let position = LogicalPosition::new(x / crate::elements(), y / crate::elements());
+        self.last_pointer.set(position);
+        let _ = self.adapter.dispatch_event(WindowEvent::PointerMoved { position });
+    }
+
+    pub fn on_pointer_leave(&self) {
+        let _ = self.adapter.dispatch_event(WindowEvent::PointerExited);
+    }
+
+    pub fn on_pointer_button(&self, evdev_button: u32, pressed: bool) {
+        let (position, button) = (self.last_pointer.get(), evdev_button_to_slint(evdev_button));
+        let _ = self.adapter.dispatch_event(match pressed {
+            true => WindowEvent::PointerPressed { position, button },
+            false => WindowEvent::PointerReleased { position, button },
+        });
+    }
+
+    pub fn take_actions(&self) -> Vec<OsdAction> {
+        std::mem::take(&mut *self.actions.borrow_mut())
+    }
+
+    /// The system has a new level while the panel is open.
+    pub fn follow(&mut self, volume: f32, muted: bool) {
+        if self.is_panel() {
+            self.show(OsdKind::Volume, volume, muted);
+        }
     }
 
     /// Starts the leaving animation; [`Self::finish_hide`] takes the layer down when it is over.
@@ -2958,6 +3515,7 @@ impl OsdLayer {
     /// Takes the layer down unless it was shown again meanwhile.
     pub fn finish_hide(&mut self) {
         if self.hiding {
+            self.component.set_ring_open(false);
             self.hiding = false;
             self.visible = false;
         }
@@ -2974,6 +3532,8 @@ impl OsdLayer {
         self.component.set_layouts(slint::ModelRc::new(slint::VecModel::from(tiles)));
         self.component.set_layout_index(current as i32);
         self.component.set_toast_mode(false);
+        self.component.set_panel_mode(false);
+        self.component.set_turn_mode(false);
         self.component.set_layout_mode(true);
         self.recompute_layout(false);
         self.component.set_shown(true);
@@ -2982,9 +3542,37 @@ impl OsdLayer {
         self.adapter.request_redraw_now();
     }
 
+    /// Says in words what calls and notifications do from now on; `level`: how loud.
+    pub fn show_hint(&mut self, ring: favor_config::Ring, level: f32) {
+        self.component.set_hint(ring as i32 + 1);
+        self.component.set_hint_level(slint::format!("{}%", level.round() as i32));
+        self.hint_comes();
+    }
+
+    /// Other words in the same place.
+    pub fn show_hint_text(&mut self, text: &str) {
+        self.component.set_hint_text(text.into());
+        self.component.set_hint(4);
+        self.hint_comes();
+    }
+
+    fn hint_comes(&mut self) {
+        self.recompute_layout(false);
+        self.component.set_shown(true);
+        self.hiding = false;
+        self.visible = true;
+        self.adapter.request_redraw_now();
+    }
+
+    pub fn is_leaving(&self) -> bool {
+        self.hiding
+    }
+
     /// Shows a brief text toast pill above the dock (e.g. tablet screen / mode / dial change).
     pub fn show_toast(&mut self, text: &str) {
         self.component.set_layout_mode(false);
+        self.component.set_panel_mode(false);
+        self.component.set_turn_mode(false);
         self.component.set_toast_text(text.into());
         self.component.set_toast_mode(true);
         self.recompute_layout(false);
@@ -2995,6 +3583,14 @@ impl OsdLayer {
     }
 
     fn recompute_layout(&mut self, initial: bool) {
+        if self.component.get_hint() > 0 {
+            // As wide as its words, in two lines at most, over the dock.
+            let (w, h) = ((self.output_w - 32.0).min(400.0) + 2.0 * POPOVER_PAD_X, 64.0 + 2.0 * POPOVER_PAD_TOP + HINT_SHADOW);
+            let y = self.output_h - self.dock_clearance - h + HINT_SHADOW;
+            self.window_rect = RectF::new(((self.output_w - w) * 0.5).round(), y.round(), w.round(), h.round());
+            self.adapter.set_logical_size_and_scale(w.round() as u32, h.round() as u32, self.scale);
+            return;
+        }
         if self.component.get_toast_mode() {
             let w = 268.0f32;
             let h = 44.0f32;
@@ -3025,6 +3621,36 @@ impl OsdLayer {
                 ),
             };
             self.window_rect = RectF::new(ox - POPOVER_PAD_X, oy - POPOVER_PAD_TOP, win_w, win_h);
+            self.adapter.set_logical_size_and_scale(win_w as u32, win_h as u32, self.scale);
+            return;
+        }
+        if self.component.get_turn_mode() {
+            let (right, bottom, clear) = self.turn_corner;
+            let win = TURN_SIZE + 2.0 * PANEL_PAD;
+            let x = if right { self.output_w - TURN_MARGIN - TURN_SIZE } else { TURN_MARGIN };
+            let y = if bottom { self.output_h - clear - TURN_MARGIN - TURN_SIZE } else { clear + TURN_MARGIN };
+            self.window_rect = RectF::new(x - PANEL_PAD, y - PANEL_PAD, win, win);
+            self.adapter.set_logical_size_and_scale(win as u32, win as u32, self.scale);
+            return;
+        }
+        if self.component.get_panel_mode() {
+            // In the middle of the height; on a phone on its side the slider is shorter.
+            let slider = PANEL_SLIDER.min(self.output_h - PANEL_BUTTONS - 96.0).max(80.0);
+            self.component.set_slider_height(slider);
+            let (w, h) = (PANEL_WIDTH, slider + PANEL_BUTTONS);
+            // The ring modes open upwards, on a phone on its side to the side (`volume_dialog_
+            // ringer_drawer_should_open_to_the_side`).
+            let side = self.output_w > self.output_h && self.output_h < 600.0;
+            self.component.set_ring_side(side);
+            let room = self.ring_room();
+            let top = ((self.output_h - h) * 0.5).round() - PANEL_PAD;
+            let (win_w, win_h) = (w + PANEL_PAD + PANEL_MARGIN, h + 2.0 * PANEL_PAD);
+            self.window_rect = if side {
+                RectF::new(self.output_w - win_w - room, top, win_w + room, win_h)
+            } else {
+                RectF::new(self.output_w - win_w, top - room, win_w, win_h + room)
+            };
+            let (win_w, win_h) = (self.window_rect.w, self.window_rect.h);
             self.adapter.set_logical_size_and_scale(win_w as u32, win_h as u32, self.scale);
             return;
         }
@@ -3084,6 +3710,12 @@ impl OsdLayer {
 /// User actions emitted by clicking or dismissing a top-right notification banner.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BannerAction {
+    /// Its card opened or closed.
+    Guts { id: u32, on: bool },
+    /// What that card asks for.
+    Card { is_local: bool, does: CalendarAction },
+    /// The banner under the finger came off its place, or caught there again.
+    Felt,
     Clicked { id: u32, is_local: bool },
     Action { id: u32, key: String, is_local: bool },
     Dismiss { id: u32, is_local: bool },
@@ -3115,9 +3747,9 @@ fn estimated_stack_height(active: &[ActiveBanner]) -> f32 {
 }
 
 /// Time a leaving banner needs for its motion (see `BannerRow`).
-const BANNER_LEAVE: Duration = Duration::from_millis(330);
+const BANNER_LEAVE: Duration = Duration::from_millis(420);
 /// Time after which a new banner stands still.
-const BANNER_SETTLE: Duration = Duration::from_millis(360);
+const BANNER_SETTLE: Duration = Duration::from_millis(400);
 /// Space between banners.
 const BANNER_GAP: f32 = 10.0;
 
@@ -3126,6 +3758,8 @@ struct BannerRows {
     model: Rc<VecModel<BannerItem>>,
     slots: Vec<BannerSlotMeta>,
     /// Until then something moves and the layer keeps its size.
+    /// Where the cards are now, by their number.
+    spots: Vec<Option<BannerSpot>>,
     moving_until: Option<Instant>,
 }
 
@@ -3173,6 +3807,11 @@ pub struct BannerLayer {
     actions: Rc<RefCell<Vec<BannerAction>>>,
     rows: Rc<RefCell<BannerRows>>,
     cleanup_timer: Rc<slint::Timer>,
+    rules: favor_config::Notifications,
+    fixed_notes: HashSet<u32>,
+    rules_changed: bool,
+    /// The height of the banners while no card is open.
+    closed_h: f32,
     animations: bool,
     data_dirs: Vec<PathBuf>,
     icon_cache: HashMap<String, Image>,
@@ -3241,7 +3880,7 @@ impl BannerLayer {
         let actions = Rc::new(RefCell::new(Vec::new()));
         let model = Rc::new(VecModel::<BannerItem>::default());
         component.set_banners(ModelRc::from(model.clone()));
-        let rows = Rc::new(RefCell::new(BannerRows { model, slots: Vec::new(), moving_until: None }));
+        let rows = Rc::new(RefCell::new(BannerRows { model, slots: Vec::new(), spots: Vec::new(), moving_until: None }));
 
         {
             let q = actions.clone();
@@ -3265,6 +3904,22 @@ impl BannerLayer {
                         });
                     }
                 }
+            });
+        }
+        {
+            let q = actions.clone();
+            component.on_felt(move || q.borrow_mut().push(BannerAction::Felt));
+        }
+        {
+            let spots = Rc::downgrade(&rows);
+            component.on_placed(move |s| {
+                let (Some(rows), Ok(i)) = (spots.upgrade(), usize::try_from(s.index)) else { return };
+                // A row being made tells of itself while the list is held.
+                let Ok(mut rows) = rows.try_borrow_mut() else { return };
+                if rows.spots.len() <= i {
+                    rows.spots.resize(i + 1, None);
+                }
+                rows.spots[i] = Some(s);
             });
         }
         {
@@ -3296,6 +3951,31 @@ impl BannerLayer {
             });
         }
 
+        let cleanup_timer = Rc::new(slint::Timer::default());
+        {
+            let (q, r, t, a) = (actions.clone(), rows.clone(), cleanup_timer.clone(), adapter.clone());
+            component.on_guts_open(move |idx, on| {
+                let id = r.borrow().shown(idx).map(|m| m.id);
+                let Some(id) = id else { return };
+                q.borrow_mut().push(BannerAction::Guts { id, on });
+                r.borrow_mut().moving_until = Some(Instant::now() + BANNER_SETTLE);
+                schedule_banner_cleanup(&r, &t, &a);
+            });
+        }
+        let asks = |does: fn(u32, bool) -> CalendarAction| {
+            let (q, r) = (actions.clone(), rows.clone());
+            move |idx: i32, on: bool| {
+                if let Some(m) = r.borrow().shown(idx) {
+                    q.borrow_mut().push(BannerAction::Card { is_local: m.is_local, does: does(m.id, on) });
+                }
+            }
+        };
+        component.on_rule(asks(|id, loud| CalendarAction::Loud { id, loud }));
+        let off = asks(|id, _| CalendarAction::TurnOff(id));
+        component.on_off(move |idx| off(idx, true));
+        let more = asks(|id, _| CalendarAction::NoteSettings(id));
+        component.on_more(move |idx| more(idx, true));
+
         component
             .show()
             .map_err(|e| format!("BannerStackWindow::show failed: {e}"))?;
@@ -3306,7 +3986,11 @@ impl BannerLayer {
             adapter,
             actions,
             rows,
-            cleanup_timer: Rc::new(slint::Timer::default()),
+            cleanup_timer,
+            rules: settings.notifications.clone(),
+            fixed_notes: HashSet::new(),
+            rules_changed: false,
+            closed_h: 0.0,
             animations: settings.appearance.animations,
             data_dirs,
             icon_cache: HashMap::new(),
@@ -3338,6 +4022,20 @@ impl BannerLayer {
         !self.rows.borrow().slots.is_empty()
     }
 
+    /// A finger has pushed the banners up by so much (negative).
+    pub fn lift_to(&self, y: f32) {
+        self.component.set_lifting(true);
+        self.component.set_lift(y / crate::elements());
+        self.adapter.request_redraw_now();
+    }
+
+    /// The finger let go of them: up and away, or back down.
+    pub fn lift_end(&self, away: bool) {
+        self.component.set_lifting(false);
+        self.component.set_lift(if away { -(self.hit_rect.y + self.hit_rect.h) } else { 0.0 });
+        self.adapter.request_redraw_now();
+    }
+
     fn is_moving(&self) -> bool {
         self.rows.borrow().moving_until.is_some()
     }
@@ -3348,6 +4046,17 @@ impl BannerLayer {
 
     pub fn window_rect(&self) -> RectF {
         self.window_rect.times(crate::elements())
+    }
+
+    /// The cards where they are now: the place, the radius of the corners, how much is seen.
+    pub fn glass(&self) -> Vec<(RectF, f32, f32)> {
+        let radius = if self.component.global::<Theme>().get_touch() { 28.0 } else { 20.0 };
+        let k = crate::elements();
+        let rows = self.rows.borrow();
+        let spots = rows.spots.iter().take(rows.slots.len()).flatten();
+        spots
+            .map(|s| (RectF::new(self.window_rect.x + s.x, self.window_rect.y + s.y, s.width, s.height).times(k), radius * k, s.shown))
+            .collect()
     }
 
     pub fn physical_size(&self) -> (u32, u32) {
@@ -3403,14 +4112,32 @@ impl BannerLayer {
         changed
     }
 
+    /// How loud each program may be, and the notes nobody can change that for.
+    pub fn set_note_rules(&mut self, rules: &favor_config::Notifications, fixed: HashSet<u32>) {
+        self.rules_changed |= self.rules != *rules || self.fixed_notes != fixed;
+        self.rules = rules.clone();
+        self.fixed_notes = fixed;
+    }
+
+    /// Something beside the banners was pressed: an open card closes.
+    pub fn close_guts(&self) {
+        self.component.set_guts_turn(self.component.get_guts_turn() + 1);
+        self.adapter.request_redraw_now();
+    }
+
     /// Brings the rows in line with the current `BannerQueue::visible()` slice: rows that stay
     /// keep their place and motion, new ones slide in, and the ones gone from it slide out.
     pub fn sync_banners(&mut self, active: &[ActiveBanner]) {
         let now = Instant::now();
+        let rules_changed = std::mem::take(&mut self.rules_changed);
         let icons = self.component.global::<Icons>();
         let mut rows = self.rows.borrow_mut();
         rows.flush(now);
         let had_rows = !rows.slots.is_empty();
+        if !had_rows {
+            self.component.set_lifting(true);
+            self.component.set_lift(0.0);
+        }
         let mut moved = false;
         let is = |m: &BannerSlotMeta, b: &ActiveBanner| m.id == b.note.id && m.is_local == b.is_local && m.gone_at.is_none();
 
@@ -3436,13 +4163,13 @@ impl BannerLayer {
         for b in active.iter().rev() {
             let row = rows.slots.iter().position(|m| is(m, b));
             // Nothing new: the row, with the pointer perhaps on one of its buttons, is left alone.
-            if let Some(i) = row.filter(|&i| rows.slots[i].note == b.note) {
+            if let Some(i) = row.filter(|&i| !rules_changed && rows.slots[i].note == b.note) {
                 place = i;
                 continue;
             }
             let (keys, _) = buttons_of(&b.note);
             let item = BannerItem {
-                notice: build_slint_notice(&b.note, &self.data_dirs, &mut self.icon_cache, &icons, self.clock_24h),
+                notice: with_rules(build_slint_notice(&b.note, &self.data_dirs, &mut self.icon_cache, &icons, self.clock_24h), &b.note, &self.rules, &self.fixed_notes),
                 leaving: false,
             };
             let meta = BannerSlotMeta { id: b.note.id, is_local: b.is_local, action_keys: keys, note: b.note.clone(), gone_at: None };
@@ -3465,6 +4192,7 @@ impl BannerLayer {
         schedule_banner_cleanup(&self.rows, &self.cleanup_timer, &self.adapter);
         // Room for everything at once: the layer is not resized while its banners move.
         let room = estimated_stack_height(active);
+        self.closed_h = room;
         let leaving = if had_rows { self.hit_rect.h } else { 0.0 };
         self.apply_geometry(false, room.max(leaving));
         if self.is_showing() {
@@ -3510,7 +4238,14 @@ impl BannerLayer {
         if !self.is_showing() || !self.has_rendered {
             return false;
         }
-        let measured = self.component.get_stack_height() - BANNER_GAP;
+        let mut measured = self.component.get_stack_height() - BANNER_GAP;
+        let grows = self.component.get_grows();
+        if grows > 0.0 {
+            // Room for the whole card at once.
+            measured = measured.max(self.closed_h + grows);
+        } else if !self.is_moving() {
+            self.closed_h = measured;
+        }
         if !measured.is_finite() || measured < MIN_BANNER_HEIGHT {
             return false;
         }
@@ -3718,7 +4453,20 @@ pub(crate) fn build_slint_notice(
         folding: false,
         picture,
         progress: note.value,
+        loud: true,
+        fixed: false,
+        sleeps: false,
+        quiet_head: false,
     }
+}
+
+fn with_rules(mut notice: Notice, note: &NotifyNote, rules: &favor_config::Notifications, fixed: &HashSet<u32>) -> Notice {
+    let rule = rules.rule(&note.app);
+    notice.fixed = note.app.trim().is_empty() || fixed.contains(&note.id);
+    notice.loud = notice.fixed || (rule.sound && rule.banners);
+    // What goes on (a download, a player) does not sleep.
+    notice.sleeps = rules.snooze && note.value < 0 && !note.resident;
+    notice
 }
 
 /// One card of the notification list: a note and its place in its app's group.
@@ -4061,7 +4809,7 @@ mod tests {
                 settings.desktop.tablet_mode = touch;
                 (settings.sizes.text, settings.sizes.tablet_text) = (Some(text), Some(text));
                 let mut cc = ControlCenterLayer::new_software(w, h, 1.0, &settings).expect("cc");
-                (cc.can_rotate, cc.can_sense_light) = (true, true);
+                (cc.can_rotate, cc.can_sense_light, cc.mixes_colours) = (true, true, true);
                 cc.set_screen_keyboard(false, true);
                 let mut status = status_of_a_full_tablet();
                 if dock == 94.0 && bar {
@@ -4167,18 +4915,18 @@ mod tests {
         settings.desktop.tablet_mode = true;
         let of = |w, h, dock| {
             let mut cc = ControlCenterLayer::new_software(w, h, 1.0, &settings).expect("cc");
-            (cc.can_rotate, cc.can_sense_light) = (true, true);
+            (cc.can_rotate, cc.can_sense_light, cc.mixes_colours) = (true, true, true);
             cc.set_screen_keyboard(false, true);
             cc.apply_system_status(&status_of_a_full_tablet());
             cc.set_dock_insets((dock, 0.0, 0.0));
             (cc.component.get_columns(), cc.component.get_beside(), cc.component.get_quick_rows())
         };
         // Xiaomi Pad 8 Pro both ways, a PC, a phone both ways.
-        assert_eq!(of(1280, 854, 94.0), (4, false, 5));
-        assert_eq!(of(854, 1280, 94.0), (2, false, 10));
-        assert_eq!(of(2560, 1440, 78.0), (2, false, 10));
-        assert_eq!(of(432, 960, 94.0), (2, false, 10));
-        assert_eq!(of(960, 432, 94.0), (3, true, 7));
+        assert_eq!(of(1280, 854, 94.0), (3, false, 4));
+        assert_eq!(of(854, 1280, 94.0), (2, false, 6));
+        assert_eq!(of(2560, 1440, 78.0), (2, false, 6));
+        assert_eq!(of(432, 960, 94.0), (2, false, 6));
+        assert_eq!(of(960, 432, 94.0), (3, true, 4));
     }
 
     #[test]
@@ -4533,6 +5281,136 @@ mod tests {
         assert_eq!(cc.expanded_drawer(), 1);
     }
 
+    /// Under a finger the tiles are edited as in Android 17: a tap selects, the bar removes and undoes.
+    #[test]
+    fn tiles_are_edited_as_in_android_under_a_finger() {
+        let mut settings = Settings::default();
+        settings.appearance.animations = false;
+        settings.desktop.tablet_mode = true;
+        let mut cc = ControlCenterLayer::new_software(1280, 1000, 1.0, &settings).expect("cc");
+        cc.apply_settings(&settings);
+        cc.apply_system_status(&status_of_a_laptop());
+        cc.open();
+        let settle = |cc: &mut ControlCenterLayer| {
+            update_timers_and_animations();
+            let _ = cc.render_software_if_needed();
+        };
+        settle(&mut cc);
+        let order = |cc: &ControlCenterLayer| cc.quick.borrow().tiles.iter().map(|t| t.id).collect::<Vec<_>>();
+        let seen = |cc: &ControlCenterLayer| cc.quick.borrow().beside("").to_string();
+        let r = cc.panel_rect();
+        click_control(&cc, r.w - 14.0 - 3.5 * 48.0 - 24.0, r.h - 14.0 - 24.0);
+        settle(&mut cc);
+        assert!(cc.component.get_editing());
+        assert_eq!(cc.component.get_selected_tile(), seen(&cc), "the first one is selected");
+        let first = order(&cc);
+        let (r, step) = (cc.panel_rect(), cc.tile_size().1);
+        let cols = cc.component.get_columns() as f32;
+        let wide = (r.w - 28.0 - (cols - 1.0) * 10.0) / cols + 10.0;
+        let tile = |col: f32, row: f32| (14.0 + col * wide + 40.0, 14.0 + 116.0 + row * step + 30.0);
+        let away = (r.w - 40.0, 8.0 + 24.0);
+        // Nothing to undo yet; a tap selects and nothing is switched.
+        assert!(!cc.component.get_can_undo());
+        let (x, y) = tile(1.0, 0.0);
+        click_control(&cc, x, y);
+        assert_eq!(cc.component.get_selected_tile(), "bluetooth");
+        // Taken away: the next one is selected; a step back brings it.
+        settle(&mut cc);
+        click_control(&cc, away.0, away.1);
+        assert!(!order(&cc).contains(&"bluetooth") && cc.component.get_can_undo());
+        assert_eq!(cc.component.get_selected_tile(), first[2]);
+        cc.component.invoke_tiles_undo();
+        assert!(order(&cc) == first && !cc.component.get_can_undo());
+        settle(&mut cc);
+        // Two taps, and a third says where it goes.
+        std::thread::sleep(Duration::from_millis(600));
+        for _ in 0..2 {
+            click_control(&cc, x, y);
+        }
+        assert!(cc.component.get_placing() && cc.component.get_selected_tile() == "bluetooth");
+        settle(&mut cc);
+        let (x, y) = tile(0.0, 0.0);
+        click_control(&cc, x, y);
+        assert!(!cc.component.get_placing());
+        assert_eq!(&order(&cc)[..2], &["bluetooth", "wifi"]);
+        // A finger that moves at once scrolls; one that waits carries.
+        settle(&mut cc);
+        let now = order(&cc);
+        let hand = |cc: &ControlCenterLayer, wait: u64| {
+            let at = |x: f32, y: f32| cc.on_pointer_motion(POPOVER_PAD_X + x, POPOVER_PAD_TOP + y);
+            let (x, y) = tile(0.0, 0.0);
+            at(x, y);
+            cc.on_pointer_button(0x110, true);
+            // The part that scrolls hands a press on a little later.
+            for _ in 0..wait / 10 {
+                std::thread::sleep(Duration::from_millis(10));
+                update_timers_and_animations();
+            }
+            let (x, y) = tile(1.0, 1.0);
+            at(x - 20.0, y);
+            update_timers_and_animations();
+            at(x, y);
+            cc.on_pointer_button(0x110, false);
+            update_timers_and_animations();
+        };
+        hand(&cc, 0);
+        assert_eq!(order(&cc), now);
+        settle(&mut cc);
+        std::thread::sleep(Duration::from_millis(300));
+        settle(&mut cc);
+        cc.component.invoke_to_top();
+        cc.component.invoke_tiles_undo();
+        cc.component.invoke_tiles_undo();
+        settle(&mut cc);
+        let now = order(&cc);
+        hand(&cc, 650);
+        assert_ne!(order(&cc), now);
+        assert_eq!(cc.component.get_selected_tile(), now[0]);
+        // The handle of a sign gives it its name; the last large one becomes a sign.
+        while cc.component.get_can_undo() {
+            cc.component.invoke_tiles_undo();
+        }
+        settle(&mut cc);
+        let small = |cc: &ControlCenterLayer, id: &str| cc.quick.borrow().tiles.iter().find(|t| t.id == id).unwrap().small;
+        assert!(small(&cc, "power") && !small(&cc, "wifi"));
+        let y = 14.0 + 116.0 + 2.0 * step + 30.0;
+        click_control(&cc, 14.0 + 20.0, y);
+        assert_eq!(cc.component.get_selected_tile(), "power");
+        settle(&mut cc);
+        click_control(&cc, 14.0 + wide / 2.0 - 12.0, y);
+        assert!(!small(&cc, "power"));
+        // "Back" leaves the choice of a place first, then the editing, which is saved.
+        cc.component.set_placing(true);
+        assert!(cc.collapse_on_escape() && cc.component.get_editing());
+        assert!(cc.collapse_on_escape() && !cc.component.get_editing());
+        assert!(matches!(cc.take_actions().as_slice(), [ControlAction::SetQuickTiles(_)]));
+    }
+
+    /// A sign alone switches at a tap and opens its list when held.
+    #[test]
+    fn a_small_tile_opens_its_list_when_held() {
+        let mut settings = Settings::default();
+        settings.appearance.animations = false;
+        settings.desktop.tablet_mode = true;
+        settings.panel.quick_tiles = ["bluetooth:small", "dnd"].map(String::from).to_vec();
+        let mut cc = ControlCenterLayer::new_software(1280, 1000, 1.0, &settings).expect("cc");
+        cc.apply_settings(&settings);
+        cc.apply_system_status(&status_of_a_laptop());
+        cc.open();
+        update_timers_and_animations();
+        let _ = cc.render_software_if_needed();
+        click_control(&cc, 14.0 + 30.0, 14.0 + 30.0);
+        assert_eq!(cc.take_actions(), vec![ControlAction::ToggleBt]);
+        cc.on_pointer_motion(POPOVER_PAD_X + 44.0, POPOVER_PAD_TOP + 44.0);
+        cc.on_pointer_button(0x110, true);
+        std::thread::sleep(Duration::from_millis(550));
+        update_timers_and_animations();
+        cc.on_pointer_button(0x110, false);
+        update_timers_and_animations();
+        assert_eq!(cc.expanded_drawer(), 2);
+        assert!(!cc.take_actions().contains(&ControlAction::ToggleBt));
+    }
+
     #[test]
     fn modes_are_chosen_from_the_list_of_their_tile() {
         let mut settings = Settings::default();
@@ -4553,6 +5431,50 @@ mod tests {
         assert_eq!(cc.take_actions(), vec![ControlAction::SetPowerMode(2)]);
     }
 
+    /// Extra dim, inversion, correction and the mode for one hand wait on the shelf of touch mode;
+    /// a computer with a mouse does not see them.
+    #[test]
+    fn tiles_of_settings_are_for_a_finger() {
+        const OURS: [&str; 4] = ["dim", "invert", "correct", "onehand"];
+        let mut settings = Settings::default();
+        settings.locale.language = "en".into();
+        for touch in [false, true] {
+            settings.desktop.tablet_mode = touch;
+            settings.display.vision.dim = touch;
+            let mut cc = ControlCenterLayer::new_software(432, 940, 2.0, &settings).expect("cc");
+            (cc.can_rotate, cc.can_sense_light, cc.mixes_colours) = (true, true, true);
+            cc.apply_settings(&settings);
+            cc.apply_system_status(&status_of_a_full_tablet());
+            let missing = cc.quick.borrow().missing.clone();
+            assert!(OURS.iter().all(|t| missing.contains(t) != touch), "{missing:?}");
+            assert!(!cc.quick.borrow().tiles.iter().any(|t| OURS.contains(&t.id)), "not in a new menu");
+            if !touch {
+                continue;
+            }
+            cc.open();
+            cc.component.invoke_setting_toggled("invert".into());
+            assert!(cc.take_actions().contains(&ControlAction::ToggleSetting("invert".into())));
+            for t in OURS {
+                quick::place_in(&mut cc.quick.borrow_mut().tiles, t, quick::Grid { cols: 2, fine: true }, 0, 0, |_| true);
+            }
+            quick::toggle_small(&mut cc.quick.borrow_mut().tiles, "onehand");
+            quick::toggle_small(&mut cc.quick.borrow_mut().tiles, "dim");
+            cc.show_quick_tiles();
+            cc.recompute_layout(true);
+            let start = Instant::now();
+            while start.elapsed() < Duration::from_millis(900) {
+                update_timers_and_animations();
+                let _ = cc.render_software_if_needed();
+                std::thread::sleep(Duration::from_millis(15));
+            }
+            cc.force_redraw();
+            let f = cc.render_software_if_needed().expect("a picture");
+            if let Some(dir) = std::env::var_os("FAVOR_PREVIEW_DIR") {
+                image::RgbaImage::from_raw(f.width, f.height, f.rgba.to_vec()).unwrap().save(PathBuf::from(dir).join("setting-tiles.png")).unwrap();
+            }
+        }
+    }
+
     /// `FAVOR_PREVIEW_DIR=… cargo test … -- --ignored quick_tiles_frames`: the menu, its list of
     /// modes and editing, to look at.
     #[test]
@@ -4564,7 +5486,7 @@ mod tests {
             settings.appearance.dark = dark;
             settings.locale.language = "ru".into();
             let mut cc = ControlCenterLayer::new_software(1280, 1100, 2.0, &settings).expect("cc");
-            (cc.can_rotate, cc.can_sense_light) = (true, true);
+            (cc.can_rotate, cc.can_sense_light, cc.mixes_colours) = (true, true, true);
             cc.apply_system_status(&status_of_a_laptop());
             cc.open();
             let step = |cc: &mut ControlCenterLayer, name: &str, times: &[u64]| {
@@ -4688,6 +5610,89 @@ mod tests {
         cc.on_pointer_button(0x110, true);
         cc.on_pointer_button(0x110, false);
         update_timers_and_animations();
+    }
+
+    /// Under a finger a tile with a list opens it and its sign switches it, as in Android; with a
+    /// mouse the tile switches and only the chevron opens.
+    #[test]
+    fn a_tile_with_a_list_opens_it_and_its_sign_switches_it_under_a_finger() {
+        for touch in [true, false] {
+            let mut settings = Settings::default();
+            settings.appearance.animations = false;
+            settings.desktop.tablet_mode = touch;
+            let mut cc = ControlCenterLayer::new_software(1280, 900, 1.0, &settings).expect("cc");
+            cc.open();
+            let status = SystemStatus { has_wifi: true, wifi_on: true, wifi_ssid: "Home-5G".into(), ..SystemStatus::default() };
+            cc.apply_system_status(&status);
+            let _ = cc.render_software_if_needed();
+            assert_eq!(cc.component.global::<Theme>().get_touch(), touch);
+            cc.take_actions();
+            let (x, y) = cc.list_button("wifi");
+            click_control(&cc, x - 60.0, y);
+            let toggled = |cc: &mut ControlCenterLayer| cc.take_actions().iter().any(|a| matches!(a, ControlAction::ToggleWifi));
+            assert_eq!((cc.expanded_drawer() == 1, toggled(&mut cc)), (touch, !touch), "the name, touch {touch}");
+            cc.set_expanded_drawer(0);
+            click_control(&cc, 34.0, y);
+            assert_eq!((cc.expanded_drawer(), toggled(&mut cc)), (0, true), "the sign, touch {touch}");
+        }
+    }
+
+    /// `FlashlightTileUserActionInteractor`: the name lights it and opens the slider, the sign only
+    /// switches it; a lamp without levels, and a mouse, just switch.
+    #[test]
+    fn the_flashlight_has_a_slider_under_a_finger() {
+        for (touch, levels) in [(true, true), (true, false), (false, true)] {
+            let mut settings = Settings::default();
+            settings.appearance.animations = false;
+            settings.desktop.tablet_mode = touch;
+            settings.panel.quick_tiles = vec!["torch".into(), "wifi".into()];
+            let mut cc = ControlCenterLayer::new_software(1280, 900, 1.0, &settings).expect("cc");
+            cc.open();
+            let mut status = SystemStatus { torch: Some(false), torch_level: levels.then_some((100, 100)), ..SystemStatus::default() };
+            cc.apply_system_status(&status);
+            let _ = cc.render_software_if_needed();
+            cc.take_actions();
+            let (x, y) = cc.list_button("torch");
+            click_control(&cc, x - 60.0, y);
+            assert!(cc.take_actions().iter().any(|a| matches!(a, ControlAction::ToggleTorch)));
+            assert_eq!(cc.component.get_torch_open(), touch && levels, "touch {touch}, levels {levels}");
+            if !cc.component.get_torch_open() {
+                continue;
+            }
+            status.torch = Some(true);
+            cc.apply_system_status(&status);
+            let _ = cc.render_software_if_needed();
+            let r = cc.panel_rect();
+            // Somewhere on the beam, then its lower end: the light goes out.
+            let set = |cc: &mut ControlCenterLayer, y: f32| {
+                click_control(cc, r.w / 2.0, y);
+                cc.take_actions().iter().filter_map(|a| if let ControlAction::SetTorch(l, last) = a { Some((*l, *last)) } else { None }).collect::<Vec<_>>()
+            };
+            let mid = set(&mut cc, r.h / 2.0);
+            assert!(mid.len() == 2 && !mid[0].1 && mid[1].1 && (20..80).contains(&mid[1].0), "{mid:?}");
+            assert!(cc.collapse_on_escape() && !cc.component.get_torch_open());
+        }
+    }
+
+    #[test]
+    fn the_right_button_does_what_holding_a_tile_does() {
+        let mut settings = Settings::default();
+        settings.appearance.animations = false;
+        settings.panel.quick_tiles = vec!["record".into(), "dnd".into()];
+        let mut cc = ControlCenterLayer::new_software(1280, 900, 1.0, &settings).expect("cc");
+        cc.open();
+        cc.apply_system_status(&SystemStatus::default());
+        let _ = cc.render_software_if_needed();
+        cc.take_actions();
+        let mut right = |id: &str| {
+            let (x, y) = cc.list_button(id);
+            cc.on_pointer_motion(POPOVER_PAD_X + x - 60.0, POPOVER_PAD_TOP + y);
+            cc.on_pointer_button(0x111, true);
+            cc.on_pointer_button(0x111, false);
+            cc.take_actions()
+        };
+        assert_eq!(right("record"), [ControlAction::ChooseRecord]);
+        assert_eq!(right("dnd"), [ControlAction::OpenSettingsPage("notifications".into())]);
     }
 
     #[test]
@@ -5041,6 +6046,60 @@ mod tests {
         step_calendar_frames(&mut cal, 340, 40);
         assert!(!cal.has_active_animations());
         assert!(cal.panel_rect().h <= 345.0);
+    }
+
+    #[test]
+    fn the_card_held_on_the_locked_screen_opens() {
+        let mut settings = Settings::default();
+        settings.desktop.tablet_mode = true;
+        settings.locale.language = "en".into();
+        let mut cal = CalendarLayer::new_software(432, 940, 2.0, &std::env::temp_dir(), &settings).expect("cal");
+        cal.apply_settings(&settings);
+        let notes: Vec<_> = (1..=3).map(|i| NotifyNote { app: format!("App {i}"), ..sample_calendar_note(i) }).collect();
+        cal.set_notices(&notes);
+        cal.open();
+        cal.open_card_of(2);
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_millis(900) {
+            update_timers_and_animations();
+            let _ = cal.render_software_if_needed();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // The card has taken it.
+        assert_eq!(cal.component.get_guts_wanted(), -1);
+        cal.force_redraw();
+        let f = cal.render_software_if_needed().expect("a picture");
+        if let Some(dir) = std::env::var_os("FAVOR_PREVIEW_DIR") {
+            image::RgbaImage::from_raw(f.width, f.height, f.rgba.to_vec()).unwrap().save(PathBuf::from(dir).join("card-from-lock.png")).unwrap();
+        }
+    }
+
+    /// Touch mode: what makes no sound stands last, under its heading with a button of its own.
+    #[test]
+    fn notes_without_a_sound_stand_last_in_touch_mode() {
+        for touch in [true, false] {
+            let mut settings = Settings::default();
+            settings.appearance.animations = false;
+            settings.desktop.tablet_mode = touch;
+            let mut cal = CalendarLayer::new_software(1280, 900, 1.0, &std::env::temp_dir(), &settings).expect("calendar");
+            let note = |id: u32, app: &str, urgency: u8| NotifyNote { app: app.into(), urgency, ..sample_calendar_note(id) };
+            let notes = [note(5, "Weather", 0), note(4, "Chat", 1), note(3, "Radio", 0), note(2, "Chat", 0), note(1, "Mail", 1)];
+            cal.set_notices(&notes);
+            cal.open();
+            update_timers_and_animations();
+            let _ = cal.render_software_if_needed().expect("frame");
+            let shown = cal.notice_state.borrow().displayed_ids.clone();
+            let heads: Vec<bool> = cal.component.get_notices().iter().map(|n| n.quiet_head).collect();
+            if !touch {
+                assert_eq!((shown, heads.contains(&true)), (vec![5, 4, 3, 1], false));
+                continue;
+            }
+            assert_eq!((shown, heads), (vec![4, 1, 5, 3], vec![false, false, true, false]));
+            cal.component.invoke_clear_quiet();
+            assert_eq!(cal.take_actions(), vec![CalendarAction::ClearQuiet(vec![5, 3])]);
+            cal.set_notices(&[notes[1].clone(), notes[3].clone(), notes[4].clone()]);
+            assert!(cal.component.get_notices().iter().all(|n| !n.quiet_head));
+        }
     }
 
     #[test]

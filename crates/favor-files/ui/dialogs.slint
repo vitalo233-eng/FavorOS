@@ -592,6 +592,8 @@ export component PropertiesPanel inherits Rectangle {
                                 padding-left: 10px;
                                 padding-right: 8px;
                                 pname-in := TextInput {
+                                    selection-background-color: Theme.accent;
+                                    selection-foreground-color: Theme.text-on-accent;
                                     text <=> root.props.name;
                                     read-only: root.props.is-drive;
                                     font-size: Theme.font-m;
@@ -1689,6 +1691,8 @@ export component NetConnectDialog inherits Rectangle {
                                 Image { source: Icons.user; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.text-faint; }
                             }
                             user-in := TextInput {
+                                selection-background-color: Theme.accent;
+                                selection-foreground-color: Theme.text-on-accent;
                                 text <=> root.auth.username;
                                 enabled: !root.auth.busy;
                                 font-size: Theme.font-m;
@@ -1729,6 +1733,8 @@ export component NetConnectDialog inherits Rectangle {
                             Rectangle {
                                 horizontal-stretch: 1;
                                 dom-in := TextInput {
+                                    selection-background-color: Theme.accent;
+                                    selection-foreground-color: Theme.text-on-accent;
                                     text <=> root.auth.domain;
                                     enabled: !root.auth.busy;
                                     font-size: Theme.font-m;
@@ -1776,6 +1782,8 @@ export component NetConnectDialog inherits Rectangle {
                             Rectangle {
                                 horizontal-stretch: 1;
                                 pass-in := TextInput {
+                                    selection-background-color: Theme.accent;
+                                    selection-foreground-color: Theme.text-on-accent;
                                     text <=> root.auth.password;
                                     enabled: !root.auth.busy;
                                     input-type: root.show-password ? InputType.text : InputType.password;

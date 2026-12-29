@@ -1,0 +1,214 @@
+// The sound of a touch device: a sheet from the bottom edge with the output and the volumes. After
+// `VolumePanelRoot`, `MediaOutputComponent`, `ColumnVolumeSliders` and `BottomBarComponent` of
+// Android 17 (Copyright The Android Open Source Project, Apache License 2.0).
+import { Theme, Icons, Slider, GlassPane, GlassPill } from "@favor";
+
+component VolumeRow inherits VerticalLayout {
+    in property <string> label;
+    in property <image> icon;
+    in-out property <float> value;
+    callback changed(float);
+    callback released(float);
+    callback muted();
+    Text { height: 24px; text: root.label; color: Theme.text; font-size: Theme.font-m; font-weight: 600; vertical-alignment: center; overflow: elide; }
+    HorizontalLayout {
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: 8px;
+        Slider {
+            horizontal-stretch: 1;
+            icon: root.icon;
+            icon-button: true;
+            value <=> root.value;
+            changed(v) => { root.changed(v); }
+            released(v) => { root.released(v); }
+            icon-clicked => { root.muted(); }
+        }
+        @children
+    }
+}
+
+export component SoundSheetWindow inherits Window {
+    // Two columns on a low and wide screen (`HorizontalVolumePanelContent`).
+    in property <bool> wide;
+    in property <string> player;
+    in property <[string]> outputs;
+    in property <int> output;
+    in-out property <float> media;
+    in property <bool> media-muted;
+    in-out property <float> notes;
+    in property <bool> notes-off;
+    in property <bool> shown;
+    in-out property <bool> leaving;
+    in-out property <bool> choosing;
+    in-out property <bool> expanded;
+    out property <length> card-top: card.y;
+    out property <length> card-x: card.x;
+    out property <length> card-w: card.width;
+    callback act(string);
+    callback picked(int);
+    callback media-changed(float);
+    callback notes-changed(float, bool);
+    callback gone();
+
+    background: transparent;
+    property <bool> here: root.shown && !root.leaving;
+    property <float> t: root.here ? 1 : 0;
+    animate t { duration: !Theme.animations ? 0ms : root.leaving ? 200ms : 400ms; easing: root.leaving ? cubic-bezier(0.3, 0.0, 0.8, 0.15) : cubic-bezier(0.22, 1.04, 0.36, 1.0); }
+    property <float> pick: root.choosing ? 1 : 0;
+    animate pick { duration: Theme.animations ? 300ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    // While something plays the second volume waits behind the arrow.
+    property <bool> foldable: root.player != "" && !root.wide;
+    property <float> open: !root.foldable || root.expanded ? 1 : 0;
+    animate open { duration: !Theme.animations ? 0ms : root.expanded ? 500ms : 300ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    property <float> read;
+    init => { root.read = root.t + root.pick + root.open; }
+    Timer { interval: Theme.animations ? 210ms : 1ms; running: root.leaving; triggered => { root.gone(); } }
+
+    property <length> list-h: min(root.outputs.length * 56px, root.wide ? 140px : 280px) + 8px;
+
+    card := GlassPane {
+        density: 0;
+        t: root.t;
+        x: 0px;
+        width: root.width;
+        height: body.preferred-height + 28px;
+        y: root.height - body.preferred-height * root.t;
+        TouchArea { }
+        body := VerticalLayout {
+            y: 0px;
+            width: 100%;
+            height: self.preferred-height;
+            padding: 24px;
+            padding-bottom: 20px;
+            spacing: root.wide ? 4px : 20px;
+            VerticalLayout {
+                // Where it plays; a touch opens the list.
+                tile := Rectangle {
+                    height: 56px;
+                    border-radius: 16px;
+                    background: ota.pressed ? Theme.surface-press : Theme.surface-2;
+                    animate background { duration: Theme.fast; }
+                    accessible-role: button;
+                    accessible-label: @tr("Output device");
+                    accessible-action-default => { root.choosing = !root.choosing; }
+                    HorizontalLayout {
+                        padding-left: 20px;
+                        spacing: 8px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+                            Text { text: root.player != "" ? @tr("Playing {} on", root.player) : @tr("Media will play on"); color: Theme.text; font-size: Theme.font-s; overflow: elide; }
+                            Text { text: root.output >= 0 && root.output < root.outputs.length ? root.outputs[root.output] : @tr("Other device"); color: root.outputs.length > 1 ? Theme.text : Theme.text-dim; font-size: Theme.font-m; font-weight: 600; overflow: elide; }
+                        }
+                        Rectangle {
+                            width: 56px;
+                            Rectangle {
+                                border-radius: 16px;
+                                background: Theme.accent;
+                                opacity: root.player != "" ? 1 : 0;
+                                animate opacity { duration: Theme.animations ? 400ms : 0ms; }
+                            }
+                            Image { width: 24px; height: 24px; source: Icons.volume; colorize: root.player != "" ? Theme.text-on-accent : Theme.accent; }
+                        }
+                    }
+                    ota := TouchArea { enabled: root.outputs.length > 1; clicked => { root.choosing = !root.choosing; } }
+                }
+                Rectangle {
+                    height: (root.list-h + 12px) * root.pick;
+                    visible: root.pick > 0.01;
+                    opacity: root.pick;
+                    clip: true;
+                    Flickable {
+                        y: 12px;
+                        height: root.list-h;
+                        content-height: root.outputs.length * 56px;
+                        for name[i] in root.outputs: Rectangle {
+                            y: i * 56px;
+                            height: 56px;
+                            accessible-role: radio-button;
+                            accessible-label: name;
+                            accessible-checked: i == root.output;
+                            accessible-action-default => { root.picked(i); }
+                            Rectangle {
+                                y: 2px;
+                                height: 52px;
+                                border-radius: 16px;
+                                background: i == root.output ? Theme.accent.with-alpha(0.18) : lta.pressed ? Theme.surface-hover : transparent;
+                                animate background { duration: Theme.fast; }
+                            }
+                            HorizontalLayout {
+                                padding-left: 20px;
+                                padding-right: 16px;
+                                spacing: 16px;
+                                Text { horizontal-stretch: 1; text: name; color: Theme.text; font-size: Theme.font-m; font-weight: i == root.output ? 600 : 400; vertical-alignment: center; overflow: elide; }
+                                VerticalLayout { alignment: center; Image { width: 20px; height: 20px; source: Icons.check; colorize: Theme.accent; opacity: i == root.output ? 1 : 0; } }
+                            }
+                            lta := TouchArea { clicked => { root.picked(i); root.choosing = false; } }
+                        }
+                    }
+                }
+            }
+            // On a low screen the list takes their place.
+            Rectangle {
+                property <float> room: root.wide ? 1 - root.pick : 1;
+                height: volumes.preferred-height * self.room;
+                visible: self.room > 0.01;
+                opacity: self.room;
+                clip: self.room < 1;
+            volumes := VerticalLayout {
+                y: 0px;
+                width: 100%;
+                height: self.preferred-height;
+                media-row := VolumeRow {
+                    label: @tr("Media volume");
+                    icon: root.media-muted || root.media <= 0 ? Icons.volume-mute : Icons.volume;
+                    value <=> root.media;
+                    changed(v) => { root.media-changed(v); }
+                    muted => { root.act("mute"); }
+                    if root.foldable: Rectangle {
+                        width: 40px;
+                        Rectangle {
+                            width: 40px;
+                            height: 40px;
+                            border-radius: 12px;
+                            background: eta.pressed ? Theme.surface-press : Theme.surface-2;
+                            accessible-role: button;
+                            accessible-label: @tr("Volume");
+                            accessible-expandable: true;
+                            accessible-expanded: root.expanded;
+                            accessible-action-default => { root.expanded = !root.expanded; }
+                            Image { width: 20px; height: 20px; source: root.expanded ? Icons.chevron-down : Icons.chevron-up; colorize: Theme.text; }
+                            eta := TouchArea { clicked => { root.expanded = !root.expanded; } }
+                        }
+                    }
+                }
+                Rectangle {
+                    height: max(0px, (notes-row.preferred-height + 4px) * root.open);
+                    visible: root.open > 0.01;
+                    opacity: root.open;
+                    clip: root.open < 1;
+                    notes-row := VolumeRow {
+                        y: parent.height - self.preferred-height;
+                        width: 100%;
+                        height: self.preferred-height;
+                        label: @tr("Notifications");
+                        icon: root.notes-off || root.notes <= 0 ? Icons.bell-off : Icons.bell;
+                        value <=> root.notes;
+                        changed(v) => { root.notes-changed(v, false); }
+                        released(v) => { root.notes-changed(v, true); }
+                        muted => { root.act("notes"); }
+                    }
+                }
+            }
+            }
+            HorizontalLayout {
+                height: 48px;
+                GlassPill { text: @tr("Settings"); clicked => { root.act("settings"); } }
+                Rectangle { horizontal-stretch: 1; }
+                GlassPill { text: @tr("Done"); primary: true; clicked => { root.act("close"); } }
+            }
+        }
+    }
+}

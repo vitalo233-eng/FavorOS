@@ -45,6 +45,15 @@ msgstr "Skrij tipkovnico"
 msgid "End"
 msgstr "Končaj"
 
+msgid "Share"
+msgstr "Deli"
+
+msgid "Edit"
+msgstr "Uredi"
+
+msgid "Clipboard"
+msgstr "Odložišče"
+
 msgid "Write a reply"
 msgstr "Napišite odgovor"
 
@@ -56,6 +65,15 @@ msgstr "Prekliči"
 
 msgid "Connect"
 msgstr "Poveži"
+
+msgid "Flashlight strength"
+msgstr "Moč svetilke"
+
+msgid "Turn off"
+msgstr "Izklopi"
+
+msgid "Done"
+msgstr "Končano"
 
 msgid "Wired"
 msgstr "Žično"
@@ -116,6 +134,18 @@ msgstr "Dostopna točka"
 
 msgid "Mobile data"
 msgstr "Mobilni podatki"
+
+msgid "Extra dim"
+msgstr "Zelo zatemnjen zaslon"
+
+msgid "Colour inversion"
+msgstr "Inverzija barv"
+
+msgid "Colour correction"
+msgstr "Popravljanje barv"
+
+msgid "One-handed mode"
+msgstr "Enoročni način"
 
 msgid "VPN"
 msgstr "VPN"
@@ -201,6 +231,15 @@ msgstr "Zvočniki prenosnika"
 msgid "Concert hall"
 msgstr "Koncertna dvorana"
 
+msgid "Connectivity"
+msgstr "Povezljivost"
+
+msgid "Utilities"
+msgstr "Pripomočki"
+
+msgid "Display"
+msgstr "Zaslon"
+
 msgid "Available networks"
 msgstr "Omrežja na voljo"
 
@@ -249,6 +288,21 @@ msgstr "Ni v meniju"
 msgid "Drag here what you do not need"
 msgstr "Sem povlecite, česar ne potrebujete"
 
+msgid "Reset"
+msgstr "Ponastavi"
+
+msgid "Select tiles to rearrange and resize"
+msgstr "Izberite ploščice za prerazporeditev in spremembo velikosti"
+
+msgid "Remove"
+msgstr "Odstrani"
+
+msgid "Edit tiles"
+msgstr "Urejanje ploščic"
+
+msgid "Tap to position tile"
+msgstr "Dotaknite se, da umestite ploščico"
+
 msgid "Output device"
 msgstr "Izhodna naprava"
 
@@ -288,8 +342,11 @@ msgstr "še pribl. {} min"
 msgid "As it was"
 msgstr "Kot prej"
 
-msgid "Done"
-msgstr "Končano"
+msgid "Reset all tiles?"
+msgstr "Želite ponastaviti vse ploščice?"
+
+msgid "All Quick Settings tiles will reset to the device’s original settings"
+msgstr "Vse ploščice v hitrih nastavitvah bodo ponastavljene na prvotne nastavitve naprave."
 
 msgid "No notifications"
 msgstr "Ni obvestil"
@@ -297,11 +354,26 @@ msgstr "Ni obvestil"
 msgid "Show less"
 msgstr "Prikaži manj"
 
+msgid "Snooze"
+msgstr "Dremež"
+
 msgid "Notifications"
 msgstr "Obvestila"
 
+msgid "Notification history"
+msgstr "Zgodovina obvestil"
+
+msgid "Settings"
+msgstr "Nastavitve"
+
 msgid "Clear"
 msgstr "Počisti"
+
+msgid "Silent"
+msgstr "Utišano"
+
+msgid "Clear all silent notifications"
+msgstr "Brisanje vseh tihih obvestil"
 
 msgid "Good morning, {}"
 msgstr "Dobro jutro, {}"
@@ -317,6 +389,42 @@ msgstr "Lahko noč, {}"
 
 msgid "Delete permanently"
 msgstr "Trajno izbriši"
+
+msgid "Digital clock"
+msgstr "Digitalna ura"
+
+msgid "Analog clock"
+msgstr "Analogna ura"
+
+msgid "Calendar"
+msgstr "Koledar"
+
+msgid "Batteries"
+msgstr "Baterije"
+
+msgid "Notes"
+msgstr "Zapiski"
+
+msgid "Nothing is playing"
+msgstr "Nič se ne predvaja"
+
+msgid "Widgets"
+msgstr "Pripomočki"
+
+msgid "Touch & hold to move a widget."
+msgstr "Pridržite pripomoček, da ga premaknete."
+
+msgid "Add"
+msgstr "Dodaj"
+
+msgid "Uninstall"
+msgstr "Odmesti"
+
+msgid "Item removed"
+msgstr "Element je odstranjen"
+
+msgid "Undo"
+msgstr "Razveljavi"
 
 msgid "Network name"
 msgstr "Ime omrežja"
@@ -335,12 +443,6 @@ msgstr "Več programov: {}"
 
 msgid "Other users"
 msgstr "Drugi uporabniki"
-
-msgid "Swipe up to unlock"
-msgstr "Podrsnite navzgor za odklep"
-
-msgid "Click to unlock"
-msgstr "Kliknite za odklepanje"
 
 msgid "Checking…"
 msgstr "Preverjanje…"
@@ -363,11 +465,29 @@ msgstr "Napačen vzorec. Poskusite znova."
 msgid "Wrong password. Try again."
 msgstr "Napačno geslo. Poskusite znova."
 
+msgid "Touch & hold shortcut"
+msgstr "Pridržite bližnjico"
+
+msgid "Swipe up to unlock"
+msgstr "Podrsnite navzgor za odklep"
+
+msgid "Click to unlock"
+msgstr "Kliknite za odklepanje"
+
 msgid "Swipe up to sign in"
 msgstr "Podrsnite navzgor za prijavo"
 
 msgid "Click to sign in"
 msgstr "Kliknite za prijavo"
+
+msgid "PIN is required after lockdown"
+msgstr "Po zaklepu se zahteva vnos kode PIN"
+
+msgid "Pattern is required after lockdown"
+msgstr "Po zaklepu se zahteva vnos vzorca"
+
+msgid "Password is required after lockdown"
+msgstr "Po zaklepu se zahteva vnos gesla"
 
 msgid "PIN"
 msgstr "PIN"
@@ -432,8 +552,47 @@ msgstr "Odprite oči"
 msgid "After a restart, the password is needed once"
 msgstr "Po ponovnem zagonu je geslo potrebno enkrat"
 
-msgid "Settings"
-msgstr "Nastavitve"
+msgid "15 minutes"
+msgstr "15 minut"
+
+msgid "30 minutes"
+msgstr "30 minut"
+
+msgid "2 hours"
+msgstr "2 uri"
+
+msgid "1 hour"
+msgstr "1 ura"
+
+msgid "These notifications can't be modified."
+msgstr "Za ta obvestila ni mogoče spremeniti nastavitev."
+
+msgid "Default"
+msgstr "Privzeto"
+
+msgid "May ring or vibrate based on device settings"
+msgstr "Zvonjenje ali vibriranje je omogočeno na podlagi nastavitev naprave."
+
+msgid "No sound or vibration"
+msgstr "Brez zvočnega opozarjanja ali vibriranja."
+
+msgid "Dismiss"
+msgstr "Opusti"
+
+msgid "Apply"
+msgstr "Uporabi"
+
+msgid "All {} notifications"
+msgstr "Vsa obvestila aplikacije {}"
+
+msgid "Snoozed for {}"
+msgstr "Preloženo za {}"
+
+msgid "Using one-handed mode"
+msgstr "Uporaba enoročnega načina"
+
+msgid "To exit, swipe up from the bottom of the screen or tap anywhere above the app"
+msgstr "Za izhod povlecite z dna zaslona navzgor ali se dotaknite na poljubnem mestu nad aplikacijo"
 
 msgid "Type to search apps and files"
 msgstr "Tipkajte za iskanje aplikacij in datotek"
@@ -452,6 +611,9 @@ msgstr "Na tej delovni površini ni oken"
 
 msgid "Nothing found"
 msgstr "Ni najdeno ničesar"
+
+msgid "Choose another app to use split screen"
+msgstr "Izberite drugo aplikacijo za uporabo razdeljenega zaslona"
 
 msgid "Close all"
 msgstr "Zapri vse"
@@ -498,8 +660,14 @@ msgstr "Shrani"
 msgid "Again"
 msgstr "Znova"
 
-msgid "What do you want to do?"
-msgstr "Kaj želite narediti?"
+msgid "Not now"
+msgstr "Ne zdaj"
+
+msgid "Try again"
+msgstr "Poskusi znova"
+
+msgid "Lockdown"
+msgstr "Zaklep"
 
 msgid "Lock"
 msgstr "Zakleni"
@@ -519,8 +687,92 @@ msgstr "Ponovno zaženi"
 msgid "Shut down"
 msgstr "Izklopi"
 
+msgid "What do you want to do?"
+msgstr "Kaj želite narediti?"
+
 msgid "Press Esc to cancel"
 msgstr "Pritisnite Esc za preklic"
+
+msgid "In use now"
+msgstr "Zdaj v uporabi"
+
+msgid "Camera"
+msgstr "Kamera"
+
+msgid "Screen"
+msgstr "Zaslon"
+
+msgid "{} closed"
+msgstr "Aplikacija {} je zaprta"
+
+msgid "In use by {}"
+msgstr "Uporablja aplikacija {}"
+
+msgid "Recently used by {}"
+msgstr "Nedavno uporabljala aplikacija {}"
+
+msgid "Close this app"
+msgstr "Zapri to aplikacijo"
+
+msgid "Privacy"
+msgstr "Zasebnost"
+
+msgid "Recent app use"
+msgstr "Nedavna uporaba v aplikacijah"
+
+msgid "See recent access"
+msgstr "Ogled nedavnih dostopov"
+
+msgid "Pinch, drag, and tap selfie to adjust"
+msgstr "Za prilagajanje primaknite ali razmaknite prsta po selfiju, povlecite po njem in se ga dotaknite"
+
+msgid "Close"
+msgstr "Zapri"
+
+msgid "Screen recording settings"
+msgstr "Nastavitve snemanja zaslona"
+
+msgid "Stop"
+msgstr "Ustavi"
+
+msgid "Start"
+msgstr "Zaženi"
+
+msgid "Single app"
+msgstr "Ena aplikacija"
+
+msgid "Entire screen"
+msgstr "Celoten zaslon"
+
+msgid "App to record"
+msgstr "Aplikacija za snemanje"
+
+msgid "Record device audio"
+msgstr "Snemaj zvok v napravi"
+
+msgid "Record microphone"
+msgstr "Snemaj mikrofon"
+
+msgid "Show selfie camera"
+msgstr "Pokaži fotoaparat za selfije"
+
+msgid "Show touches"
+msgstr "Pokaži dotike"
+
+msgid "When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "Pri snemanju aplikacije se posname vse, kar je prikazano ali predvajano v tej aplikaciji. Zato bodite previdni z gesli, podatki za plačilo, sporočili, fotografijami ter z zvokom in videom."
+
+msgid "When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "Pri snemanju celotnega zaslona se posname vse, kar je prikazano na zaslonu. Zato bodite previdni z gesli, podatki za plačilo, sporočili, fotografijami ter z zvokom in videom."
+
+msgid "Single app (Open an app to choose)"
+msgstr "Ena aplik. (odprite ap. za izbiro)"
+
+msgid "Back"
+msgstr "Nazaj"
+
+msgid "Choose an app to record"
+msgstr "Izberite aplikacijo za snemanje"
 
 msgid "No open windows"
 msgstr "Ni odprtih oken"
@@ -528,17 +780,23 @@ msgstr "Ni odprtih oken"
 msgid "Selection"
 msgstr "Območje"
 
-msgid "Screen"
-msgstr "Zaslon"
-
 msgid "Window"
 msgstr "Okno"
 
 msgid "Show pointer"
 msgstr "Prikaži kazalec"
 
+msgid "Copy"
+msgstr "Kopiraj"
+
 msgid "Open"
 msgstr "Odpri"
+
+msgid "Delete"
+msgstr "Izbriši"
+
+msgid "Capture more"
+msgstr "Zajemi več"
 
 msgid "Run"
 msgstr "Zaženi"
@@ -585,9 +843,6 @@ msgstr "Odpri z"
 msgid "Cut"
 msgstr "Izreži"
 
-msgid "Copy"
-msgstr "Kopiraj"
-
 msgid "Duplicate"
 msgstr "Podvoji"
 
@@ -611,6 +866,12 @@ msgstr "Premakni v smetnjak"
 
 msgid "Properties"
 msgstr "Lastnosti"
+
+msgid "App info"
+msgstr "Podatki o aplikaciji"
+
+msgid "Split the screen"
+msgstr "Razdeli zaslon"
 
 msgid "Create"
 msgstr "Ustvari"
@@ -732,8 +993,11 @@ msgstr "Požarni zid"
 msgid "New window"
 msgstr "Novo okno"
 
-msgid "Split the screen"
-msgstr "Razdeli zaslon"
+msgid "Always show the dock"
+msgstr "Vedno prikaži sidrišče"
+
+msgid "Dock and top bar"
+msgstr "Sidrišče in zgornja vrstica"
 
 msgid "Pin to dock"
 msgstr "Pripni na sidrišče"
@@ -777,11 +1041,38 @@ msgstr "Razdruži mapo"
 msgid "Sort alphabetically"
 msgstr "Razvrsti po abecedi"
 
+msgid "Calls and notifications will ring ({})"
+msgstr "Klici in obvestila bodo pozvonili ({})"
+
+msgid "Calls and notifications will be muted"
+msgstr "Zvonjenje bo izklopljeno za klice in obvestila"
+
+msgid "Calls and notifications will vibrate"
+msgstr "Vibriranje bo vklopljeno za klice in obvestila"
+
 msgid "Restart now"
 msgstr "Ponovno zaženi zdaj"
 
 msgid "Later"
 msgstr "Pozneje"
+
+msgid "Playing {} on"
+msgstr "Predvajanje »{}« v"
+
+msgid "Media will play on"
+msgstr "Predstavnost bo predvajana v"
+
+msgid "Other device"
+msgstr "Druga naprava"
+
+msgid "Media volume"
+msgstr "Glasnost predstavnosti"
+
+msgid "Volume"
+msgstr "Glasnost"
+
+msgid "App is pinned"
+msgstr "Aplikacija je pripeta"
 
 msgid "Swipe up from the bottom edge"
 msgstr "Podrsnite navzgor od spodnjega roba"
@@ -807,6 +1098,9 @@ msgstr "Počivajte s prstom na ikoni sidrišča"
 msgid "That is all"
 msgstr "To je vse"
 
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "S tem ostane vidna, dokler je ne odpnete. Če jo želite odpeti, povlecite navzgor in pridržite."
+
 msgid "All programs come up after the finger. Over a program, a short swipe from the edge brings the dock."
 msgstr "Vsi programi se dvignejo za prstom. Nad programom kratek poteg z roba prikaže sidrišče."
 
@@ -831,5 +1125,26 @@ msgstr "Odpre se njegov meni. Premikajte naprej in ikona gre z vami."
 msgid "The mouse does the same: press the left button and drag. Settings show the gestures again."
 msgstr "Miška stori isto: pritisnite levi gumb in povlecite. Nastavitve kretnje znova pokažejo."
 
+msgid "Personal data may be accessible (such as contacts and email content)."
+msgstr "Dostopni so lahko osebni podatki (na primer stiki in vsebina e-poštnih sporočil)."
+
+msgid "Pinned app may open other apps."
+msgstr "Pripeta aplikacija lahko odpre druge aplikacije."
+
+msgid "No thanks"
+msgstr "Ne, hvala"
+
+msgid "Got it"
+msgstr "Razumem"
+
 msgid "Skip"
 msgstr "Preskoči"
+
+msgid "Ring"
+msgstr "Zvonjenje"
+
+msgid "Mute"
+msgstr "Utišaj"
+
+msgid "Vibrate"
+msgstr "Vibriranje"

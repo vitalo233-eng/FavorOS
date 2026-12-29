@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "deliver.h"
+#include "monitor/monitorproxy.h"
+#include "monitor/monitormanager.h"
+#include "monitor/monitor.h"
 #include "core.h"
 #include "dialogs/renderwidget.h"
 #include "favortheme.h"
@@ -134,7 +137,7 @@ void Chips::paintEvent(QPaintEvent *)
 // --- Cards --------------------------------------------------------------------------------------
 
 FormatCards::FormatCards(QWidget *parent)
-    : QWidget(parent)
+    : Living(parent)
 {
     setMouseTracking(true);
     QSizePolicy s(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -212,38 +215,80 @@ void FormatCards::leaveEvent(QEvent *)
     update();
 }
 
+enum : quint64 { HOVER = 1ull << 40, CHOSEN = 2ull << 40, BORN = 3ull << 40, DONE = 4ull << 40, PLACE = 5ull << 40, BUTTONS = 6ull << 40 };
+
+/// A small sign of what kind of file it is.
+static void paintKind(QPainter &p, const QPointF &c, const QString &id, const QColor &a, double move)
+{
+    p.save();
+    p.translate(c);
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(a, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    if (id == QLatin1String("sound")) {
+        for (int i = -3; i <= 3; ++i) {
+            const double h = (7 - std::abs(i) * 1.6) * (1 - 0.45 * move * (1 + std::sin(move * 6 + i * 1.7)) / 2);
+            p.drawLine(QPointF(i * 3.4, -h), QPointF(i * 3.4, h));
+        }
+    } else if (id == QLatin1String("gif")) {
+        p.rotate(360 * move);
+        p.drawArc(QRectF(-7, -7, 14, 14), 40 * 16, 280 * 16);
+        p.drawPolyline(QPolygonF({{7.6, -6.4}, {5.4, -4.6}, {3.0, -5.8}}));
+    } else {
+        p.drawRoundedRect(QRectF(-10, -7, 20, 14), 3, 3);
+        if (id == QLatin1String("prores")) {
+            for (double y : {-3.0, 0.0, 3.0}) {
+                p.drawLine(QPointF(-6, y), QPointF(6 - std::abs(y) * (1 - move), y));
+            }
+        } else {
+            p.translate(move, 0);
+            p.setBrush(a);
+            p.drawPolygon(QPolygonF({{-2.4, -3.4}, {3.4, 0}, {-2.4, 3.4}}));
+        }
+    }
+    p.restore();
+}
+
 void FormatCards::paintEvent(QPaintEvent *)
 {
+    Frame frame(this);
     const auto &t = Favor::tokens();
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     QFont big = font();
     big.setWeight(QFont::DemiBold);
-    big.setPointSizeF(big.pointSizeF() + 1);
     for (int i = 0; i < m_cards.size(); ++i) {
         const Card &c = m_cards[i];
-        const QRectF r = place(i).adjusted(0.5, 0.5, -0.5, -0.5);
-        const bool on = c.id == m_current;
-        QLinearGradient fill(r.topLeft(), r.bottomLeft());
-        const QColor base = on ? Favor::mix(t.accent, t.raised, 0.30) : i == m_hover ? t.hover : t.raised;
-        fill.setColorAt(0, base.lighter(108));
-        fill.setColorAt(1, base);
-        p.setPen(QPen(on ? t.accent : t.border, on ? 1.4 : 1));
+        const double on = glide(CHOSEN + i, c.id == m_current ? 1 : 0, 0.06), up = glide(HOVER + i, i == m_hover ? 1 : 0, 0.05);
+        const QRectF r = place(i).adjusted(2, 2.5 - up, -2, -1.5 - up);
+        QColor glow = t.accent;
+        for (int k = 1; k <= 3 && on + up > 0.01; ++k) {
+            glow.setAlphaF(float((0.12 * on + 0.05 * up * (1 - on)) / k));
+            p.setPen(QPen(glow, k * 2.5));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(r, 9, 9);
+        }
+        QLinearGradient fill(r.topLeft(), r.bottomRight());
+        const QColor base = Favor::mix(t.hover, t.raised, up);
+        fill.setColorAt(0, Favor::mix(t.accent, base, 0.42 * on));
+        fill.setColorAt(1, Favor::mix(t.accent, base, 0.20 * on));
+        p.setPen(QPen(Favor::mix(t.accent, t.border, qMax(on, 0.4 * up)), 1 + 0.5 * on));
         p.setBrush(fill);
-        p.drawRoundedRect(r, 8, 8);
-        p.setPen(t.text);
+        p.drawRoundedRect(r, 9, 9);
         p.setFont(big);
-        p.drawText(r.adjusted(4, 12, -4, 0), Qt::AlignHCenter | Qt::AlignTop, c.name);
-        p.setPen(on ? Favor::mix(t.text, t.accent, 0.6) : t.textDim);
+        const double wide = p.fontMetrics().horizontalAdvance(c.name), x = r.center().x() - (wide + 28) / 2;
+        paintKind(p, QPointF(x + 10, r.top() + 21), c.id, Favor::mix(QColor(Qt::white), Favor::mix(t.accent, t.textDim, up), on), up);
+        p.setPen(t.text);
+        p.drawText(QRectF(x + 28, r.top() + 10, wide + 4, 22), Qt::AlignVCenter | Qt::AlignLeft, c.name);
+        p.setPen(Favor::mix(Favor::mix(t.text, t.accent, 0.6), t.textDim, on));
         p.setFont(Favor::smallFont());
-        Favor::fitText(p, r.adjusted(4, 0, -4, -11), Qt::AlignHCenter | Qt::AlignBottom, c.about);
+        Favor::fitText(p, r.adjusted(4, 0, -4, -9), Qt::AlignHCenter | Qt::AlignBottom, c.about);
     }
 }
 
 // --- Queue --------------------------------------------------------------------------------------
 
 RenderQueue::RenderQueue(QWidget *parent)
-    : QWidget(parent)
+    : Living(parent)
 {
     setMouseTracking(true);
     setMinimumWidth(200);
@@ -287,6 +332,15 @@ void RenderQueue::refresh()
                 j.buttons = {Remove};
             } else {
                 j.buttons = {Cancel};
+            }
+            if (!m_pictures.contains(j.path)) {
+                // The film as it is seen now; a finished one from another day has only its sign.
+                QImage now;
+                if (Monitor *m = j.status < FINISHEDJOB ? pCore->monitorManager()->projectMonitor() : nullptr; m && m->getControllerProxy()) {
+                    const QSize size = QSizeF(pCore->getCurrentDar() * 100, 100).scaled(240, 240, Qt::KeepAspectRatio).toSize();
+                    now = m->getControllerProxy()->extractFrame(QString(), size.width() & ~1, size.height() & ~1);
+                }
+                m_pictures.insert(j.path, now);
             }
             double &shown = m_shown[j.path];
             const double to = j.progress;
@@ -393,6 +447,7 @@ void RenderQueue::paintEvent(QPaintEvent *)
     p.setFont(head);
     p.setPen(t.text);
     p.drawText(QRectF(14, 6, width() - 28, 28), Qt::AlignVCenter | Qt::AlignLeft, i18n("Render Queue"));
+    Frame frame(this);
     if (m_jobs.isEmpty()) {
         p.setPen(QPen(t.textFaint, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         const QPointF c(width() / 2.0, 110);
@@ -406,40 +461,94 @@ void RenderQueue::paintEvent(QPaintEvent *)
         p.drawText(QRectF(14, 142, width() - 28, 60), Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap, i18n("Finished films will be here"));
         return;
     }
+    m_run += seconds();
     for (int i = 0; i < m_jobs.size(); ++i) {
         const Job &j = m_jobs[i];
-        const QRectF r = place(i).adjusted(0.5, 0.5, -0.5, -0.5);
+        const quint64 key = qHash(j.path) & 0xffffffff;
+        const double born = glideFrom(BORN + key, 0, 1, 0.09), up = glide(HOVER + key, i == m_hoverJob ? 1 : 0, 0.05), ready = glide(DONE + key, j.status == FINISHEDJOB ? 1 : 0, 0.12);
+        // New ones come from the side, the others move over for them.
+        QRectF r = place(i).adjusted(0.5, 0.5, -0.5, -0.5);
+        r.moveTop(glide(PLACE + key, r.top(), 0.07));
+        r.translate((1 - born) * 40, 0);
         const QColor tint = j.status == FINISHEDJOB ? t.ok : j.status == FAILEDJOB ? t.danger : j.status == ABORTEDJOB ? t.textFaint : t.accent;
-        p.setPen(QPen(t.border, 1));
-        p.setBrush(i == m_hoverJob ? t.hover : t.raised);
-        p.drawRoundedRect(r, 8, 8);
-        const double left = r.left() + 12, textRight = m_jobs[i].buttons.isEmpty() ? r.right() - 12 : buttonRect(i, 0).left() - 6;
+        p.setOpacity(born);
+        p.setPen(QPen(Favor::mix(tint, t.border, 0.35 * up + (j.status < FINISHEDJOB ? 0.35 : 0)), 1));
+        p.setBrush(Favor::mix(t.hover, t.raised, up));
+        p.drawRoundedRect(r, 9, 9);
+        const QRectF pic(r.left() + 9, r.top() + 9, 92, 52);
+        QPainterPath round;
+        round.addRoundedRect(pic, 6, 6);
+        p.save();
+        p.setClipPath(round);
+        p.fillRect(pic, t.field);
+        const double done = m_shown.value(j.path) / 100;
+        if (const QImage image = m_pictures.value(j.path); !image.isNull()) {
+            const QSizeF s = QSizeF(image.size()).scaled(pic.size(), Qt::KeepAspectRatio);
+            const QRectF at(pic.center() - QPointF(s.width() / 2, s.height() / 2), s);
+            // What is not made yet is still dark.
+            p.drawImage(at, image);
+            if (j.status < FINISHEDJOB) {
+                p.fillRect(QRectF(at.left() + at.width() * done, at.top(), at.width() * (1 - done), at.height()), QColor(8, 10, 16, 165));
+                p.fillRect(QRectF(at.left() + at.width() * done - 0.7, at.top(), 1.4, at.height()), QColor(255, 255, 255, 210));
+            }
+        } else {
+            paintKind(p, pic.center(), QStringLiteral("h264"), t.textFaint, 0);
+        }
+        if (ready > 0.01) {
+            p.fillRect(pic, QColor(6, 14, 12, int(90 * ready)));
+            p.setPen(Qt::NoPen);
+            p.setBrush(t.ok);
+            p.drawEllipse(pic.center(), 12 * ready, 12 * ready);
+            QPainterPath tick;
+            tick.moveTo(pic.center() + QPointF(-5, 0.4));
+            tick.lineTo(pic.center() + QPointF(-1.4, 4));
+            tick.lineTo(pic.center() + QPointF(5.4, -3.6));
+            QPen pen(QColor(8, 20, 14), 2.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+            const double way = tick.length() / 2.4;
+            pen.setDashPattern({qMax(0.01, way * ready), way * 2}); // it is drawn as by a hand
+            p.setPen(pen);
+            p.setBrush(Qt::NoBrush);
+            p.drawPath(tick);
+        }
+        p.restore();
+        const double left = pic.right() + 11, textRight = j.buttons.isEmpty() ? r.right() - 12 : r.right() - 14 - double(j.buttons.size()) * 28;
         p.setFont(head);
         p.setPen(t.text);
         p.drawText(QRectF(left, r.top() + 8, textRight - left, 24), Qt::AlignVCenter | Qt::AlignLeft,
                    p.fontMetrics().elidedText(QFileInfo(j.path).fileName(), Qt::ElideMiddle, int(textRight - left)));
+        const double tail = j.status < FINISHEDJOB ? 58 : 12;
         p.setFont(Favor::smallFont());
         p.setPen(j.status == FINISHEDJOB || j.status == FAILEDJOB ? tint : t.textDim);
-        p.drawText(QRectF(left, r.top() + 34, r.width() - 80, 18), Qt::AlignVCenter | Qt::AlignLeft,
-                   p.fontMetrics().elidedText(j.note, Qt::ElideRight, int(r.width() - 80)));
-        const double done = m_shown.value(j.path) / 100;
+        p.drawText(QRectF(left, r.top() + 36, r.right() - tail - left, 18), Qt::AlignVCenter | Qt::AlignLeft,
+                   p.fontMetrics().elidedText(j.note, Qt::ElideRight, int(r.right() - tail - left)));
         p.setFont(Favor::digitsFont());
         p.setPen(t.text);
-        if (j.status < FAILEDJOB) {
-            p.drawText(QRectF(r.right() - 72, r.top() + 34, 60, 18), Qt::AlignVCenter | Qt::AlignRight, QStringLiteral("%1 %").arg(qRound(done * 100)));
+        if (j.status < FINISHEDJOB) {
+            p.drawText(QRectF(r.right() - 64, r.top() + 36, 52, 18), Qt::AlignVCenter | Qt::AlignRight, QStringLiteral("%1 %").arg(qRound(done * 100)));
         }
-        const QRectF bar(left, r.bottom() - 20, r.width() - 24, 6);
+        const QRectF bar(r.left() + 10, r.bottom() - 13, r.width() - 20, 5);
         p.setPen(Qt::NoPen);
         p.setBrush(t.field);
-        p.drawRoundedRect(bar, 3, 3);
+        p.drawRoundedRect(bar, 2.5, 2.5);
         if (done > 0.001 && j.status < FAILEDJOB) {
             QRectF full = bar;
-            full.setWidth(qMax(6.0, bar.width() * done));
+            full.setWidth(qMax(5.0, bar.width() * done));
             QLinearGradient g(full.topLeft(), full.topRight());
             g.setColorAt(0, Favor::mix(tint, t.raised, 0.55));
             g.setColorAt(1, tint);
             p.setBrush(g);
-            p.drawRoundedRect(full, 3, 3);
+            p.drawRoundedRect(full, 2.5, 2.5);
+            if (j.status < FINISHEDJOB && t.animations) {
+                // A light runs along while the film is being made.
+                const double x = full.left() + (std::fmod(m_run / 1.6, 1.0) * 1.4 - 0.2) * full.width();
+                QLinearGradient light(x - 34, 0, x + 34, 0);
+                light.setColorAt(0, QColor(255, 255, 255, 0));
+                light.setColorAt(0.5, QColor(255, 255, 255, 150));
+                light.setColorAt(1, QColor(255, 255, 255, 0));
+                p.setBrush(light);
+                p.drawRoundedRect(full, 2.5, 2.5);
+                goOn();
+            }
         }
         for (int b = 0; b < j.buttons.size(); ++b) {
             const QRectF at = buttonRect(i, b);

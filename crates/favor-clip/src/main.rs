@@ -139,9 +139,62 @@ fn emoji_model(all: &[Emoji], sprites: &[slint::Image], idx: &[usize]) -> ModelR
     ))
 }
 
+/// The text of an entry, to be changed (`EditTextActivity` of Android): "Done" makes it the clipboard.
+fn edit(settings: &favor_config::Settings, id: u64) -> Result<(), Box<dyn std::error::Error>> {
+    let dir = runtime_dir().join("favor-clip");
+    let text = String::from_utf8_lossy(&std::fs::read(dir.join(format!("{id}.txt")))?).into_owned();
+    let ui = ClipEditor::new()?;
+    // The sign of the text editor in the dock and among the open programs.
+    favor_ui::init_app("favor-text", &settings.locale.language);
+    let theme = ui.global::<Theme>();
+    theme.set_dark(settings.appearance.dark);
+    theme.set_accent(favor_ui::accent_color(settings.appearance.accent));
+    theme.set_animations(settings.appearance.animations);
+    favor_ui::apply_accessibility!(ui.global::<Theme>(), settings);
+    favor_ui::follow_settings!(ui, Theme);
+    ui.set_text(text.as_str().into());
+    ui.on_done({
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let now = ui.get_text();
+            if now.as_str() != text {
+                let at = dir.join("edited.txt");
+                if let Err(e) = write_private(&at, now.as_bytes()) {
+                    eprintln!("favor-clip: {}: {e}", at.display());
+                } else {
+                    let _ = comp("clipboard edited");
+                }
+            }
+            let _ = slint::quit_event_loop();
+        }
+    });
+    ui.on_share(move || {
+        let near = std::env::current_exe().ok().map(|p| p.with_file_name("favor-share")).filter(|p| p.is_file());
+        let file = runtime_dir().join("favor-clip").join(format!("{id}.txt"));
+        if let Err(e) = std::process::Command::new(near.unwrap_or_else(|| "favor-share".into())).arg(file).spawn() {
+            eprintln!("favor-clip: favor-share: {e}");
+        }
+    });
+    ui.run()?;
+    Ok(())
+}
+
+fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let _ = std::fs::remove_file(path);
+    std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?.write_all(bytes)
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     favor_ui::prefer_software_renderer();
     let settings = favor_config::Settings::load(&favor_config::favor_root());
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [what, id] = &args[..] {
+        if what == "--edit" {
+            return edit(&settings, id.parse()?);
+        }
+    }
     let ui = ClipPanel::new()?;
     favor_ui::init_app("favor-clip", &settings.locale.language);
     let theme = ui.global::<Theme>();

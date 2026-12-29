@@ -115,7 +115,20 @@ impl DragGhostLayer {
         self.component.set_label(SharedString::default());
         self.component.set_app_icon(icon);
         self.component.set_app(true);
+        self.component.set_alone(false);
         self.appear();
+    }
+
+    /// Only the icon, over the left square of the layer: the compositor moves and scales it.
+    pub fn show_icon(&mut self, icon: slint::Image) {
+        self.component.set_items(ModelRc::default());
+        self.component.set_count(0);
+        self.component.set_label(SharedString::default());
+        self.component.set_app_icon(icon);
+        self.component.set_app(true);
+        self.component.set_alone(true);
+        self.visible = true;
+        self.adapter.request_redraw_now();
     }
 
     /// Where the pointer is in the layer.

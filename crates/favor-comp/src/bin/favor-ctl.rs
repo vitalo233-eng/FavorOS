@@ -100,6 +100,9 @@ fn print_usage() {
     println!("    focus <id>                                 Focus and raise window <id>");
     println!("    close <id>                                 Close window <id>");
     println!("    maximize <id>                              Toggle maximize/restore on window <id>");
+    println!("    bubble <id>                                Put window <id> into a circle at the edge, or back");
+    println!("    hint <text>                                Show a few words at the bottom of the screen");
+    println!("    window-menu <id>                           Open the menu of window <id>");
     println!("    minimize <id>                              Toggle minimize/restore on window <id>");
     println!("    snap <id> <zone>                           Snap window <id> (left|right|top-left|top-right|bottom-left|bottom-right|maximize|none)");
     println!("    move <id> <ws>                             Move window <id> to workspace <ws>");

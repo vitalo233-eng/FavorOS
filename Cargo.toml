@@ -157,6 +157,7 @@ i-slint-backend-winit = { path = "third_party/i-slint-backend-winit" }
 i-slint-core = { path = "third_party/i-slint-core" }
 # The shadow of a box is blurred once and stretched to its size, not anew in every frame in which
 # the box grows or shrinks.
+# A see-through window background is premultiplied before the window is cleared with it.
 i-slint-renderer-femtovg = { path = "third_party/i-slint-renderer-femtovg" }
 # New textures are cleared on the video card, not filled with zeros by the processor.
 femtovg = { path = "third_party/femtovg" }

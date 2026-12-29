@@ -1,0 +1,26 @@
+#version 450
+#if NCNN_fp16_storage
+#extension GL_EXT_shader_16bit_storage: require
+#endif
+#if NCNN_fp16_arithmetic
+#extension GL_EXT_shader_explicit_arithmetic_types_float16: require
+#endif
+// The blur of a lens: every point becomes a disc.
+layout (binding = 0) readonly buffer src_blob { vec4 src[]; };
+layout (binding = 1) writeonly buffer top_blob { vec4 top[]; };
+layout (push_constant) uniform parameter { int w; int h; float radius; int count; } p;
+vec4 at(ivec2 q) { return src[clamp(q.y, 0, p.h - 1) * p.w + clamp(q.x, 0, p.w - 1)]; }
+void main()
+{
+    ivec2 g = ivec2(gl_GlobalInvocationID.xy);
+    if (g.x >= p.w || g.y >= p.h) return;
+    vec4 sum = at(g) * 0.5;
+    for (int i = 0; i < p.count; ++i) {
+        float r = sqrt((float(i) + 0.5) / float(p.count)) * p.radius, a = float(i) * 2.39996323;
+        vec2 q = vec2(g) + r * vec2(cos(a), sin(a));
+        ivec2 o = ivec2(floor(q));
+        vec2 f = q - vec2(o);
+        sum += mix(mix(at(o), at(o + ivec2(1, 0)), f.x), mix(at(o + ivec2(0, 1)), at(o + ivec2(1, 1)), f.x), f.y);
+    }
+    top[g.y * p.w + g.x] = sum;
+}

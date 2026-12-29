@@ -175,6 +175,8 @@ export component PdfWindow inherits Window {
                                     spacing: 4px;
                                     // No document: dashes, not "1 / 0".
                                     page-in := TextInput {
+                                        selection-background-color: Theme.accent;
+                                        selection-foreground-color: Theme.text-on-accent;
                                         text: root.loaded ? root.current-page : "–";
                                         read-only: !root.loaded;
                                         width: 40px;

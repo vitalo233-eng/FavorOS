@@ -18,6 +18,8 @@ pub struct Turn {
     wants: Wants,
     /// The edge from before a program turned the screen.
     before: Option<String>,
+    /// The way the device was held when that was last looked at.
+    seen: Option<String>,
 }
 
 /// What the choice is made from.
@@ -95,11 +97,44 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             upright: named("normal"),
             left: named("left-up"),
         };
+        // It does not turn by itself: a button offers it, once each time the device is held anew.
+        let fits = |edge: &str| self.turn.wants == Wants::Any || held.is_tall(edge) == (self.turn.wants == Wants::Tall);
+        let offered = sensor.as_deref().filter(|s| !held.auto && *s != now.as_str() && fits(s)).map(|s| {
+            let turns = |e: &str| match e {
+                "90" => 1,
+                "180" => 2,
+                "270" => 3,
+                _ => 0,
+            };
+            // The lower left corner of the device itself, as Android has it.
+            let at = [("normal", (false, true)), ("right-up", (true, true)), ("bottom-up", (true, false)), ("left-up", (false, false))];
+            let corner = at.iter().find(|(raw, _)| named(raw) == now.as_str()).map_or((false, true), |(_, c)| *c);
+            ((turns(s) + 4 - turns(&now)) % 4 != 3, corner)
+        });
+        let anew = self.turn.seen != sensor;
+        self.turn.seen = sensor.clone();
         let edge = held.edge(self.turn.wants, &mut self.turn.before);
+        match offered {
+            Some((left, (right, bottom))) if anew => {
+                if self.tablet_mode.is_on() && !self.is_session_locked() && !self.idle.is_screen_off() {
+                    self.offer_turn(left, right, bottom);
+                }
+            }
+            Some(_) => {}
+            None => self.withdraw_turn(),
+        }
         if let Some(to) = edge.filter(|to| *to != now) {
             tracing::info!(output = %name, from = %now, to = %to, wants = ?self.turn.wants, "Turning the built-in screen");
             self.request_rotation_transition(&name, to);
         }
+    }
+
+    /// The button was touched: the picture turns the way the device is held, and stays so.
+    pub(crate) fn turn_as_held(&mut self) {
+        let panel = self.display_state.outputs.iter().find(|o| o.enabled && (o.name.starts_with("DSI-") || o.name.starts_with("eDP-")));
+        let (Some(name), Some(to)) = (panel.map(|o| o.name.clone()), self.last_orientation.clone()) else { return };
+        self.turn.before = None;
+        self.request_rotation_transition(&name, to);
     }
 
     /// Looks who is in front. On the way between programs nothing turns.

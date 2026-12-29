@@ -26,6 +26,7 @@ pub struct TourLayer {
     adapter: Rc<LayerWindowAdapter>,
     visible: bool,
     skipped: Rc<std::cell::Cell<bool>>,
+    declined: Rc<std::cell::Cell<bool>>,
     at: std::cell::Cell<LogicalPosition>,
     sw_buf: Vec<PremultipliedRgbaColor>,
     sw_rgba: Vec<u8>,
@@ -59,7 +60,12 @@ impl TourLayer {
             let skipped = skipped.clone();
             move || skipped.set(true)
         });
-        let layer = Self { component, adapter, visible: false, skipped, at: Default::default(), sw_buf: Vec::new(), sw_rgba: Vec::new() };
+        let declined = Rc::new(std::cell::Cell::new(false));
+        component.on_decline({
+            let declined = declined.clone();
+            move || declined.set(true)
+        });
+        let layer = Self { component, adapter, visible: false, skipped, declined, at: Default::default(), sw_buf: Vec::new(), sw_rgba: Vec::new() };
         layer.apply_settings(settings);
         Ok(layer)
     }
@@ -113,6 +119,11 @@ impl TourLayer {
     /// "Skip" or "Done" was pressed since the last call.
     pub fn take_skipped(&self) -> bool {
         self.skipped.take()
+    }
+
+    /// "No thanks" was pressed since the last call.
+    pub fn take_declined(&self) -> bool {
+        self.declined.take()
     }
 
     /// Whether `(x, y)` of the layer is on the card.
@@ -227,7 +238,7 @@ mod tests {
         let mut g = TourLayer::new_software(1.0, &settings).expect("create the card");
         assert!(!g.is_visible());
         g.show();
-        let steps = [TourStep::Home, TourStep::Menu, TourStep::Recents, TourStep::Back, TourStep::Switch, TourStep::Shade, TourStep::Hold, TourStep::Done];
+        let steps = [TourStep::Home, TourStep::Menu, TourStep::Recents, TourStep::Back, TourStep::Switch, TourStep::Shade, TourStep::Hold, TourStep::Done, TourStep::Pin];
         let mut last = Vec::new();
         for (i, step) in steps.into_iter().enumerate() {
             g.set_step(step, i as i32, 7, false, false);
@@ -245,7 +256,12 @@ mod tests {
         g.on_pointer_motion(440.0, 220.0);
         g.on_pointer_button(0x110, true);
         g.on_pointer_button(0x110, false);
-        assert!(g.take_skipped() && !g.take_skipped());
+        assert!(g.take_skipped() && !g.take_skipped() && !g.take_declined());
+        // The question about pinning is shown last: it has a second button.
+        g.on_pointer_motion(310.0, 220.0);
+        g.on_pointer_button(0x110, true);
+        g.on_pointer_button(0x110, false);
+        assert!(g.take_declined() && !g.take_skipped());
         g.begin_hide();
         g.finish_hide();
         assert!(!g.is_visible());

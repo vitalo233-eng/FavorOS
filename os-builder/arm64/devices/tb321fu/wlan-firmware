@@ -1,0 +1,4 @@
+#!/bin/sh
+tr '\0' '\n' < /proc/device-tree/compatible | grep -qx lenovo,tb321fu || exit 0
+printf %s /lib/firmware/tb321fu > /sys/module/firmware_class/parameters/path
+exit 0

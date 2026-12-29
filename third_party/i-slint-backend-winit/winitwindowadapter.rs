@@ -1859,7 +1859,11 @@ impl WinitWindowAdapter {
                             crate::touch_hold::HOLD,
                             move || {
                                 let Some(this) = this.upgrade() else { return };
-                                let events = this.touch_hold.borrow_mut().held();
+                                let on_text = WindowInner::from_pub(this.window()).text_hold();
+                                let events = match on_text {
+                                    true => this.touch_hold.borrow_mut().given_up(),
+                                    false => this.touch_hold.borrow_mut().held(),
+                                };
                                 for event in events {
                                     this.dispatch_internal_event(event);
                                 }

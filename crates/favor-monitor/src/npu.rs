@@ -129,7 +129,7 @@ fn hexagon(root: &Root) -> Option<Npu> {
         .find(|r| root.read(&format!("{r}/name")).trim() == "cdsp")?;
     let running = root.read(&format!("{base}/state")).trim() == "running";
     let compatible = root.read("proc/device-tree/compatible");
-    let version = [("qcom,sm8450", " V69"), ("qcom,sm8750", " V79"), ("qcom,kaanapali", " V81")]
+    let version = [("qcom,sm8450", " V69"), ("qcom,sm8650", " V75"), ("qcom,sm8750", " V79"), ("qcom,kaanapali", " V81")]
         .into_iter()
         .find(|(c, _)| compatible.split('\0').any(|x| x == *c))
         .map_or("", |(_, v)| v);

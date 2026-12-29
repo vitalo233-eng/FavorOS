@@ -511,8 +511,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     pub fn idle_sleep_minutes(&self) -> u32 {
         // Asked to stay awake: also under the lock screen, where the screen itself may go off.
         // Others are online through this device while the hotspot is on, which ends by itself when
-        // nobody is.
-        if self.idle.keep_awake || !self.idle.holds.is_empty() || self.builtin_shell.shares_internet() {
+        // nobody is. Asleep, remote help would break off.
+        if self.is_remote_help_active() || self.idle.keep_awake || !self.idle.holds.is_empty() || self.builtin_shell.shares_internet() {
             return 0;
         }
         // This runs on every input event, and the firmware of a phone takes its time to answer:

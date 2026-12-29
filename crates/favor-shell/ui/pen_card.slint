@@ -1,0 +1,313 @@
+// A pen that is not connected yet touched the screen: the card that connects it over Bluetooth. It
+// is put together before the eyes: the plate unfolds, the parts of the pen fly in and click together.
+import { Theme, Icons } from "@favor";
+
+export enum PenStage { found, pairing, done, failed }
+
+// Round waves that go out from the point of the pen.
+component Wave inherits Rectangle {
+    in property <float> t;
+    in property <color> tint;
+    width: 24px + 190px * root.t;
+    height: self.width;
+    border-radius: self.width / 2;
+    border-width: 1.5px;
+    border-color: root.tint.with-alpha(0.55 * (1 - root.t) * min(1, root.t * 6));
+}
+
+// A part of the pen on its way to its place.
+component Part inherits Image {
+    // 0: far away and turned, 1: in its place.
+    in property <float> t;
+    in property <length> from-x;
+    in property <length> from-y;
+    in property <angle> turned;
+    in property <length> home-x;
+    in property <length> home-y;
+    width: 300px;
+    height: 120px;
+    x: root.home-x + root.from-x * (1 - root.t);
+    y: root.home-y + root.from-y * (1 - root.t);
+    transform-rotation: root.turned * (1 - root.t);
+    opacity: min(1, root.t * 2.2);
+}
+
+component CardButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> main;
+    callback clicked();
+    horizontal-stretch: 1;
+    height: 48px;
+    border-radius: 24px;
+    background: root.main ? (ta.pressed ? Theme.accent.mix(black, 0.86) : Theme.accent) : (ta.pressed ? Theme.surface-press : Theme.surface-hover);
+    animate background { duration: Theme.fast; }
+    transform-scale: ta.pressed ? 0.97 : 1;
+    animate transform-scale { duration: Theme.fast; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Text {
+        x: 8px;
+        width: parent.width - 16px;
+        height: 100%;
+        text: root.label;
+        color: root.main ? Theme.text-on-accent : Theme.text;
+        font-size: Theme.font-m;
+        font-weight: 600;
+        overflow: elide;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component PenCardWindow inherits Window {
+    in property <string> name;
+    in property <PenStage> stage;
+    // 0…100, below zero: not known.
+    in property <int> battery: -1;
+    in property <bool> shown;
+    in-out property <bool> leaving;
+    callback act(string);
+    callback gone();
+
+    background: transparent;
+    Timer { interval: Theme.animations ? 300ms : 1ms; running: root.leaving; triggered => { root.gone(); } }
+
+    // Room for the shadow around the card.
+    property <length> around: 32px;
+    property <color> green: #34D399;
+    property <color> tint: root.stage == PenStage.done ? root.green : root.stage == PenStage.failed ? #F87171 : Theme.accent;
+    animate tint { duration: 420ms; easing: ease-out; }
+    property <bool> here: root.shown && !root.leaving;
+    property <bool> moves: Theme.animations && root.here;
+
+    property <bool> builds: Theme.animations && !root.leaving;
+    property <float> clear: root.here ? 1 : 0;
+    animate clear { duration: !Theme.animations ? 0ms : root.leaving ? 240ms : 160ms; }
+    // From a drop of light, where the sparks come together, to the whole plate.
+    property <float> plate: root.here ? 1 : 0;
+    animate plate { duration: root.builds ? 620ms : 0ms; delay: root.builds ? 260ms : 0ms; easing: cubic-bezier(0.22, 1.22, 0.36, 1.0); }
+    property <float> gone-down: root.leaving ? 1 : 0;
+    animate gone-down { duration: Theme.animations ? 260ms : 0ms; easing: ease-in; }
+    // The parts of the pen, one after another.
+    property <float> body: root.here ? 1 : 0;
+    animate body { duration: root.builds ? 520ms : 0ms; delay: root.builds ? 480ms : 0ms; easing: cubic-bezier(0.16, 1.05, 0.3, 1.0); }
+    property <float> cone: root.here ? 1 : 0;
+    animate cone { duration: root.builds ? 460ms : 0ms; delay: root.builds ? 640ms : 0ms; easing: cubic-bezier(0.2, 1.12, 0.3, 1.0); }
+    property <float> cap: root.here ? 1 : 0;
+    animate cap { duration: root.builds ? 460ms : 0ms; delay: root.builds ? 720ms : 0ms; easing: cubic-bezier(0.2, 1.12, 0.3, 1.0); }
+    property <float> tip: root.here ? 1 : 0;
+    animate tip { duration: root.builds ? 420ms : 0ms; delay: root.builds ? 820ms : 0ms; easing: cubic-bezier(0.2, 1.1, 0.3, 1.0); }
+    property <float> key: root.here ? 1 : 0;
+    animate key { duration: root.builds ? 420ms : 0ms; delay: root.builds ? 900ms : 0ms; easing: cubic-bezier(0.2, 1.1, 0.3, 1.0); }
+    // Then a gleam runs over the whole pen.
+    property <float> gleam: root.here ? 1 : 0;
+    animate gleam { duration: root.builds ? 620ms : 0ms; delay: root.builds ? 1180ms : 0ms; easing: ease-in-out; }
+    property <float> words: root.here ? 1 : 0;
+    animate words { duration: root.builds ? 420ms : 0ms; delay: root.builds ? 860ms : 0ms; easing: ease-out; }
+    property <float> below: root.here ? 1 : 0;
+    animate below { duration: root.builds ? 480ms : 0ms; delay: root.builds ? 980ms : 0ms; easing: cubic-bezier(0.2, 1.15, 0.3, 1.0); }
+    // The success: a flash, sparks and the battery that fills.
+    property <float> won: root.stage == PenStage.done ? 1 : 0;
+    animate won { duration: Theme.animations ? 900ms : 0ms; easing: cubic-bezier(0.1, 0.7, 0.2, 1.0); }
+    property <float> filled: root.stage == PenStage.done && root.battery >= 0 ? root.battery : 0;
+    animate filled { duration: Theme.animations ? 1100ms : 0ms; delay: Theme.animations ? 200ms : 0ms; easing: ease-out; }
+    // It did not work: the pen shakes its head.
+    property <float> shaken: root.stage == PenStage.failed ? 1 : 0;
+    animate shaken { duration: root.stage == PenStage.failed && Theme.animations ? 520ms : 0ms; easing: linear; }
+
+    // What nobody has read before it changes would jump to its end: read all once at the start.
+    property <float> read;
+    init => {
+        root.read = root.clear + root.plate + root.gone-down + root.body + root.cone + root.cap + root.tip + root.key + root.gleam + root.words + root.below + root.won + root.filled + root.shaken;
+    }
+
+    property <bool> waves: root.moves && (root.stage == PenStage.found || root.stage == PenStage.pairing);
+    property <duration> lap: root.stage == PenStage.pairing ? 1300ms : 2600ms;
+    property <float> beat: root.waves ? mod(animation-tick(), root.lap) / root.lap : 0;
+
+    Rectangle {
+        property <length> whole-w: parent.width - 2 * root.around;
+        property <length> whole-h: parent.height - 2 * root.around;
+        // What lies on the plate keeps its place while it unfolds.
+        property <length> in-x: (self.width - self.whole-w) / 2;
+        property <length> in-y: (self.height - self.whole-h) / 2;
+        width: 20px + (self.whole-w - 20px) * root.plate;
+        height: 20px + (self.whole-h - 20px) * root.plate * (0.55 + 0.45 * root.plate);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2 + 60px * root.gone-down;
+        opacity: root.clear;
+        transform-scale: 1 - 0.06 * root.gone-down;
+        border-radius: min(32px, self.height / 2);
+        background: @linear-gradient(180deg, Theme.window-solid.mix(root.tint, 0.86) 0%, Theme.window-solid 62%);
+        drop-shadow-blur: 28px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: #00000066;
+
+        // The scene; what glows fades out below the name.
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+            clip: true;
+            border-radius: parent.border-radius;
+            property <length> mid-x: self.width / 2;
+            property <length> mid-y: 88px + parent.in-y;
+            // The point of the pen in the picture.
+            property <length> tip-x: self.mid-x - 131px;
+            property <length> tip-y: self.mid-y + 43px;
+
+            Rectangle {
+                width: 380px;
+                height: 380px;
+                x: parent.mid-x - self.width / 2;
+                y: parent.mid-y - self.height / 2;
+                background: @radial-gradient(circle, root.tint.with-alpha(0.34 + 0.4 * root.won * (1 - root.won) * 4 * 0.5) 0%, root.tint.with-alpha(0) 68%);
+            }
+            for i in 3: Wave {
+                visible: root.waves && root.tip >= 1;
+                t: mod(root.beat + i / 3, 1);
+                tint: root.tint;
+                x: parent.tip-x - self.width / 2;
+                y: parent.tip-y - self.height / 2;
+            }
+            pen := Rectangle {
+                // Four swings that die away.
+                property <length> shake: sin(root.shaken * 1440deg) * (1 - root.shaken) * 10px;
+                width: 300px;
+                height: 120px;
+                x: parent.mid-x - 150px + self.shake;
+                y: parent.mid-y - 60px;
+            }
+            Part { source: @image-url("pen-body.svg"); t: root.body; from-x: 190px; from-y: -62px; home-x: pen.x; home-y: pen.y; }
+            Part { source: @image-url("pen-cone.svg"); t: root.cone; from-x: -70px; from-y: 90px; turned: -70deg; home-x: pen.x; home-y: pen.y; }
+            Part { source: @image-url("pen-cap.svg"); t: root.cap; from-x: 60px; from-y: 80px; turned: 55deg; home-x: pen.x; home-y: pen.y; }
+            Part { source: @image-url("pen-tip.svg"); t: root.tip; from-x: -80px; from-y: 26px; home-x: pen.x; home-y: pen.y; }
+            Part { source: @image-url("pen-button.svg"); t: root.key; from-x: -16px; from-y: -80px; home-x: pen.x; home-y: pen.y; }
+            // Where two parts have just met.
+            for seam in [
+                { x: -87px, y: 28px, t: root.cone },
+                { x: 107px, y: -35px, t: root.cap },
+                { x: -120px, y: 39px, t: root.tip },
+                { x: -55px, y: 16px, t: root.key },
+            ]: Rectangle {
+                property <float> hot: root.leaving ? 0 : max(0, 1 - abs(seam.t - 0.94) / 0.06);
+                width: 46px;
+                height: 46px;
+                x: pen.x + 150px + seam.x - 23px;
+                y: pen.y + 60px + seam.y - 23px;
+                opacity: self.hot;
+                background: @radial-gradient(circle, #FFFFFFF0 0%, Theme.accent.with-alpha(0.6) 30%, Theme.accent.with-alpha(0) 70%);
+            }
+            Rectangle {
+                width: 64px;
+                height: 64px;
+                x: pen.x + 150px + (-125px + 250px * root.gleam) - 32px;
+                y: pen.y + 60px - (-41px + 81px * root.gleam) - 32px;
+                opacity: root.leaving ? 0 : sin(root.gleam * 180deg) * 0.8;
+                background: @radial-gradient(circle, #FFFFFFD0 0%, #FFFFFF30 40%, #FFFFFF00 70%);
+            }
+            // Light that runs along the pen while it connects.
+            if root.stage == PenStage.pairing && root.moves: Rectangle {
+                property <float> t: root.beat;
+                width: 56px;
+                height: 56px;
+                x: pen.x + 150px + (120px - 250px * self.t) - 28px;
+                y: pen.y + 60px - (39px - 81px * self.t) - 28px;
+                opacity: sin(self.t * 180deg);
+                background: @radial-gradient(circle, #FFFFFFE6 0%, Theme.accent.with-alpha(0.55) 34%, Theme.accent.with-alpha(0) 70%);
+            }
+            // The button of the pen glows: this is what it is connected for.
+            Rectangle {
+                width: 44px;
+                height: 44px;
+                x: pen.x + 150px - 53px - 22px;
+                y: pen.y + 60px + 17px - 22px;
+                opacity: root.stage == PenStage.found && root.waves && root.gleam >= 1 ? 0.35 + 0.35 * sin(root.beat * 360deg) : 0;
+                background: @radial-gradient(circle, Theme.accent.with-alpha(0.95) 0%, Theme.accent.with-alpha(0) 68%);
+            }
+            // Sparks of the success.
+            for i in 14: Rectangle {
+                visible: root.won > 0 && root.won < 1;
+                property <angle> way: i * 25.714deg + (mod(i, 2) == 0 ? 0deg : 9deg);
+                property <length> far: (mod(i, 3) == 0 ? 150px : mod(i, 3) == 1 ? 118px : 92px) * root.won;
+                width: (mod(i, 2) == 0 ? 7px : 5px) * (1 - root.won * 0.7);
+                height: self.width;
+                border-radius: self.width / 2;
+                background: mod(i, 3) == 0 ? white : mod(i, 3) == 1 ? root.green : Theme.accent;
+                opacity: 1 - root.won;
+                x: parent.mid-x + cos(self.way) * self.far - self.width / 2;
+                y: parent.mid-y + sin(self.way) * self.far * 0.62 - self.height / 2;
+            }
+        }
+
+        Text {
+            x: 24px + parent.in-x;
+            y: 172px + parent.in-y + (1 - root.words) * 14px;
+            opacity: root.words;
+            width: parent.whole-w - 48px;
+            height: 28px;
+            text: root.name;
+            color: Theme.text;
+            font-size: Theme.font-l;
+            font-weight: 700;
+            overflow: elide;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        // Below: the question, the wait, or the battery.
+        if root.stage == PenStage.found || root.stage == PenStage.failed: HorizontalLayout {
+            x: 20px + parent.in-x;
+            y: parent.in-y + parent.whole-h - 68px + (1 - root.below) * 34px;
+            opacity: min(1, root.below);
+            width: parent.whole-w - 40px;
+            height: 48px;
+            spacing: 12px;
+            CardButton { label: @tr("Not now"); clicked => { root.act("no"); } }
+            CardButton { main: true; label: root.stage == PenStage.failed ? @tr("Try again") : @tr("Connect"); clicked => { root.act("connect"); } }
+        }
+        if root.stage == PenStage.pairing: Text {
+            y: parent.in-y + parent.whole-h - 68px;
+            width: 100%;
+            height: 48px;
+            text: @tr("Connecting…");
+            color: Theme.text-dim;
+            font-size: Theme.font-m;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if root.stage == PenStage.done: HorizontalLayout {
+            y: parent.in-y + parent.whole-h - 68px;
+            width: 100%;
+            height: 48px;
+            alignment: center;
+            spacing: 10px;
+            Image { width: 22px; source: Icons.check; colorize: root.green; }
+            Text { text: @tr("Connected"); color: Theme.text; font-size: Theme.font-m; font-weight: 600; vertical-alignment: center; }
+            if root.battery >= 0: Rectangle {
+                width: 46px;
+                Rectangle {
+                    x: 4px;
+                    width: 38px;
+                    height: 18px;
+                    border-radius: 6px;
+                    border-width: 1.5px;
+                    border-color: Theme.text-dim;
+                    Rectangle {
+                        x: 3px;
+                        y: 3px;
+                        width: max(3px, (parent.width - 6px) * root.filled / 100);
+                        height: parent.height - 6px;
+                        border-radius: 3px;
+                        background: root.battery <= 20 ? #F87171 : root.green;
+                    }
+                }
+                Rectangle { x: 43px; width: 2.5px; height: 7px; border-radius: 1px; background: Theme.text-dim; }
+            }
+            if root.battery >= 0: Text { min-width: 44px; text: round(root.filled) + "%"; color: Theme.text; font-size: Theme.font-m; font-weight: 600; vertical-alignment: center; }
+        }
+    }
+}

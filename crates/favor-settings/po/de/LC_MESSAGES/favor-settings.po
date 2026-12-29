@@ -129,6 +129,45 @@ msgstr "Leer: die Stadt Ihrer Zeitzone. Der Ort wird an open-meteo.com gesendet.
 msgid "Temperature"
 msgstr "Temperatur"
 
+msgid "Back"
+msgstr "Zurück"
+
+msgid "Open"
+msgstr "Öffnen"
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Close"
+msgstr "Schließen"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Could not remove {}"
+msgstr "{} konnte nicht entfernt werden"
+
+msgid "App permissions"
+msgstr "Berechtigungen"
+
+msgid "No permissions granted"
+msgstr "Keine Berechtigungen gewährt"
+
+msgid "Compatibility"
+msgstr "Kompatibilität"
+
+msgid "Move"
+msgstr "Verschieben"
+
+msgid "Storage"
+msgstr "Speicherplatz"
+
+msgid "Calculating…"
+msgstr "Wird berechnet…"
+
+msgid "Version {}"
+msgstr "Version {}"
+
 msgid "Goes in now"
 msgstr "Gilt sofort"
 
@@ -194,9 +233,6 @@ msgstr "Suche für zwei Sekunden…"
 
 msgid "The computer is resting"
 msgstr "Der Computer ruht"
-
-msgid "Back"
-msgstr "Zurück"
 
 msgid "Live captions"
 msgstr "Live-Untertitel"
@@ -335,9 +371,6 @@ msgstr "Mindestens 4 Punkte verbinden"
 
 msgid "From 4 to 16 digits"
 msgstr "4 bis 16 Ziffern"
-
-msgid "Cancel"
-msgstr "Abbrechen"
 
 msgid "Next"
 msgstr "Weiter"
@@ -545,6 +578,15 @@ msgstr "Was die Docks der anderen Monitore nach den Programmen zeigen"
 
 msgid "Drag to change the order, turn off what you do not need"
 msgstr "Zum Ändern der Reihenfolge ziehen, Unnötiges ausschalten"
+
+msgid "Programs in the player"
+msgstr "Programme im Player"
+
+msgid "Turn off those whose music and video the player should not show"
+msgstr "Schalten Sie die aus, deren Musik und Videos der Player nicht zeigen soll"
+
+msgid "Programs appear here once they have played something"
+msgstr "Programme erscheinen hier, sobald sie etwas abgespielt haben"
 
 msgid "Face"
 msgstr "Gesicht"
@@ -1011,15 +1053,6 @@ msgstr "Temporäre Dateien"
 msgid "Free"
 msgstr "Frei"
 
-msgid "Close"
-msgstr "Schließen"
-
-msgid "Move"
-msgstr "Verschieben"
-
-msgid "Storage"
-msgstr "Speicherplatz"
-
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Was Platz braucht, was weg kann und wo Neues abgelegt wird"
 
@@ -1040,9 +1073,6 @@ msgstr "Was weg kann"
 
 msgid "Nothing is removed until you look through the list and agree."
 msgstr "Nichts wird entfernt, bevor Sie die Liste gesehen und zugestimmt haben."
-
-msgid "Calculating…"
-msgstr "Wird berechnet…"
 
 msgid "Nothing here yet"
 msgstr "Hier ist noch nichts"
@@ -1155,6 +1185,36 @@ msgstr "Tags und Verlauf"
 msgid "Write a tag, look at what was read"
 msgstr "Ein Tag beschreiben, Gelesenes ansehen"
 
+msgid "Notification history"
+msgstr "Benachrichtigungsverlauf"
+
+msgid "Show recent and snoozed notifications"
+msgstr "Neue und zurückgestellte Benachrichtigungen anzeigen"
+
+msgid "Use notification history"
+msgstr "Benachrichtigungsverlauf verwenden"
+
+msgid "No recent notifications"
+msgstr "Keine aktuellen Benachrichtigungen"
+
+msgid "Notification history turned off"
+msgstr "Benachrichtigungsverlauf ist deaktiviert"
+
+msgid "Your recent and snoozed notifications will appear here"
+msgstr "Hier findest du aktuelle und zurückgestellte Benachrichtigungen"
+
+msgid "Turn on notification history to see recent notifications and snoozed notifications"
+msgstr "Benachrichtigungsverlauf aktivieren, um neue und zurückgestellte Benachrichtigungen zu sehen"
+
+msgid "Snoozed"
+msgstr "Im Schlummermodus"
+
+msgid "Recently dismissed"
+msgstr "Kürzlich geschlossen"
+
+msgid "Last 24 hours"
+msgstr "Letzte 24 Stunden"
+
 msgid "Privacy"
 msgstr "Datenschutz"
 
@@ -1196,9 +1256,6 @@ msgstr "Passwörter"
 
 msgid "Passwords, one-time codes, keys and notes under one master password"
 msgstr "Passwörter, Einmalcodes, Schlüssel und Notizen unter einem Master-Passwort"
-
-msgid "Open"
-msgstr "Öffnen"
 
 msgid "Time Capsule"
 msgstr "Time Capsule"
@@ -2154,15 +2211,6 @@ msgstr "Hier werden Apps aus Flathub, Linux-Distributionen und Windows entfernt;
 msgid "Search apps"
 msgstr "Apps suchen"
 
-msgid "Could not remove {}"
-msgstr "{} konnte nicht entfernt werden"
-
-msgid "Remove"
-msgstr "Entfernen"
-
-msgid "Compatibility"
-msgstr "Kompatibilität"
-
 msgid "Default apps"
 msgstr "Standard-Apps"
 
@@ -2424,6 +2472,9 @@ msgstr "Nur das Programm und die Anzahl"
 msgid "Everything with its text"
 msgstr "Alles mit Text"
 
+msgid "Allow notification snoozing"
+msgstr "Zurückstellen von Benachrichtigungen zulassen"
+
 msgid "App notifications"
 msgstr "App-Benachrichtigungen"
 
@@ -2546,6 +2597,24 @@ msgstr "Tastatur anzeigen, wenn ein Textfeld berührt wird"
 
 msgid "Comes up under the finger and leaves by itself; the window rises so that the text stays in sight"
 msgstr "Erscheint unter dem Finger und verschwindet von selbst; das Fenster hebt sich, sodass der Text sichtbar bleibt"
+
+msgid "Show correction suggestions"
+msgstr "Änderungsvorschläge"
+
+msgid "Display suggested words while typing"
+msgstr "Vorgeschlagene Wörter während des Tippens anzeigen"
+
+msgid "Auto-correction"
+msgstr "Autokorrektur"
+
+msgid "Spacebar and punctuation automatically correct mistyped words"
+msgstr "Korrektur fehlerhafter Wörter durch Leertaste und Satzzeichen"
+
+msgid "Enable gesture typing"
+msgstr "Bewegungseingabe aktivieren"
+
+msgid "Input a word by sliding through the letters"
+msgstr "Durch Bewegen der Finger über die Buchstaben ein Wort eingeben"
 
 msgid "Screen reader"
 msgstr "Bildschirmleser"
@@ -2955,11 +3024,74 @@ msgstr "Linie am unteren Rand"
 msgid "Shows where gestures begin"
 msgstr "Zeigt, wo Gesten beginnen"
 
+msgid "One-handed mode"
+msgstr "Einhandmodus"
+
+msgid "Swipe down near the bottom edge of the screen"
+msgstr "Wische am unteren Bildschirmrand nach unten"
+
+msgid "Swipe down to"
+msgstr "Beim Wischen nach unten…"
+
+msgid "The top of the screen will move into reach of your thumb."
+msgstr "Der obere Bereich des Bildschirms wird nach unten verschoben, sodass du ihn mit dem Daumen gut erreichst."
+
+msgid "Notifications and settings will appear."
+msgstr "Benachrichtigungen und Einstellungen werden angezeigt."
+
+msgid "Pull screen into reach"
+msgstr "Bildschirm nach unten ziehen"
+
+msgid "App pinning"
+msgstr "Bildschirmfixierung"
+
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Die App bleibt so lange auf dem Bildschirm angepinnt, bis du die Fixierung aufhebst. Wische dazu nach oben und halte den Bildschirm gedrückt."
+
+msgid "Lock device when unpinning"
+msgstr "Gerät beim Loslösen der App sperren"
+
+msgid "Quickly open camera"
+msgstr "Kamera schnell öffnen"
+
+msgid "To quickly open camera, press the power button twice. Works from any screen."
+msgstr "Ein-/Aus-Taste zweimal drücken, um die Kamera direkt zu starten. Funktioniert auch, wenn eine andere App geöffnet ist."
+
+msgid "Prevent ringing"
+msgstr "Klingeln verhindern"
+
+msgid "Press Power & Volume Up together to"
+msgstr "Drücken der „Ein/Aus“- + „Lauter“-Taste ersetzt Klingeln durch"
+
+msgid "Vibrate"
+msgstr "Vibrieren"
+
+msgid "Silent"
+msgstr "Stummschalten"
+
 msgid "Gestures"
 msgstr "Gesten"
 
 msgid "Shows them one after another to try them out"
 msgstr "Zeigt sie nacheinander zum Ausprobieren"
+
+msgid "Left shortcut"
+msgstr "Linke Seite"
+
+msgid "Flashlight"
+msgstr "Taschenlampe"
+
+msgid "Video camera"
+msgstr "Videokamera"
+
+msgid "Right shortcut"
+msgstr "Rechte Seite"
+
+msgid "Show media on lock screen"
+msgstr "Medien auf dem Sperrbildschirm anzeigen"
+
+msgid "To quickly resume playback, media player stays open on lock screen"
+msgstr "Damit die Wiedergabe schnell fortgesetzt werden kann, bleibt der Mediaplayer auf dem Sperrbildschirm geöffnet"
 
 msgid "Desktop"
 msgstr "Desktop"
@@ -3834,9 +3966,6 @@ msgstr "FavorOS {} ist dreimal hintereinander nicht gestartet, daher ist die vor
 msgid "Roll back"
 msgstr "Zurückrollen"
 
-msgid "Version {}"
-msgstr "Version {}"
-
 msgid "About"
 msgstr "Info"
 
@@ -4572,6 +4701,12 @@ msgstr "Standard wird an Zeichen-Apps durchgereicht oder ist ein Mittelklick"
 msgid "Upper pen button preset"
 msgstr "Voreinstellung der oberen Stifttaste"
 
+msgid "Pen with a Bluetooth button"
+msgstr "Stift mit Bluetooth-Taste"
+
+msgid "Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music"
+msgstr "Zuerst den Stift koppeln. Einmal drücken ist die untere Taste, zweimal die obere. Abseits des Bildschirms steuert er Folien, Kamera und Musik"
+
 msgid "Programs without pen support"
 msgstr "Programme ohne Stiftunterstützung"
 
@@ -4761,6 +4896,39 @@ msgstr "Ein iPhone oder iPad ist verbunden. Es hat keinen solchen Modus und kann
 msgid "No Webcam in the list? That phone cannot do it: some makers leave it out. The microphone of the phone is not used. Without a cable this does not work yet."
 msgstr "Keine Webcam in der Liste? Dann kann dieses Telefon es nicht: Manche Hersteller lassen es weg. Das Mikrofon des Telefons wird nicht verwendet. Ohne Kabel funktioniert das noch nicht."
 
+msgid "Extra dim"
+msgstr "Extradunkel"
+
+msgid "Dim screen beyond the minimum brightness"
+msgstr "Das Display dunkler machen als die niedrigste Helligkeitsstufe"
+
+msgid "Intensity"
+msgstr "Intensität"
+
+msgid "Colour inversion"
+msgstr "Farbumkehr"
+
+msgid "Color inversion turns light screens dark. It also turns dark screens light."
+msgstr "Die Farbumkehr macht helle Displays dunkel und dunkle Displays hell."
+
+msgid "Colour correction"
+msgstr "Farbkorrektur"
+
+msgid "Red-green, green weak"
+msgstr "Rot-Grün-Sehschwäche, Grün-Sehschwäche"
+
+msgid "Red-green, red weak"
+msgstr "Rot-Grün-Sehschwäche, Rot-Sehschwäche"
+
+msgid "Blue-yellow"
+msgstr "Blau-Gelb-Sehschwäche"
+
+msgid "Grayscale"
+msgstr "Graustufen"
+
+msgid "Mode"
+msgstr "Modus"
+
 msgid "Taps and picking up"
 msgstr "Tippen und Hochheben"
 
@@ -4773,11 +4941,11 @@ msgstr "Funktioniert auch im Ruhezustand"
 msgid "Double tap to wake"
 msgstr "Durch Doppeltippen aktivieren"
 
-msgid "Double tap on the desktop"
-msgstr "Doppeltippen auf den Schreibtisch"
+msgid "Double tap to turn off screen"
+msgstr "Zum Ausschalten des Displays doppeltippen"
 
-msgid "With a finger on an empty place. The screen locks too."
-msgstr "Mit dem Finger auf eine freie Stelle. Der Bildschirm wird auch gesperrt."
+msgid "Double tap an empty space on the home or lock screen to turn off the screen."
+msgstr "Tippe doppelt auf einen leeren Bereich des Start- oder Sperrbildschirms, um das Display auszuschalten."
 
 msgid "Widgets"
 msgstr "Widgets"

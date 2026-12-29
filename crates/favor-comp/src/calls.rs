@@ -452,6 +452,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.close_power_menu();
     }
 
+    /// The way calls ring was changed while one does.
+    pub(crate) fn ring_anew(&mut self) {
+        if self.calls.ring.take().is_some() {
+            self.calls.ring = Some(Ring::start());
+        }
+    }
+
     fn call_ticks(&mut self) {
         if self.calls.tick.is_some() {
             return;

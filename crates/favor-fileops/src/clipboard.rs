@@ -163,6 +163,39 @@ pub fn write_system_file_clipboard(paths: &[PathBuf], cut: bool) {
     });
 }
 
+/// What the clipboard of the desktop holds, whichever window or program put it there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SystemClipboard {
+    Files(FileClipboard),
+    /// Something else: a text, a picture.
+    Other,
+    /// Empty, or there is no way to ask (no desktop, tests).
+    Unknown,
+}
+
+impl SystemClipboard {
+    /// Is there something to paste as files? Files that were cut and pasted already are gone from
+    /// their place, though the clipboard still names them. `None` when the clipboard cannot tell.
+    pub fn has_files(&self) -> Option<bool> {
+        match self {
+            SystemClipboard::Files(fc) => Some(fc.paths.iter().any(|p| p.symlink_metadata().is_ok())),
+            SystemClipboard::Other => Some(false),
+            SystemClipboard::Unknown => None,
+        }
+    }
+}
+
+pub fn read_system_clipboard() -> SystemClipboard {
+    if let Some(fc) = read_system_file_clipboard() {
+        return SystemClipboard::Files(fc);
+    }
+    let types = Command::new("wl-paste").arg("--list-types").stderr(Stdio::null()).output();
+    match types {
+        Ok(out) if out.status.success() && !out.stdout.trim_ascii().is_empty() => SystemClipboard::Other,
+        _ => SystemClipboard::Unknown,
+    }
+}
+
 /// Reads copied/cut files from the system Wayland/X11 clipboard (`x-special/gnome-copied-files`
 /// first, then `text/uri-list`). Returns `None` if unavailable or empty.
 pub fn read_system_file_clipboard() -> Option<FileClipboard> {
@@ -456,6 +489,28 @@ pub fn resolve_drag_action(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn files_that_are_gone_are_nothing_to_paste() {
+        let dir = std::env::temp_dir().join(format!("favor-clip-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let there = dir.join("a.txt");
+        fs::write(&there, b"a").unwrap();
+        let files = |paths: Vec<PathBuf>| SystemClipboard::Files(FileClipboard { paths, cut: true }).has_files();
+        assert_eq!(files(vec![dir.join("gone"), there.clone()]), Some(true));
+        assert_eq!(files(vec![dir.join("gone")]), Some(false));
+        assert_eq!(SystemClipboard::Other.has_files(), Some(false));
+        assert_eq!(SystemClipboard::Unknown.has_files(), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// On a desktop with files on the clipboard: another program sees them.
+    #[test]
+    #[ignore]
+    fn sees_the_files_another_window_copied() {
+        let clip = read_system_clipboard();
+        assert_eq!(clip.has_files(), Some(true));
+    }
 
     #[test]
     fn gnome_copied_files_and_uri_list_roundtrip() {

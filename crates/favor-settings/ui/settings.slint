@@ -45,12 +45,15 @@ import { AlwaysOnUi, AlwaysOnPage } from "alwayson.slint";
 import { CpuUi, CpuTile, CpuGroup, CpuFact, ProcessorPage } from "processor.slint";
 export { CpuUi, CpuTile, CpuGroup, CpuFact }
 import { WakeUi, WakeGroup } from "wake.slint";
-import { DockPart, DockPartsUi, DockPartsGroup } from "dockparts.slint";
+import { VisionUi, VisionGroup } from "vision.slint";
+import { NotesLogUi, NotesLogPage, LogNote, LogApp } from "notes_log.slint";
+import { DockPart, DockPartsUi, DockPartsGroup, PlayerProgram, PlayerProgramsGroup } from "dockparts.slint";
 import { SystemsUi, SystemsGroup } from "systems.slint";
 import { SavedNet, SavedNetUi, SavedNetworks } from "savednet.slint";
 import { HotspotUi, HotspotGuest, HotspotGroup } from "hotspot.slint";
 import { StorageUi, SpaceDisk, SpaceSlice, SpaceTip, SpaceItem, SpaceTarget, SpaceChoice, SpaceMove, SpaceUnclear, StoragePage, MoveSheet, CleanSheet } from "memory.slint";
 export { StorageUi, SpaceDisk, SpaceSlice, SpaceTip, SpaceItem, SpaceTarget, SpaceChoice, SpaceMove, SpaceUnclear }
+import { AppUi, AppInfoPage } from "appinfo.slint";
 import { TrustUi, TrustRow, TrustProgram, TrustPage, TrustDialogs } from "trust.slint";
 import { MobileUi, MobileGroup, NfcGroup } from "mobile.slint";
 import { GpuUi, GpuGauge, GpuChart, GpuFact, GpuKnob, GpuProfile, GpuFanPoint, GpuTuningPage, GpuDialogs } from "gputuning.slint";
@@ -64,7 +67,7 @@ import { FansUi, FanCard, FanProfile, FanPoint, FanSensor, FanMix, FansPage, Fan
 export { FansUi, FanCard, FanProfile, FanPoint, FanSensor, FanMix }
 export { CodeUi, CodeStep }
 export { FaceUi, FaceStep, FaceTask }
-export { DockPart, DockPartsUi, WakeUi, SensorsUi, UseRow, BatteryUi, BusyProgram, ProfilesUi, ProfileRow, ProfileEdit, SyncUi, SyncDevice, CaptionsUi, CaptionModel, CamUi, WidgetsUi, AlwaysOnUi, SystemsUi, SavedNet, SavedNetUi, HotspotUi, HotspotGuest, MobileUi, TrustUi, TrustRow, TrustProgram }
+export { DockPart, DockPartsUi, PlayerProgram, WakeUi, VisionUi, NotesLogUi, LogNote, LogApp, SensorsUi, UseRow, BatteryUi, BusyProgram, ProfilesUi, ProfileRow, ProfileEdit, SyncUi, SyncDevice, CaptionsUi, CaptionModel, CamUi, WidgetsUi, AlwaysOnUi, SystemsUi, SavedNet, SavedNetUi, HotspotUi, HotspotGuest, MobileUi, TrustUi, TrustRow, TrustProgram, AppUi }
 
 export struct SshKeyRow {
     title: string,
@@ -172,6 +175,7 @@ export struct NotifyAppRow {
     sound: bool,
     lock-screen: bool,
     important: bool,
+    shown: bool,
 }
 
 export struct WallpaperItem {
@@ -1440,6 +1444,8 @@ component DisplayPage inherits VerticalLayout {
         }
     }
 
+    VisionGroup { changed => { root.night-changed(); } }
+
     PreferencesGroup {
         title: @tr("Brightness");
         if root.can-sense-light: SwitchRow {
@@ -1823,6 +1829,7 @@ component DefaultAppsPage inherits VerticalLayout {
     in property <int> busy: -1;
     in property <string> error;
     callback search();
+    callback details(int);
     callback open(int);
     callback compat(int);
     callback move(int);
@@ -1926,7 +1933,8 @@ component DefaultAppsPage inherits VerticalLayout {
             height: Theme.tall(58px, 64px);
             background: row-ta.has-hover ? Theme.surface-hover : transparent;
             animate background { duration: Theme.fast; }
-            row-ta := TouchArea { }
+            // Under a finger a touch of the line opens the page of the program.
+            row-ta := TouchArea { enabled: Theme.touch; clicked => { root.details(a.index); } }
             Rectangle { y: parent.height - 1px; x: 16px; width: parent.width - 32px; height: 1px; background: Theme.border; visible: i < root.apps.length - 1; }
             HorizontalLayout {
                 padding-left: 16px;
@@ -2684,10 +2692,10 @@ component NotifyAppBlock inherits VerticalLayout {
                 horizontal-stretch: 1;
                 Text { text: root.app.name; font-size: Theme.font-m; font-weight: 500; color: Theme.text; overflow: elide; }
                 Text {
-                    text: root.app.important ? @tr("Important") : !root.app.banners ? @tr("Only in the notification list")
+                    text: !root.app.shown ? @tr("Off") : root.app.important ? @tr("Important") : !root.app.banners ? @tr("Only in the notification list")
                         : root.app.sound ? @tr("Banners on screen") : @tr("Banners without a sound");
                     font-size: Theme.font-s;
-                    color: root.app.important ? Theme.accent : Theme.text-dim;
+                    color: root.app.important && root.app.shown ? Theme.accent : Theme.text-dim;
                     overflow: elide;
                 }
             }
@@ -2716,29 +2724,35 @@ component NotifyAppBlock inherits VerticalLayout {
             width: parent.width;
             padding-left: 48px;
             SwitchRow {
+                title: @tr("Show notifications");
+                checked: root.app.shown;
+                enabled: root.open;
+                toggled(v) => { root.edit(4, v); }
+            }
+            SwitchRow {
                 title: @tr("Banners");
                 subtitle: @tr("Appear at the top of the screen");
                 checked: root.app.banners;
-                enabled: root.open;
+                enabled: root.open && root.app.shown;
                 toggled(v) => { root.edit(0, v); }
             }
             SwitchRow {
                 title: @tr("Sound");
                 checked: root.app.sound;
-                enabled: root.open && root.app.banners;
+                enabled: root.open && root.app.shown && root.app.banners;
                 toggled(v) => { root.edit(1, v); }
             }
             SwitchRow {
                 title: @tr("On the lock screen");
                 checked: root.app.lock-screen;
-                enabled: root.open && root.on-lock-screen;
+                enabled: root.open && root.app.shown && root.on-lock-screen;
                 toggled(v) => { root.edit(2, v); }
             }
             SwitchRow {
                 title: @tr("Important");
                 subtitle: @tr("Shown even while «Do not disturb» is on");
                 checked: root.app.important;
-                enabled: root.open && root.app.banners;
+                enabled: root.open && root.app.shown && root.app.banners;
                 divider: false;
                 toggled(v) => { root.edit(3, v); }
             }
@@ -2756,6 +2770,7 @@ component NotifyAppBlock inherits VerticalLayout {
             sound: what == 1 ? v : root.app.sound,
             lock-screen: what == 2 ? v : root.app.lock-screen,
             important: what == 3 ? v : root.app.important,
+            shown: what == 4 ? v : root.app.shown,
         });
     }
 }
@@ -2764,6 +2779,8 @@ component NotificationsPage inherits VerticalLayout {
     in-out property <bool> dnd;
     in-out property <int> lock-notes;
     in property <[NotifyAppRow]> apps;
+    in-out property <bool> snooze;
+    callback snooze-toggled(bool);
     in-out property <string> opened;
     callback dnd-toggled(bool);
     callback lock-notes-chosen(int);
@@ -2784,8 +2801,22 @@ component NotificationsPage inherits VerticalLayout {
             subtitle: @tr("What is seen of the notifications that came while the screen is locked");
             items: [@tr("Nothing"), @tr("Only the program and how many"), @tr("Everything with its text")];
             current <=> root.lock-notes;
-            divider: false;
             selected(i) => { root.lock-notes-chosen(i); }
+        }
+        Row {
+            icon: Icons.history;
+            title: @tr("Notification history");
+            subtitle: @tr("Show recent and snoozed notifications");
+            divider: Theme.touch;
+            clickable: true;
+            clicked => { NotesLogUi.open = true; }
+        }
+        if Theme.touch: SwitchRow {
+            icon: Icons.snooze;
+            title: @tr("Allow notification snoozing");
+            checked <=> root.snooze;
+            divider: false;
+            toggled(v) => { root.snooze-toggled(v); }
         }
     }
     PreferencesGroup {
@@ -2892,6 +2923,9 @@ component AccessibilityPage inherits VerticalLayout {
     in-out property <bool> sticky-keys;
     in-out property <bool> screen-keyboard;
     in-out property <bool> screen-keyboard-auto;
+    in-out property <bool> keyboard-words;
+    in-out property <bool> keyboard-correct;
+    in-out property <bool> keyboard-glide;
     in-out property <bool> screen-reader;
     in property <bool> reader-available;
     callback changed();
@@ -3007,6 +3041,27 @@ component AccessibilityPage inherits VerticalLayout {
             subtitle: @tr("Comes up under the finger and leaves by itself; the window rises so that the text stays in sight");
             checked <=> root.screen-keyboard-auto;
             enabled: !root.screen-keyboard;
+            toggled(v) => { root.changed(); }
+        }
+        SwitchRow {
+            icon: Icons.keyboard;
+            title: @tr("Show correction suggestions");
+            subtitle: @tr("Display suggested words while typing");
+            checked <=> root.keyboard-words;
+            toggled(v) => { root.changed(); }
+        }
+        SwitchRow {
+            icon: Icons.keyboard;
+            title: @tr("Auto-correction");
+            subtitle: @tr("Spacebar and punctuation automatically correct mistyped words");
+            checked <=> root.keyboard-correct;
+            toggled(v) => { root.changed(); }
+        }
+        SwitchRow {
+            icon: Icons.keyboard;
+            title: @tr("Enable gesture typing");
+            subtitle: @tr("Input a word by sliding through the letters");
+            checked <=> root.keyboard-glide;
             divider: false;
             toggled(v) => { root.changed(); }
         }
@@ -4090,6 +4145,14 @@ component DesktopPage inherits VerticalLayout {
     in-out property <int> tablet-auto;
     in property <bool> has-touch;
     in-out property <bool> gesture-hint;
+    in-out property <bool> app-pinning;
+    in-out property <bool> power-camera: true;
+    in-out property <bool> one-hand;
+    in-out property <int> one-hand-does;
+    in-out property <bool> pin-locks;
+    in-out property <int> lock-left;
+    in-out property <int> lock-right;
+    in-out property <bool> lock-player;
     in-out property <bool> part-held;
     callback show-gestures();
     callback changed();
@@ -4171,6 +4234,8 @@ component DesktopPage inherits VerticalLayout {
 
     DockPartsGroup { top-bar: root.top-bar; held <=> root.part-held; changed => { root.changed(); } }
 
+    if DockPartsUi.player: PlayerProgramsGroup { changed => { root.changed(); } }
+
     PreferencesGroup {
         title: @tr("Top bar");
         if root.top-bar: SwitchRow {
@@ -4214,6 +4279,53 @@ component DesktopPage inherits VerticalLayout {
             checked <=> root.gesture-hint;
             toggled => { root.changed(); }
         }
+        // `OneHandedSettings`
+        SwitchRow {
+            title: @tr("One-handed mode");
+            subtitle: @tr("Swipe down near the bottom edge of the screen");
+            enabled: root.tablet-mode;
+            checked <=> root.one-hand;
+            toggled => { root.changed(); }
+        }
+        if root.one-hand: ComboRow {
+            title: @tr("Swipe down to");
+            subtitle: root.one-hand-does == 0 ? @tr("The top of the screen will move into reach of your thumb.") : @tr("Notifications and settings will appear.");
+            items: [@tr("Pull screen into reach"), @tr("Show notifications")];
+            current: root.one-hand-does;
+            selected(i) => { root.one-hand-does = i; root.changed(); }
+        }
+        // `ScreenPinningSettings`
+        SwitchRow {
+            title: @tr("App pinning");
+            subtitle: @tr("This keeps it in view until you unpin. Swipe up & hold to unpin.");
+            enabled: root.tablet-mode;
+            checked <=> root.app-pinning;
+            toggled => { root.changed(); }
+        }
+        if root.app-pinning: SwitchRow {
+            title: @tr("Lock device when unpinning");
+            enabled: root.tablet-mode;
+            checked <=> root.pin-locks;
+            toggled => { root.changed(); }
+        }
+        // `DoubleTapPowerSettings`
+        SwitchRow {
+            title: @tr("Quickly open camera");
+            subtitle: @tr("To quickly open camera, press the power button twice. Works from any screen.");
+            enabled: root.tablet-mode;
+            checked <=> root.power-camera;
+            toggled => { root.changed(); }
+        }
+        // `PreventRingingGesturePreferenceController`
+        ComboRow {
+            title: @tr("Prevent ringing");
+            subtitle: @tr("Press Power & Volume Up together to");
+            enabled: root.tablet-mode;
+            items: [@tr("Do nothing"), @tr("Vibrate"), @tr("Silent")];
+            current <=> WakeUi.hush;
+            popup-width: 220px;
+            selected => { root.changed(); }
+        }
         Row {
             title: @tr("Gestures");
             subtitle: @tr("Shows them one after another to try them out");
@@ -4225,6 +4337,30 @@ component DesktopPage inherits VerticalLayout {
                 enabled: root.tablet-mode;
                 clicked => { root.show-gestures(); }
             }
+        }
+    }
+
+    // As "Lock screen" of Android's Settings; in touch mode only.
+    if root.tablet-mode: PreferencesGroup {
+        title: @tr("On the lock screen");
+        ComboRow {
+            title: @tr("Left shortcut");
+            items: [@tr("None"), @tr("Flashlight"), @tr("Camera"), @tr("Do not disturb"), @tr("Silent"), @tr("Video camera")];
+            current: root.lock-left;
+            selected(i) => { root.lock-left = i; root.changed(); }
+        }
+        ComboRow {
+            title: @tr("Right shortcut");
+            items: [@tr("None"), @tr("Flashlight"), @tr("Camera"), @tr("Do not disturb"), @tr("Silent"), @tr("Video camera")];
+            current: root.lock-right;
+            selected(i) => { root.lock-right = i; root.changed(); }
+        }
+        SwitchRow {
+            title: @tr("Show media on lock screen");
+            subtitle: @tr("To quickly resume playback, media player stays open on lock screen");
+            checked <=> root.lock-player;
+            divider: false;
+            toggled => { root.changed(); }
         }
     }
 }
@@ -6981,6 +7117,14 @@ export component SettingsWindow inherits Window {
     in-out property <int> tablet-auto;
     in property <bool> has-touch;
     in-out property <bool> gesture-hint: true;
+    in-out property <bool> app-pinning;
+    in-out property <bool> power-camera: true;
+    in-out property <bool> one-hand;
+    in-out property <int> one-hand-does;
+    in-out property <bool> pin-locks: true;
+    in-out property <int> lock-left: 1;
+    in-out property <int> lock-right: 2;
+    in-out property <bool> lock-player: true;
     callback show-gestures();
     in-out property <int> dock-visibility;
     in-out property <int> dock-tablet;
@@ -7243,6 +7387,7 @@ export component SettingsWindow inherits Window {
     in-out property <int> app-confirm: -1;
     out property <string> tr-app-system: @tr("FavorOS");
     callback apps-search();
+    callback app-details(int);
     callback app-open(int);
     callback app-compat(int);
     callback app-move(int);
@@ -7407,12 +7552,17 @@ export component SettingsWindow inherits Window {
     in-out property <bool> a11y-sticky;
     in-out property <bool> a11y-osk;
     in-out property <bool> a11y-osk-auto;
+    in-out property <bool> a11y-osk-words;
+    in-out property <bool> a11y-osk-correct;
+    in-out property <bool> a11y-osk-glide;
     in-out property <bool> a11y-reader;
     in property <bool> a11y-reader-available;
     callback notify-dnd-toggled(bool);
     in-out property <int> notify-lock-screen: 1;
     in-out property <string> notify-opened;
     callback notify-lock-screen-chosen(int);
+    in-out property <bool> notify-snooze;
+    callback notify-snooze-toggled(bool);
     callback notify-app-changed(int, NotifyAppRow);
     callback default-app-chosen(int, int);
     in-out property <int> scripts-open: 0;
@@ -7781,7 +7931,7 @@ export component SettingsWindow inherits Window {
     pure callback matches(string, string) -> bool;
 
     // The line of the list a page inside another one belongs to.
-    property <int> listed: root.section == 30 ? 28 : root.section == 31 ? 18 : root.section == 33 ? 16 : root.section;
+    property <int> listed: root.section == 30 ? 28 : root.section == 31 ? 18 : root.section == 33 || root.section == 37 ? 16 : root.section;
     // GNOME Settings sidebar order with logical group dividers.
     private property <[{icon: image, title: string, page: int, sep: bool}]> sections: [
         { icon: Icons.wifi, title: @tr("Network"), page: 4, sep: false },
@@ -8049,6 +8199,14 @@ export component SettingsWindow inherits Window {
                         tablet-auto <=> root.tablet-auto;
                         has-touch: root.has-touch;
                         gesture-hint <=> root.gesture-hint;
+                        app-pinning <=> root.app-pinning;
+                        power-camera <=> root.power-camera;
+                        one-hand <=> root.one-hand;
+                        one-hand-does <=> root.one-hand-does;
+                        pin-locks <=> root.pin-locks;
+                        lock-left <=> root.lock-left;
+                        lock-right <=> root.lock-right;
+                        lock-player <=> root.lock-player;
                         show-gestures => { root.show-gestures(); }
                         part-held <=> root.page-drag-lock;
                         changed => { root.changed(); }
@@ -8507,12 +8665,15 @@ export component SettingsWindow inherits Window {
                         update-app-profile(app, b1, b2, sm) => { root.tablet-update-app-profile(app, b1, b2, sm); }
                         remove-app-profile(app) => { root.tablet-remove-app-profile(app); }
                     }
-                    if root.section == 15: NotificationsPage {
+                    if root.section == 15 && NotesLogUi.open: NotesLogPage { }
+                    if root.section == 15 && !NotesLogUi.open: NotificationsPage {
                         dnd <=> root.notify-dnd;
                         apps: root.notify-apps;
                         dnd-toggled(v) => { root.notify-dnd-toggled(v); }
                         lock-notes <=> root.notify-lock-screen;
                         opened <=> root.notify-opened;
+                        snooze <=> root.notify-snooze;
+                        snooze-toggled(v) => { root.notify-snooze-toggled(v); }
                         lock-notes-chosen(i) => { root.notify-lock-screen-chosen(i); }
                         app-changed(i, r) => { root.notify-app-changed(i, r); }
                     }
@@ -8539,6 +8700,19 @@ export component SettingsWindow inherits Window {
                         repair-windows => { root.repair-windows(); }
                         kill-windows => { root.kill-windows(); }
                         trust => { root.section = 33; }
+                        details(i) => { root.app-details(i); }
+                    }
+                    if root.section == 37: AppInfoPage {
+                        busy: root.app-busy;
+                        error: root.app-error;
+                        confirm <=> root.app-confirm;
+                        back => { root.section = 16; }
+                        open(i) => { root.app-open(i); }
+                        remove(i) => { root.app-error = ""; root.app-remove(i); }
+                        move(i) => { root.app-move(i); }
+                        compat(i) => { root.app-compat(i); }
+                        notifications(name) => { root.notify-opened = name; root.section = 15; }
+                        go(page) => { root.section = page; }
                     }
                     if root.section == 35: StoragePage { }
                     if root.section == 33: TrustPage { back => { root.section = 16; } }
@@ -8700,6 +8874,9 @@ export component SettingsWindow inherits Window {
                         sticky-keys <=> root.a11y-sticky;
                         screen-keyboard <=> root.a11y-osk;
                         screen-keyboard-auto <=> root.a11y-osk-auto;
+                        keyboard-words <=> root.a11y-osk-words;
+                        keyboard-correct <=> root.a11y-osk-correct;
+                        keyboard-glide <=> root.a11y-osk-glide;
                         screen-reader <=> root.a11y-reader;
                         reader-available: root.a11y-reader-available;
                         changed => { root.changed(); }

@@ -31,12 +31,50 @@ component PowerAction inherits VerticalLayout {
     Text { text: root.title; color: #FFFFFF; font-size: Theme.fits(root.title, root.column - 4px, Theme.font-m); font-weight: 600; horizontal-alignment: center; wrap: word-wrap; }
 }
 
+// A button of the card under a finger, with the sizes of Android 17 (`global_actions_grid_item_lite`).
+component RoundPower inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <length> round: 96px;
+    callback clicked();
+    width: root.round;
+    height: root.round + 8px + 20px * max(1, Theme.text-scale);
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        y: 0px;
+        width: root.round;
+        height: root.round;
+        // Pressed it squares up a little, as the buttons of Android do.
+        border-radius: ta.pressed ? 28px : root.round / 2;
+        background: ta.pressed ? Theme.accent : Theme.surface-press;
+        animate background { duration: Theme.fast; }
+        animate border-radius { duration: Theme.animations ? 200ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+        Image { source: root.icon; width: 26px; height: 26px; colorize: ta.pressed ? Theme.text-on-accent : Theme.text; }
+    }
+    Text {
+        x: -10px;
+        y: root.round + 8px;
+        width: root.width + 20px;
+        text: root.title;
+        color: Theme.text;
+        font-size: Theme.fits(root.title, root.width + 18px, Theme.font-s);
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
 export component PowerMenu inherits Rectangle {
     in property <string> user-name: "Alex";
     in property <bool> show-lock: true;
     in property <bool> show-logout: true;
     in property <float> progress: 1.0;
+    // In place of the plain lock: until the password no finger and no face is asked (`LockDownAction`).
+    in property <bool> lockdown;
     callback lock();
+    callback lock-down();
     callback logout();
     callback sleep();
     callback restart();
@@ -54,7 +92,39 @@ export component PowerMenu inherits Rectangle {
     property <length> column: root.narrow ? min(root.wide-column, (root.width - 16px) / 3) : root.low ? min(root.wide-column, (root.width - 100px) / 6) : root.wide-column;
     background: #02040ACC.transparentize(1 - clamp(root.progress, 0, 1));
     TouchArea { width: parent.width; height: parent.height; clicked => { root.cancel(); } }
-    VerticalLayout {
+    // Under a finger: a card in the middle, two buttons in a row, three where the screen is low.
+    if Theme.touch: card := Rectangle {
+        property <int> count: 3 + (root.show-lock ? 1 : 0) + (root.show-logout ? 1 : 0) + (root.show-hibernate ? 1 : 0);
+        property <int> per-row: root.height < 440px ? min(self.count, 6) : root.height < 620px || root.width >= 700px ? 3 : 2;
+        property <int> rows: Math.ceil(self.count / self.per-row);
+        property <length> round: min(96px, (root.width - 32px - 24px) / self.per-row - 24px);
+        property <length> step-x: self.round + 24px;
+        property <length> step-y: self.round + 8px + 20px * max(1, Theme.text-scale) + 24px;
+        // The last row stands in the middle when it is not full.
+        pure function at-x(i: int) -> length {
+            let row = Math.floor(i / self.per-row);
+            let in-row = min(self.per-row, self.count - row * self.per-row);
+            return 24px + (self.per-row - in-row) * self.step-x / 2 + (i - row * self.per-row) * self.step-x;
+        }
+        pure function at-y(i: int) -> length { return 24px + Math.floor(i / self.per-row) * self.step-y; }
+        property <int> n-logout: root.show-lock ? 1 : 0;
+        property <int> n-sleep: self.n-logout + (root.show-logout ? 1 : 0);
+        property <int> n-restart: self.n-sleep + (root.show-hibernate ? 2 : 1);
+        width: self.per-row * self.step-x + 24px;
+        height: self.rows * self.step-y + 24px;
+        border-radius: 28px;
+        background: Theme.window-solid;
+        opacity: clamp(root.progress, 0, 1);
+        transform-scale: 0.9 + 0.1 * clamp(root.progress, 0, 1);
+        TouchArea { }
+        if root.show-lock: RoundPower { x: card.at-x(0); y: card.at-y(0); round: card.round; icon: Icons.lock; title: root.lockdown ? @tr("Lockdown") : @tr("Lock"); clicked => { if root.lockdown { root.lock-down(); } else { root.lock(); } } }
+        if root.show-logout: RoundPower { x: card.at-x(card.n-logout); y: card.at-y(card.n-logout); round: card.round; icon: Icons.logout; title: @tr("Log out"); clicked => { root.logout(); } }
+        RoundPower { x: card.at-x(card.n-sleep); y: card.at-y(card.n-sleep); round: card.round; icon: Icons.sleep; title: @tr("Sleep"); clicked => { root.sleep(); } }
+        if root.show-hibernate: RoundPower { x: card.at-x(card.n-sleep + 1); y: card.at-y(card.n-sleep + 1); round: card.round; icon: Icons.moon; title: @tr("Hibernate"); clicked => { root.hibernate(); } }
+        RoundPower { x: card.at-x(card.n-restart); y: card.at-y(card.n-restart); round: card.round; icon: Icons.restart; title: @tr("Restart"); clicked => { root.restart(); } }
+        RoundPower { x: card.at-x(card.n-restart + 1); y: card.at-y(card.n-restart + 1); round: card.round; icon: Icons.power; title: @tr("Shut down"); clicked => { root.shutdown(); } }
+    }
+    if !Theme.touch: VerticalLayout {
         y: (1 - clamp(root.progress, 0, 1)) * 16px;
         opacity: clamp(root.progress, 0, 1);
         alignment: center;
@@ -78,6 +148,6 @@ export component PowerMenu inherits Rectangle {
             PowerAction { column: root.column; icon: Icons.restart; title: @tr("Restart"); clicked => { root.restart(); } }
             PowerAction { column: root.column; icon: Icons.power; title: @tr("Shut down"); danger: true; clicked => { root.shutdown(); } }
         }
-        if !Theme.touch: Text { text: @tr("Press Esc to cancel"); color: #FFFFFF80; font-size: Theme.font-m; horizontal-alignment: center; }
+        Text { text: @tr("Press Esc to cancel"); color: #FFFFFF80; font-size: Theme.font-m; horizontal-alignment: center; }
     }
 }

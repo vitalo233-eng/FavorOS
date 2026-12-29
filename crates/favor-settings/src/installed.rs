@@ -32,7 +32,7 @@ pub struct Entry {
     pub path: PathBuf,
 }
 
-const FLATPAK_DIR: &str = "/var/lib/favoros/flatpak";
+pub(crate) const FLATPAK_DIR: &str = "/var/lib/favoros/flatpak";
 const WINE: &str = "/opt/favoros/runtime/bin/wine";
 const WINE_PREFIX: &str = "/var/lib/favoros/wineprefix";
 
@@ -218,7 +218,7 @@ thread_local! {
     static ICON_TIMER: slint::Timer = slint::Timer::default();
 }
 
-const PAGE: i32 = 16;
+pub const PAGE: i32 = 16;
 
 /// The pictures of the rows, a few at a time: reading a hundred of them at once held the window up.
 fn fill_icons(ui: &SettingsWindow) {
@@ -253,6 +253,32 @@ pub fn shown(ui: &SettingsWindow, page: i32) {
     }
 }
 
+fn row(ui: &SettingsWindow, i: usize, e: &Entry) -> InstalledApp {
+    InstalledApp {
+        index: i as i32,
+        name: SharedString::from(e.name.as_str()),
+        source: crate::memory::with_place(&e.path, source_label(ui, e)).into(),
+        icon: ICONS.with(|i| i.borrow().get(&e.icon).cloned()).unwrap_or_default(),
+        kind: e.source as i32,
+        removable: e.source != Source::System,
+        compat: e.source == Source::Windows && windows_target_from_exec(&e.exec).is_some(),
+        movable: crate::memory::movable(&e.path, e.source == Source::System),
+    }
+}
+
+/// The program with the desktop id `id` as the list shows it, with its picture.
+pub(crate) fn find(ui: &SettingsWindow, id: &str) -> Option<(i32, InstalledApp)> {
+    APPS.with(|a| {
+        let a = a.borrow();
+        let i = a.iter().position(|e| e.id == id)?;
+        let mut row = row(ui, i, &a[i]);
+        if row.icon.size().width == 0 {
+            row.icon = find_icon(&a[i].icon).and_then(|p| load_icon(&p)).unwrap_or_default();
+        }
+        Some((i as i32, row))
+    })
+}
+
 pub(crate) fn push(ui: &SettingsWindow) {
     let query = ui.get_apps_query().to_lowercase();
     let rows: Vec<InstalledApp> = APPS.with(|a| {
@@ -260,20 +286,12 @@ pub(crate) fn push(ui: &SettingsWindow) {
             .iter()
             .enumerate()
             .filter(|(_, e)| query.is_empty() || e.name.to_lowercase().contains(&query))
-            .map(|(i, e)| InstalledApp {
-                index: i as i32,
-                name: SharedString::from(e.name.as_str()),
-                source: crate::memory::with_place(&e.path, source_label(ui, e)).into(),
-                icon: ICONS.with(|i| i.borrow().get(&e.icon).cloned()).unwrap_or_default(),
-                kind: e.source as i32,
-                removable: e.source != Source::System,
-                compat: e.source == Source::Windows && windows_target_from_exec(&e.exec).is_some(),
-                movable: crate::memory::movable(&e.path, e.source == Source::System),
-            })
+            .map(|(i, e)| row(ui, i, e))
             .collect()
     });
     ui.set_installed_apps(ModelRc::new(VecModel::from(rows)));
     fill_icons(ui);
+    crate::appinfo::follow(ui);
 }
 
 /// Re-reads the menu (after a removal, or when the page opens).
@@ -392,6 +410,7 @@ struct WinUninstallEntry {
     uninstall_string: String,
     install_location: String,
     display_icon: String,
+    version: String,
 }
 
 fn unescape_reg_val(raw: &str) -> String {
@@ -446,6 +465,7 @@ fn parse_uninstall_entries(reg_text: &str) -> Vec<WinUninstallEntry> {
                         uninstall_string: String::new(),
                         install_location: String::new(),
                         display_icon: String::new(),
+                        version: String::new(),
                     });
                 }
             }
@@ -464,6 +484,7 @@ fn parse_uninstall_entries(reg_text: &str) -> Vec<WinUninstallEntry> {
             }
             "installlocation" => entry.install_location = val,
             "displayicon" => entry.display_icon = val,
+            "displayversion" => entry.version = val,
             _ => {}
         }
     }
@@ -473,6 +494,30 @@ fn parse_uninstall_entries(reg_text: &str) -> Vec<WinUninstallEntry> {
         }
     }
     entries
+}
+
+/// Uninstall entries of both hives (64-bit and Wow6432Node).
+fn registry_entries() -> Vec<WinUninstallEntry> {
+    let hives = ["system.reg", "user.reg"].map(|h| fs::read_to_string(Path::new(WINE_PREFIX).join(h)).unwrap_or_default());
+    hives.iter().flat_map(|t| parse_uninstall_entries(t)).collect()
+}
+
+/// `C:\\Program Files\\X` on this side. A folder that holds other programs as well is not taken.
+fn own_folder(root: &Path, location: &str) -> Option<PathBuf> {
+    let rest = location.trim().trim_matches('"').replace('\\', "/");
+    let rest = rest.strip_prefix("C:/").or_else(|| rest.strip_prefix("c:/"))?;
+    let parts: Vec<&str> = rest.split('/').filter(|p| !p.is_empty()).collect();
+    (parts.len() >= 2 && !parts.contains(&"..")).then(|| parts.iter().fold(root.join("drive_c"), |p, x| p.join(x)))
+}
+
+/// Size and version of a Windows program, as its installer wrote them down.
+pub(crate) fn windows_facts(e: &Entry) -> crate::appfacts::Facts {
+    let mut facts = crate::appfacts::Facts::default();
+    if let Some(u) = find_matching_uninstaller(&registry_entries(), &e.name, windows_target_from_exec(&e.exec).as_deref()) {
+        facts.size = own_folder(&favor_config::favor_root(), &u.install_location).filter(|d| d.is_dir()).map(|d| crate::appfacts::taken(&[d]));
+        facts.version = u.version;
+    }
+    facts
 }
 
 /// Finds the best matching Windows Uninstall registry entry for a desktop app.
@@ -551,14 +596,13 @@ fn remove_windows(e: &Entry) -> Result<(), String> {
     let source_lnk = read_desktop_field(&e.path, "X-FavorOS-Source");
 
     // 1. Direct registry lookup in system.reg and user.reg (handles 64-bit & Wow6432Node).
-    let mut reg_entries = Vec::new();
-    for hive in ["system.reg", "user.reg"] {
-        if let Ok(text) = fs::read_to_string(Path::new(WINE_PREFIX).join(hive)) {
-            reg_entries.extend(parse_uninstall_entries(&text));
-        }
-    }
+    let reg_entries = registry_entries();
     let matched = find_matching_uninstaller(&reg_entries, &e.name, exec_target.as_deref());
 
+    // `favor-win` recorded what the installer had added.
+    let undo = |args: &[&str]| as_user("favor-win").arg("undo-install").args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().ok().and_then(|s| s.code());
+    let key = matched.as_ref().map(|u| u.key_name.clone()).unwrap_or_default();
+    let mut asked = None;
     let res = if let Some(u) = matched {
         // Prefer Wine's uninstaller by key name; fall back to executing UninstallString directly.
         let r = failure(wine().args(["uninstaller", "--remove", &u.key_name]).stdin(Stdio::null()).output());
@@ -581,6 +625,10 @@ fn remove_windows(e: &Entry) -> Result<(), String> {
         });
         match guid {
             Some(g) => failure(wine().args(["uninstaller", "--remove", &g]).stdin(Stdio::null()).output()),
+            // No uninstaller: the record of the installation, if there is one, asks and undoes it.
+            None if exec_target.is_some() && { asked = undo(&["--target", exec_target.as_deref().unwrap_or_default()]); asked.is_some_and(|c| c == 0 || c == 1) } => {
+                if asked == Some(0) { Ok(()) } else { Err(String::new()) }
+            }
             None => {
                 // 3. Portable / leftover shortcut without a registry uninstaller: remove shortcut & desktop entry.
                 if let Some(ref src) = source_lnk {
@@ -595,6 +643,17 @@ fn remove_windows(e: &Entry) -> Result<(), String> {
         }
     };
 
+    // Its uninstaller is missing or broken: the installation is undone instead, after a question.
+    let res = match res {
+        Err(_) if !key.is_empty() && undo(&[&key]) == Some(0) => Ok(()),
+        r => r,
+    };
+    if res.is_ok() && !key.is_empty() {
+        // Takes what the uninstaller left; waits until it is done and does nothing if it was closed.
+        if let Ok(mut c) = as_user("favor-win").args(["undo-install", "--leftovers", &key]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+            std::thread::spawn(move || c.wait());
+        }
+    }
     if res.is_ok() {
         // Clean up any leftover `.desktop`, per-app compat overrides, and re-sync menu/URI/autorun.
         if e.path.exists() {

@@ -1,0 +1,189 @@
+// Who uses the camera and the microphone, in touch mode. Ported from the Android Open Source
+// Project (Apache License 2.0), SystemUI: `OngoingPrivacyChip`, `SystemEventChipAnimationController`,
+// `PrivacyDotViewController` and `PrivacyDialogDelegateV2`: sizes, colours, times and movements.
+import { Theme, Icons, GlassPane, GlassPill } from "@favor";
+import { ShellState, PrivacyUse } from "common.slint";
+
+component ChipIcon inherits Image {
+    width: 16px;
+    height: 16px;
+    colorize: #072711;
+}
+
+// The chip of a new use; after a while it shrinks to a dot, and grows again over an open panel.
+export component PrivacyChip inherits Rectangle {
+    in property <bool> panel-open;
+    callback clicked();
+    property <bool> used: ShellState.privacy-cam-active || ShellState.privacy-mic-active || ShellState.privacy-screen-active;
+    property <int> event: ShellState.privacy-event;
+    // It has just begun and is told about (`APPEAR_ANIMATION_DURATION` and `DISPLAY_LENGTH`).
+    out property <bool> telling;
+    out property <bool> chip: Theme.touch && root.used && (root.telling || root.panel-open);
+    out property <bool> dot: Theme.touch && root.used && !root.chip;
+    out property <length> chip-width: max(56px, icons.preferred-width + 20px);
+    property <duration> way: !Theme.animations ? 0ms : root.dot ? 483ms : 383ms;
+    changed event => { root.telling = true; told.restart(); }
+    told := Timer {
+        interval: 3500ms;
+        running: root.telling;
+        triggered => { root.telling = false; }
+    }
+    width: root.chip ? root.chip-width : root.dot ? 6px : 10px;
+    height: root.dot ? 6px : 24px;
+    border-radius: self.height / 2;
+    background: #3DDC84;
+    opacity: root.chip || root.dot ? 1 : 0;
+    visible: self.opacity > 0;
+    clip: true;
+    animate width { duration: root.way; easing: root.dot ? cubic-bezier(0.3, 0.0, 0.26, 1.0) : cubic-bezier(0.0, 0.0, 0.0, 1.0); }
+    animate height { delay: root.dot && Theme.animations ? 133ms : 0ms; duration: !Theme.animations ? 0ms : root.dot ? 350ms : 200ms; easing: cubic-bezier(0.3, 0.0, 0.0, 1.0); }
+    animate opacity { duration: Theme.animations ? 100ms : 0ms; }
+    icons := HorizontalLayout {
+        x: (parent.width - self.width) / 2;
+        width: self.preferred-width;
+        spacing: 4px;
+        opacity: root.chip ? 1 : 0;
+        animate opacity { delay: root.chip && Theme.animations ? 50ms : 0ms; duration: Theme.animations ? 160ms : 0ms; }
+        if ShellState.privacy-cam-active: ChipIcon { y: (parent.height - self.height) / 2; source: Icons.camera; }
+        if ShellState.privacy-mic-active: ChipIcon { y: (parent.height - self.height) / 2; source: Icons.microphone; }
+        if ShellState.privacy-screen-active: ChipIcon { y: (parent.height - self.height) / 2; source: Icons.monitor; }
+    }
+    if root.chip && root.panel-open: TouchArea {
+        accessible-role: button;
+        accessible-label: @tr("In use now");
+        clicked => { root.clicked(); }
+    }
+}
+
+component WideButton inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Theme.text;
+    in property <color> paper: Theme.surface-2;
+    callback clicked();
+    height: Theme.tall(48px, 48px);
+    border-radius: self.height / 2;
+    background: ta.pressed ? root.paper.darker(0.12) : root.paper;
+    min-width: words.preferred-width + 36px;
+    words := Text { width: parent.width - 24px; text: root.text; font-size: Theme.font-s; font-weight: 650; color: root.ink; horizontal-alignment: center; overflow: elide; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component UseCard inherits Rectangle {
+    in property <PrivacyUse> use;
+    callback close-app();
+    property <bool> open;
+    property <bool> closed;
+    property <bool> can-open: root.use.active && root.use.closable && !root.closed;
+    property <float> t: root.open && root.can-open ? 1 : 0;
+    animate t { duration: Theme.animations ? 300ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    height: head.preferred-height + root.t * 72px;
+    border-radius: 18px;
+    clip: true;
+    background: Theme.surface-2;
+    border-width: 1px;
+    border-color: Theme.border;
+    TouchArea { enabled: root.can-open; clicked => { root.open = !root.open; } }
+    head := HorizontalLayout {
+        y: 0px;
+        height: self.preferred-height;
+        padding: 20px;
+        padding-left: 24px;
+        padding-right: 24px;
+        spacing: 16px;
+        Rectangle {
+            width: 32px;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 16px;
+                background: root.use.active && !root.closed ? Theme.accent : Theme.surface-press;
+                Image {
+                    width: 16px;
+                    height: 16px;
+                    source: root.closed ? Icons.check : root.use.sensor == 0 ? Icons.camera : root.use.sensor == 1 ? Icons.microphone : Icons.monitor;
+                    colorize: root.use.active && !root.closed ? Theme.text-on-accent : Theme.text;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: root.use.sensor == 0 ? @tr("Camera") : root.use.sensor == 1 ? @tr("Microphone") : @tr("Screen"); font-size: Theme.font-m; font-weight: 600; color: Theme.text; wrap: word-wrap; }
+            Text {
+                text: root.closed ? @tr("{} closed", root.use.app) : root.use.active ? @tr("In use by {}", root.use.app) : @tr("Recently used by {}", root.use.app);
+                font-size: Theme.font-s;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+        }
+        if root.can-open: Rectangle {
+            width: 20px;
+            Image {
+                width: 20px;
+                height: 20px;
+                source: Icons.chevron-down;
+                colorize: Theme.text-dim;
+                transform-rotation: root.t * 180deg;
+            }
+        }
+    }
+    if root.t > 0: WideButton {
+        x: 24px;
+        y: head.preferred-height;
+        width: parent.width - 48px;
+        height: 56px;
+        opacity: root.t;
+        text: @tr("Close this app");
+        ink: Theme.text-on-accent;
+        paper: Theme.accent;
+        clicked => { root.closed = true; root.close-app(); }
+    }
+}
+
+// The list, over the quick settings.
+export component PrivacyList inherits Rectangle {
+    callback done();
+    callback more();
+    callback close-app(int);
+    background: #00000080;
+    TouchArea { clicked => { root.done(); } }
+    GlassPane {
+        density: 0.94;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(parent.width - 24px, 400px);
+        height: min(parent.height - 24px, body.preferred-height);
+        TouchArea { }
+        fl := Flickable {
+            width: parent.width;
+            height: parent.height;
+            content-width: self.width;
+            content-height: body.preferred-height;
+            interactive: self.content-height > self.height + 0.5px;
+            mouse-drag-pan-enabled: true;
+            body := VerticalLayout {
+                width: fl.width;
+                height: self.preferred-height;
+                padding: 16px;
+                padding-top: 24px;
+                Text { text: @tr("Privacy"); font-size: Theme.font-l; font-weight: 600; color: Theme.text; horizontal-alignment: center; wrap: word-wrap; }
+                Rectangle { height: 8px; }
+                Text { text: @tr("Recent app use"); font-size: Theme.font-s; color: Theme.text-dim; horizontal-alignment: center; wrap: word-wrap; }
+                Rectangle { height: 16px; }
+                for u[i] in ShellState.privacy-uses: VerticalLayout {
+                    padding-top: 4px;
+                    padding-bottom: 4px;
+                    UseCard { use: u; close-app => { root.close-app(i); } }
+                }
+                Rectangle { height: 16px; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    GlassPill { text: @tr("See recent access"); clicked => { root.more(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    GlassPill { text: @tr("Done"); primary: true; clicked => { root.done(); } }
+                }
+            }
+        }
+    }
+}

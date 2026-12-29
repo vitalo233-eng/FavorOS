@@ -1,0 +1,52 @@
+#version 450
+#if NCNN_fp16_storage
+#extension GL_EXT_shader_16bit_storage: require
+#endif
+#if NCNN_fp16_arithmetic
+#extension GL_EXT_shader_explicit_arithmetic_types_float16: require
+#endif
+// The background alone in a small picture: the person leaves a hole, which the blur fills from around. Bright lights count more, as in a lens.
+layout (binding = 0) readonly buffer src_blob { uint src[]; };
+layout (binding = 1) readonly buffer field_blob { sfp field[]; };
+layout (binding = 2) writeonly buffer top_blob { vec4 top[]; };
+layout (push_constant) uniform parameter { int fw; int fh; int fstep; int sw; int sh; int w; int h; float lights; } p;
+
+// How much of the person is in this place: eight numbers of the network against the real picture, which gives it its fine edge.
+void numbers(ivec2 q, float k, inout vec4 a, inout vec4 b)
+{
+    q = clamp(q, ivec2(0), ivec2(p.fw - 1, p.fh - 1));
+    int i = q.y * p.fw + q.x, s = p.fstep;
+    a += k * vec4(float(buffer_ld1(field, i)), float(buffer_ld1(field, s + i)), float(buffer_ld1(field, 2 * s + i)), float(buffer_ld1(field, 3 * s + i)));
+    b += k * vec4(float(buffer_ld1(field, 4 * s + i)), float(buffer_ld1(field, 5 * s + i)), float(buffer_ld1(field, 6 * s + i)), float(buffer_ld1(field, 7 * s + i)));
+}
+vec4 person(vec2 at, vec3 c) // at: 0…1
+{
+    vec2 q = at * vec2(p.fw, p.fh) - 0.5, f = fract(q);
+    ivec2 i = ivec2(floor(q));
+    vec4 a = vec4(0), b = vec4(0);
+    numbers(i, (1.0 - f.x) * (1.0 - f.y), a, b);
+    numbers(i + ivec2(1, 0), f.x * (1.0 - f.y), a, b);
+    numbers(i + ivec2(0, 1), (1.0 - f.x) * f.y, a, b);
+    numbers(i + ivec2(1, 1), f.x * f.y, a, b);
+    vec4 r = a * vec4(c, (c.r + c.g + c.b) / 3.0) + b;
+    return clamp(vec4(r.rgb + c, r.a), 0.0, 1.0);
+}
+void main()
+{
+    ivec2 g = ivec2(gl_GlobalInvocationID.xy);
+    if (g.x >= p.w || g.y >= p.h) return;
+    vec2 stride = vec2(p.sw, p.sh) / vec2(p.w, p.h);
+    ivec2 n = clamp(ivec2(ceil(stride - 0.01)), ivec2(1), ivec2(8));
+    vec4 sum = vec4(0);
+    for (int y = 0; y < n.y; ++y)
+        for (int x = 0; x < n.x; ++x) {
+            vec2 at = (vec2(g) + (vec2(x, y) + 0.5) / vec2(n)) * stride;
+            ivec2 q = clamp(ivec2(at), ivec2(0), ivec2(p.sw - 1, p.sh - 1));
+            vec3 c = unpackUnorm4x8(src[q.y * p.sw + q.x]).rgb;
+            float k = 1.0 - smoothstep(0.02, 0.6, person(at / vec2(p.sw, p.sh), c).a);
+            c *= c; // light adds up, numbers of a picture do not
+            k *= 1.0 + p.lights * pow(max(c.r, max(c.g, c.b)), 3.0);
+            sum += vec4(c * k, k);
+        }
+    top[g.y * p.w + g.x] = sum / float(n.x * n.y);
+}

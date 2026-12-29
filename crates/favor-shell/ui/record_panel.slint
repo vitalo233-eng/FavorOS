@@ -1,0 +1,409 @@
+// Screen recording in touch mode: a bar at the top edge and the choice of what is recorded below
+// it. After `SmallScreenCaptureRecordContent`, `RecordDetailsSettings`, `CaptureTargetSelector` and
+// `RecordDetailsAppSelector` of Android 17 (Copyright The Android Open Source Project, Apache
+// License 2.0).
+import { Theme, Icons, Toggle, GlassPane } from "@favor";
+import { AppTile } from "common.slint";
+
+export struct RecordApp {
+    id: int,
+    name: string,
+    glyph: image,
+    icon: image,
+    color-a: color,
+    color-b: color,
+}
+
+export enum RecordPage { none, settings, apps }
+
+component RoundButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> filled;
+    in property <bool> checked;
+    callback clicked();
+    width: 48px;
+    height: 48px;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        width: 40px;
+        height: 40px;
+        border-radius: root.checked ? 12px : 20px;
+        background: root.checked ? Theme.accent : ta.pressed ? Theme.surface-press : root.filled || ta.has-hover ? Theme.surface-hover : transparent;
+        animate background, border-radius { duration: Theme.fast; }
+        Image { width: 24px; height: 24px; source: root.icon; colorize: root.checked ? Theme.text-on-accent : Theme.text; }
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+// A row that comes and goes (`SettingsRow`).
+component Row inherits Rectangle {
+    in property <bool> here: true;
+    in property <length> tall: 64px;
+    property <float> t: root.here ? 1 : 0;
+    animate t { duration: Theme.animations ? 220ms : 0ms; easing: ease-out; }
+    height: root.tall * root.t;
+    opacity: root.t;
+    clip: root.t < 1;
+}
+
+component SwitchRow inherits Row {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled();
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggled(); }
+    Rectangle {
+        x: 8px;
+        width: parent.width - 16px;
+        height: 100%;
+        border-radius: 20px;
+        background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+        animate background { duration: Theme.fast; }
+    }
+    Image { x: 28px; width: 24px; height: 24px; source: root.icon; colorize: Theme.text; opacity: root.enabled ? 1 : 0.5; }
+    Text {
+        x: 68px;
+        width: parent.width - 68px - 92px;
+        height: 100%;
+        text: root.label;
+        color: Theme.text;
+        opacity: root.enabled ? 1 : 0.5;
+        font-size: Theme.font-m;
+        font-weight: 500;
+        vertical-alignment: center;
+        wrap: word-wrap;
+        overflow: elide;
+    }
+    Toggle { x: parent.width - self.width - 20px; checked: root.checked; enabled: root.enabled; }
+    // The whole row is pressed, the switch as well.
+    ta := TouchArea { clicked => { Theme.feel(root.enabled ? "toggle" : "tap"); root.toggled(); } }
+}
+
+component TargetItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 56px;
+    border-radius: 28px;
+    background: root.selected ? Theme.accent-soft : ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Text {
+        x: 16px;
+        width: parent.width - 32px - (root.selected ? 32px : 0px);
+        height: 100%;
+        text: root.label;
+        color: Theme.text;
+        opacity: root.enabled ? 1 : 0.45;
+        font-size: Theme.font-m;
+        font-weight: 500;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if root.selected: Image { x: parent.width - 40px; width: 24px; height: 24px; source: Icons.check; colorize: Theme.text; }
+    ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+export component RecordPanelWindow inherits Window {
+    // The upper edge of the bar.
+    in property <length> top;
+    // The lowest place the choice may reach.
+    in property <length> lowest;
+    // Low and wide: two columns.
+    in property <bool> wide;
+    in property <bool> recording;
+    in property <bool> single;
+    in property <string> app-name;
+    in property <[RecordApp]> apps;
+    in property <bool> device-audio;
+    in property <bool> microphone;
+    in property <bool> touches;
+    in property <bool> has-camera;
+    in property <bool> selfie;
+    out property <string> tr-selfie-hint: @tr("Pinch, drag, and tap selfie to adjust");
+    in-out property <RecordPage> page;
+    in property <bool> shown;
+    in-out property <bool> leaving;
+    out property <length> bar-x: bar.x;
+    out property <length> bar-w: bar.width;
+    out property <length> card-bottom: root.page == RecordPage.none ? root.top + 64px : card.y + card.height;
+    callback act(string);
+    callback picked(int);
+    callback gone();
+
+    background: transparent;
+    property <bool> here: root.shown && !root.leaving;
+    property <float> t: root.here ? 1 : 0;
+    // `fastSpatialSpec` goes a little too far and comes back.
+    animate t { duration: !Theme.animations ? 0ms : root.leaving ? 200ms : 380ms; easing: root.leaving ? cubic-bezier(0.3, 0.0, 0.8, 0.15) : cubic-bezier(0.3, 1.25, 0.45, 1.0); }
+    property <float> clear: root.here && root.page != RecordPage.none ? 1 : 0;
+    animate clear { duration: Theme.animations ? 150ms : 0ms; easing: linear; }
+    property <float> read;
+    init => { root.read = root.t + root.clear; }
+    Timer { interval: Theme.animations ? 210ms : 1ms; running: root.leaving; triggered => { root.gone(); } }
+
+    in-out property <bool> choosing;
+    property <color> paper: Theme.glass-base.with-alpha(0.95);
+
+    bar := GlassPane {
+        density: 0.95;
+        t: root.t;
+        width: min(parent.width - 48px, bar-row.preferred-width);
+        x: (parent.width - self.width) / 2;
+        y: root.top - (66px + root.top) * (1 - root.t);
+        height: 64px;
+        border-radius: 32px;
+        TouchArea { }
+        bar-row := HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            RoundButton { icon: Icons.close; label: @tr("Close"); filled: true; clicked => { root.act("close"); } }
+            if root.recording: RoundButton {
+                icon: Icons.settings;
+                label: @tr("Screen recording settings");
+                checked: root.page == RecordPage.settings;
+                clicked => { root.page = root.page == RecordPage.settings ? RecordPage.none : RecordPage.settings; }
+            }
+            Rectangle { width: 12px; }
+            VerticalLayout {
+                alignment: center;
+                go := Rectangle {
+                    height: 40px;
+                    width: go-row.preferred-width;
+                    Rectangle {
+                        border-radius: 20px;
+                        background: go-ta.pressed ? #B91C1C : go-ta.has-hover ? #EF4444 : #DC2626;
+                        animate background { duration: Theme.fast; }
+                        transform-scale: go-ta.pressed ? 0.97 : 1;
+                        animate transform-scale { duration: Theme.fast; easing: ease-out; }
+                    }
+                    accessible-role: button;
+                    accessible-label: go-text.text;
+                    accessible-action-default => { root.act("go"); }
+                    go-row := HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 16px;
+                        spacing: 6px;
+                        Rectangle {
+                            width: 20px;
+                            // A dot to begin with, a square to end with.
+                            Rectangle {
+                                width: root.recording ? 13px : 18px;
+                                height: self.width;
+                                border-radius: root.recording ? 3px : 9px;
+                                border-width: root.recording ? 0px : 2px;
+                                border-color: #FFFFFF;
+                                background: root.recording ? #FFFFFF : transparent;
+                            }
+                            if !root.recording: Rectangle { width: 8px; height: 8px; border-radius: 4px; background: #FFFFFF; }
+                        }
+                        go-text := Text { text: root.recording ? @tr("Stop") : @tr("Start"); color: #FFFFFF; font-size: Theme.font-m; font-weight: 600; vertical-alignment: center; }
+                    }
+                    go-ta := TouchArea { clicked => { Theme.feel("tap"); root.act("go"); } }
+                }
+            }
+        }
+    }
+
+    card := GlassPane {
+        density: 0.95;
+        t: root.clear;
+        property <length> want: root.page == RecordPage.apps ? apps-page.preferred-height : set.preferred-height;
+        x: 32px;
+        y: root.top + 68px;
+        width: parent.width - 64px;
+        height: min(self.want, root.lowest - self.y);
+        animate height { duration: Theme.animations ? 260ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+        visible: root.clear > 0;
+        opacity: root.clear;
+        clip: true;
+        TouchArea { clicked => { root.choosing = false; } }
+
+        Flickable {
+            content-height: max(self.height, set.preferred-height);
+            property <float> clear: root.page != RecordPage.apps ? 1 : 0;
+            animate clear { duration: Theme.animations ? 180ms : 0ms; }
+            opacity: self.clear;
+            visible: self.clear > 0;
+            interactive: set.preferred-height > self.height;
+            set := VerticalLayout {
+                width: parent.width;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                alignment: start;
+                if !root.recording: Rectangle {
+                    height: 80px;
+                    field := Rectangle {
+                        x: 24px;
+                        y: 12px;
+                        width: parent.width - 48px;
+                        height: 56px;
+                        border-radius: 28px;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        background: field-ta.pressed ? Theme.surface-press : field-ta.has-hover ? Theme.surface-hover : transparent;
+                        accessible-role: combobox;
+                        accessible-label: field-text.text;
+                        accessible-action-default => { root.choosing = true; }
+                        field-text := Text {
+                            x: 16px;
+                            width: parent.width - 60px;
+                            height: 100%;
+                            text: root.single ? @tr("Single app") : @tr("Entire screen");
+                            color: Theme.text;
+                            font-size: Theme.font-m;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        Image { x: parent.width - 40px; width: 24px; height: 24px; source: Icons.chevron-down; colorize: Theme.text; }
+                        field-ta := TouchArea { clicked => { Theme.feel("tap"); root.choosing = true; } }
+                    }
+                }
+                app-row := Row {
+                    here: root.single && !root.recording;
+                    Rectangle { x: 8px; width: parent.width - 16px; height: 100%; border-radius: 20px; background: app-ta.pressed ? Theme.surface-press : app-ta.has-hover ? Theme.surface-hover : transparent; }
+                    Image { x: 28px; width: 24px; height: 24px; source: Icons.apps; colorize: Theme.text; }
+                    VerticalLayout {
+                        x: 68px;
+                        width: parent.width - 68px - 60px;
+                        height: 100%;
+                        alignment: center;
+                        Text { text: @tr("App to record"); color: Theme.text; font-size: Theme.font-m; font-weight: 500; overflow: elide; }
+                        if root.app-name != "": Text { text: root.app-name; color: Theme.text-dim; font-size: Theme.font-s; overflow: elide; }
+                    }
+                    Image { x: parent.width - 48px; width: 16px; height: 16px; source: Icons.chevron-right; colorize: Theme.text; }
+                    app-ta := TouchArea { clicked => { Theme.feel("tap"); root.page = RecordPage.apps; } }
+                }
+                Rectangle {
+                    property <length> half: root.wide ? self.width / 2 : self.width;
+                    height: root.wide ? device.height + max(face.height, shows.height) : device.height + mic.height + face.height + shows.height;
+                    device := SwitchRow {
+                        x: 0;
+                        y: 0;
+                        width: parent.half;
+                        icon: Theme.touch ? Icons.phone : Icons.volume;
+                        label: @tr("Record device audio");
+                        checked: root.device-audio;
+                        enabled: !root.recording;
+                        toggled => { root.act(self.enabled ? "device" : "locked"); }
+                    }
+                    mic := SwitchRow {
+                        x: root.wide ? parent.half : 0px;
+                        y: root.wide ? 0px : device.height;
+                        width: parent.half;
+                        icon: Icons.microphone;
+                        label: @tr("Record microphone");
+                        checked: root.microphone;
+                        enabled: !root.recording;
+                        toggled => { root.act(self.enabled ? "microphone" : "locked"); }
+                    }
+                    face := SwitchRow {
+                        x: 0;
+                        y: root.wide ? device.height : device.height + mic.height;
+                        width: parent.half;
+                        here: !root.single && root.has-camera;
+                        icon: Icons.camera;
+                        label: @tr("Show selfie camera");
+                        checked: root.selfie;
+                        toggled => { root.act("selfie"); }
+                    }
+                    shows := SwitchRow {
+                        x: root.wide && root.has-camera ? parent.half : 0px;
+                        y: root.wide ? device.height : device.height + mic.height + face.height;
+                        width: parent.half;
+                        // With a mouse there are none.
+                        here: !root.single && Theme.touch;
+                        icon: Icons.touchpad;
+                        label: @tr("Show touches");
+                        checked: root.touches;
+                        toggled => { root.act("touches"); }
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: 10px;
+                    padding-bottom: 6px;
+                    Text {
+                        text: root.single ? @tr("When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.") : @tr("When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.");
+                        color: Theme.text;
+                        font-size: Theme.font-s;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+
+        // The choice opens over the field it stands in.
+        if root.choosing: TouchArea { clicked => { root.choosing = false; } }
+        if root.choosing: Rectangle {
+            x: 24px;
+            y: 23px;
+            width: parent.width - 48px;
+            height: 114px;
+            property <float> t: 0;
+            animate t { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
+            init => { self.t = 1; }
+            opacity: self.t;
+            border-radius: 29px;
+            background: Theme.dark ? #22304B : #FFFFFF;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #00000059;
+            TargetItem { x: 1px; y: 1px; width: parent.width - 2px; label: @tr("Entire screen"); selected: !root.single; clicked => { root.choosing = false; root.act("screen"); } }
+            TargetItem {
+                x: 1px;
+                y: 57px;
+                width: parent.width - 2px;
+                label: root.apps.length > 0 ? @tr("Single app") : @tr("Single app (Open an app to choose)");
+                enabled: root.apps.length > 0;
+                selected: root.single;
+                clicked => { root.choosing = false; root.act("app"); }
+            }
+        }
+
+        apps-page := VerticalLayout {
+            property <float> clear: root.page == RecordPage.apps ? 1 : 0;
+            animate clear { duration: Theme.animations ? 180ms : 0ms; }
+            opacity: self.clear;
+            visible: self.clear > 0;
+            padding-bottom: 12px;
+            alignment: start;
+            Rectangle {
+                height: 64px;
+                RoundButton { x: 8px; icon: Icons.back; label: @tr("Back"); clicked => { root.page = RecordPage.settings; } }
+                Text { x: 60px; width: parent.width - 76px; height: 100%; text: @tr("Choose an app to record"); color: Theme.text; font-size: Theme.font-m; font-weight: 600; vertical-alignment: center; wrap: word-wrap; overflow: elide; }
+            }
+            Flickable {
+                height: min(5.5, root.apps.length) * 64px;
+                content-height: root.apps.length * 64px;
+                for a[i] in root.apps: Rectangle {
+                    y: i * 64px;
+                    height: 64px;
+                    accessible-role: button;
+                    accessible-label: a.name;
+                    accessible-action-default => { root.picked(a.id); }
+                    Rectangle { x: 8px; width: parent.width - 16px; height: 100%; border-radius: 20px; background: a-ta.pressed ? Theme.surface-press : a-ta.has-hover ? Theme.surface-hover : transparent; }
+                    AppTile { x: 20px; width: 40px; height: 40px; glyph: a.glyph; icon: a.icon; color-a: a.color-a; color-b: a.color-b; }
+                    Text { x: 72px; width: parent.width - 92px; height: 100%; text: a.name; color: Theme.text; font-size: Theme.font-m; font-weight: 500; vertical-alignment: center; overflow: elide; }
+                    a-ta := TouchArea { clicked => { Theme.feel("tap"); root.picked(a.id); } }
+                }
+            }
+        }
+    }
+}

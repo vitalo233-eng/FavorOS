@@ -1,0 +1,1 @@
+../tb323fu/favor-boot-image.py

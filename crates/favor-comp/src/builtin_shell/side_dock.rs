@@ -288,7 +288,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return;
         }
         let rects: Vec<Rectangle<i32, Logical>> = self.active_window_rects();
-        let menu_at = (matches!(self.builtin_shell.active_menu, Some(ActiveContextMenu::Dock { .. })) && self.builtin_shell.is_context_menu_open())
+        let menu_at = (matches!(self.builtin_shell.active_menu, Some(ActiveContextMenu::Dock { .. } | ActiveContextMenu::DockOwn)) && self.builtin_shell.is_context_menu_open())
             .then(|| self.builtin_shell.menu_origin());
         let overview = self.builtin_shell.is_overview_open();
         let animate = self.wm.animations_enabled();

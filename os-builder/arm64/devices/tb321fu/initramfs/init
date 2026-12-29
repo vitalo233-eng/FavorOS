@@ -1,0 +1,92 @@
+#!/bin/busybox sh
+# The first thing the kernel of the TB321FU runs (built in, ../boot-kernel.sh): it finds the common
+# first stage and Favor Boot and hands over to them. They lie in boot_a after the kernel, where the
+# boot loader does not look (favor-boot-image.py); a kernel started once from a cable
+# (boot-kernel.sh --trial) has them inside, in /favor. Nothing is written to the storage here.
+# The interpreter is BusyBox itself: there is no /bin/sh before the next line has run.
+/bin/busybox --install -s /bin
+export PATH=/bin
+
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+
+say() { echo "<1>favor: $*" > /dev/kmsg; }
+# waitfor TENTHS CONDITION: looks every 0.1 s, at most TENTHS times.
+waitfor() { t=$1; shift; until eval "$@"; do [ "$t" -gt 0 ] || return 1; usleep 100000; t=$((t - 1)); done; }
+
+# gpt_active PART: whether the partition table calls PART (sdXN) active (attribute bit 50).
+gpt_active() {
+	pn=$(sed -n 's/^PARTN=//p' /sys/class/block/$1/uevent)
+	disk=$(basename "$(readlink -f /sys/class/block/$1/..)")
+	bs=$(cat /sys/block/$disk/queue/logical_block_size)
+	[ -n "$pn" ] && [ -n "$bs" ] || return 1
+	elba=$(od -An -tu8 -j $((bs + 72)) -N 8 /dev/$disk | tr -d ' ')
+	esz=$(od -An -tu4 -j $((bs + 84)) -N 4 /dev/$disk | tr -d ' ')
+	[ -n "$elba" ] && [ -n "$esz" ] || return 1
+	b6=$(od -An -tu1 -j $((elba * bs + (pn - 1) * esz + 48 + 6)) -N 1 /dev/$disk | tr -d ' ')
+	[ $((b6 & 4)) -ne 0 ]
+}
+part_named() {
+	for u in /sys/class/block/*/uevent; do
+		grep -q "^PARTNAME=$1\$" $u && { basename "$(dirname $u)"; return 0; }
+	done
+	return 1
+}
+# The slot the boot loader started: this kernel gets no word from it, so the table is asked.
+slot_of() {
+	slot= n=0
+	for s in a b; do
+		p=$(part_named boot_$s) || continue
+		gpt_active $p && { slot=$s; n=$((n + 1)); boot=/dev/$p; }
+	done
+	[ "$n" = 1 ] || { say "no single active slot ($n)"; return 1; }
+}
+# Both parts out of boot_a: a page of text after the kernel says where they are.
+from_boot() {
+	ks=$(od -An -tu4 -j 8 -N 4 $boot | tr -d ' ')
+	tail=$(( (4096 + ks + 4095) / 4096 ))
+	head=$(dd if=$boot bs=4096 skip=$tail count=1 2>/dev/null | head -c 4096 | tr -d '\0')
+	case "$head" in "FAVORBOOT 1"*) ;; *) say "Favor Boot is not in boot_$slot"; return 1 ;; esac
+	fi_at= fi_len= rs_at= rs_len=
+	eval "$(echo "$head" | sed -n 's/^initramfs \([0-9]*\) \([0-9]*\)$/fi_at=\1 fi_len=\2/p; s/^rescue \([0-9]*\) \([0-9]*\)$/rs_at=\1 rs_len=\2/p')"
+	[ -n "$fi_len" ] && [ -n "$rs_len" ] || { say "a damaged table in boot_$slot"; return 1; }
+	dd if=$boot bs=4096 skip=$((tail + 1 + fi_at)) count=$(( (fi_len + 4095) / 4096 )) 2>/dev/null | head -c $fi_len > /first.cpio.gz
+	dd if=$boot bs=4096 skip=$((tail + 1 + rs_at)) count=$(( (rs_len + 4095) / 4096 )) 2>/dev/null | head -c $rs_len > /rescue.sqsh
+	[ "$(wc -c < /rescue.sqsh)" = "$rs_len" ] || { say "boot_$slot reads short"; rm -f /rescue.sqsh; return 1; }
+}
+favor_boot() {
+	if [ -f /favor/rescue.sqsh ]; then
+		mv /favor/rescue.sqsh /rescue.sqsh; mv /favor/first.cpio.gz /first.cpio.gz
+		slot_of || slot=a
+	else
+		slot_of && from_boot || return 1
+	fi
+	# The common first stage over this one; its /init is favor-init.
+	(cd / && zcat /first.cpio.gz | cpio -idmu 2>/dev/null) || { say "the first stage does not unpack"; return 1; }
+	rm -f /first.cpio.gz
+	mkdir -p /run/favor-boot
+	echo "androidboot.slot_suffix=_$slot" > /run/favor-boot/told
+	say "Favor Boot, slot $slot"
+	exec /init
+}
+# <<< functions
+
+waitfor 100 'part_named boot_a > /dev/null && part_named boot_b > /dev/null'
+# A system that comes over the cable: the socket begins as that of a host, and what turns it round, the
+# processor for sound and power, starts only with the system.
+case "$(cat /proc/cmdline)" in *favoros.trial=usb:*)
+	waitfor 50 'ls /sys/class/usb_role/*/role > /dev/null 2>&1'
+	for r in /sys/class/usb_role/*/role; do echo device > "$r"; done ;;
+esac
+favor_boot
+
+# Only a damaged image gets here: what is known, for a photo, and a way out by itself.
+dmesg -n 2
+say "$(cat /proc/version)"
+say "panel: $(cat /sys/class/drm/card*-DSI-1/status 2>/dev/null), memory: $(grep MemTotal /proc/meminfo)"
+say "storage: $(ls /sys/class/block 2>/dev/null | grep -c '^sd') partitions and disks"
+dmesg -r | grep '^<[0-3]>' | tail -n 25 | cut -c1-90 | while read -r l; do say "$l"; done
+say "Nothing was written. Restarting in 5 minutes; power held 10 s restarts now, with volume down: fastboot."
+sleep 300
+reboot -f

@@ -95,6 +95,9 @@
 7 days	7 дана
 <not installed>	<није инсталирано>
 === PE analysis: {} ===	=== PE анализа: {} ===
+Programs appear here once they have played something	Програми се појављују овде када нешто пусте
+Programs in the player	Програми у плејеру
+Turn off those whose music and video the player should not show	Искључите оне чију музику и видео плејер не треба да приказује
 [Preview] Checking {} selected disks and clearing old metadata...	[Преглед] Провера {} изабраних дискова и брисање старих метаподатака...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Преглед] Постављање FavorOS 0.5 и профила C:\\Users\\{} (лозинка: {}, аутоматска пријава: {})
 [Preview] mdadm {}	[Преглед] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	Пуњач је искључен
 Charging	Пуни се
 charging	пуни се
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	Пуњење престаје раније, тамо где је одредио произвођач. Батерија траје више година.
+Chat	Ћаскање
 Check	Провери
 Check again	Провери поново
 Check and connect missing system libraries to run natively on the host.	Проверите и повежите недостајуће системске библиотеке за покретање у основном систему.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	wpa_supplicant грешка: {}
 Wrap	Прелом
 Write	Писање
 write	писање
+Write a message…	Напишите поруку…
 Write a message… Ctrl+Enter sends it	Напишите поруку… Ctrl+Enter је шаље
 Write a reply	Напишите одговор
 Write a tag	Упиши ознаку
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	Задржи све
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	Премештање „{}“ је прекинуто, а фасцикла се од тада променила. Ништа није обрисано; копије су овде: {}. Да завршите: Подешавања → Складиште
 From another computer or an earlier system	Са другог рачунара или из ранијег система
+Choose another app to use split screen	Одаберите другу апликацију да бисте користили подељени екран
+App info	Подаци о апликацији
+Ring	Активирај звоно
+Vibrate	Вибрирај
+Uninstall	Деинсталирај
+Item removed	Ставка је уклоњена
+Touch & hold shortcut	Додирните и задржите пречицу
+Left shortcut	Лева пречица
+Right shortcut	Десна пречица
+Show media on lock screen	Приказуј медијски садржај на закључаном екрану
+To quickly resume playback, media player stays open on lock screen	Да бисте брзо наставили репродукцију, медија плејер остаје отворен на закључаном екрану
+Silent	Искључи звук
+Calls and notifications will ring ({})	Мелодија звона за позиве и обавештења је укључена ({})
+Calls and notifications will be muted	Мелодија звона за позиве и обавештење је искључена
+Calls and notifications will vibrate	Вибрација за позиве и обавештења је укључена
+Video camera	Видео камера
+Edit tiles	Измените плочице
+Select tiles to rearrange and resize	Изаберите плочице да бисте им променили распоред и величину
+Tap to position tile	Додирните да бисте поставили плочицу
+Reset all tiles?	Желите да ресетујете све плочице?
+All Quick Settings tiles will reset to the device’s original settings	Све плочице Брзих подешавања ће се ресетовати на првобитна подешавања уређаја
+Connectivity	Повезивање
+App permissions	Дозволе
+No permissions granted	Ниједна дозвола није одобрена
+Show correction suggestions	Прикажи предлоге за исправку
+Display suggested words while typing	Приказивање предложених речи током уноса текста
+Auto-correction	Аутом. исправљање
+Spacebar and punctuation automatically correct mistyped words	Размак и интерпункција аутоматски исправљају грешке у куцању
+Enable gesture typing	Омогући унос покретом
+Input a word by sliding through the letters	Унесите реч превлачењем прста преко од слова до слова на екрану
+Digital clock	Дигитални сат
+Analog clock	Аналогни сат
+Touch & hold to move a widget.	Додирните и задржите ради померања виџета.
+Nothing is playing	Ништа се не репродукује
+App is pinned	Апликација је закачена
+This keeps it in view until you unpin. Swipe up & hold to unpin.	Стално ће се приказивати док је не откачите. Превуците нагоре и задржите да бисте је откачили.
+Personal data may be accessible (such as contacts and email content).	Могу да буду доступни лични подаци (као што су контакти и садржај имејлова).
+Pinned app may open other apps.	Закачена апликација може да отвара друге апликације.
+To unpin this app, swipe up & hold	Да бисте откачили ову апликацију, превуците нагоре и задржите
+Got it	Важи
+No thanks	Не, хвала
+App pinned	Апликација је закачена
+App unpinned	Апликација је откачена
+Pin	Закачи
+App pinning	Качење апликација
+Lock device when unpinning	Закључај уређај при откачињању
+Capture more	Снимите још
+Clipboard Editor	Уређивач привремене меморије
+Recent app use	Недавно коришћено у апликацијама
+See recent access	Прикажи недавни приступ
+Close this app	Затвори ову апликацију
+{} closed	Затворено: {}
+In use by {}	Користи: {}
+Recently used by {}	Недавно користила апликација {}
+Pen with a Bluetooth button	Оловка са Bluetooth дугметом
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	Прво упарите оловку. Један притисак је доње дугме, два су горње. Даље од екрана управља слајдовима, камером и музиком
+One-handed mode	Режим једном руком
+Swipe down to	Превуците надоле за
+Pull screen into reach	Повлачење екрана надохват палца
+The top of the screen will move into reach of your thumb.	Врх екрана ће се померити надохват палца.
+Notifications and settings will appear.	Приказаће се обавештења и подешавања.
+Swipe down near the bottom edge of the screen	Превуците надоле у дну екрана
+Using one-handed mode	Коришћење режима једном руком
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	Да бисте изашли, превуците нагоре од дна екрана или додирните било где изнад апликације
+1.5	1,5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	Ни 64-битни Windows не покреће такве програме. Потражите новију верзију код програмера.
+A 16-bit program for old versions of Windows	16-битни програм за старе верзије Windows-а
+A program for DOS	Програм за DOS
+Access	Приступ
+Allow this program to change the system?	Дозволити програму да мења систем?
+Always allow	Увек дозволи
+and {0} more	и још {0}
+Another installer ran at the same time, so it is not certain what belongs to which.	У исто време је радио други инсталациони програм, па није сигурно шта је чије.
+Asking the programs…	Питамо програме…
+Built for a {0} processor	Направљено за процесор {0}
+Download it again from the developer's site.	Преузмите је поново са сајта програмера.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	Преузмите верзију за обичне рачунаре: у називу често стоји x64, x86-64 или x86.
+Entries: {0}	Ставке: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	Тражи права администратора Windows-а. Администраторска права у FavorOS-у не добија.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	Уз њега долази драјвер за језгро Windows-а. Linux не учитава такве драјвере и без њега програм можда неће радити.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	Не покреће се сам. Драјвер уређаја инсталира се из датотеке .inf поред њега.
+Nothing for these files	Ништа за ове датотеке
+Nothing is left of it.	Од њега није остало ништа.
+Nothing was changed.	Ништа није промењено.
+Online play is not available	Игра на мрежи није доступна
+Online play is not available, and FavorOS cannot change that. Single player may work.	Игра на мрежи није доступна и FavorOS то не може да промени. Режим за једног играча можда ради.
+Only what the installer added and nobody changed since is removed.	Уклања се само оно што је инсталација додала и што од тада није мењано.
+Program folders on C:\\, the shared registry and Windows services	Фасцикле програма на C:\\, заједнички регистар и услуге Windows-а
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	Такви програми раде у DOS емулатору, на пример у DOSBox-у из Favor Store.
+Reason	Разлог
+Registry	Регистар
+Registry copy	Копија регистра
+Shortcuts	Пречице
+Some files or entries are still in place. The files already removed are in the Trash.	Неке датотеке или ставке су још на месту. Већ уклоњене датотеке су у отпаду.
+Start anyway	Ипак покрени
+Start the program it belongs to.	Покрените програм коме припада.
+Start without this window	Покрећи без овог прозора
+Stays	Остаје
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	Програмер игре није укључио подршку за Linux у Easy Anti-Cheat
+The file is damaged or is not a Windows program	Датотека је оштећена или није Windows програм
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	Датотеке иду у отпад, а ставке регистра се чувају у датотеци, па се обоје може вратити.
+The installation cannot be undone	Инсталација се не може поништити
+The installation is not fully undone	Инсталација није потпуно поништена
+The installation is undone	Инсталација је поништена
+The program closed with an error	Програм се затворио уз грешку
+The program is running. Close it and try again.	Програм је покренут. Затворите га и покушајте поново.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	За Linux не постоји, па се игра највероватније неће покренути или повезати на мрежу. FavorOS то не може да промени.
+This is a library, not a program	Ово је библиотека, а не програм
+This is a Windows driver, not a program	Ово је драјвер за Windows, а не програм
+This program cannot run	Овај програм не може да се покрене
+Undo installation	Поништи инсталацију
+Undo the installation of this program?	Поништити инсталацију програма?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	Датотеке програма брише Windows Installer и не могу се вратити из отпада.
+{0} uses its folder too.	{0} такође користи његову фасциклу.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} жели да мења систем, што мора да се дозволи. Отворите га на радној површини.
+{0} works only in the kernel of Windows	{0} ради само у језгру Windows-а
+The {0} module for Linux is not on this computer	На рачунару нема модула {0} за Linux
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	Бесплатан је: у библиотеци Steam-а укључите приказ алата и инсталирајте „{0}“. Игра на мрежи ради само ако је програмер игре дозволио Linux.
+Dismiss	Одбаци
+Turn off	Искључи
+May ring or vibrate based on device settings	Може да звони или вибрира у зависности од подешавања уређаја
+No sound or vibration	Без звука и вибрирања
+These notifications can't be modified.	Ова обавештења не могу да се мењају.
+All {} notifications	Сва обавештења апликације {}
+Snoozed for {}	Одложено је за {}
+Allow notification snoozing	Омогући одлагање обавештења
+Snooze	Одложи
+15 minutes	15 минута
+30 minutes	30 минута
+Quickly open camera	Брзо отварајте камеру
+To quickly open camera, press the power button twice. Works from any screen.	Да бисте брзо отворили камеру, двапут притисните дугме за укључивање. Ово функционише на сваком екрану.
+Clear all silent notifications	Обришите сва нечујна обавештења
+Double tap to turn off screen	Двапут додирните да бисте искључили екран
+Double tap an empty space on the home or lock screen to turn off the screen.	Двапут додирните празан простор на почетном или закључаном екрану да бисте искључили екран.
+Prevent ringing	Спречи звоњење
+Press Power & Volume Up together to	Дугме за укључивање и појачавање звука истовремено:
+Extra dim	Додатно затамњено
+Dim screen beyond the minimum brightness	Затамните екран више од минималне осветљености
+Colour inversion	Инверзија боја
+Color inversion turns light screens dark. It also turns dark screens light.	Инверзија боја мења светле екране у тамне. Такође претвара тамне екране у светле.
+Colour correction	Корекција боја
+Red-green, green weak	Црвено-зелено, делимично слепило за зелену
+Red-green, red weak	Црвено-зелено, делимично слепило за црвену
+Blue-yellow	Плаво-жуто
+Grayscale	Сивило
+Intensity	Интензитет
+Notification history	Историја обавештења
+Show recent and snoozed notifications	Погледајте недавна и одложена обавештења
+Use notification history	Користи историју обавештења
+Notification history turned off	Историја обавештења је искључена
+Turn on notification history to see recent notifications and snoozed notifications	Укључите историју обавештења да бисте видели недавна и одложена обавештења
+No recent notifications	Нема недавних обавештења
+Your recent and snoozed notifications will appear here	Овде се приказују недавна и одложена обавештења
+Snoozed	Одложено
+Recently dismissed	Недавно одбачено
+Last 24 hours	Последњих 24 с
+Lockdown	Закључавање
+PIN is required after lockdown	PIN је обавезан после закључавања
+Password is required after lockdown	Лозинка је обавезна после закључавања
+Pattern is required after lockdown	Шаблон је обавезан после закључавања
+Entire screen	Цео екран
+Single app	Једна апликација
+App to record	Апликација за снимање
+Single app (Open an app to choose)	Једна апликација (отворите апликацију да бисте је изабрали)
+Record device audio	Снимај звук са уређаја
+Record microphone	Снимај помоћу микрофона
+Can't change audio settings while recording	Не можете мењати аудио подешав. док снимате
+Show touches	Прикажи додире
+Choose an app to record	Одаберите апликацију за снимање
+Screen recording settings	Подешавања снимања екрана
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Када снимате цео екран, снима се све што је на њему. Зато пазите на лозинке, информације о плаћању, поруке, слике, аудио и видео садржај.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Када снимате апликацију, снима се сав садржај који се приказује или пушта у њој. Зато пазите на лозинке, информације о плаћању, поруке, слике, аудио и видео садржај.
+Turn on Battery Saver?	Желите ли да укључите Уштеду батерије?
+Pause	Паузирај
+Video saved	Видео је сачуван
+Video deleted	Видео је избрисан
+Delete this recording?	Желите да избришете овај снимак?
+Playing {} on	{} се пушта на
+Media will play on	Медијски садржај се пушта на:
+Other device	Други уређај
+Media volume	Јачина звука медија
+Flashlight strength	Јачина батеријске лампе
+Open app as a bubble	Отвори апликацију као облачић
+Move to fullscreen	Пребаци на цео екран
+Always show the dock	Увек приказуј док
+Show selfie camera	Прикажи предњу камеру
+Pinch, drag, and tap selfie to adjust	Уштините, превуците и додирните селфи да бисте га прилагодили

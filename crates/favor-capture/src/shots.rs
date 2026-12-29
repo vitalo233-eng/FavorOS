@@ -59,6 +59,7 @@ pub fn without_a_desktop() -> Result<Rc<MinimalSoftwareWindow>, Box<dyn std::err
 pub fn render(dir: &str) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(dir)?;
     let window = without_a_desktop()?;
+    long_ones(&window, dir)?;
     let ui = CaptureWindow::new()?;
     favor_ui::apply_language("ru");
     ui.set_tones(tones());
@@ -117,5 +118,32 @@ pub fn render(dir: &str) -> Result<(), Box<dyn std::error::Error>> {
         t.set_touch(false);
         t.set_finger(0.0);
     }
+    Ok(())
+}
+
+/// The cropping of a long screenshot, on a phone and on a tablet.
+fn long_ones(window: &Rc<MinimalSoftwareWindow>, dir: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let page = sample();
+    let img = image::RgbaImage::from_fn(1080, 5200, |x, y| *page.get_pixel(260 + x.min(1079), y % 900));
+    let ui = LongWindow::new()?;
+    favor_ui::apply_language("ru");
+    long::wire(&ui, std::sync::Arc::new(img), None);
+    let t = ui.global::<Theme>();
+    t.set_touch(true);
+    t.set_finger(1.0);
+    ui.set_top(0.2);
+    ui.set_bottom(0.62);
+    ui.show()?;
+    ui.set_loaded(true);
+    for (name, w, h) in [("phone", 432, 960), ("tablet", 1280, 800)] {
+        save(window, w, h, PathBuf::from(dir).join(format!("long-{name}.png")))?;
+    }
+    // The lower line under a finger.
+    window.set_size(slint::PhysicalSize::new(432, 960));
+    let position = slint::LogicalPosition::new(150.0, 52.0 + 8.0 + 0.62 * (960.0 - 52.0 - 50.0));
+    window.dispatch_event(slint::platform::WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left });
+    window.dispatch_event(slint::platform::WindowEvent::PointerMoved { position: slint::LogicalPosition::new(150.0, position.y - 40.0) });
+    save(window, 432, 960, PathBuf::from(dir).join("long-lens.png"))?;
+    ui.hide()?;
     Ok(())
 }

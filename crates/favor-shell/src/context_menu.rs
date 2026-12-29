@@ -280,6 +280,24 @@ pub fn clamp_menu_origin(
     (x, y)
 }
 
+/// The place of a menu of an icon (`ArrowPopup.orientAboutObject`): over it, from its left side or
+/// its right one, wherever there is room; else under it; else beside it. The icon stays in sight.
+fn place_by_icon(icon: RectF, w: f32, h: f32, out: (f32, f32)) -> (f32, f32) {
+    const GAP: f32 = 10.0;
+    let (top, bottom) = (TOP_BAR_HEIGHT as f32 + 4.0, out.1 - MENU_EDGE_MARGIN);
+    let max_x = (out.0 - w - MENU_EDGE_MARGIN).max(MENU_EDGE_MARGIN);
+    let x = if icon.x <= max_x { icon.x } else { icon.right() - w }.clamp(MENU_EDGE_MARGIN, max_x);
+    if icon.y - GAP - h >= top {
+        return (x, icon.y - GAP - h);
+    }
+    if icon.bottom() + GAP + h <= bottom {
+        return (x, icon.bottom() + GAP);
+    }
+    let beside = if icon.right() + GAP <= max_x { icon.right() + GAP } else { icon.x - GAP - w };
+    let y = (top + (bottom - top - h) / 2.0).max(top);
+    (beside.clamp(MENU_EDGE_MARGIN, max_x), y)
+}
+
 /// Computes the submenu rectangle adjacent to `parent_rect` aligned with `row_y`, flipping left
 /// if there is insufficient horizontal room on the right.
 pub fn place_submenu_rect(
@@ -322,6 +340,8 @@ pub struct ContextMenuLayer {
     output_size: (f32, f32),
     scale: f32,
     touch: bool,
+    /// Where the open menu was asked for.
+    asked: (f32, f32),
     /// Height of the rows of the open menu.
     row_h: f32,
     last_pointer: Cell<LogicalPosition>,
@@ -433,6 +453,7 @@ impl ContextMenuLayer {
             output_size: (1280.0, 800.0),
             scale,
             touch: settings.desktop.tablet_mode,
+            asked: (0.0, 0.0),
             row_h: ROW_H,
             last_pointer: Cell::new(LogicalPosition::new(0.0, 0.0)),
             pointer_inside: Cell::new(false),
@@ -456,6 +477,12 @@ impl ContextMenuLayer {
     /// Visible primary menu rectangle in output-local logical coordinates.
     pub fn menu_rect(&self) -> RectF {
         self.menu_rect.times(crate::elements())
+    }
+
+    /// The point of the menu it grows from: the nearest to where it was asked for.
+    pub fn grows_from(&self) -> (f32, f32) {
+        let r = self.menu_rect();
+        (self.asked.0.clamp(r.x, r.x + r.w), self.asked.1.clamp(r.y, r.y + r.h))
     }
 
     /// Visible submenu rectangle (when open) in output-local logical coordinates.
@@ -561,6 +588,7 @@ impl ContextMenuLayer {
 
         let menu_w = self.width_of(PRIMARY_MENU_WIDTH, &items);
         let room = self.room();
+        self.asked = (anchor_x * k, anchor_y * k);
         self.row_h = fitting_row(&items, self.touch, room);
         self.component.set_row_h(self.row_h);
         self.component.set_max_h(room);
@@ -580,6 +608,14 @@ impl ContextMenuLayer {
         self.component
             .set_submenu_items(ModelRc::new(VecModel::from(Vec::<MenuItem>::new())));
 
+        self.sync_window_geometry();
+    }
+
+    /// The menu just opened belongs to the icon at `icon`.
+    pub fn stand_by(&mut self, icon: RectF) {
+        let icon = icon.times(1.0 / crate::elements());
+        let (x, y) = place_by_icon(icon, self.menu_rect.w, self.menu_rect.h, self.output_size);
+        (self.menu_rect.x, self.menu_rect.y) = (x, y);
         self.sync_window_geometry();
     }
 
@@ -903,6 +939,17 @@ mod tests {
     use super::*;
     use crate::platform::update_timers_and_animations;
     use slint::{Image, SharedString};
+
+    #[test]
+    fn a_menu_leaves_its_icon_in_sight() {
+        let icon = |x, y| RectF::new(x, y, 60.0, 60.0);
+        let phone = (430.0, 930.0);
+        assert_eq!(place_by_icon(icon(20.0, 600.0), 350.0, 320.0, phone), (20.0, 270.0), "over it");
+        assert_eq!(place_by_icon(icon(340.0, 600.0), 350.0, 320.0, phone).0, 50.0, "from its right side");
+        assert_eq!(place_by_icon(icon(20.0, 150.0), 350.0, 320.0, phone).1, 220.0, "under it");
+        let (x, y) = place_by_icon(icon(100.0, 200.0), 300.0, 320.0, (900.0, 430.0));
+        assert!(x >= 160.0 && y >= TOP_BAR_HEIGHT as f32 && y + 320.0 <= 430.0, "beside it: {x} {y}");
+    }
 
     #[test]
     fn clamps_and_flips_menu_inside_output_edges() {

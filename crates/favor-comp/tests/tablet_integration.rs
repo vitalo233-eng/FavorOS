@@ -355,3 +355,24 @@ fn the_pen_is_a_finger_or_a_mouse_as_chosen() {
     state.wm.settings.tablet.relative_mode = true;
     assert!(!state.pen_is_finger("dev-pen", at), "moved like a mouse it is one");
 }
+
+#[test]
+fn a_press_told_from_afar_types_nothing_and_at_the_screen_does_what_was_chosen() {
+    use favor_comp::pen_button::PenPress;
+    use smithay::backend::input::{TabletToolCapabilities, TabletToolDescriptor, TabletToolType};
+    let (_el, mut state, _out1, _out2) = setup_two_outputs();
+    state.tablet_rt.register_device("dev-pen".into(), "Some Built-in Pen", None);
+    state.wm.settings.tablet.stylus_buttons.insert("1".into(), "toggle_relative".into());
+    let moved_as_mouse = |s: &FavorState<HeadlessBackend>| s.effective_tablet_profile("dev-pen").relative_mode;
+    state.pen_pressed(PenPress::Once, 1);
+    assert!(!moved_as_mouse(&state), "nothing plays and the pen is away");
+    let pen = TabletToolDescriptor { tool_type: TabletToolType::Pen, hardware_serial: 1, hardware_id_wacom: 0, capabilities: TabletToolCapabilities::empty() };
+    state.tablet_rt.tool_near = Some(("dev-pen".into(), pen));
+    state.pen_pressed(PenPress::Twice, 2);
+    assert!(!moved_as_mouse(&state), "the other button");
+    state.pen_pressed(PenPress::Once, 3);
+    assert!(moved_as_mouse(&state));
+    assert!(state.tablet_rt.held_mouse_buttons.is_empty() && state.tablet_rt.held_chords.is_empty(), "nothing stays held");
+    state.tablet_rt.unregister_device("dev-pen");
+    assert!(state.tablet_rt.tool_near.is_none());
+}

@@ -49,7 +49,6 @@ fn greeting(code: &str) -> &'static str {
 struct Signed {
     login: String,
     name: String,
-    admin: bool,
     /// One for Support and one for the link between devices: signing out of one keeps the other.
     support: String,
     link: String,
@@ -337,7 +336,7 @@ fn sign_in(login: &str, password: &str, new: bool) -> Result<Signed, Fail> {
     // The link between devices signs in for itself. Without it the rest still works.
     let link = call("POST", "/login", "", Some(&body)).ok().and_then(|v| v["token"].as_str().map(str::to_string)).unwrap_or_default();
     let login = Some(text("login")).filter(|l| !l.is_empty()).unwrap_or_else(|| login.into());
-    Ok(Signed { login, name: text("name"), admin: v["user"]["admin"] == true, support, link })
+    Ok(Signed { login, name: text("name"), support, link })
 }
 
 fn account(ui: &Setup, new: bool) {
@@ -352,7 +351,7 @@ fn account(ui: &Setup, new: bool) {
         ui,
         move || {
             if demo {
-                return Ok(Signed { name: login.clone(), login, admin: false, support: "demo".into(), link: "demo".into() });
+                return Ok(Signed { name: login.clone(), login, support: "demo".into(), link: "demo".into() });
             }
             sign_in(&login, &password, new)
         },
@@ -378,7 +377,6 @@ fn keep_sign_in(s: &Signed) {
     let mut a = favor_support::account::Account::load(&path);
     a.login.clone_from(&s.login);
     a.name.clone_from(&s.name);
-    a.admin = s.admin;
     a.token.clone_from(&s.support);
     if a.device.is_empty() {
         a.device = favor_support::random_name();

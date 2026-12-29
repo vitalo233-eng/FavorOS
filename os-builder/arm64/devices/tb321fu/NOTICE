@@ -1,0 +1,12 @@
+Lenovo Legion Y700 Gen 3 (TB321FU): where the files of this folder come from.
+
+  sm8650-lenovo-tb321fu*.dts        BSD-3-Clause. Written from the tree of https://github.com/enij90/armada-tb321fu,
+                                    itself from https://github.com/GUF296/linux, and from the boards of
+                                    the kernel with the same chip.
+  ucm2/                             BSD-3-Clause (as alsa-ucm-conf), of the same port.
+  wireplumber/, sensors/            values found by that port and by
+                                    https://github.com/vitalo233-eng/tb321fu-linux
+  ../../../kernel-patches/sm8650/   GPL-2.0-only, the author stands in each patch.
+  initramfs/init                    MIT, a part of it from https://github.com/joonhoekim/tb323fu-linux
+
+The firmware of the tablet is not here: it belongs to Lenovo, Qualcomm, Novatek and Awinic (pack.sh).

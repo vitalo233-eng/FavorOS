@@ -1,17 +1,23 @@
 // FavorOS built-in shell layers. The compositor creates one Slint window per layer and feeds
 // `ShellState`; `ShellPreview` composes everything for off-screen screenshots.
-import { Theme, Icons, AppIcons } from "@favor";
-import { ShellState, ShellBox, DockApp, Notice, DayCell, AppTile, MenuItem, ContextMenu, TrayIcon, WifiNetItem, BtDeviceItem, AppVolume } from "common.slint";
+import { Theme, Icons, AppIcons, GlassPane } from "@favor";
+import { ShellState, ShellBox, DockApp, Notice, Going, DayCell, AppTile, MenuItem, ContextMenu, TrayIcon, WifiNetItem, BtDeviceItem, AppVolume } from "common.slint";
 import { Panel } from "panel.slint";
 import { Dock } from "dock.slint";
 import { DockPreview, DockPreviewItem } from "dock_preview.slint";
-import { Greeting, DesktopGreeting, DesktopIcons, DesktopItem, DeskKinds } from "desktop.slint";
+import { Greeting, DesktopGreeting, DesktopIcons, DesktopItem, DesktopFrame, DeskKinds } from "desktop.slint";
+import { FolderPanel, FolderProgram } from "folder_panel.slint";
+import { DropPlaces, Snack } from "drop_places.slint";
+import { DesktopWidget, WidgetLine, WidgetCard, DeskWidgets, WidgetPicker } from "desktop_widgets.slint";
+export { DesktopWidget, WidgetLine, WidgetCard, DeskWidgets }
 import { ControlCenter, CalendarPopover } from "control.slint";
-import { QuickTileItem } from "quick.slint";
+import { TurnButton } from "turn_button.slint";
+import { VolumePanel } from "volume_panel.slint";
+import { QuickTileItem, QuickSection } from "quick.slint";
 import { PowerMenu } from "power.slint";
 import { CallScreen, CallStage } from "call.slint";
 export { CallStage }
-import { Overview, OverviewWindow, WorkspaceThumb, LauncherApp, FileResult, WindowSwitcher, SwitcherItem } from "overview.slint";
+import { Overview, OverviewWindow, StagedCard, WorkspaceThumb, LauncherApp, FileResult, WindowSwitcher, SwitcherItem } from "overview.slint";
 import { LockScreen, LockUser, LockNote, Osd, Banner, LayoutPill, LayoutTile } from "lock.slint";
 export { LockBio, BioState, BioNote } from "lock_bio.slint";
 export { LockFace, FaceState, FaceNote } from "lock_face.slint";
@@ -20,15 +26,31 @@ import { ScreenshotOverlay, ScreenshotWindowItem, ScreenshotMonitor } from "scre
 import { WindowTitleBar } from "titlebar.slint";
 import { PenCalibrationWindow, CalMark, CalButton } from "pen_calibration.slint";
 import { TourWindow, TourStep } from "tour.slint";
+import { OneHandWindow } from "one_hand.slint";
 import { AmbientScene, AmbientNote } from "@favor";
-export { TourWindow, TourStep }
+export { TourWindow, TourStep, OneHandWindow }
+export { ShotCardWindow } from "screenshot_card.slint";
+export { ClipCardWindow } from "clip_card.slint";
+export { PenCardWindow, PenStage } from "pen_card.slint";
+export { SoundSheetWindow } from "sound_sheet.slint";
+export { RecordPanelWindow, RecordApp, RecordPage } from "record_panel.slint";
 export { PenCalibrationWindow, CalMark, CalButton }
-export { QuickTileItem, AppVolume, Theme, Icons, AppIcons, ShellState, Greeting, DockApp, DockPreviewItem, Notice, DayCell, WifiNetItem, BtDeviceItem, OverviewWindow, WorkspaceThumb, LauncherApp, FileResult, DesktopItem, SwitcherItem, MenuItem, TrayIcon, ScreenshotWindowItem, ScreenshotMonitor, WindowTitleBar, LayoutTile, DeskKinds }
+export { QuickTileItem, QuickSection, AppVolume, Theme, Icons, AppIcons, ShellState, Greeting, DockApp, DockPreviewItem, Notice, Going, DayCell, WifiNetItem, BtDeviceItem, OverviewWindow, StagedCard, WorkspaceThumb, LauncherApp, FileResult, DesktopItem, DesktopFrame, FolderProgram, SwitcherItem, MenuItem, TrayIcon, ScreenshotWindowItem, ScreenshotMonitor, WindowTitleBar, LayoutTile, DeskKinds }
 
 export struct BannerItem {
     notice: Notice,
     // On its way out: the row is taken from the list when the motion has ended.
     leaving: bool,
+}
+
+// Where the card of a banner is in its layer, and how much of it is seen.
+export struct BannerSpot {
+    index: int,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    shown: float,
 }
 
 // One banner of the stack: slides in from the edge while the others make room, and leaves
@@ -41,12 +63,18 @@ component BannerRow inherits Rectangle {
     callback typing(bool, string);
     callback reply(string);
     in property <int> keys-left;
+    in property <int> guts-turn;
+    callback guts-open(bool);
+    callback grows(length);
+    callback rule(bool);
+    callback off();
+    callback more();
 
     property <bool> entered: !Theme.animations;
     property <float> enter-t: root.entered ? 1.0 : 0.0;
     animate enter-t { duration: Theme.animations ? 320ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
     property <float> exit-t: root.item.leaving ? 1.0 : 0.0;
-    animate exit-t { duration: Theme.animations ? 200ms : 0ms; easing: cubic-bezier(0.3, 0.6, 0.4, 1.0); }
+    animate exit-t { duration: Theme.animations ? card.leave-time : 0ms; easing: cubic-bezier(0.3, 0.6, 0.4, 1.0); }
     // Room in the stack: given up a moment after the card has started to leave.
     property <float> room-t: root.item.leaving ? 0.0 : root.entered ? 1.0 : 0.0;
     animate room-t {
@@ -54,7 +82,10 @@ component BannerRow inherits Rectangle {
         duration: Theme.animations ? 240ms : 0ms;
         easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
     }
-    init => { if Theme.animations { enter-timer.running = true; } }
+    init => {
+        root.placed(root.spot);
+        if Theme.animations { enter-timer.running = true; }
+    }
     enter-timer := Timer {
         interval: 1ms;
         running: false;
@@ -64,24 +95,46 @@ component BannerRow inherits Rectangle {
         }
     }
 
+    callback felt();
+    in property <int> index;
+    callback placed(BannerSpot);
+    property <BannerSpot> spot: {
+        index: root.index,
+        x: card.absolute-position.x,
+        y: card.absolute-position.y,
+        width: card.width,
+        height: card.height,
+        shown: clamp(card.opacity, 0.0, 1.0),
+    };
+    changed spot => { root.placed(root.spot); }
     // Under a finger it comes from the top edge, as on a phone.
     height: (card.height + 10px) * root.room-t;
     card := Banner {
         card-width: root.width;
-        x: self.swipe-x + (Theme.touch ? 0px : (1.0 - root.enter-t) * 44px) + root.exit-t * (Theme.touch && self.swipe-x < 24px ? 0px : 72px);
-        y: Theme.touch ? (root.enter-t - 1.0 - (self.swipe-x < 24px ? root.exit-t : 0.0)) * 40px : 0px;
+        x: self.swipe-x + (Theme.touch ? 0px : (1.0 - root.enter-t) * 44px)
+            + root.exit-t * (self.swept && Theme.touch ? self.way * root.width - self.swipe-x : Theme.touch ? 0px : 72px);
+        y: Theme.touch ? (root.enter-t - 1.0 - (self.swept ? 0.0 : root.exit-t)) * 40px : 0px;
         notice: root.item.notice;
         actions: root.item.notice.actions;
         reply-at: root.item.notice.reply-at;
         reply-hint: root.item.notice.reply-hint;
         keys-left: root.keys-left;
         leaving: root.item.leaving;
-        opacity: root.enter-t * (1.0 - root.exit-t) * (1.0 - clamp(self.swipe-x / 320px, 0.0, 0.7));
+        opacity: Theme.touch
+            ? root.enter-t * (self.swept ? 1.0 : 1.0 - root.exit-t) * (1.0 - clamp(abs(self.x) / root.width / 0.6, 0.0, 1.0))
+            : root.enter-t * (1.0 - root.exit-t) * (1.0 - clamp(abs(self.swipe-x) / 320px, 0.0, 0.7));
+        felt => { root.felt(); }
         clicked => { root.clicked(); }
         action(i) => { root.action(i); }
         dismiss => { root.dismiss(); }
         typing(on, text) => { root.typing(on, text); }
         reply(text) => { root.reply(text); }
+        guts-turn: root.guts-turn;
+        guts-open(on) => { root.guts-open(on); }
+        changed grows => { root.grows(self.grows); }
+        rule(loud) => { root.rule(loud); }
+        off => { root.off(); }
+        more => { root.more(); }
     }
 }
 
@@ -105,6 +158,8 @@ export component TopBar inherits Window {
     callback open-game-bar();
     callback open-spotlight();
     callback open-privacy();
+    callback open-privacy-list();
+    callback open-going(int);
     callback open-focus();
     callback toggle-captions();
     callback switch-layout();
@@ -140,6 +195,8 @@ export component TopBar inherits Window {
         open-game-bar => { root.open-game-bar(); }
         open-spotlight => { root.open-spotlight(); }
         open-privacy => { root.open-privacy(); }
+        open-privacy-list => { root.open-privacy-list(); }
+        open-going(id) => { root.open-going(id); }
         open-focus => { root.open-focus(); }
         toggle-captions => { root.toggle-captions(); }
         switch-layout => { root.switch-layout(); }
@@ -169,6 +226,58 @@ export component DesktopWindow inherits Window {
     in property <length> main-w: root.width;
     in property <length> main-h: root.height;
     in property <[DesktopItem]> items;
+    in property <[DesktopFrame]> frames;
+    in property <[DesktopWidget]> widgets;
+    // The frame that changes the size of a widget, and the list of widgets.
+    in property <bool> wframe-shown;
+    in property <length> wframe-x;
+    in property <length> wframe-y;
+    in property <length> wframe-w;
+    in property <length> wframe-h;
+    in property <int> wframe-held-x;
+    in property <int> wframe-held-y;
+    in property <int> wframe-button-x;
+    in property <int> wframe-button-y;
+    in property <bool> wframe-grows;
+    in property <bool> wframe-shrinks;
+    in property <bool> picker-shown;
+    in property <length> picker-x;
+    in property <length> picker-y;
+    in property <length> picker-w;
+    in property <length> picker-h;
+    in property <[WidgetCard]> picker-cards;
+    out property <string> tr-widgets: @tr("Widgets");
+    // The pages: how far the shown one stands aside, the greeting on the first one, how many there
+    // are and which one is seen, also between two.
+    in property <length> page-x;
+    in property <length> greeting-x;
+    in property <int> pages: 1;
+    in property <float> page-at;
+    in property <length> dots-y;
+    // While an icon is carried the pages are smaller, each on a panel of its own.
+    in property <float> page-scale: 1.0;
+    in property <float> page-shrink;
+    in property <length> pivot-x;
+    in property <length> pivot-y;
+    in property <length> panel-x;
+    in property <length> panel-y;
+    in property <length> panel-w;
+    in property <length> panel-h;
+    in property <length> page-w;
+    in property <length> grab-x;
+    in property <length> grab-y;
+    // The open folder of programs.
+    in property <bool> folder-shown;
+    in property <length> folder-x;
+    in property <length> folder-y;
+    in property <length> folder-w;
+    in property <length> folder-h;
+    in property <length> folder-round;
+    in property <float> folder-open;
+    in property <string> folder-name;
+    in property <[FolderProgram]> folder-programs;
+    in property <int> folder-pages: 1;
+    in property <float> folder-page-at;
     in property <length> cell-w: 96px;
     in property <length> cell-h: 104px;
     in property <length> icon-box: 54px;
@@ -230,6 +339,27 @@ export component DesktopWindow inherits Window {
     out property <string> tr-move-to-trash: @tr("Move to Trash");
     out property <string> tr-delete-permanently: @tr("Delete permanently");
     out property <string> tr-properties: @tr("Properties");
+    out property <string> tr-app-info: @tr("App info");
+    out property <string> tr-split: @tr("Split the screen");
+    out property <string> tr-remove: @tr("Remove");
+    // The places over the desktop for a carried icon: 1 removes it, 2 uninstalls the program.
+    in-out property <bool> targets-shown;
+    in-out property <bool> target-uninstall;
+    in property <string> target-remove;
+    in property <int> target-at;
+    in-out property <length> target-y;
+    out property <length> target-h: places.height;
+    out property <length> remove-x: places.x + places.remove-x;
+    out property <length> remove-w: places.remove-w;
+    out property <length> uninstall-x: places.x + places.uninstall-x;
+    out property <length> uninstall-w: places.uninstall-w;
+    in-out property <bool> snack-shown;
+    in property <length> snack-bottom;
+    out property <length> snack-x: snack.x;
+    out property <length> snack-y: snack.y;
+    out property <length> snack-w: snack.width;
+    out property <length> snack-h: snack.height;
+    out property <length> undo-w: snack.undo-w;
     out property <string> tr-create: @tr("Create");
     out property <string> tr-create-folder: @tr("Create folder");
     out property <string> tr-folder: @tr("Folder");
@@ -267,19 +397,78 @@ export component DesktopWindow inherits Window {
 
     background: transparent;
 
+    if root.page-shrink > 0: Rectangle {
+        transform-scale: root.page-scale;
+        transform-origin: { x: root.pivot-x, y: root.pivot-y };
+        opacity: root.page-shrink;
+        for i in root.pages: Rectangle {
+            x: root.panel-x + (i - root.page-at) * root.page-w;
+            y: root.panel-y;
+            width: root.panel-w;
+            height: root.panel-h;
+            border-radius: 28px;
+            background: root.light-wallpaper ? #0F172A1F : #FFFFFF1F;
+        }
+    }
     greeting := DesktopGreeting {
-        x: root.main-x;
+        x: root.main-x + root.greeting-x;
         y: root.main-y + root.shown-inset;
         width: root.main-w;
         height: 220px;
         visible: root.show-greeting;
         light-wallpaper: root.light-wallpaper;
+        transform-scale: root.page-scale;
+        transform-origin: { x: root.pivot-x - self.x, y: root.pivot-y - self.y };
+    }
+    // As the dots of Launcher3 (PageIndicatorDots).
+    if root.show-icons && root.pages > 1: Rectangle {
+        x: root.main-x + (root.main-w - self.width) / 2;
+        y: root.dots-y + root.slide;
+        width: 10px * root.pages + 2px;
+        height: 6px;
+        for i in root.pages: Rectangle {
+            property <float> active: max(0.0, 1.0 - abs(i - root.page-at));
+            x: 10px * i + 6px * clamp(i - root.page-at, 0.0, 1.0);
+            width: 6px + 6px * self.active;
+            height: 6px;
+            border-radius: 3px;
+            background: root.light-wallpaper ? #0F172A : #FFFFFF;
+            opacity: 0.5 + 0.5 * self.active;
+        }
+    }
+    places := DropPlaces {
+        x: root.main-x + (root.main-w - self.width) / 2;
+        y: root.target-y;
+        most: root.main-w - 16px;
+        shown: root.targets-shown;
+        remove: root.target-remove;
+        uninstall: root.target-uninstall;
+        at: root.target-at;
     }
     if root.show-icons: DesktopIcons {
+        x: root.page-x;
         y: root.slide;
         width: parent.width;
         height: parent.height;
+        transform-scale: root.page-scale;
+        transform-origin: { x: root.pivot-x - self.x, y: root.pivot-y };
+        page-scale: root.page-scale;
+        grab-x: root.grab-x;
+        grab-y: root.grab-y;
         items: root.items;
+        frames: root.frames;
+        widgets: root.widgets;
+        wframe-shown: root.wframe-shown;
+        wframe-x: root.wframe-x;
+        wframe-y: root.wframe-y;
+        wframe-w: root.wframe-w;
+        wframe-h: root.wframe-h;
+        wframe-held-x: root.wframe-held-x;
+        wframe-held-y: root.wframe-held-y;
+        wframe-button-x: root.wframe-button-x;
+        wframe-button-y: root.wframe-button-y;
+        wframe-grows: root.wframe-grows;
+        wframe-shrinks: root.wframe-shrinks;
         light-wallpaper: root.light-wallpaper;
         cell-w: root.cell-w;
         cell-h: root.cell-h;
@@ -314,6 +503,41 @@ export component DesktopWindow inherits Window {
         confirm-body: root.confirm-body;
         confirm-cancel => { root.confirm-cancel(); }
         confirm-delete => { root.confirm-delete(); }
+    }
+    if root.folder-shown: FolderPanel {
+        y: root.slide;
+        width: parent.width;
+        height: parent.height;
+        shown: root.folder-shown;
+        px: root.folder-x;
+        py: root.folder-y;
+        pw: root.folder-w;
+        ph: root.folder-h;
+        round: root.folder-round;
+        open: root.folder-open;
+        name: root.folder-name;
+        programs: root.folder-programs;
+        pages: root.folder-pages;
+        page-at: root.folder-page-at;
+        cell-w: root.cell-w;
+        font-size: root.font-size;
+    }
+    WidgetPicker {
+        width: parent.width;
+        height: parent.height;
+        shown: root.picker-shown;
+        px: root.picker-x;
+        py: root.picker-y;
+        pw: root.picker-w;
+        ph: root.picker-h;
+        cards: root.picker-cards;
+    }
+    snack := Snack {
+        x: root.main-x + (root.main-w - self.width) / 2;
+        y: root.snack-bottom - self.height;
+        width: min(504px, root.main-w - 12px);
+        shown: root.snack-shown;
+        over => { root.snack-shown = false; }
     }
 }
 
@@ -383,7 +607,10 @@ export component DockWindow inherits Window {
     out property <string> tr-firewall: @tr("Firewall");
     out property <string> tr-settings: @tr("Settings");
     out property <string> tr-new-window: @tr("New window");
+    out property <string> tr-always-shown: @tr("Always show the dock");
+    out property <string> tr-dock-settings: @tr("Dock and top bar");
     out property <string> tr-split: @tr("Split the screen");
+    out property <string> tr-app-info: @tr("App info");
     out property <string> tr-run-on-gpu: @tr("Run on graphics card");
     out property <string> tr-run-as-admin: @tr("Run as administrator");
     out property <string> tr-gpu-auto: @tr("Automatic");
@@ -401,7 +628,9 @@ export component DockWindow inherits Window {
 
     background: transparent;
 
+    in property <string> flying-id;
     dock := Dock {
+        flying-id: root.flying-id;
         x: root.panel ? 0px
             : root.position == 1 ? 10px
             : root.position == 2 ? (parent.width - self.width - 10px)
@@ -568,6 +797,9 @@ export component OverviewWindowLayer inherits Window {
     in property <bool> sheet: false;
     in property <bool> tablet: false;
     in property <length> row-bottom: 600px;
+    in property <float> row-near;
+    in property <StagedCard> staged;
+    callback split-cancelled();
     out property <float> sheet-shown <=> ov.sheet-shown;
     callback power-menu();
     in-out property <string> query;
@@ -579,6 +811,11 @@ export component OverviewWindowLayer inherits Window {
     in property <int> drop-target-workspace: -1;
     in property <int> dragging-window-id: -1;
     in property <length> grid-scroll: 0px;
+    in property <length> fast-top;
+    in property <length> fast-height;
+    in property <length> fast-thumb: -1px;
+    in property <bool> fast-held;
+    in property <string> fast-letter;
     in property <bool> drag-active;
     in property <bool> drag-outside;
     in property <length> drag-x;
@@ -627,6 +864,8 @@ export component OverviewWindowLayer inherits Window {
     out property <string> tr-move-to: @tr("Move to “%1”");
     out property <string> tr-remove-folder: @tr("Remove from folder");
     out property <string> tr-show-store: @tr("Show in Store");
+    out property <string> tr-app-info: @tr("App info");
+    out property <string> tr-split: @tr("Split the screen");
     out property <string> tr-uninstall: @tr("Uninstall…");
     out property <string> tr-rename-folder: @tr("Rename folder");
     out property <string> tr-dissolve: @tr("Ungroup folder");
@@ -641,6 +880,11 @@ export component OverviewWindowLayer inherits Window {
     callback activate-window(int);
     in property <bool> can-close-all: false;
     callback close-all();
+    callback shot-card();
+    in property <length> clear-x: -1000px;
+    in property <length> clear-y;
+    in property <float> card-near: 1.0;
+    out property <length> clear-w: ov.clear-w;
     callback close-window(int);
     callback switch-workspace(int);
     callback add-workspace();
@@ -663,6 +907,9 @@ export component OverviewWindowLayer inherits Window {
         sheet: root.sheet;
         tablet: root.tablet;
         row-bottom: root.row-bottom;
+        row-near: root.row-near;
+        staged: root.staged;
+        split-cancelled => { root.split-cancelled(); }
         power-menu => { root.power-menu(); }
         windows: root.windows;
         workspaces: root.workspaces;
@@ -680,6 +927,11 @@ export component OverviewWindowLayer inherits Window {
         drop-target-workspace: root.drop-target-workspace;
         dragging-window-id: root.dragging-window-id;
         grid-scroll: root.grid-scroll;
+        fast-top: root.fast-top;
+        fast-height: root.fast-height;
+        fast-thumb: root.fast-thumb;
+        fast-held: root.fast-held;
+        fast-letter: root.fast-letter;
         drag-active: root.drag-active;
         drag-outside: root.drag-outside;
         drag-x: root.drag-x;
@@ -715,6 +967,10 @@ export component OverviewWindowLayer inherits Window {
         close-window(id) => { root.close-window(id); }
         can-close-all: root.can-close-all;
         close-all => { root.close-all(); }
+        shot-card => { root.shot-card(); }
+        clear-x: root.clear-x;
+        clear-y: root.clear-y;
+        card-near: root.card-near;
         switch-workspace(i) => { root.switch-workspace(i); }
         add-workspace => { root.add-workspace(); }
         launch(id) => { root.launch(id); }
@@ -763,7 +1019,9 @@ export component ControlCenterWindow inherits Window {
     in property <[QuickTileItem]> quick-tiles <=> cc.quick-tiles;
     in property <int> quick-rows <=> cc.quick-rows;
     in property <int> shelf-rows <=> cc.shelf-rows;
+    in property <[QuickSection]> shelf-sections <=> cc.shelf-sections;
     in property <int> columns <=> cc.columns;
+    in property <int> cells <=> cc.cells;
     in property <bool> beside <=> cc.beside;
     in property <length> max-panel-h <=> cc.max-panel-h;
     public function to-top() { cc.to-top(); }
@@ -773,8 +1031,18 @@ export component ControlCenterWindow inherits Window {
     out property <length> tiles-seen: cc.tiles-seen;
     in-out property <bool> editing <=> cc.editing;
     callback tile-placed <=> cc.tile-placed;
+    callback tiles-mark <=> cc.tiles-mark;
+    public function to-end() { cc.to-end(); }
+    callback tiles-undo <=> cc.tiles-undo;
+    pure callback tile-beside <=> cc.tile-beside;
+    in property <bool> can-undo <=> cc.can-undo;
+    in-out property <bool> placing <=> cc.placing;
+    in-out property <bool> asking <=> cc.asking;
+    in-out property <string> selected-tile <=> cc.selected;
     callback tile-hidden <=> cc.tile-hidden;
     callback tile-resized <=> cc.tile-resized;
+    callback privacy-close(int);
+    callback privacy-more();
     callback tiles-reset <=> cc.tiles-reset;
     callback tiles-done <=> cc.tiles-done;
     callback tablet-mode-selected <=> cc.tablet-mode-selected;
@@ -782,6 +1050,7 @@ export component ControlCenterWindow inherits Window {
     callback fx-toggled();
     callback denoise-toggled();
     callback open-sound-settings();
+    callback tile-held(string);
     callback app-volume-changed(int, float);
     callback app-mute-toggled(int);
     callback wifi-toggled();
@@ -804,8 +1073,11 @@ export component ControlCenterWindow inherits Window {
     callback auto-rotate-toggled();
     callback auto-light-toggled();
     callback torch-toggled();
+    callback torch-changed(int, bool);
+    in-out property <bool> torch-open <=> cc.torch-open;
     callback mobile-toggled();
     callback nfc-toggled();
+    callback setting-toggled(string);
     callback game-bar();
     callback screen-keyboard-toggled();
     callback vpn-toggled();
@@ -832,6 +1104,8 @@ export component ControlCenterWindow inherits Window {
     cc := ControlCenter {
         x: 32px;
         y: 24px;
+        privacy-close(i) => { root.privacy-close(i); }
+        privacy-more => { root.privacy-more(); }
         wifi-toggled => { root.wifi-toggled(); }
         wifi-drawer-opened => { root.wifi-drawer-opened(); }
         wifi-rescan => { root.wifi-rescan(); }
@@ -852,8 +1126,10 @@ export component ControlCenterWindow inherits Window {
         auto-rotate-toggled => { root.auto-rotate-toggled(); }
         auto-light-toggled => { root.auto-light-toggled(); }
         torch-toggled => { root.torch-toggled(); }
+        torch-changed(v, last) => { root.torch-changed(v, last); }
         mobile-toggled => { root.mobile-toggled(); }
         nfc-toggled => { root.nfc-toggled(); }
+        setting-toggled(id) => { root.setting-toggled(id); }
         game-bar => { root.game-bar(); }
         screen-keyboard-toggled => { root.screen-keyboard-toggled(); }
         vpn-toggled => { root.vpn-toggled(); }
@@ -863,6 +1139,7 @@ export component ControlCenterWindow inherits Window {
         fx-toggled => { root.fx-toggled(); }
         denoise-toggled => { root.denoise-toggled(); }
         open-sound-settings => { root.open-sound-settings(); }
+        tile-held(page) => { root.tile-held(page); }
         screenshot => { root.screenshot(); }
         record-toggled => { root.record-toggled(); }
         volume-changed(v) => { root.volume-changed(v); }
@@ -882,6 +1159,8 @@ export component CalendarPopoverWindow inherits Window {
     in-out property <color> accent <=> Theme.accent;
     in-out property <bool> animations <=> Theme.animations;
     in property <string> month-title;
+    in-out property <int> guts-wanted <=> cal.guts-wanted;
+    out property <int> note-turn: cal.guts-turn;
     in property <length> max-panel-h <=> cal.max-panel-h;
     in property <[string]> weekdays;
     in property <bool> sunday-first: false;
@@ -893,6 +1172,13 @@ export component CalendarPopoverWindow inherits Window {
     callback dismiss(int);
     callback open-notice(int);
     callback toggle-group(int);
+    callback snooze(int, int);
+    callback snooze-done(int);
+    callback note-rule(int, bool);
+    callback note-off(int);
+    callback clear-quiet();
+    callback note-settings(int);
+    callback notes-page(bool);
     callback use-action(int, int);
     callback typing(int, bool);
     callback reply(int, string);
@@ -902,10 +1188,12 @@ export component CalendarPopoverWindow inherits Window {
     out property <bool> at-end: cal.at-end;
     out property <length> panel-width: cal.width;
     out property <length> panel-height: cal.height;
+    callback felt();
 
     background: transparent;
 
     cal := CalendarPopover {
+        felt => { root.felt(); }
         x: 32px;
         y: 24px;
         month-title: root.month-title;
@@ -919,6 +1207,13 @@ export component CalendarPopoverWindow inherits Window {
         dismiss(i) => { root.dismiss(i); }
         open-notice(i) => { root.open-notice(i); }
         toggle-group(i) => { root.toggle-group(i); }
+        snooze(i, m) => { root.snooze(i, m); }
+        snooze-done(i) => { root.snooze-done(i); }
+        note-rule(i, loud) => { root.note-rule(i, loud); }
+        note-off(i) => { root.note-off(i); }
+        clear-quiet => { root.clear-quiet(); }
+        note-settings(i) => { root.note-settings(i); }
+        notes-page(h) => { root.notes-page(h); }
         use-action(i, a) => { root.use-action(i, a); }
         typing(i, on) => { root.typing(i, on); }
         reply(i, text) => { root.reply(i, text); }
@@ -951,8 +1246,57 @@ export component OsdWindow inherits Window {
 
     background: transparent;
 
+    // On a touch device the volume has a panel at the right edge, to be moved with a finger.
+    in property <bool> panel-mode;
+    in property <length> slider-height: 254px;
+    callback set(float);
+    in property <int> ring;
+    in property <bool> vibrates;
+    in property <bool> ring-side;
+    in-out property <bool> ring-open;
+    property <length> ring-room: root.vibrates ? 104px : 52px;
+    callback ring-picked(int);
+    callback settings();
+    callback used();
+    callback felt();
+    out property <length> volume-x: 24px + (root.ring-side ? root.ring-room : 0px) + (1.0 - root.t) * 84px;
+    out property <length> volume-y: 24px + (root.ring-side ? 0px : root.ring-room);
+    // How far the ring modes have come out of the panel.
+    out property <length> volume-way;
+    if root.panel-mode: VolumePanel {
+        changed way => { root.volume-way = self.way; }
+        x: 24px + (root.ring-side ? root.ring-room : 0px) + (1.0 - root.t) * 84px;
+        y: 24px + (root.ring-side ? 0px : root.ring-room);
+        ring: root.ring;
+        vibrates: root.vibrates;
+        side: root.ring-side;
+        open <=> root.ring-open;
+        ring-picked(to) => { root.ring-picked(to); }
+        icon: root.osd-icon;
+        value: root.value;
+        muted: root.muted;
+        slider-height: root.slider-height;
+        set(v) => { root.set(v); }
+        settings => { root.settings(); }
+        used => { root.used(); }
+        felt => { root.felt(); }
+    }
+
+    // The device is held another way than the picture stands.
+    in property <bool> turn-mode;
+    in property <bool> turn-left;
+    callback turn();
+    if root.turn-mode: TurnButton {
+        x: 24px;
+        y: 24px;
+        left: root.turn-left;
+        shown: root.shown;
+        opacity: clamp(root.t, 0.0, 1.0);
+        clicked => { root.turn(); }
+    }
+
     osd := Osd {
-        visible: !root.layout-mode && !root.toast-mode;
+        visible: root.hint == 0 && !root.layout-mode && !root.toast-mode && !root.panel-mode && !root.turn-mode;
         x: 32px;
         y: 24px + (1.0 - min(1.0, root.t)) * 16px;
         opacity: clamp(root.t, 0.0, 1.0);
@@ -967,19 +1311,58 @@ export component OsdWindow inherits Window {
         tiles: root.layouts;
         current: root.layout-index;
     }
-    if root.toast-mode: Rectangle {
+    // The glass of the level, of the languages or of the words, where it is now.
+    out property <length> pill-x: root.hint != 0 ? said.x : 32px;
+    out property <length> pill-y: root.hint != 0 ? said.y : 24px + (1.0 - min(1.0, root.t)) * 16px;
+    out property <length> pill-width: root.hint != 0 ? said.width : root.panel-mode || root.turn-mode ? 0px
+        : root.toast-mode ? 268px : root.layout-mode ? root.layouts.length * 54px + 6px : osd.width;
+    out property <length> pill-height: root.hint != 0 ? said.height : root.toast-mode || root.layout-mode ? 44px : osd.height;
+    out property <length> pill-radius: root.hint != 0 ? said.border-radius : root.pill-height / 2;
+    out property <float> pill-shown: clamp(root.t, 0.0, 1.0);
+    // What calls and notifications do from now on, in words: 1 = ring, 2 = silent, 3 = vibrate;
+    // 4: `hint-text`.
+    in property <string> hint-text;
+    in property <int> hint;
+    in property <string> hint-level;
+    said := GlassPane {
+        visible: root.hint > 0;
+        density: 0;
+        t: root.t;
+        private property <length> room: root.width - 64px;
+        private property <length> wide: min(self.room, one.preferred-width + 48px);
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 40px + (1.0 - min(1.0, root.t)) * 16px;
+        width: self.wide;
+        height: words.preferred-height + 28px;
+        opacity: clamp(root.t, 0.0, 1.0);
+        border-radius: min(self.height / 2, 28px);
+        one := Text {
+            visible: false;
+            text: words.text;
+            font-size: Theme.font-m;
+        }
+        words := Text {
+            x: 24px;
+            y: 14px;
+            width: parent.width - 48px;
+            text: root.hint == 4 ? root.hint-text
+                : root.hint == 1 ? @tr("Calls and notifications will ring ({})", root.hint-level)
+                : root.hint == 2 ? @tr("Calls and notifications will be muted") : @tr("Calls and notifications will vibrate");
+            color: Theme.dark ? #F1F5F9 : #0F172A;
+            font-size: Theme.font-m;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+    if root.toast-mode: GlassPane {
+        density: 0;
+        t: root.t;
         x: 32px;
         y: 24px + (1.0 - min(1.0, root.t)) * 16px;
         opacity: clamp(root.t, 0.0, 1.0);
         width: 268px;
         height: 44px;
         border-radius: 22px;
-        background: Theme.dark ? #101A2EE8 : #FFFFFFEE;
-        border-width: 1px;
-        border-color: Theme.dark ? #FFFFFF28 : #0F172A1A;
-        drop-shadow-blur: 22px;
-        drop-shadow-offset-y: 8px;
-        drop-shadow-color: #00000055;
         HorizontalLayout {
             padding-left: 16px;
             padding-right: 16px;
@@ -1181,7 +1564,17 @@ export component DragGhostWindow inherits Window {
         }
     }
 
-    if root.app: Rectangle {
+    // A program's icon on its own, as large as the layer is high: it flies with a window.
+    in property <bool> alone;
+    if root.app && root.alone: Image {
+        x: 0px;
+        y: 0px;
+        width: 180px;
+        height: 180px;
+        source: root.app-icon;
+        image-fit: contain;
+    }
+    if root.app && !root.alone: Rectangle {
         x: 38px;
         y: 30px;
         width: 72px;
@@ -1214,7 +1607,7 @@ export component DragGhostWindow inherits Window {
         height: 28px;
         opacity: clamp(root.t * 1.4 - 0.3, 0.0, 1.0);
         border-radius: 14px;
-        background: Theme.dark ? #0B1222D9 : #F8FAFFE6;
+        background: Theme.dark ? Theme.glass-dark.with-alpha(0.85) : Theme.glass-light.with-alpha(0.90);
         border-width: 1px;
         border-color: Theme.dark ? #FFFFFF26 : #0F172A1A;
         drop-shadow-blur: 12px;
@@ -1248,6 +1641,20 @@ export component BannerStackWindow inherits Window {
     callback reply(int, string);
     // The keys went elsewhere: an empty field closes.
     in-out property <int> keys-left;
+    // A card with what a program may do opened (or closes), and by how much it grows.
+    in-out property <int> guts-turn;
+    out property <length> grows;
+    callback placed(BannerSpot);
+    callback guts-open(int, bool);
+    callback rule(int, bool);
+    callback off(int);
+    callback more(int);
+    callback felt();
+    // A finger pushes them up; let go of, they come back or go on their way out.
+    in property <length> lift: 0px;
+    in property <bool> lifting: false;
+    property <length> lifted: root.lift;
+    animate lifted { duration: Theme.animations && !root.lifting ? 200ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
     out property <length> stack-width: stack.width;
     out property <length> stack-height: stack.height;
 
@@ -1255,18 +1662,27 @@ export component BannerStackWindow inherits Window {
 
     stack := VerticalLayout {
         x: 32px;
-        y: 24px;
+        y: 24px + root.lifted;
         width: root.card-width;
         height: self.preferred-height;
         for b[i] in root.banners: BannerRow {
             width: root.card-width;
             item: b;
+            index: i;
+            placed(spot) => { root.placed(spot); }
+            felt => { root.felt(); }
             clicked => { root.clicked(i); }
             action(ai) => { root.action(i, ai); }
             dismiss => { root.dismiss(i); }
             keys-left: root.keys-left;
             typing(on, text) => { root.typing(i, on, text); }
             reply(text) => { root.reply(i, text); }
+            guts-turn: root.guts-turn;
+            guts-open(on) => { root.guts-open(i, on); }
+            grows(h) => { root.grows = h; }
+            rule(loud) => { root.rule(i, loud); }
+            off => { root.off(i); }
+            more => { root.more(i); }
         }
     }
 }
@@ -1354,9 +1770,26 @@ export component LockScreenWindow inherits Window {
     out property <length> pad-x: ls.pad-x;
     out property <length> pad-y: ls.pad-y;
     out property <length> pad-side: ls.pad-side;
+    public function open-up() { ls.open-up(); }
+    in property <bool> taps-twice <=> ls.taps-twice;
+    in property <bool> locked-down <=> ls.locked-down;
+    callback tapped-twice <=> ls.tapped-twice;
     callback submit(string);
     callback wake();
     callback power-menu();
+    in property <bool> has-player;
+    in property <int> left-corner;
+    in property <int> right-corner;
+    in property <bool> dnd;
+    in property <bool> silent;
+    in property <bool> has-torch;
+    in property <bool> has-camera;
+    in property <bool> lit: true;
+    out property <length> corner-y: ls.corner-y;
+    callback corner(int);
+    callback camera(bool);
+    callback note-wanted(int, bool);
+    callback felt();
     callback pick-user(int);
     public function focus-password() { ls.focus-password(); }
     public function clear-password() { ls.clear-password(); }
@@ -1389,6 +1822,18 @@ export component LockScreenWindow inherits Window {
         submit(pw) => { root.submit(pw); }
         wake => { root.wake(); }
         power-menu => { root.power-menu(); }
+        has-player: root.has-player;
+        left-corner: root.left-corner;
+        right-corner: root.right-corner;
+        dnd: root.dnd;
+        silent: root.silent;
+        has-torch: root.has-torch;
+        has-camera: root.has-camera;
+        lit: root.lit;
+        corner(what) => { root.corner(what); }
+        camera(film) => { root.camera(film); }
+        note-wanted(i, held) => { root.note-wanted(i, held); }
+        felt => { root.felt(); }
         pick-user(i) => { root.pick-user(i); }
     }
 }
@@ -1403,7 +1848,9 @@ export component PowerMenuWindow inherits Window {
     in property <bool> show-logout: true;
     in property <bool> show-hibernate;
     in property <float> progress: 1.0;
+    in property <bool> lockdown;
     callback lock();
+    callback lock-down();
     callback logout();
     callback sleep();
     callback hibernate();
@@ -1422,7 +1869,9 @@ export component PowerMenuWindow inherits Window {
         show-hibernate: root.show-hibernate;
         hibernate => { root.hibernate(); }
         progress: root.progress;
+        lockdown: root.lockdown;
         lock => { root.lock(); }
+        lock-down => { root.lock-down(); }
         logout => { root.logout(); }
         sleep => { root.sleep(); }
         restart => { root.restart(); }

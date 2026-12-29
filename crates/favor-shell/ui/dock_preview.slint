@@ -44,8 +44,6 @@ export component DockPreview inherits Glass {
     private property <length> badge-w: 52px;
     private property <length> badge-h: 38px;
 
-    opaque-without-blur: true;
-    strength: 1.25;
     width: root.panel-width;
     height: root.panel-height;
     border-radius: 18px;
@@ -228,7 +226,7 @@ export component DockPreview inherits Glass {
                             width: 24px;
                             height: 20px;
                             border-radius: 6px;
-                            background: Theme.dark ? #0B1222D8 : #FFFFFFE6;
+                            background: Theme.dark ? Theme.glass-dark.with-alpha(0.85) : #FFFFFFE6;
                             border-width: 1px;
                             border-color: Theme.border-strong;
                             Image {
@@ -443,7 +441,7 @@ export component DockPreview inherits Glass {
                                 width: 24px;
                                 height: 20px;
                                 border-radius: 6px;
-                                background: Theme.dark ? #0B1222D8 : #FFFFFFE6;
+                                background: Theme.dark ? Theme.glass-dark.with-alpha(0.85) : #FFFFFFE6;
                                 border-width: 1px;
                                 border-color: Theme.border-strong;
                                 Image {

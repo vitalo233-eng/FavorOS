@@ -1,6 +1,7 @@
 // Top panel: workspaces + active app, date/time, status indicators.
 import { Theme, Icons } from "@favor";
-import { ShellState, PanelButton, TrayIcon, ShellBox, BatteryShape, EvenDigits } from "common.slint";
+import { ShellState, PanelButton, TrayIcon, ShellBox, BatteryShape, EvenDigits, AppTile, Going } from "common.slint";
+import { PrivacyChip } from "privacy.slint";
 import { PlayerPart } from "status.slint";
 
 component WorkspaceDots inherits HorizontalLayout {
@@ -55,6 +56,58 @@ component PanelSign inherits Rectangle {
     }
 }
 
+// Beside the clock: a program and how far its work is; its note is one touch away.
+component GoingChip inherits Rectangle {
+    in property <Going> going;
+    callback clicked();
+    property <float> come: 0;
+    property <float> done: clamp(root.going.progress / 100, 0.0, 1.0);
+    init => { root.come = 1; }
+    animate come { duration: Theme.animations ? 420ms : 0ms; easing: cubic-bezier(0.34, 1.4, 0.64, 1.0); }
+    animate done { duration: Theme.animations ? 500ms : 0ms; easing: ease-out; }
+    width: 71px;
+    height: 24px;
+    Rectangle {
+        width: parent.width * (0.6 + 0.4 * root.come);
+        height: parent.height * (0.6 + 0.4 * root.come);
+        opacity: clamp(root.come, 0.0, 1.0);
+        border-radius: self.height / 2;
+        clip: true;
+        background: ta.pressed ? Theme.accent.with-alpha(0.38) : ta.has-hover ? Theme.accent.with-alpha(0.30) : Theme.accent.with-alpha(0.20);
+        animate background { duration: Theme.fast; }
+        Rectangle {
+            x: 0;
+            width: parent.width * root.done;
+            background: @linear-gradient(90deg, Theme.accent.with-alpha(0.30) 0%, Theme.accent.with-alpha(0.72) 100%);
+        }
+        AppTile {
+            x: 5px;
+            y: (parent.height - self.height) / 2;
+            width: Theme.icon-s;
+            height: Theme.icon-s;
+            glyph: root.going.glyph;
+            icon: root.going.icon;
+            color-a: root.going.color-a;
+            color-b: root.going.color-b;
+        }
+        Text {
+            x: 8px + Theme.icon-s;
+            width: parent.width - self.x - 5px;
+            height: parent.height;
+            text: root.going.progress + "%";
+            color: Theme.text;
+            font-size: Theme.font-s;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 component SensorIcon inherits Rectangle {
     in property <bool> shown;
     in property <image> icon;
@@ -87,6 +140,8 @@ export component Panel inherits Rectangle {
     callback open-game-bar();
     callback open-spotlight();
     callback open-privacy();
+    callback open-privacy-list();
+    callback open-going(int);
     callback open-focus();
     callback toggle-captions();
     // The layout label: a click switches to the next keyboard layout (as on Windows).
@@ -113,6 +168,8 @@ export component Panel inherits Rectangle {
         { x: right-box.x + pwr-btn.x, y: 4px, w: pwr-btn.width, h: 26px },
     ];
     height: 34px;
+    property <length> privacy-room: root.items-only || !(privacy.chip || privacy.dot) ? 0px : privacy.chip && privacy.panel-open ? privacy.chip-width + 4px : 10px;
+    animate privacy-room { duration: Theme.animations ? 380ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
     // A phone: the time on the left, signs on the right, nothing in the middle, where the camera
     // is; the rest is one swipe away. The corners of such screens are round.
     property <bool> narrow: root.width < 600px;
@@ -185,7 +242,7 @@ export component Panel inherits Rectangle {
             // With large text the time alone leaves the indicators their room.
             if !root.narrow && root.width > 620px * Theme.text-scale * Theme.elements: Text { text: ShellState.date-short; color: Theme.text; font-size: Theme.font-m; font-weight: 600; vertical-alignment: center; }
             EvenDigits { y: (parent.height - self.height) / 2; glyphs: ShellState.clock-glyphs; }
-            if ShellState.unread > 0 && !ShellState.dnd: Rectangle {
+            if ShellState.unread > 0 && !ShellState.dnd && !Theme.touch: Rectangle {
                 y: (parent.height - self.height) / 2;
                 width: 7px;
                 height: 7px;
@@ -196,11 +253,49 @@ export component Panel inherits Rectangle {
         }
     }
 
+    property <length> going-room: ShellState.going.length * 75px;
+    animate going-room { duration: Theme.normal; easing: ease-out; }
+    HorizontalLayout {
+        x: cal-btn.x + cal-btn.width + 2px;
+        height: parent.height;
+        spacing: 4px;
+        opacity: root.items-reveal;
+        for g in ShellState.going: GoingChip {
+            y: (parent.height - self.height) / 2;
+            going: g;
+            clicked => { root.open-going(g.id); }
+        }
+    }
+
+    // `NotificationIconContainer`: beside the clock, which keeps its place.
+    if Theme.touch && ShellState.note-tiles.length > 0: HorizontalLayout {
+        x: cal-btn.x + cal-btn.width + 2px + root.going-room;
+        height: parent.height;
+        spacing: 5px;
+        opacity: root.items-reveal;
+        for n in ShellState.note-tiles: AppTile {
+            y: (parent.height - self.height) / 2;
+            width: Theme.icon-s;
+            height: Theme.icon-s;
+            glyph: n.glyph;
+            icon: n.icon;
+            color-a: n.color-a;
+            color-b: n.color-b;
+        }
+        if ShellState.note-more: Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 4px;
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.text;
+        }
+    }
+
     // Right: recording badge (when active), layout label, status indicators (control centre), and power button.
     Rectangle {
     opacity: root.items-reveal;
     right-box := HorizontalLayout {
-        x: parent.width - self.preferred-width - (root.narrow ? 12px : 8px);
+        x: parent.width - self.preferred-width - (root.narrow ? 12px : 8px) - root.privacy-room;
         y: 4px;
         width: self.preferred-width;
         height: parent.height - 8px;
@@ -275,9 +370,9 @@ export component Panel inherits Rectangle {
         HorizontalLayout {
             spacing: 0px;
             PanelSign {
-                shown: ShellState.privacy-cam-active || ShellState.privacy-mic-active || ShellState.privacy-screen-active;
+                shown: !Theme.touch && (ShellState.privacy-cam-active || ShellState.privacy-mic-active || ShellState.privacy-screen-active);
                 inner-width: priv-row.preferred-width;
-                clicked => { root.open-privacy(); }
+                clicked => { root.open-privacy-list(); }
                 priv-row := HorizontalLayout {
                     width: self.preferred-width;
                     padding-left: 4px;
@@ -317,7 +412,7 @@ export component Panel inherits Rectangle {
         }
         // What plays now. It opens and closes smoothly; the names have the room the other signs leave.
         playing := Rectangle {
-            property <bool> shown: ShellState.at-player >= 0 && ShellState.player != "" && root.width > 900px * Theme.text-scale;
+            property <bool> shown: ShellState.at-player >= 0 && ShellState.player != "" && root.width > Theme.sized(900px, 1100px) * Theme.text-scale;
             property <float> open: self.shown ? 1 : 0;
             animate open { duration: Theme.normal; easing: ease-in-out; }
             width: self.open * song.width;
@@ -390,6 +485,9 @@ export component Panel inherits Rectangle {
             }
         }
         ctrl-btn := PanelButton {
+            // A new use of the camera is told in its place (`SystemEventChipAnimationController`).
+            opacity: privacy.chip && !privacy.panel-open ? 0 : 1;
+            animate opacity { duration: Theme.animations ? 120ms : 0ms; }
             width: ctrl-row.preferred-width;
             active: root.control-open;
             clicked => { root.toggle-control(); }
@@ -397,6 +495,7 @@ export component Panel inherits Rectangle {
                 padding-left: 11px;
                 padding-right: 11px;
                 spacing: 10px;
+                if ShellState.ring != 0: Image { source: ShellState.ring == 2 ? Icons.vibrate : Icons.bell-off; width: Theme.icon-m; height: Theme.icon-m; y: (parent.height - self.height) / 2; colorize: Theme.text; }
                 if ShellState.airplane: Image { source: Icons.airplane; width: Theme.icon-m; height: Theme.icon-m; y: (parent.height - self.height) / 2; colorize: Theme.text; }
                 if !ShellState.airplane && ShellState.mobile-state >= 3: HorizontalLayout {
                     spacing: 3px;
@@ -461,10 +560,18 @@ export component Panel inherits Rectangle {
         pwr-btn := PanelButton {
             width: root.narrow ? 0px : 26px;
             visible: !root.narrow;
+            opacity: ctrl-btn.opacity;
             active: root.power-open;
             clicked => { root.power-menu(); }
             Image { source: Icons.power; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.text; }
         }
     }
+    }
+    privacy := PrivacyChip {
+        x: parent.width - self.width - 10px;
+        y: (parent.height - self.height) / 2;
+        visible: !root.items-only && self.opacity > 0;
+        panel-open: root.control-open || root.calendar-open;
+        clicked => { root.open-privacy-list(); }
     }
 }

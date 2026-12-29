@@ -460,6 +460,19 @@ fn idle_without_clients_does_zero_captures_and_live_reload_stops_host() {
     assert!(TcpStream::connect(bridge).is_err(), "the server is closed");
 }
 
+/// Remote help would break off in sleep: the device stays awake until it ends.
+#[test]
+fn a_device_that_is_helped_does_not_fall_asleep() {
+    let mut h = Harness::new("tcp-help-awake", 1280, 720, 1.0, None);
+    let p = &mut h.state.wm.settings.power;
+    (p.suspend_ac_min, p.suspend_battery_min) = (10, 10);
+    let minutes = |h: &Harness| (h.state.idle_sleep_minutes(), h.state.idle.suspend_minutes());
+    h.state.start_remote_help("12345678", false, "Dev").expect("start");
+    assert_eq!(minutes(&h), (0, 0));
+    h.state.stop_remote_help();
+    assert_eq!(minutes(&h), (10, 10), "counted anew from here");
+}
+
 /// Remote help: the badge is shown while it goes on, Ctrl+Alt+Esc ends it and cuts the viewer off.
 #[test]
 fn remote_help_shows_a_badge_and_ends_by_shortcut() {
@@ -487,4 +500,54 @@ fn remote_help_shows_a_badge_and_ends_by_shortcut() {
     assert!(h.wait_until(Duration::from_secs(2), |h| h.state.remote.has_clients()));
     drop(cli);
     assert!(h.wait_until(Duration::from_secs(3), |h| !h.state.is_remote_help_active()));
+}
+
+/// The person and the administrator have an arrow each, and neither pulls the other's.
+#[test]
+fn remote_help_has_two_mice() {
+    use favor_remote::RemoteInputEvent as Ev;
+    let mut h = Harness::new("tcp-help-mice", 1280, 720, 1.0, None);
+    let addr = h.state.start_remote_help("12345678", false, "Dev").expect("start");
+    let mut cli = TcpStream::connect(addr).expect("connect");
+    rfb_handshake(&mut cli, Some("12345678"));
+    assert!(h.wait_until(Duration::from_secs(2), |h| h.state.remote.has_clients()));
+    let at = |h: &Harness| { let p = h.state.pointer.current_location(); (p.x.round() as i32, p.y.round() as i32) };
+    let pressed = |h: &Harness| h.state.pointer.current_pressed().len();
+    let click = |h: &mut Harness, pressed| h.state.inject_remote(Ev::PointerButton { button: 0x110, pressed });
+
+    // The person moves: the administrator's mouse does not pull the pointer away.
+    h.state.inject_pointer_at((300.0, 300.0).into());
+    rfb_send_pointer(&mut cli, 0, 700, 500);
+    h.pump(100);
+    assert_eq!(at(&h), (300, 300));
+    // A click of the administrator lands where their arrow is.
+    rfb_send_pointer(&mut cli, 1, 700, 500);
+    assert!(h.wait_until(Duration::from_secs(2), |h| pressed(h) == 1));
+    assert_eq!(at(&h), (700, 500));
+    // They hold the button: a movement of the person does not break that, however long it takes.
+    h.pump(600);
+    h.state.inject_pointer_at((310.0, 320.0).into());
+    assert_eq!((at(&h), pressed(&h)), ((700, 500), 1));
+    // The person's press does: it lands at the person's arrow, and what was held is let go.
+    click(&mut h, true);
+    assert_eq!((at(&h), pressed(&h)), ((310, 320), 1));
+    // The administrator's release comes late and releases nothing of the person's; nor does a press
+    // of theirs go through while the person holds the button.
+    rfb_send_pointer(&mut cli, 0, 710, 510);
+    h.pump(100);
+    assert_eq!((at(&h), pressed(&h)), ((310, 320), 1));
+    rfb_send_pointer(&mut cli, 1, 710, 510);
+    rfb_send_pointer(&mut cli, 0, 710, 510);
+    h.pump(100);
+    assert_eq!((at(&h), pressed(&h)), ((310, 320), 1));
+    click(&mut h, false);
+    assert_eq!(pressed(&h), 0);
+    // At rest the pointer goes to whoever moves.
+    h.pump(600);
+    rfb_send_pointer(&mut cli, 1, 800, 400);
+    assert!(h.wait_until(Duration::from_secs(2), |h| pressed(h) == 1));
+    assert_eq!(at(&h), (800, 400));
+    // The end: nothing stays pressed, the pointer is where the person left it.
+    h.state.stop_remote_help();
+    assert_eq!((at(&h), pressed(&h)), ((310, 320), 0));
 }

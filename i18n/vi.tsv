@@ -95,6 +95,9 @@
 7 days	7 ngày
 <not installed>	<chưa cài đặt>
 === PE analysis: {} ===	=== Phân tích PE: {} ===
+Programs appear here once they have played something	Chương trình xuất hiện ở đây sau khi đã phát nội dung nào đó
+Programs in the player	Chương trình trong trình phát
+Turn off those whose music and video the player should not show	Tắt những chương trình mà trình phát không nên hiển thị nhạc và video
 [Preview] Checking {} selected disks and clearing old metadata...	[Xem trước] Đang kiểm tra {} ổ đĩa đã chọn và xóa siêu dữ liệu cũ...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Xem trước] Đang triển khai FavorOS 0.5 và hồ sơ C:\\Users\\{} (mật khẩu: {}, tự động đăng nhập: {})
 [Preview] mdadm {}	[Xem trước] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	Đã rút sạc
 Charging	Đang sạc
 charging	đang sạc
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	Việc sạc dừng sớm, ở mức nhà sản xuất quyết định. Pin bền hơn nhiều năm.
+Chat	Trò chuyện
 Check	Kiểm tra
 Check again	Kiểm tra lại
 Check and connect missing system libraries to run natively on the host.	Kiểm tra và kết nối các thư viện hệ thống còn thiếu để chạy gốc trên máy chủ.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	Lỗi wpa_supplicant: {}
 Wrap	Ngắt dòng
 Write	Ghi
 write	ghi
+Write a message…	Viết tin nhắn…
 Write a message… Ctrl+Enter sends it	Viết tin nhắn… Ctrl+Enter để gửi
 Write a reply	Viết trả lời
 Write a tag	Ghi thẻ
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	Giữ lại tất cả
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	Việc chuyển “{}” đã bị gián đoạn và thư mục đã thay đổi từ đó. Không có gì bị xóa; các bản sao ở đây: {}. Để hoàn tất: Cài đặt → Dung lượng
 From another computer or an earlier system	Từ máy tính khác hoặc hệ thống trước đây
+Choose another app to use split screen	Chọn một ứng dụng khác để dùng chế độ chia đôi màn hình
+App info	Thông tin ứng dụng
+Ring	Đổ chuông
+Vibrate	Rung
+Uninstall	Gỡ cài đặt
+Item removed	Đã xóa mục
+Touch & hold shortcut	Chạm và giữ lối tắt
+Left shortcut	Lối tắt bên trái
+Right shortcut	Lối tắt bên phải
+Show media on lock screen	Hiện nội dung nghe nhìn trên màn hình khoá
+To quickly resume playback, media player stays open on lock screen	Để nhanh chóng tiếp tục phát, trình phát nội dung nghe nhìn sẽ luôn mở trên màn hình khoá
+Silent	Tắt tiếng
+Calls and notifications will ring ({})	Cuộc gọi và thông báo sẽ đổ chuông ({})
+Calls and notifications will be muted	Cuộc gọi và thông báo sẽ tắt tiếng
+Calls and notifications will vibrate	Cuộc gọi và thông báo sẽ rung
+Video camera	Máy quay video
+Edit tiles	Chỉnh sửa các ô
+Select tiles to rearrange and resize	Chọn ô để sắp xếp lại và thay đổi kích thước
+Tap to position tile	Nhấn để đặt thẻ thông tin
+Reset all tiles?	Đặt lại mọi ô?
+All Quick Settings tiles will reset to the device’s original settings	Mọi ô Cài đặt nhanh sẽ được đặt lại về chế độ cài đặt ban đầu của thiết bị
+Connectivity	Khả năng kết nối
+App permissions	Quyền
+No permissions granted	Chưa được cấp quyền nào
+Show correction suggestions	Hiển thị gợi ý sửa
+Display suggested words while typing	Hiển thị từ được đề xuất khi nhập
+Auto-correction	Tự động sửa
+Spacebar and punctuation automatically correct mistyped words	Phím cách và dấu câu tự động sửa từ nhập sai
+Enable gesture typing	Bật nhập bằng cử chỉ
+Input a word by sliding through the letters	Nhập từ bằng cách trượt qua các chữ cái
+Digital clock	Đồng hồ số
+Analog clock	Đồng hồ kim
+Touch & hold to move a widget.	Chạm và giữ để di chuyển một tiện ích.
+Nothing is playing	Không có nội dung nào đang phát
+App is pinned	Đã ghim ứng dụng
+This keeps it in view until you unpin. Swipe up & hold to unpin.	Ứng dụng này sẽ ở cố định trên màn hình cho đến khi bạn bỏ ghim. Hãy vuốt lên và giữ để bỏ ghim.
+Personal data may be accessible (such as contacts and email content).	Ứng dụng này có thể truy cập dữ liệu cá nhân (chẳng hạn như danh bạ và nội dung email).
+Pinned app may open other apps.	Ứng dụng đã ghim có thể mở các ứng dụng khác.
+To unpin this app, swipe up & hold	Để bỏ ghim ứng dụng này, hãy vuốt lên và giữ
+Got it	Ok
+No thanks	Không, cảm ơn
+App pinned	Đã ghim ứng dụng
+App unpinned	Đã bỏ ghim ứng dụng
+Pin	Ghim
+App pinning	Ghim ứng dụng
+Lock device when unpinning	Khóa thiết bị khi bỏ ghim
+Capture more	Chụp thêm
+Clipboard Editor	Trình chỉnh sửa bảng nhớ tạm
+Recent app use	Hoạt động sử dụng gần đây của ứng dụng
+See recent access	Xem hoạt động truy cập gần đây
+Close this app	Đóng ứng dụng này
+{} closed	{} đã đóng
+In use by {}	Ứng dụng {} đang dùng
+Recently used by {}	{} đã dùng gần đây
+Pen with a Bluetooth button	Bút có nút Bluetooth
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	Hãy ghép nối bút trước. Nhấn một lần là nút dưới, hai lần là nút trên. Khi ở xa màn hình, bút điều khiển trang chiếu, camera và nhạc
+One-handed mode	Chế độ một tay
+Swipe down to	Vuốt xuống để
+Pull screen into reach	Kéo màn hình vào tầm tay
+The top of the screen will move into reach of your thumb.	Phần trên cùng của màn hình sẽ di chuyển vào trong phạm vi ngón tay cái của bạn.
+Notifications and settings will appear.	Thông báo và chế độ cài đặt sẽ xuất hiện.
+Swipe down near the bottom edge of the screen	Vuốt xuống ở gần phần cạnh dưới màn hình
+Using one-handed mode	Cách dùng chế độ một tay
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	Để thoát, hãy vuốt lên từ cuối màn hình hoặc nhấn vào vị trí bất kỳ phía trên ứng dụng
+1.5	1,5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	Windows 64-bit cũng không chạy các chương trình như vậy. Hãy tìm phiên bản mới hơn từ nhà phát triển.
+A 16-bit program for old versions of Windows	Chương trình 16-bit cho các phiên bản Windows cũ
+A program for DOS	Chương trình cho DOS
+Access	Quyền truy cập
+Allow this program to change the system?	Cho phép chương trình này thay đổi hệ thống?
+Always allow	Luôn cho phép
+and {0} more	và {0} mục nữa
+Another installer ran at the same time, so it is not certain what belongs to which.	Một trình cài đặt khác chạy cùng lúc, nên không chắc phần nào thuộc về trình nào.
+Asking the programs…	Đang hỏi các chương trình…
+Built for a {0} processor	Được tạo cho bộ xử lý {0}
+Download it again from the developer's site.	Hãy tải lại từ trang của nhà phát triển.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	Hãy tải phiên bản cho máy tính thông thường: tên thường có x64, x86-64 hoặc x86.
+Entries: {0}	Số mục: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	Chương trình yêu cầu quyền quản trị viên Windows. Nó không nhận được quyền quản trị viên trong FavorOS.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	Chương trình kèm theo trình điều khiển cho nhân Windows. Linux không nạp các trình điều khiển đó, và thiếu nó chương trình có thể không hoạt động.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	Nó không tự khởi động. Trình điều khiển thiết bị được cài từ tệp .inf bên cạnh.
+Nothing for these files	Không có gì cho các tệp này
+Nothing is left of it.	Không còn gì của chương trình này.
+Nothing was changed.	Không có gì bị thay đổi.
+Online play is not available	Không thể chơi trực tuyến
+Online play is not available, and FavorOS cannot change that. Single player may work.	Không thể chơi trực tuyến và FavorOS không thể thay đổi điều đó. Chế độ một người chơi có thể hoạt động.
+Only what the installer added and nobody changed since is removed.	Chỉ xóa những gì trình cài đặt đã thêm và chưa ai thay đổi kể từ đó.
+Program folders on C:\\, the shared registry and Windows services	Thư mục chương trình trên C:\\, registry dùng chung và các dịch vụ Windows
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	Các chương trình như vậy chạy trong trình giả lập DOS, ví dụ DOSBox từ Favor Store.
+Reason	Lý do
+Registry	Registry
+Registry copy	Bản sao registry
+Shortcuts	Lối tắt
+Some files or entries are still in place. The files already removed are in the Trash.	Một số tệp hoặc mục vẫn còn. Các tệp đã xóa nằm trong thùng rác.
+Start anyway	Vẫn khởi động
+Start the program it belongs to.	Hãy khởi động chương trình mà nó thuộc về.
+Start without this window	Khởi động không cần cửa sổ này
+Stays	Giữ lại
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	Nhà phát triển trò chơi chưa bật hỗ trợ Linux trong Easy Anti-Cheat
+The file is damaged or is not a Windows program	Tệp bị hỏng hoặc không phải chương trình Windows
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	Các tệp được chuyển vào thùng rác và các mục registry được lưu vào tệp, nên có thể khôi phục cả hai.
+The installation cannot be undone	Không thể hoàn tác việc cài đặt
+The installation is not fully undone	Việc cài đặt chưa được hoàn tác hoàn toàn
+The installation is undone	Đã hoàn tác việc cài đặt
+The program closed with an error	Chương trình đã đóng do lỗi
+The program is running. Close it and try again.	Chương trình đang chạy. Hãy đóng nó rồi thử lại.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	Không có bản cho Linux, nên rất có thể trò chơi không khởi động hoặc không vào mạng được. FavorOS không thể thay đổi điều đó.
+This is a library, not a program	Đây là thư viện, không phải chương trình
+This is a Windows driver, not a program	Đây là trình điều khiển Windows, không phải chương trình
+This program cannot run	Không thể chạy chương trình này
+Undo installation	Hoàn tác cài đặt
+Undo the installation of this program?	Hoàn tác việc cài đặt chương trình này?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	Windows Installer xóa các tệp của chương trình, không thể khôi phục chúng từ thùng rác.
+{0} uses its folder too.	{0} cũng dùng thư mục của nó.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} muốn thay đổi hệ thống và cần được cho phép. Hãy mở nó trên màn hình nền.
+{0} works only in the kernel of Windows	{0} chỉ hoạt động trong nhân Windows
+The {0} module for Linux is not on this computer	Máy tính này không có mô-đun {0} cho Linux
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	Mô-đun này miễn phí: trong thư viện Steam, hãy hiện các công cụ và cài đặt “{0}”. Chơi trực tuyến chỉ hoạt động nếu nhà phát triển trò chơi đã cho phép Linux.
+Dismiss	Đóng
+Turn off	Tắt
+May ring or vibrate based on device settings	Có thể đổ chuông hoặc rung tuỳ theo chế độ cài đặt trên thiết bị
+No sound or vibration	Không phát âm thanh hoặc rung
+These notifications can't be modified.	Không thể sửa đổi các thông báo này.
+All {} notifications	Tất cả thông báo của {}
+Snoozed for {}	Báo lại sau {}
+Allow notification snoozing	Cho phép tạm hoãn thông báo
+Snooze	Báo lại
+15 minutes	15 phút
+30 minutes	30 phút
+Quickly open camera	Mở nhanh camera
+To quickly open camera, press the power button twice. Works from any screen.	Để mở nhanh camera, hãy nhấn vào nút nguồn 2 lần. Thao tác này hoạt động trên mọi màn hình.
+Clear all silent notifications	Xóa tất cả thông báo im lặng
+Double tap to turn off screen	Nhấn đúp để tắt màn hình
+Double tap an empty space on the home or lock screen to turn off the screen.	Nhấn đúp vào một khoảng trống trên màn hình chính hoặc màn hình khoá để tắt màn hình.
+Prevent ringing	Ngăn đổ chuông
+Press Power & Volume Up together to	Nhấn đồng thời nút Nguồn và nút Tăng âm lượng để
+Extra dim	Siêu tối
+Dim screen beyond the minimum brightness	Giảm độ sáng màn hình xuống dưới mức tối thiểu
+Colour inversion	Đảo màu
+Color inversion turns light screens dark. It also turns dark screens light.	Tính năng đảo màu chuyển màn hình sáng thành tối. Hoặc bạn cũng có thể chuyển từ tối thành sáng.
+Colour correction	Chỉnh màu
+Red-green, green weak	Đỏ – xanh lục, khó phân biệt xanh lục
+Red-green, red weak	Đỏ – xanh lục, khó phân biệt đỏ
+Blue-yellow	Xanh lam – vàng
+Grayscale	Thang màu xám
+Intensity	Cường độ
+Notification history	Nhật ký thông báo
+Show recent and snoozed notifications	Hiện các thông báo gần đây và thông báo đã tạm ẩn
+Use notification history	Sử dụng nhật ký thông báo
+Notification history turned off	Đã tắt nhật ký thông báo
+Turn on notification history to see recent notifications and snoozed notifications	Bật nhật ký thông báo để xem các thông báo gần đây và thông báo đã tạm ẩn
+No recent notifications	Không có thông báo gần đây
+Your recent and snoozed notifications will appear here	Thông báo gần đây và thông báo đã bị tạm ẩn sẽ xuất hiện tại đây
+Snoozed	Đã tạm ẩn
+Recently dismissed	Đã đóng gần đây
+Last 24 hours	24 giờ trước
+Lockdown	Khóa
+PIN is required after lockdown	Cần nhập mã PIN sau khi hết thời gian khoá
+Password is required after lockdown	Cần nhập mật khẩu sau khi hết thời gian khoá
+Pattern is required after lockdown	Cần vẽ hình mở khoá sau khi hết thời gian khoá
+Entire screen	Toàn màn hình
+Single app	Một ứng dụng
+App to record	Ứng dụng để ghi
+Single app (Open an app to choose)	Một ứng dụng (Mở ứng dụng để chọn)
+Record device audio	Ghi âm thanh trên thiết bị
+Record microphone	Ghi âm qua micrô
+Can't change audio settings while recording	Không thể thay đổi chế độ cài đặt âm thanh trong khi ghi âm
+Show touches	Hiện thao tác chạm
+Choose an app to record	Chọn một ứng dụng để ghi
+Screen recording settings	Chế độ cài đặt tính năng ghi màn hình
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Khi bạn ghi toàn màn hình, mọi nội dung trên màn hình của bạn đều được ghi. Vì vậy, hãy thận trọng để không làm lộ thông tin như mật khẩu, thông tin thanh toán, tin nhắn, ảnh, âm thanh và video.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Khi bạn ghi một ứng dụng, mọi nội dung xuất hiện hoặc phát trong ứng dụng đó sẽ đều được ghi. Vì vậy, hãy thận trọng để không làm lộ thông tin như mật khẩu, thông tin thanh toán, tin nhắn, ảnh, âm thanh và video.
+Turn on Battery Saver?	Bật Trình tiết kiệm pin?
+Pause	Tạm dừng
+Video saved	Đã lưu video
+Video deleted	Đã xoá video
+Delete this recording?	Xoá bản ghi âm này?
+Playing {} on	Đang phát {} trên
+Media will play on	Nội dung nghe nhìn sẽ phát trên
+Other device	Thiết bị khác
+Media volume	Âm lượng nội dung nghe nhìn
+Flashlight strength	Độ sáng của đèn pin
+Open app as a bubble	Mở ứng dụng dưới dạng bong bóng
+Move to fullscreen	Chuyển sang toàn màn hình
+Always show the dock	Luôn hiện thanh dock
+Show selfie camera	Hiện camera trước
+Pinch, drag, and tap selfie to adjust	Chụm, kéo và nhấn vào ảnh chân dung tự chụp để điều chỉnh

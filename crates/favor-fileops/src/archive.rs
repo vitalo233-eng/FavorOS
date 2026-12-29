@@ -438,6 +438,23 @@ pub fn extract_archive_into(
     Err(last_err)
 }
 
+/// Makes the archive under a hidden name beside `dst` and gives it its own name once it is whole:
+/// until then nobody can take half of it into a letter or a chat.
+fn when_whole(dst: &Path, make: impl FnOnce(&Path) -> Result<PathBuf, String>) -> Result<PathBuf, String> {
+    static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    // The ending stays: zip and 7z add their own to a name without it.
+    let name = dst.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let ext = [".tar.xz", ".7z"].into_iter().find(|e| name.ends_with(e)).unwrap_or(".zip");
+    let part = dst.with_file_name(format!(".favor-pack-{}-{n}{ext}", std::process::id()));
+    let _ = fs::remove_file(&part);
+    let made = make(&part).and_then(|_| fs::rename(&part, dst).map_err(|e| e.to_string()));
+    if made.is_err() {
+        let _ = fs::remove_file(&part);
+    }
+    made.map(|()| dst.to_path_buf())
+}
+
 /// Compresses `sources` into `zip_dst`. Tries system `zip` / `7z`, and falls back to a built-in
 /// pure-Rust stored-ZIP writer so compression never fails due to missing external tools.
 pub fn compress_to_zip(
@@ -449,6 +466,13 @@ pub fn compress_to_zip(
     if sources.is_empty() {
         return Err("Nothing to compress".into());
     }
+    if let Some(c) = ctrl {
+        c.set_detail(zip_dst.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+    }
+    when_whole(zip_dst, |part| write_zip(sources, part, runner, ctrl))
+}
+
+fn write_zip(sources: &[PathBuf], zip_dst: &Path, runner: &dyn CommandRunner, ctrl: Option<&JobControl>) -> Result<PathBuf, String> {
     let parent = sources[0]
         .parent()
         .or_else(|| zip_dst.parent())
@@ -459,14 +483,6 @@ pub fn compress_to_zip(
         // "./" first: a file named "-T…" or "-TT=cmd" is a name, not an option of zip or 7z.
         .map(|n| format!("./{n}"))
         .collect();
-    if let Some(c) = ctrl {
-        c.set_detail(
-            zip_dst
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-        );
-    }
 
     let mut zip_args = vec!["-r".to_string(), zip_dst.to_string_lossy().into_owned()];
     zip_args.extend(rel_names.iter().cloned());
@@ -555,14 +571,25 @@ pub fn compress_as(
     if sources.is_empty() {
         return Err("Nothing to compress".into());
     }
+    if let Some(c) = ctrl {
+        c.set_detail(dst.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+    }
+    when_whole(dst, |part| write_as(sources, part, format, password, runner, ctrl))
+}
+
+fn write_as(
+    sources: &[PathBuf],
+    dst: &Path,
+    format: PackFormat,
+    password: Option<&str>,
+    runner: &dyn CommandRunner,
+    ctrl: Option<&JobControl>,
+) -> Result<PathBuf, String> {
     let parent = sources[0].parent().or_else(|| dst.parent()).unwrap_or_else(|| Path::new("."));
     let names: Vec<String> = sources
         .iter()
         .filter_map(|p| p.file_name().map(|n| format!("./{}", n.to_string_lossy())))
         .collect();
-    if let Some(c) = ctrl {
-        c.set_detail(dst.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
-    }
     let out = dst.to_string_lossy().into_owned();
     let (program, args) = match format {
         PackFormat::TarXz => {
@@ -797,6 +824,38 @@ mod tests {
             }
         }
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn an_archive_has_its_name_only_when_it_is_whole() {
+        struct Watch<'a>(&'a Path, Result<(), io::ErrorKind>, RefCell<bool>);
+        impl CommandRunner for Watch<'_> {
+            fn run(&self, _p: &str, args: &[String], _d: Option<&Path>) -> io::Result<CmdResult> {
+                let out = args.iter().map(Path::new).find(|p| p.is_absolute()).unwrap();
+                assert!(out.file_name().unwrap().to_string_lossy().starts_with(".favor-pack-"));
+                fs::write(out, b"half")?;
+                assert!(!self.0.exists());
+                *self.2.borrow_mut() = true;
+                self.1.map_err(io::Error::from)?;
+                Ok(CmdResult { ok: true, stderr: String::new() })
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("favor-pack-whole-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("a.txt"), b"a").unwrap();
+        for f in [PackFormat::Zip, PackFormat::SevenZ, PackFormat::TarXz] {
+            let dst = dir.join(format!("out{}", f.ext()));
+            for (end, left) in [(Err(io::ErrorKind::Interrupted), 1), (Ok(()), 2)] {
+                let w = Watch(&dst, end, RefCell::new(false));
+                assert_eq!(compress_as(&[dir.join("a.txt")], &dst, f, None, &w, None).is_ok(), end.is_ok());
+                assert!(*w.2.borrow());
+                assert_eq!(dst.exists(), end.is_ok());
+                assert_eq!(fs::read_dir(&dir).unwrap().count(), left, "nothing half made stays");
+            }
+            fs::remove_file(&dst).unwrap();
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

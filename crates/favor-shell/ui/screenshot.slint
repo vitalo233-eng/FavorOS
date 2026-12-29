@@ -295,7 +295,7 @@ export component ScreenshotOverlay inherits Rectangle {
             width: dim-txt.preferred-width + 20px;
             height: 26px;
             border-radius: 13px;
-            background: Theme.dark ? #0B1222DD : #F8FAFFEE;
+            background: Theme.dark ? Theme.glass-dark.with-alpha(0.87) : Theme.glass-light.with-alpha(0.93);
             border-width: 1px;
             border-color: Theme.border;
             drop-shadow-blur: 10px;
@@ -450,7 +450,7 @@ export component ScreenshotOverlay inherits Rectangle {
                 border-radius: 13px;
                 background: parent.is-selected
                     ? (root.capture-kind == 1 ? #EF4444 : Theme.accent)
-                    : Theme.dark ? #0B1222CC : #F8FAFFEE;
+                    : Theme.dark ? Theme.glass-dark.with-alpha(0.80) : Theme.glass-light.with-alpha(0.93);
                 border-width: 1px;
                 border-color: parent.is-selected ? transparent : Theme.border;
                 title-row := HorizontalLayout {

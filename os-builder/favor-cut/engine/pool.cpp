@@ -90,6 +90,13 @@ double Pool::wait(const std::string &kind, double megapixels)
     return best;
 }
 
+void Pool::set(const Gpu &gpu, const std::string &kind, double ms)
+{
+    std::lock_guard<std::mutex> g(m_lock);
+    for (auto &one : m_all)
+        if (one.get() == &gpu) one->speed[kind] = ms;
+}
+
 void Pool::guess(const std::string &kind, const std::string &from, double times)
 {
     std::lock_guard<std::mutex> g(m_lock);

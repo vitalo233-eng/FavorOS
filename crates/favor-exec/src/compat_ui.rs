@@ -44,6 +44,10 @@ impl Target {
 pub fn store(t: &Target, o: &AppOverrides) -> Result<(), String> {
     let exe = t.exe_name();
     app_overrides::save(&t.drive_c, &exe, o).map_err(|e| e.to_string())?;
+    // "Reset" also takes back "Always allow" and "Start without this window".
+    if *o == AppOverrides::default() {
+        let _ = favor_fileops::remember::forget(&favor_fileops::trust::Store::system(), &t.exe);
+    }
     let key = format!(r"HKCU\Software\Wine\AppDefaults\{exe}");
     let argv: Vec<String> = match o.windows_version.as_deref().filter(|v| !v.is_empty()) {
         Some(v) => ["reg", "add", &key, "/v", "Version", "/t", "REG_SZ", "/d", &app_overrides::wine_version(v, t.x86), "/f"]

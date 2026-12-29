@@ -1,0 +1,514 @@
+A program library whose sections are not aligned to memory pages in the file (512 bytes, as msedge.dll of
+WebView2) cannot be mapped from the file, and every process kept its own copy. The server now keeps one
+relocated copy for all of them, sealed, as long as somebody has it mapped; processes map it copy on write.
+
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index 5684a47acf8..e11b93f26e4 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -36,6 +36,9 @@
+ #include <sys/socket.h>
+ #include <sys/stat.h>
+ #include <sys/mman.h>
++#ifdef HAVE_LINUX_MEMFD_H
++# include <linux/memfd.h>
++#endif
+ #include <sys/ioctl.h>
+ #ifdef HAVE_SYS_SYSINFO_H
+ # include <sys/sysinfo.h>
+@@ -2884,6 +2887,164 @@ static IMAGE_BASE_RELOCATION *process_relocation_block( char *page, IMAGE_BASE_R
+ }
+ 
+ 
++/***********************************************************************
++ *           relocate_image
++ *
++ * Apply the relocations of an image that is in memory at 'ptr'.
++ */
++static void relocate_image( char *ptr, SIZE_T total_size, IMAGE_NT_HEADERS *nt, INT_PTR delta )
++{
++    IMAGE_DATA_DIRECTORY *dir = get_data_dir( nt, total_size, IMAGE_DIRECTORY_ENTRY_BASERELOC );
++    IMAGE_BASE_RELOCATION *rel, *end;
++
++    if (!dir) return;
++    rel = (IMAGE_BASE_RELOCATION *)(ptr + dir->VirtualAddress);
++    end = (IMAGE_BASE_RELOCATION *)((char *)rel + dir->Size);
++    while (rel && rel < end - 1 && rel->SizeOfBlock && rel->VirtualAddress < total_size)
++        rel = process_relocation_block( ptr + rel->VirtualAddress, rel, delta );
++}
++
++
++#if defined(HAVE_MEMFD_CREATE) && defined(MFD_EXEC) && defined(F_ADD_SEALS)
++
++/***********************************************************************
++ *           create_image_copy
++ *
++ * Copy the sections of an image to their page-aligned positions in a new file,
++ * and relocate them. Returns -1 if the image doesn't need it, or isn't suitable.
++ */
++static int create_image_copy( int fd, const struct pe_image_info *image_info )
++{
++    static const SIZE_T sector_align = 0x1ff, min_size = 0x100000;
++    SIZE_T align_mask = max( image_info->alignment - 1, page_mask );
++    SIZE_T total_size = image_info->map_size, unaligned = 0, map_size, file_start, file_size, pos;
++    /* a relocation on the last bytes may be larger than what is left */
++    SIZE_T copy_size = ROUND_SIZE( 0, total_size, host_page_mask ) + host_page_mask + 1;
++    const IMAGE_DOS_HEADER *dos;
++    const IMAGE_SECTION_HEADER *sec;
++    IMAGE_NT_HEADERS *nt;
++    char *header, *ptr = MAP_FAILED;
++    struct stat st;
++    INT_PTR delta;
++    int i, copy = -1;
++
++    if (image_info->header_size < sizeof(*dos) || image_info->header_size > 0x10000) return -1;
++    if (fstat( fd, &st ) == -1 || !(header = malloc( image_info->header_size ))) return -1;
++    if (pread( fd, header, image_info->header_size, 0 ) != image_info->header_size) goto failed;
++
++    dos = (const IMAGE_DOS_HEADER *)header;
++    if (dos->e_lfanew < 0 || dos->e_lfanew + sizeof(*nt) > image_info->header_size) goto failed;
++    nt = (IMAGE_NT_HEADERS *)(header + dos->e_lfanew);
++    sec = IMAGE_FIRST_SECTION( nt );
++    if ((const char *)(sec + nt->FileHeader.NumberOfSections) > header + image_info->header_size) goto failed;
++
++    /* the same positions and checks as in map_image_into_view(), which reports the errors */
++
++    for (i = 0; i < nt->FileHeader.NumberOfSections; i++)
++    {
++        map_size = ROUND_SIZE( 0, sec[i].Misc.VirtualSize ? sec[i].Misc.VirtualSize : sec[i].SizeOfRawData,
++                               align_mask );
++        file_start = sec[i].PointerToRawData & ~sector_align;
++        file_size = min( map_size, ROUND_SIZE( sec[i].PointerToRawData, sec[i].SizeOfRawData, sector_align ));
++        if (sec[i].VirtualAddress > total_size || map_size > total_size - sec[i].VirtualAddress) goto failed;
++        if ((sec[i].Characteristics & IMAGE_SCN_MEM_SHARED) &&
++            (sec[i].Characteristics & IMAGE_SCN_MEM_WRITE)) goto failed;
++        if (!sec[i].PointerToRawData || !file_size) continue;
++        if (sec[i].PointerToRawData >= st.st_size ||
++            file_start + file_size > ((st.st_size + sector_align) & ~sector_align)) goto failed;
++        if (file_start & host_page_mask) unaligned += file_size;
++    }
++    if (unaligned < min_size) goto failed;
++
++    if ((copy = memfd_create( "wine-image", MFD_EXEC | MFD_CLOEXEC | MFD_ALLOW_SEALING )) == -1) goto failed;
++    if (ftruncate( copy, copy_size ) == -1) goto failed;
++    if ((ptr = mmap( NULL, copy_size, PROT_READ | PROT_WRITE, MAP_SHARED, copy, 0 )) == MAP_FAILED) goto failed;
++
++    for (i = 0; i < nt->FileHeader.NumberOfSections; i++)
++    {
++        map_size = ROUND_SIZE( 0, sec[i].Misc.VirtualSize ? sec[i].Misc.VirtualSize : sec[i].SizeOfRawData,
++                               align_mask );
++        file_start = sec[i].PointerToRawData & ~sector_align;
++        file_size = min( map_size, ROUND_SIZE( sec[i].PointerToRawData, sec[i].SizeOfRawData, sector_align ));
++        if (!sec[i].PointerToRawData) continue;
++        for (pos = 0; pos < file_size && file_start + pos < st.st_size; )
++        {
++            ssize_t ret = pread( fd, ptr + sec[i].VirtualAddress + pos, file_size - pos, file_start + pos );
++            if (ret == -1 && errno == EINTR) continue;
++            if (ret <= 0) goto failed;
++            pos += ret;
++        }
++    }
++
++    if (image_info->map_addr && (delta = image_info->map_addr - image_info->base))
++        relocate_image( ptr, total_size, nt, delta );
++
++    munmap( ptr, copy_size );
++    ptr = MAP_FAILED;
++    if (fcntl( copy, F_ADD_SEALS, F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL ) == -1) goto failed;
++    free( header );
++    return copy;
++
++failed:
++    if (ptr != MAP_FAILED) munmap( ptr, copy_size );
++    if (copy != -1) close( copy );
++    free( header );
++    return -1;
++}
++
++
++/***********************************************************************
++ *           get_image_copy
++ *
++ * The sections of most images are aligned to 512 bytes in the file, so that they cannot be
++ * mapped and every process would have its own copy of them. Use a single one instead.
++ */
++static HANDLE get_image_copy( HANDLE mapping, int fd, const struct pe_mapping_info *pe_mapping )
++{
++    const struct pe_image_info *image = &pe_mapping->image;
++    HANDLE file = 0;
++    int copy = -1;
++
++    if (pe_mapping->shared_file || image->wine_builtin || image->wine_fakedll) return 0;
++    if (image->image_flags & IMAGE_FLAGS_ImageMappedFlat) return 0;
++    if (image->map_size < 0x100000) return 0;
++    /* mapped in different ways depending on the process */
++    if (image->is_hybrid || image->machine == IMAGE_FILE_MACHINE_ARM64) return 0;
++
++    for (;;)
++    {
++        unsigned int status;
++
++        SERVER_START_REQ( get_image_copy )
++        {
++            if (copy != -1) wine_server_send_fd( copy );
++            req->handle = wine_server_obj_handle( mapping );
++            req->fd     = copy;
++            req->addr   = image->map_addr ? image->map_addr : image->base;
++            if (!(status = wine_server_call( req ))) file = wine_server_ptr_handle( reply->file );
++        }
++        SERVER_END_REQ;
++
++        if (copy != -1)
++        {
++            close( copy );
++            break;
++        }
++        if (status != STATUS_NOT_FOUND || (copy = create_image_copy( fd, image )) == -1) break;
++    }
++    return file;
++}
++
++#else
++
++static HANDLE get_image_copy( HANDLE mapping, int fd, const struct pe_mapping_info *pe_mapping )
++{
++    return 0;
++}
++
++#endif
++
++
+ /***********************************************************************
+  *           map_image_into_view
+  *
+@@ -2892,12 +3053,15 @@ static IMAGE_BASE_RELOCATION *process_relocation_block( char *page, IMAGE_BASE_R
+  */
+ static NTSTATUS map_image_into_view( struct file_view *view, const UNICODE_STRING *nt_name, int fd,
+                                      struct pe_image_info *image_info, USHORT machine,
+-                                     int shared_fd, BOOL removable )
++                                     int shared_fd, int copy_fd, BOOL removable )
+ {
+     IMAGE_DOS_HEADER *dos;
+     IMAGE_NT_HEADERS *nt;
+     IMAGE_SECTION_HEADER *sections = NULL, *sec;
+-    IMAGE_DATA_DIRECTORY *imports, *dir;
++    IMAGE_DATA_DIRECTORY *imports;
++#ifdef __aarch64__
++    IMAGE_DATA_DIRECTORY *dir;
++#endif
+     NTSTATUS status = STATUS_CONFLICTING_ADDRESSES;
+     int i;
+     off_t pos;
+@@ -3033,8 +3197,22 @@ static NTSTATUS map_image_into_view( struct file_view *view, const UNICODE_STRIN
+         end = file_start + file_size;
+         if (sec[i].PointerToRawData >= st.st_size ||
+             end > ((st.st_size + sector_align) & ~sector_align) ||
+-            end < file_start ||
+-            map_file_into_view( view, fd, sec[i].VirtualAddress, file_size, file_start,
++            end < file_start)
++        {
++            ERR_(module)( "Could not map %s section %.8s, file probably truncated\n",
++                          debugstr_us(nt_name), sec[i].Name );
++            goto done;
++        }
++
++        if (copy_fd != -1)
++        {
++            /* the rest of the last page is already clear */
++            if (map_file_into_view( view, copy_fd, sec[i].VirtualAddress, file_size, sec[i].VirtualAddress,
++                                    VPROT_COMMITTED | VPROT_READ | VPROT_WRITECOPY, FALSE )) goto done;
++            continue;
++        }
++
++        if (map_file_into_view( view, fd, sec[i].VirtualAddress, file_size, file_start,
+                                 VPROT_COMMITTED | VPROT_READ | VPROT_WRITECOPY,
+                                 removable ) != STATUS_SUCCESS)
+         {
+@@ -3087,14 +3265,8 @@ static NTSTATUS map_image_into_view( struct file_view *view, const UNICODE_STRIN
+         else
+             ((IMAGE_NT_HEADERS32 *)nt)->OptionalHeader.ImageBase = image_info->map_addr;
+ 
+-        if ((dir = get_data_dir( nt, total_size, IMAGE_DIRECTORY_ENTRY_BASERELOC )))
+-        {
+-            IMAGE_BASE_RELOCATION *rel = (IMAGE_BASE_RELOCATION *)(ptr + dir->VirtualAddress);
+-            IMAGE_BASE_RELOCATION *end = (IMAGE_BASE_RELOCATION *)((char *)rel + dir->Size);
+-
+-            while (rel && rel < end - 1 && rel->SizeOfBlock && rel->VirtualAddress < total_size)
+-                rel = process_relocation_block( ptr + rel->VirtualAddress, rel, delta );
+-        }
++        /* the copy is relocated already */
++        if (copy_fd == -1) relocate_image( ptr, total_size, nt, delta );
+     }
+ 
+     /* set the image protections */
+@@ -3270,6 +3442,8 @@ static NTSTATUS virtual_map_image( HANDLE mapping, void **addr_ptr, SIZE_T *size
+ {
+     int unix_fd = -1, needs_close;
+     int shared_fd = -1, shared_needs_close = 0;
++    int copy_fd = -1, copy_needs_close = 0;
++    HANDLE copy_file;
+     SIZE_T size = pe_mapping->image.map_size;
+     struct file_view *view;
+     unsigned int status;
+@@ -3300,13 +3474,24 @@ static NTSTATUS virtual_map_image( HANDLE mapping, void **addr_ptr, SIZE_T *size
+         SERVER_END_REQ;
+     }
+ 
++    if (!needs_close && (copy_file = get_image_copy( mapping, unix_fd, pe_mapping )))
++    {
++        if (server_get_unix_fd( copy_file, FILE_READ_DATA, &copy_fd, &copy_needs_close, NULL, NULL )) copy_fd = -1;
++        else if (!copy_needs_close)  /* cached with the handle */
++        {
++            copy_fd = dup( copy_fd );
++            copy_needs_close = 1;
++        }
++        NtClose( copy_file );
++    }
++
+     server_enter_uninterrupted_section( &virtual_mutex, &sigset );
+ 
+     status = map_image_view( &view, &pe_mapping->image, size, limit_low, limit_high, alloc_type );
+     if (status) goto done;
+ 
+     status = map_image_into_view( view, &pe_mapping->nt_name, unix_fd, &pe_mapping->image,
+-                                  machine, shared_fd, needs_close );
++                                  machine, shared_fd, copy_fd, needs_close );
+     if (status == STATUS_SUCCESS)
+     {
+         if (offset)
+@@ -3341,6 +3526,7 @@ done:
+     server_leave_uninterrupted_section( &virtual_mutex, &sigset );
+     if (needs_close) close( unix_fd );
+     if (shared_needs_close) close( shared_fd );
++    if (copy_fd != -1 && copy_needs_close) close( copy_fd );
+     return status;
+ }
+ 
+diff --git a/server/mapping.c b/server/mapping.c
+index 4553eaaaa48..1b37b58e0eb 100644
+--- a/server/mapping.c
++++ b/server/mapping.c
+@@ -94,6 +94,31 @@ static const struct object_ops shared_map_ops =
+ 
+ static struct list shared_map_list = LIST_INIT( shared_map_list );
+ 
++/* page-aligned and relocated copy of a PE file whose sections cannot be mapped from the file,
++ * shared by all the processes that load the image */
++struct image_copy
++{
++    struct object   obj;             /* object header */
++    struct fd      *fd;              /* file descriptor of the mapped PE file */
++    struct file    *file;            /* temp file holding the copy */
++    client_ptr_t    addr;            /* address that the copy is relocated to */
++    struct stat     st;              /* state of the PE file when the copy was made */
++    struct list     entry;           /* entry in global image copies list */
++};
++
++static void image_copy_dump( struct object *obj, int verbose );
++static void image_copy_destroy( struct object *obj );
++
++static const struct object_ops image_copy_ops =
++{
++    .size    = sizeof(struct image_copy),
++    .type    = &no_type,
++    .dump    = image_copy_dump,
++    .destroy = image_copy_destroy,
++};
++
++static struct list image_copy_list = LIST_INIT( image_copy_list );
++
+ /* memory view mapped in client address space */
+ struct memory_view
+ {
+@@ -102,6 +127,7 @@ struct memory_view
+     struct fd      *fd;              /* fd for mapped file */
+     struct ranges  *committed;       /* list of committed ranges in this mapping */
+     struct shared_map *shared;       /* temp file for shared PE mapping */
++    struct image_copy *copy;         /* page-aligned copy of the PE file */
+     struct pe_image_info image;      /* image info (for PE image mapping) */
+     unsigned int    flags;           /* SEC_* flags */
+     client_ptr_t    base;            /* view base address (in process addr space) */
+@@ -135,6 +161,7 @@ struct mapping
+     struct pe_image_info image;      /* image info (for PE image mapping) */
+     struct ranges       *committed;  /* list of committed ranges in this mapping */
+     struct shared_map   *shared;     /* temp file for shared PE mapping */
++    struct image_copy   *copy;       /* page-aligned copy of the PE file */
+     char                *exp_name;   /* export name (for PE image mapping) */
+     void                *ver_res;    /* version resource (for PE image mapping) */
+     data_size_t          exp_len;    /* length of export name (for PE image mapping) */
+@@ -284,6 +311,21 @@ static void shared_map_destroy( struct object *obj )
+     list_remove( &shared->entry );
+ }
+ 
++static void image_copy_dump( struct object *obj, int verbose )
++{
++    struct image_copy *copy = (struct image_copy *)obj;
++    fprintf( stderr, "Image copy fd=%p file=%p\n", copy->fd, copy->file );
++}
++
++static void image_copy_destroy( struct object *obj )
++{
++    struct image_copy *copy = (struct image_copy *)obj;
++
++    release_object( copy->fd );
++    release_object( copy->file );
++    list_remove( &copy->entry );
++}
++
+ /* extend a file beyond the current end of file */
+ int grow_file( int unix_fd, file_pos_t new_size )
+ {
+@@ -495,6 +537,7 @@ static void free_memory_view( struct memory_view *view )
+     if (view->fd) release_object( view->fd );
+     if (view->committed) release_object( view->committed );
+     if (view->shared) release_object( view->shared );
++    if (view->copy) release_object( view->copy );
+     if (view->flags & SEC_IMAGE) list_remove( &view->entry );
+     free( view );
+ }
+@@ -1126,6 +1169,7 @@ static bool mapping_init( struct object *obj, const void *init_data )
+     mapping->flags       = data->flags;
+     mapping->fd          = NULL;
+     mapping->shared      = NULL;
++    mapping->copy        = NULL;
+     mapping->committed   = NULL;
+     mapping->exp_name    = NULL;
+     mapping->ver_res     = NULL;
+@@ -1288,6 +1332,7 @@ static void mapping_destroy( struct object *obj )
+     if (mapping->fd) release_object( mapping->fd );
+     if (mapping->committed) release_object( mapping->committed );
+     if (mapping->shared) release_object( mapping->shared );
++    if (mapping->copy) release_object( mapping->copy );
+     free( mapping->exp_name );
+     free( mapping->ver_res );
+ }
+@@ -1671,6 +1716,92 @@ DECL_HANDLER(get_image_map_address)
+     release_object( mapping );
+ }
+ 
++/* find the current copy of the image file of a mapping */
++static struct image_copy *find_image_copy( struct mapping *mapping, client_ptr_t addr, const struct stat *st )
++{
++    struct image_copy *copy;
++
++    LIST_FOR_EACH_ENTRY( copy, &image_copy_list, struct image_copy, entry )
++    {
++        if (copy->addr != addr) continue;
++        if (copy->st.st_dev != st->st_dev || copy->st.st_ino != st->st_ino) continue;
++        /* the file may have been changed outside of Wine */
++        if (copy->st.st_size != st->st_size || copy->st.st_mtime != st->st_mtime) continue;
++#ifdef HAVE_STRUCT_STAT_ST_MTIM
++        if (copy->st.st_mtim.tv_nsec != st->st_mtim.tv_nsec) continue;
++#endif
++        return copy;
++    }
++    return NULL;
++}
++
++/* get or set the page-aligned copy of an image file whose sections cannot be mapped */
++DECL_HANDLER(get_image_copy)
++{
++    struct mapping *mapping;
++    struct image_copy *copy;
++    struct stat st, copy_st;
++    int unix_fd, copy_fd = -1;
++
++    if (req->fd != -1 && (copy_fd = thread_get_inflight_fd( current, req->fd )) == -1)
++    {
++        set_error( STATUS_TOO_MANY_OPENED_FILES );
++        return;
++    }
++    if (!(mapping = get_mapping_obj( current->process, req->handle, SECTION_MAP_READ ))) goto done;
++
++    if (!(mapping->flags & SEC_IMAGE) || !mapping->fd || mapping->shared ||
++        req->addr != (mapping->image.map_addr ? mapping->image.map_addr : mapping->image.base))
++    {
++        set_error( STATUS_INVALID_PARAMETER );
++        goto done;
++    }
++    if ((unix_fd = get_unix_fd( mapping->fd )) == -1) goto done;
++    if (fstat( unix_fd, &st ) == -1)
++    {
++        file_set_error();
++        goto done;
++    }
++
++    if ((copy = find_image_copy( mapping, req->addr, &st ))) grab_object( copy );
++    else if (copy_fd != -1)
++    {
++        struct file *file;
++
++        if (fstat( copy_fd, &copy_st ) == -1 || copy_st.st_size < mapping->image.map_size)
++        {
++            set_error( STATUS_INVALID_PARAMETER );
++            goto done;
++        }
++        file = create_file_for_fd( copy_fd, FILE_GENERIC_READ, FILE_SHARE_READ );
++        copy_fd = -1;
++        if (!file) goto done;
++        if (!(copy = alloc_object( &image_copy_ops )))
++        {
++            release_object( file );
++            goto done;
++        }
++        copy->fd   = (struct fd *)grab_object( mapping->fd );
++        copy->file = file;
++        copy->addr = req->addr;
++        copy->st   = st;
++        list_add_head( &image_copy_list, &copy->entry );
++    }
++    else
++    {
++        set_error( STATUS_NOT_FOUND );
++        goto done;
++    }
++
++    if (mapping->copy) release_object( mapping->copy );
++    mapping->copy = copy;
++    reply->file = alloc_handle( current->process, copy->file, GENERIC_READ, 0 );
++
++done:
++    if (copy_fd != -1) close( copy_fd );
++    if (mapping) release_object( mapping );
++}
++
+ /* add a memory view in the current process */
+ DECL_HANDLER(map_view)
+ {
+@@ -1704,6 +1835,7 @@ DECL_HANDLER(map_view)
+         view->fd        = !is_fd_removable( mapping->fd ) ? (struct fd *)grab_object( mapping->fd ) : NULL;
+         view->committed = mapping->committed ? (struct ranges *)grab_object( mapping->committed ) : NULL;
+         view->shared    = NULL;
++        view->copy      = NULL;
+         add_process_view( current, view );
+     }
+ 
+@@ -1741,6 +1873,7 @@ DECL_HANDLER(map_image_view)
+         view->fd        = !is_fd_removable( mapping->fd ) ? (struct fd *)grab_object( mapping->fd ) : NULL;
+         view->committed = NULL;
+         view->shared    = mapping->shared ? (struct shared_map *)grab_object( mapping->shared ) : NULL;
++        view->copy      = mapping->copy ? (struct image_copy *)grab_object( mapping->copy ) : NULL;
+         view->image     = mapping->image;
+         if (add_process_view( current, view ))
+         {
+diff --git a/server/protocol.def b/server/protocol.def
+index 55114a2d326..e34d99faf0f 100644
+--- a/server/protocol.def
++++ b/server/protocol.def
+@@ -1916,6 +1916,16 @@ enum server_fd_type
+ @END
+ 
+ 
++/* Get or set the page-aligned copy of an image file whose sections cannot be mapped */
++@REQ(get_image_copy)
++    obj_handle_t handle;        /* handle to the mapping */
++    int          fd;            /* file descriptor of a new copy on the client side, or -1 */
++    client_ptr_t addr;          /* address that the copy is relocated to */
++@REPLY
++    obj_handle_t file;          /* handle to the file holding the copy */
++@END
++
++
+ /* Get the address to use to map an image mapping */
+ @REQ(get_image_map_address)
+     obj_handle_t handle;        /* handle to the mapping */

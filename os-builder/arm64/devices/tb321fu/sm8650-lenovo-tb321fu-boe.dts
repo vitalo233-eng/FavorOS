@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * The same tablet with the BOE panel: another sequence of the panel and another
+ * firmware of the touch. The kernel takes this one when the loader names BOE.
+ */
+
+#include "sm8650-lenovo-tb321fu.dts"
+
+&display_panel {
+	compatible = "lenovo,tb321fu-panel-boe";
+};
+
+&touchscreen {
+	firmware-name = "qcom/sm8650/lenovo/tb321fu/novatek_ts_boe_fw.bin";
+};

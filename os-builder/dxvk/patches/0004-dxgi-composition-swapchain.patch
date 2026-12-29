@@ -1,0 +1,933 @@
+Swap chains for composition
+
+CreateSwapChainForComposition for D3D11. The swap chain works without a window: frames are paced by the
+refresh rate of the display and the last buffer keeps the last frame, so that a compositor can read it.
+dcomp gives it a window with IDXGICompositionSwapChainTarget (see os-builder/wine/patches/0183) when
+nothing else is to be drawn there, and it presents to that window by itself.
+
+License: zlib, as DXVK. Author: FavorOS.
+
+diff --git a/src/d3d11/d3d11_swapchain.cpp b/src/d3d11/d3d11_swapchain.cpp
+index 279cfcf..4631dac 100644
+--- a/src/d3d11/d3d11_swapchain.cpp
++++ b/src/d3d11/d3d11_swapchain.cpp
+@@ -4,6 +4,7 @@
+ 
+ #include "../dxvk/dxvk_shader_spirv.h"
+ 
++#include "../util/util_sleep.h"
+ #include "../util/util_win32_compat.h"
+ 
+ #include <d3d11_composition_vert.h>
+@@ -102,7 +103,8 @@ namespace dxvk {
+      || riid == __uuidof(IDXGIVkSwapChain)
+      || riid == __uuidof(IDXGIVkSwapChain1)
+      || riid == __uuidof(IDXGIVkSwapChain2)
+-     || riid == __uuidof(IDXGIVkSwapChain3)) {
++     || riid == __uuidof(IDXGIVkSwapChain3)
++     || riid == __uuidof(IDXGIVkCompositionPresenter)) {
+       *ppvObject = ref(this);
+       return S_OK;
+     }
+@@ -266,6 +268,9 @@ namespace dxvk {
+       if (hr != S_OK)
+         return hr;
+ 
++      if (!m_hasWindow)
++        return S_OK;
++
+       VkResult status = m_presenter->checkSwapChainStatus();
+       return status == VK_SUCCESS ? S_OK : DXGI_STATUS_OCCLUDED;
+     }
+@@ -276,7 +281,9 @@ namespace dxvk {
+     }
+ 
+     try {
+-      hr = PresentImage(SyncInterval, pPresentParameters);
++      hr = m_hasWindow
++        ? PresentImage(SyncInterval, pPresentParameters)
++        : PresentHidden(pPresentParameters);
+     } catch (const DxvkError& e) {
+       Logger::err(e.message());
+       hr = E_FAIL;
+@@ -287,6 +294,10 @@ namespace dxvk {
+     // applications using the semaphore may deadlock. This works because
+     // we do not increment the frame ID in those situations.
+     SyncFrameLatency();
++
++    if (!m_hasWindow)
++      PaceHidden(SyncInterval);
++
+     return hr;
+   }
+ 
+@@ -297,7 +308,10 @@ namespace dxvk {
+ 
+     VkColorSpaceKHR vkColorSpace = ConvertColorSpace(ColorSpace);
+ 
+-    if (m_presenter->supportsColorSpace(vkColorSpace))
++    // Without a window, only sRGB is known to be supported
++    if (!m_hasWindow
++      ? vkColorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
++      : m_presenter->supportsColorSpace(vkColorSpace))
+       supportFlags |= DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT;
+ 
+     return supportFlags;
+@@ -308,7 +322,9 @@ namespace dxvk {
+           DXGI_COLOR_SPACE_TYPE     ColorSpace) {
+     VkColorSpaceKHR colorSpace = ConvertColorSpace(ColorSpace);
+ 
+-    if (!m_presenter->supportsColorSpace(colorSpace))
++    if (!m_hasWindow
++      ? colorSpace != VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
++      : !m_presenter->supportsColorSpace(colorSpace))
+       return E_INVALIDARG;
+ 
+     m_colorSpace = colorSpace;
+@@ -330,7 +346,7 @@ namespace dxvk {
+ 
+   void STDMETHODCALLTYPE D3D11SwapChain::GetLastPresentCount(
+           UINT64*                   pLastPresentCount) {
+-    *pLastPresentCount = UINT64(m_frameId - DXGI_MAX_SWAP_CHAIN_BUFFERS);
++    *pLastPresentCount = UINT64(m_frameId - m_repaintCount - DXGI_MAX_SWAP_CHAIN_BUFFERS);
+   }
+ 
+ 
+@@ -341,7 +357,7 @@ namespace dxvk {
+     if (m_presenter)
+       feedback = m_presenter->queryPresentTiming();
+ 
+-    pFrameStatistics->PresentCount = std::max<uint64_t>(feedback.frameId, DXGI_MAX_SWAP_CHAIN_BUFFERS) - DXGI_MAX_SWAP_CHAIN_BUFFERS;
++    pFrameStatistics->PresentCount = std::max<uint64_t>(feedback.frameId, DXGI_MAX_SWAP_CHAIN_BUFFERS + m_repaintCount) - DXGI_MAX_SWAP_CHAIN_BUFFERS - m_repaintCount;
+     pFrameStatistics->PresentQPCTime = feedback.presentTimeHost;
+   }
+ 
+@@ -427,6 +443,11 @@ namespace dxvk {
+     if (m_compositionBuffer)
+       image = m_compositionBuffer;
+ 
++    return CreateImageView(image);
++  }
++
++
++  Rc<DxvkImageView> D3D11SwapChain::CreateImageView(const Rc<DxvkImage>& image) {
+     DxvkImageViewKey key;
+     key.viewType = VK_IMAGE_VIEW_TYPE_2D;
+     key.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
+@@ -488,6 +509,9 @@ namespace dxvk {
+     if (incrementalPresent) {
+       CompositeIncrementalPresent(immediateContext, pPresentParameters);
+ 
++      if (m_composition)
++        CompleteBackBuffer(immediateContext);
++
+       // Redraw everything if the HUD is active since we don't
+       // keep track of the exact screen areas there. Likewise,
+       // nope out if there is any scaling going on.
+@@ -506,38 +530,59 @@ namespace dxvk {
+     }
+ 
+     m_frameId += 1;
++    m_hasFrame = true;
+ 
+     // Latch latency frame ID for Reflex markers and replace it
+     // with zero in order to avoid submitting any marker twice.
+     uint64_t latencyFrameId = m_nextLatencyFrameId.exchange(0u);
+ 
++    EmitPresent(immediateContext, backBuffer, GetBackBufferView(), sync,
++      latencyFrameId, srcRect, dstRect, std::move(dirtyRects));
++
++    if (m_backBuffers.size() > 1u)
++      RotateBackBuffers(immediateContext);
++
++    immediateContext->FlushCsChunk();
++    return S_OK;
++  }
++
++
++  void D3D11SwapChain::EmitPresent(
++          D3D11ImmediateContext*    pContext,
++    const Rc<DxvkImage>&            BackBuffer,
++    const Rc<DxvkImageView>&        SwapImage,
++    const PresenterSync&            Sync,
++          uint64_t                  LatencyFrameId,
++          VkRect2D                  SrcRect,
++          VkRect2D                  DstRect,
++          DirtyRectList&&           DirtyRects) {
+     // Present from CS thread so that we don't
+     // have to synchronize with it first.
+     DxvkImageViewKey viewInfo = { };
+     viewInfo.viewType   = VK_IMAGE_VIEW_TYPE_2D;
+     viewInfo.usage      = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+-    viewInfo.format     = backBuffer->info().format;
++    viewInfo.format     = BackBuffer->info().format;
+     viewInfo.aspects    = VK_IMAGE_ASPECT_COLOR_BIT;
+     viewInfo.mipIndex   = 0u;
+     viewInfo.mipCount   = 1u;
+     viewInfo.layerIndex = 0u;
+     viewInfo.layerCount = 1u;
+ 
+-    immediateContext->EmitCs([
++    pContext->EmitCs([
+       cDevice         = m_device,
+       cBlitter        = m_blitter,
+       cHud            = m_hud,
+-      cBackBuffer     = backBuffer->createView(viewInfo),
+-      cSwapImage      = GetBackBufferView(),
+-      cSync           = sync,
++      cBackBuffer     = BackBuffer->createView(viewInfo),
++      cSwapImage      = SwapImage,
++      cSync           = Sync,
+       cPresenter      = m_presenter,
+       cColorSpace     = m_colorSpace,
+       cFrameId        = m_frameId,
+-      cLatencyFrameId = latencyFrameId,
+-      cDirtyRects     = std::move(dirtyRects),
++      cLatencyFrameId = LatencyFrameId,
++      cDirtyRects     = std::move(DirtyRects),
+       cClearColor     = m_clearColor,
+-      cSrcRect        = srcRect,
+-      cDstRect        = dstRect
++      cSrcRect        = SrcRect,
++      cDstRect        = DstRect
+     ] (DxvkContext* ctx) {
+       if (cHud)
+         cHud->update(*cPresenter);
+@@ -565,15 +610,168 @@ namespace dxvk {
+       cDevice->presentImage(cPresenter, cFrameId, cLatencyFrameId,
+         cDirtyRects.size(), cDirtyRects.data());
+     });
++  }
++
++
++  HRESULT D3D11SwapChain::PresentHidden(
++    const DXGI_PRESENT_PARAMETERS*  pPresentParameters) {
++    // The swap chain is in no window. Present the frame as far as the
++    // application can tell: the buffers rotate, so that the last buffer
++    // has the frame, and the frame completes when the GPU is done with it.
++    auto immediateContext = m_parent->GetContext();
++    auto immediateContextLock = immediateContext->LockContext();
++
++    immediateContext->EndFrame();
++    immediateContext->ExecuteFlush(GpuFlushType::ExplicitFlush,
++      nullptr, m_parent->Is11on12Device());
++
++    if (UseIncrementalPresent(pPresentParameters)) {
++      if (!IsSequential())
++        return DXGI_ERROR_INVALID_CALL;
++
++      CompositeIncrementalPresent(immediateContext, pPresentParameters);
++      CompleteBackBuffer(immediateContext);
++    } else {
++      m_compositionBuffer = nullptr;
++      m_compositionScroll = nullptr;
++    }
++
++    m_frameId += 1;
++    m_hasFrame = true;
++
++    // Drop the marker, there is no present to report
++    m_nextLatencyFrameId.store(0u);
+ 
+     if (m_backBuffers.size() > 1u)
+       RotateBackBuffers(immediateContext);
+ 
++    immediateContext->EmitCs([
++      cSignal   = m_frameLatencySignal,
++      cFrameId  = m_frameId
++    ] (DxvkContext* ctx) {
++      ctx->endFrame();
++      ctx->signal(cSignal, cFrameId);
++      ctx->flushCommandList(nullptr, 0u);
++    });
++
+     immediateContext->FlushCsChunk();
+     return S_OK;
+   }
+ 
+ 
++  void D3D11SwapChain::CompleteBackBuffer(
++          D3D11ImmediateContext*    pContext) {
++    // The application only drew the dirty parts of the frame. The buffer
++    // is read again by the compositor, so it needs all of the frame.
++    pContext->EmitCs([
++      cComposition = m_compositionBuffer,
++      cBackBuffer  = GetCommonTexture(m_backBuffers.front().ptr())->GetImage()
++    ] (DxvkContext* ctx) {
++      VkImageSubresourceLayers subresource = {};
++      subresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
++      subresource.layerCount = 1u;
++
++      ctx->copyImage(cBackBuffer, subresource, VkOffset3D(),
++        cComposition, subresource, VkOffset3D(),
++        cComposition->mipLevelExtent(0u));
++    });
++  }
++
++
++  void D3D11SwapChain::PaceHidden(
++          UINT                      SyncInterval) {
++    if (!SyncInterval)
++      return;
++
++    // Nothing waits for the display here, so wait for
++    // the duration of the requested refresh cycles.
++    auto now = dxvk::high_resolution_clock::now();
++    auto next = m_lastHiddenPresent + std::chrono::nanoseconds(1000000000ull * SyncInterval / m_refreshRate);
++
++    if (next > now)
++      now = Sleep::sleepUntil(now, next);
++
++    m_lastHiddenPresent = now;
++  }
++
++
++  HRESULT STDMETHODCALLTYPE D3D11SwapChain::UpdateTarget(
++          BOOL                      HasWindow) {
++    // The window is set by the thread that commits the composition,
++    // which does not need to be the thread that renders.
++    Com<ID3D10Multithread> multithread;
++
++    if (SUCCEEDED(m_parent->GetContext()->QueryInterface(__uuidof(ID3D10Multithread),
++        reinterpret_cast<void**>(&multithread))))
++      multithread->SetMultithreadProtected(TRUE);
++
++    auto immediateContextLock = m_parent->GetContext()->LockContext();
++
++    try {
++      if (!m_composition) {
++        m_composition = true;
++
++        // The last buffer is readable for the compositor
++        // regardless of the swap effect, so create all of them.
++        if (!IsSequential() || m_backBuffers.size() < m_desc.BufferCount)
++          CreateBackBuffers();
++      }
++
++      // Leaves the previous window
++      m_presenter->destroyResources();
++      m_hasWindow = HasWindow;
++
++      if (!m_hasWindow) {
++        DEVMODEW mode = { };
++        mode.dmSize = sizeof(mode);
++
++        bool valid = ::EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &mode)
++                  && mode.dmDisplayFrequency > 1u;
++        m_refreshRate = valid ? mode.dmDisplayFrequency : 60u;
++      }
++
++      if (m_hasWindow && m_hasFrame)
++        Repaint();
++    } catch (const DxvkError& e) {
++      Logger::err(e.message());
++      return E_FAIL;
++    }
++
++    return S_OK;
++  }
++
++
++  void D3D11SwapChain::Repaint() {
++    auto immediateContext = m_parent->GetContext();
++
++    PresenterSync sync;
++    Rc<DxvkImage> backBuffer;
++
++    if (m_presenter->acquireNextImage(sync, backBuffer) != VK_SUCCESS)
++      return;
++
++    VkExtent2D dstSize = { backBuffer->info().extent.width, backBuffer->info().extent.height };
++    VkRect2D srcRect = ComputeSrcPresentRect();
++    VkRect2D dstRect = ComputeDstPresentRect(dstSize, srcRect.extent);
++
++    // Not a frame of the application, but the presenter needs unique IDs
++    m_frameId += 1;
++    m_repaintCount += 1;
++
++    EmitPresent(immediateContext, backBuffer,
++      CreateImageView(GetCommonTexture(m_backBuffers.back().ptr())->GetImage()),
++      sync, 0u, srcRect, dstRect, DirtyRectList());
++
++    immediateContext->FlushCsChunk();
++  }
++
++
++  bool D3D11SwapChain::IsSequential() const {
++    return m_desc.SwapEffect == DXGI_SWAP_EFFECT_SEQUENTIAL
++        || m_desc.SwapEffect == DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
++  }
++
++
+   void D3D11SwapChain::RotateBackBuffers(D3D11ImmediateContext* ctx) {
+     small_vector<Rc<DxvkImage>, 4> images;
+ 
+@@ -629,12 +827,12 @@ namespace dxvk {
+     // Explicitly destroy current swap image before
+     // creating a new one to free up resources
+     m_backBuffers.clear();
++    m_hasFrame = false;
+ 
+     m_compositionBuffer = nullptr;
+     m_compositionScroll = nullptr;
+ 
+-    bool sequential = m_desc.SwapEffect == DXGI_SWAP_EFFECT_SEQUENTIAL ||
+-                      m_desc.SwapEffect == DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
++    bool sequential = m_composition || IsSequential();
+     uint32_t backBufferCount = sequential ? m_desc.BufferCount : 1u;
+ 
+     // Create new back buffer
+@@ -667,8 +865,7 @@ namespace dxvk {
+     DXGI_USAGE dxgiUsage = DXGI_USAGE_BACK_BUFFER;
+ 
+     for (uint32_t i = 0; i < backBufferCount; i++) {
+-      if (m_desc.SwapEffect == DXGI_SWAP_EFFECT_DISCARD
+-       || m_desc.SwapEffect == DXGI_SWAP_EFFECT_FLIP_DISCARD)
++      if (!sequential)
+          dxgiUsage |= DXGI_USAGE_DISCARD_ON_PRESENT;
+ 
+       m_backBuffers.push_back(new D3D11Texture2D(
+@@ -782,6 +979,12 @@ namespace dxvk {
+   VkRect2D D3D11SwapChain::ComputeDstPresentRect(VkExtent2D DstSize, VkExtent2D SrcSize) const {
+     VkRect2D result = {};
+ 
++    // A composition swap chain is never scaled to its window
++    if (m_composition) {
++      result.extent = SrcSize;
++      return result;
++    }
++
+     switch (m_desc.Scaling) {
+       default:
+       case DXGI_SCALING_STRETCH: {
+diff --git a/src/d3d11/d3d11_swapchain.h b/src/d3d11/d3d11_swapchain.h
+index 6a9ffaf..c27db57 100644
+--- a/src/d3d11/d3d11_swapchain.h
++++ b/src/d3d11/d3d11_swapchain.h
+@@ -13,7 +13,7 @@ namespace dxvk {
+   class D3D11Device;
+   class D3D11DXGIDevice;
+ 
+-  class D3D11SwapChain : public ComObject<IDXGIVkSwapChain3> {
++  class D3D11SwapChain : public ComObject<IDXGIVkCompositionPresenter> {
+     constexpr static uint32_t DefaultFrameLatency = 1;
+   public:
+ 
+@@ -95,6 +95,9 @@ namespace dxvk {
+     HRESULT STDMETHODCALLTYPE SetRotation(
+             DXGI_MODE_ROTATION        Rotation);
+ 
++    HRESULT STDMETHODCALLTYPE UpdateTarget(
++            BOOL                      HasWindow);
++
+     HRESULT LatencySleep();
+ 
+     HRESULT SetLatencySleepMode(
+@@ -159,12 +162,45 @@ namespace dxvk {
+ 
+     double                    m_targetFrameRate = 0.0;
+ 
++    bool                      m_composition = false;
++    bool                      m_hasWindow = true;
++    bool                      m_hasFrame = false;
++    uint32_t                  m_refreshRate = 60u;
++    uint64_t                  m_repaintCount = 0u;
++
++    dxvk::high_resolution_clock::time_point m_lastHiddenPresent = { };
++
+     Rc<DxvkImageView> GetBackBufferView();
+ 
++    Rc<DxvkImageView> CreateImageView(const Rc<DxvkImage>& image);
++
+     HRESULT PresentImage(
+             UINT                      SyncInterval,
+       const DXGI_PRESENT_PARAMETERS*  pPresentParameters);
+ 
++    HRESULT PresentHidden(
++      const DXGI_PRESENT_PARAMETERS*  pPresentParameters);
++
++    void CompleteBackBuffer(
++            D3D11ImmediateContext*    pContext);
++
++    void PaceHidden(
++            UINT                      SyncInterval);
++
++    void Repaint();
++
++    void EmitPresent(
++            D3D11ImmediateContext*    pContext,
++      const Rc<DxvkImage>&            BackBuffer,
++      const Rc<DxvkImageView>&        SwapImage,
++      const PresenterSync&            Sync,
++            uint64_t                  LatencyFrameId,
++            VkRect2D                  SrcRect,
++            VkRect2D                  DstRect,
++            DirtyRectList&&           DirtyRects);
++
++    bool IsSequential() const;
++
+     void RotateBackBuffers(D3D11ImmediateContext* ctx);
+ 
+     void CreateFrameLatencyEvent();
+diff --git a/src/dxgi/dxgi_factory.cpp b/src/dxgi/dxgi_factory.cpp
+index 7fd7598..e5464d2 100644
+--- a/src/dxgi/dxgi_factory.cpp
++++ b/src/dxgi/dxgi_factory.cpp
+@@ -358,6 +358,14 @@ namespace dxvk {
+         pDesc, nullptr, pRestrictToOutput, ppSwapChain);
+     }
+ 
++    if (!ppSwapChain || !pDevice)
++      return DXGI_ERROR_INVALID_CALL;
++
++    HRESULT hr = CreateCompositionSwapChain(pDevice, pDesc, ppSwapChain);
++
++    if (hr != E_NOTIMPL)
++      return hr;
++
+     if (!m_options->enableDummyCompositionSwapchain) {
+       Logger::err("DxgiFactory::CreateSwapChainForComposition: Not implemented");
+       return E_NOTIMPL;
+@@ -593,6 +601,56 @@ namespace dxvk {
+   }
+ 
+ 
++  HRESULT DxgiFactory::CreateCompositionSwapChain(
++          IUnknown*             pDevice,
++    const DXGI_SWAP_CHAIN_DESC1* pDesc,
++          IDXGISwapChain1**     ppSwapChain) {
++    // There is no window to take the size from, and
++    // only the flip model can be used for composition
++    if (!pDesc || !pDesc->Width || !pDesc->Height || pDesc->BufferCount < 2u
++     || pDesc->BufferCount > DXGI_MAX_SWAP_CHAIN_BUFFERS
++     || pDesc->SampleDesc.Count != 1u || pDesc->Scaling != DXGI_SCALING_STRETCH
++     || (pDesc->SwapEffect != DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL
++      && pDesc->SwapEffect != DXGI_SWAP_EFFECT_FLIP_DISCARD))
++      return DXGI_ERROR_INVALID_CALL;
++
++    Com<IDXGIVkSwapChainFactory> dxvkFactory;
++
++    if (FAILED(pDevice->QueryInterface(IID_PPV_ARGS(&dxvkFactory))))
++      return DXGI_ERROR_UNSUPPORTED;
++
++    Com<DxgiSurfaceFactory> surfaceFactory = new DxgiSurfaceFactory(
++      m_instance->vki()->getLoaderProc(), nullptr, true);
++
++    Com<IDXGIVkSwapChain> presenter;
++    HRESULT hr = dxvkFactory->CreateSwapChain(surfaceFactory.ptr(), pDesc, &presenter);
++
++    if (FAILED(hr)) {
++      Logger::err(str::format("DXGI: CreateSwapChainForComposition: Failed to create swap chain, hr ", hr));
++      return hr;
++    }
++
++    // Not available for D3D12
++    Com<IDXGIVkCompositionPresenter> composition;
++
++    if (FAILED(presenter->QueryInterface(__uuidof(IDXGIVkCompositionPresenter),
++        reinterpret_cast<void**>(&composition))))
++      return E_NOTIMPL;
++
++    if (FAILED(hr = composition->UpdateTarget(FALSE)))
++      return hr;
++
++    DXGI_SWAP_CHAIN_FULLSCREEN_DESC fsDesc = { };
++    fsDesc.Windowed = TRUE;
++
++    Com<IDXGISwapChain4> frontendSwapChain = new DxgiSwapChain(this, presenter.ptr(),
++      nullptr, pDesc, &fsDesc, pDevice, nullptr, surfaceFactory.ptr());
++
++    *ppSwapChain = new DxgiSwapChainDispatcher(frontendSwapChain.ref(), pDevice);
++    return S_OK;
++  }
++
++
+   HRESULT STDMETHODCALLTYPE DxgiFactory::CreateSwapChainBase(
+           IUnknown*             pDevice,
+           HWND                  hWnd,
+diff --git a/src/dxgi/dxgi_factory.h b/src/dxgi/dxgi_factory.h
+index 5235bc2..4d3e99f 100644
+--- a/src/dxgi/dxgi_factory.h
++++ b/src/dxgi/dxgi_factory.h
+@@ -208,6 +208,11 @@ namespace dxvk {
+     D3DDestructionNotifier m_destructionNotifier;
+       
+ 
++    HRESULT CreateCompositionSwapChain(
++            IUnknown*             pDevice,
++      const DXGI_SWAP_CHAIN_DESC1* pDesc,
++            IDXGISwapChain1**     ppSwapChain);
++
+     HRESULT STDMETHODCALLTYPE CreateSwapChainBase(
+             IUnknown*             pDevice,
+             HWND                  hWnd,
+diff --git a/src/dxgi/dxgi_interfaces.h b/src/dxgi/dxgi_interfaces.h
+index 0668e5e..f1ddb54 100644
+--- a/src/dxgi/dxgi_interfaces.h
++++ b/src/dxgi/dxgi_interfaces.h
+@@ -154,6 +154,32 @@ IDXGIVkSwapChain3 : public IDXGIVkSwapChain2 {
+ };
+ 
+ 
++/**
++ * \brief Presenter of a composition swap chain
++ *
++ * Such a swap chain has no window until DirectComposition gives it one.
++ * Frames presented before that are kept, but shown nowhere.
++ */
++MIDL_INTERFACE("5b1f0d0e-6a3c-4c0b-9c55-2f1d7e0a4b61")
++IDXGIVkCompositionPresenter : public IDXGIVkSwapChain3 {
++  /* The surface factory has another window, or none.
++   * Shows the last presented frame in the new one.
++   * To be called once before the first frame. */
++  virtual HRESULT STDMETHODCALLTYPE UpdateTarget(
++          BOOL                      HasWindow) = 0;
++};
++
++
++/**
++ * \brief Composition swap chain, used by dcomp.dll of FavorOS Wine
++ */
++MIDL_INTERFACE("5b1f0d0e-6a3c-4c0b-9c55-2f1d7e0a4b62")
++IDXGICompositionSwapChainTarget : public IUnknown {
++  virtual HRESULT STDMETHODCALLTYPE SetTargetWindow(
++          HWND                      hWnd) = 0;
++};
++
++
+ /**
+  * \brief Private DXGI presenter factory
+  */
+@@ -539,5 +565,7 @@ __CRT_UUID_DECL(IDXGIVkSwapChain,          0xe4a9059e,0xb569,0x46ab,0x8d,0xe7,0x
+ __CRT_UUID_DECL(IDXGIVkSwapChain1,         0x785326d4,0xb77b,0x4826,0xae,0x70,0x8d,0x08,0x30,0x8e,0xe6,0xd1);
+ __CRT_UUID_DECL(IDXGIVkSwapChain2,         0xaed91093,0xe02e,0x458c,0xbd,0xef,0xa9,0x7d,0xa1,0xa7,0xe6,0xd2);
+ __CRT_UUID_DECL(IDXGIVkSwapChain3,         0xfa25651a,0xae62,0x4ddd,0x90,0x86,0x29,0xea,0x31,0x44,0x82,0x0a);
++__CRT_UUID_DECL(IDXGIVkCompositionPresenter,     0x5b1f0d0e,0x6a3c,0x4c0b,0x9c,0x55,0x2f,0x1d,0x7e,0x0a,0x4b,0x61);
++__CRT_UUID_DECL(IDXGICompositionSwapChainTarget, 0x5b1f0d0e,0x6a3c,0x4c0b,0x9c,0x55,0x2f,0x1d,0x7e,0x0a,0x4b,0x62);
+ __CRT_UUID_DECL(IDXGIVkSwapChainFactory,   0xe7d6c3ca,0x23a0,0x4e08,0x9f,0x2f,0xea,0x52,0x31,0xdf,0x66,0x33);
+ #endif
+diff --git a/src/dxgi/dxgi_surface.cpp b/src/dxgi/dxgi_surface.cpp
+index 69398c0..164b8d1 100644
+--- a/src/dxgi/dxgi_surface.cpp
++++ b/src/dxgi/dxgi_surface.cpp
+@@ -4,9 +4,9 @@
+ 
+ namespace dxvk {
+ 
+-  DxgiSurfaceFactory::DxgiSurfaceFactory(PFN_vkGetInstanceProcAddr vulkanLoaderProc, HWND hWnd)
+-  : m_vkGetInstanceProcAddr(vulkanLoaderProc), m_window(hWnd), m_ownsWindow(!hWnd) {
+-    if (!m_window)
++  DxgiSurfaceFactory::DxgiSurfaceFactory(PFN_vkGetInstanceProcAddr vulkanLoaderProc, HWND hWnd, bool composition)
++  : m_vkGetInstanceProcAddr(vulkanLoaderProc), m_window(hWnd), m_ownsWindow(!hWnd && !composition) {
++    if (m_ownsWindow)
+       m_window = CreateDummyWindow();
+   }
+ 
+@@ -44,7 +44,13 @@ namespace dxvk {
+           VkInstance                Instance,
+           VkPhysicalDevice          Adapter,
+           VkSurfaceKHR*             pSurface) {
+-    return wsi::createSurface(m_window, m_vkGetInstanceProcAddr, Instance, pSurface);
++    HWND window = m_window.load();
++
++    // A composition swap chain that is not in a window yet
++    if (!window)
++      return VK_ERROR_NATIVE_WINDOW_IN_USE_KHR;
++
++    return wsi::createSurface(window, m_vkGetInstanceProcAddr, Instance, pSurface);
+   }
+ 
+ 
+diff --git a/src/dxgi/dxgi_surface.h b/src/dxgi/dxgi_surface.h
+index 4a5c36f..c2aba8a 100644
+--- a/src/dxgi/dxgi_surface.h
++++ b/src/dxgi/dxgi_surface.h
+@@ -1,5 +1,7 @@
+ #pragma once
+ 
++#include <atomic>
++
+ #include "../util/com/com_object.h"
+ 
+ #include "../vulkan/vulkan_loader.h"
+@@ -20,7 +22,8 @@ namespace dxvk {
+ 
+     DxgiSurfaceFactory(
+             PFN_vkGetInstanceProcAddr vulkanLoaderProc,
+-            HWND                      hWnd);
++            HWND                      hWnd,
++            bool                      composition = false);
+ 
+     ~DxgiSurfaceFactory();
+ 
+@@ -33,10 +36,22 @@ namespace dxvk {
+             VkPhysicalDevice          Adapter,
+             VkSurfaceKHR*             pSurface);
+ 
++    /**
++     * \brief Sets the window of a composition swap chain
++     * Surfaces created from now on belong to the new window.
++     */
++    void SetWindow(HWND hWnd) {
++      m_window.store(hWnd);
++    }
++
++    HWND GetWindow() const {
++      return m_window.load();
++    }
++
+   private:
+ 
+     PFN_vkGetInstanceProcAddr m_vkGetInstanceProcAddr = nullptr;
+-    HWND                      m_window = nullptr;
++    std::atomic<HWND>         m_window = { nullptr };
+     bool                      m_ownsWindow = false;
+ 
+     HWND CreateDummyWindow();
+diff --git a/src/dxgi/dxgi_swapchain.cpp b/src/dxgi/dxgi_swapchain.cpp
+index a8d8aaa..c126308 100644
+--- a/src/dxgi/dxgi_swapchain.cpp
++++ b/src/dxgi/dxgi_swapchain.cpp
+@@ -15,7 +15,8 @@ namespace dxvk {
+     const DXGI_SWAP_CHAIN_DESC1*      pDesc,
+     const DXGI_SWAP_CHAIN_FULLSCREEN_DESC*  pFullscreenDesc,
+           IUnknown*                   pDevice,
+-          IUnknown*                   pCoreWindow)
++          IUnknown*                   pCoreWindow,
++          DxgiSurfaceFactory*         pComposition)
+   : m_factory   (pFactory),
+     m_window    (hWnd),
+     m_coreWindow(pCoreWindow),
+@@ -25,7 +26,9 @@ namespace dxvk {
+     m_presenter (pPresenter),
+     m_monitor   (wsi::getWindowMonitor(m_window)),
+     m_is_d3d12(SUCCEEDED(pDevice->QueryInterface(__uuidof(ID3D12CommandQueue), reinterpret_cast<void**>(&Com<ID3D12CommandQueue>())))),
+-    m_destructionNotifier(this) {
++    m_destructionNotifier(this),
++    m_composition(pComposition),
++    m_compositionTarget(this) {
+ 
+     if (FAILED(m_presenter->GetAdapter(__uuidof(IDXGIAdapter), reinterpret_cast<void**>(&m_adapter))))
+       throw DxvkError("DXGI: Failed to get adapter for present device");
+@@ -92,6 +95,11 @@ namespace dxvk {
+       *ppvObject = ref(&m_destructionNotifier);
+       return S_OK;
+     }
++
++    if (m_composition != nullptr && riid == __uuidof(IDXGICompositionSwapChainTarget)) {
++      *ppvObject = ref(&m_compositionTarget);
++      return S_OK;
++    }
+     
+     if (logQueryInterfaceError(__uuidof(IDXGISwapChain), riid)) {
+       Logger::warn("DxgiSwapChain::QueryInterface: Unknown interface query");
+@@ -157,7 +165,7 @@ namespace dxvk {
+     pDesc->SampleDesc           = m_desc.SampleDesc;
+     pDesc->BufferUsage          = m_desc.BufferUsage;
+     pDesc->BufferCount          = m_desc.BufferCount;
+-    pDesc->OutputWindow         = m_window;
++    pDesc->OutputWindow         = m_composition != nullptr ? nullptr : m_window;
+     pDesc->Windowed             = m_descFs.Windowed;
+     pDesc->SwapEffect           = m_desc.SwapEffect;
+     pDesc->Flags                = m_desc.Flags;
+@@ -295,6 +303,11 @@ namespace dxvk {
+     if (pHwnd == nullptr)
+       return E_INVALIDARG;
+     
++    if (m_composition != nullptr) {
++      *pHwnd = nullptr;
++      return DXGI_ERROR_INVALID_CALL;
++    }
++
+     *pHwnd = m_window;
+     return S_OK;
+   }
+@@ -372,6 +385,10 @@ namespace dxvk {
+     std::lock_guard<dxvk::recursive_mutex> lockWin(m_lockWindow);
+     HRESULT hr = S_OK;
+ 
++    // The window can go away before the composition does
++    if (m_composition != nullptr && m_window && !wsi::isWindow(m_window))
++      SetTargetWindow(nullptr);
++
+     if (wsi::isWindow(m_window) || !m_window) {
+       std::lock_guard<dxvk::mutex> lockBuf(m_lockBuffer);
+       hr = m_presenter->Present(SyncInterval, PresentFlags, pPresentParameters);
+@@ -431,8 +448,12 @@ namespace dxvk {
+           UINT                      SwapChainFlags,
+     const UINT*                     pCreationNodeMask,
+           IUnknown* const*          ppPresentQueue) {
+-    if (m_window && !wsi::isWindow(m_window))
++    if (m_composition != nullptr) {
++      if (!Width || !Height)
++        return DXGI_ERROR_INVALID_CALL;
++    } else if (m_window && !wsi::isWindow(m_window)) {
+       return DXGI_ERROR_INVALID_CALL;
++    }
+ 
+     constexpr UINT PreserveFlags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+ 
+@@ -1033,6 +1054,38 @@ namespace dxvk {
+   }
+ 
+ 
++  HRESULT DxgiSwapChain::SetTargetWindow(
++          HWND                      hWnd) {
++    if (m_composition == nullptr)
++      return DXGI_ERROR_INVALID_CALL;
++
++    std::lock_guard<dxvk::recursive_mutex> lockWin(m_lockWindow);
++    std::lock_guard<dxvk::mutex> lockBuf(m_lockBuffer);
++
++    if (m_window == hWnd)
++      return S_OK;
++
++    Com<IDXGIVkCompositionPresenter> presenter;
++    HRESULT hr = m_presenter->QueryInterface(__uuidof(IDXGIVkCompositionPresenter),
++      reinterpret_cast<void**>(&presenter));
++
++    if (FAILED(hr))
++      return hr;
++
++    m_window = hWnd;
++    m_monitor = wsi::getWindowMonitor(hWnd);
++    m_composition->SetWindow(hWnd);
++
++    hr = presenter->UpdateTarget(hWnd != nullptr);
++
++    // Other color spaces may be available with a window
++    if (SUCCEEDED(hr))
++      UpdateColorSpace(m_desc.Format, m_colorSpace);
++
++    return hr;
++  }
++
++
+   HRESULT DxgiSwapChain::UpdateColorSpace(
+           DXGI_FORMAT             Format,
+           DXGI_COLOR_SPACE_TYPE   ColorSpace) {
+@@ -1119,4 +1172,28 @@ namespace dxvk {
+     }
+   }
+ 
++
++
++  ULONG STDMETHODCALLTYPE DxgiCompositionTarget::AddRef() {
++    return m_swapChain->AddRef();
++  }
++
++
++  ULONG STDMETHODCALLTYPE DxgiCompositionTarget::Release() {
++    return m_swapChain->Release();
++  }
++
++
++  HRESULT STDMETHODCALLTYPE DxgiCompositionTarget::QueryInterface(
++          REFIID                    riid,
++          void**                    ppvObject) {
++    return m_swapChain->QueryInterface(riid, ppvObject);
++  }
++
++
++  HRESULT STDMETHODCALLTYPE DxgiCompositionTarget::SetTargetWindow(
++          HWND                      hWnd) {
++    return m_swapChain->SetTargetWindow(hWnd);
++  }
++
+ }
+diff --git a/src/dxgi/dxgi_swapchain.h b/src/dxgi/dxgi_swapchain.h
+index 8af2ea4..1be6d6a 100644
+--- a/src/dxgi/dxgi_swapchain.h
++++ b/src/dxgi/dxgi_swapchain.h
+@@ -6,6 +6,7 @@
+ #include "dxgi_interfaces.h"
+ #include "dxgi_monitor.h"
+ #include "dxgi_object.h"
++#include "dxgi_surface.h"
+ 
+ #include "../d3d11/d3d11_interfaces.h"
+ 
+@@ -21,6 +22,38 @@ namespace dxvk {
+   class DxgiFactory;
+   class DxgiOutput;
+   
++  class DxgiSwapChain;
++
++  /**
++   * \brief Window of a composition swap chain
++   *
++   * Shares the reference count of the swap chain.
++   */
++  class DxgiCompositionTarget final : public IDXGICompositionSwapChainTarget {
++
++  public:
++
++    DxgiCompositionTarget(DxgiSwapChain* pSwapChain)
++    : m_swapChain(pSwapChain) { }
++
++    ULONG STDMETHODCALLTYPE AddRef();
++
++    ULONG STDMETHODCALLTYPE Release();
++
++    HRESULT STDMETHODCALLTYPE QueryInterface(
++            REFIID                    riid,
++            void**                    ppvObject);
++
++    HRESULT STDMETHODCALLTYPE SetTargetWindow(
++            HWND                      hWnd);
++
++  private:
++
++    DxgiSwapChain* m_swapChain;
++
++  };
++
++
+   class DxgiSwapChain : public DxgiObject<IDXGISwapChain4> {
+     
+   public:
+@@ -32,7 +65,8 @@ namespace dxvk {
+       const DXGI_SWAP_CHAIN_DESC1*      pDesc,
+       const DXGI_SWAP_CHAIN_FULLSCREEN_DESC*  pFullscreenDesc,
+             IUnknown*                   pDevice,
+-            IUnknown*                   pCoreWindow = nullptr);
++            IUnknown*                   pCoreWindow = nullptr,
++            DxgiSurfaceFactory*         pComposition = nullptr);
+     
+     ~DxgiSwapChain();
+     
+@@ -176,6 +210,9 @@ namespace dxvk {
+     HRESULT STDMETHODCALLTYPE SetGammaControl(
+             UINT                      NumPoints,
+       const DXGI_RGB*                 pGammaCurve);
++
++    HRESULT SetTargetWindow(
++            HWND                      hWnd);
+     
+   private:
+     
+@@ -219,6 +256,10 @@ namespace dxvk {
+     uint32_t                        m_globalHDRStateSerial = 0;
+ 
+     D3DDestructionNotifier          m_destructionNotifier;
++
++    // Only set for composition swap chains
++    Com<DxgiSurfaceFactory>         m_composition;
++    DxgiCompositionTarget           m_compositionTarget;
+     
+     HRESULT EnterFullscreenMode(
+             IDXGIOutput1            *pTarget);
+diff --git a/src/dxgi/dxgi_swapchain_dispatcher.h b/src/dxgi/dxgi_swapchain_dispatcher.h
+index 45a0e94..0cfc02e 100644
+--- a/src/dxgi/dxgi_swapchain_dispatcher.h
++++ b/src/dxgi/dxgi_swapchain_dispatcher.h
+@@ -64,6 +64,9 @@ namespace dxvk {
+         return S_OK;
+       }
+ 
++      if (riid == __uuidof(IDXGICompositionSwapChainTarget))
++        return m_dispatch->QueryInterface(riid, ppvObject);
++
+       if (logQueryInterfaceError(__uuidof(IDXGISwapChain), riid)) {
+         Logger::warn("DxgiSwapChainDispatcher::QueryInterface: Unknown interface query");
+         Logger::warn(str::format(riid));

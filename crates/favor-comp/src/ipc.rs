@@ -40,6 +40,10 @@ pub enum LayoutCommand {
 #[derive(Debug, Clone, PartialEq)]
 pub enum IpcCommand {
     Screenshot(PathBuf),
+    /// The active window, scrolled; the long picture goes to the place of this one.
+    LongScreenshot(PathBuf),
+    /// The bar of a screen recording.
+    RecordPanel,
     /// Unlock the built-in lock screen (the remote session manager, after its own sign-in).
     Unlock,
     /// Lock the screen (same as Super+L).
@@ -70,10 +74,20 @@ pub enum IpcCommand {
     TabletMode(Option<bool>),
     /// `type <text>`: into the text field that has the keys.
     Type(String),
+    /// `word <old>TAB<new>`: the word before the cursor gives way to another.
+    /// `word-back <old>TAB<new>TAB<code>`: a correction is taken back; the sign after it stays.
+    Word { old: String, new: String, back: bool },
+    /// `word-new <0|1> <word>`: a word drawn in one stroke. Whether a space goes before it the text
+    /// says, or the keyboard, if the program keeps it to itself.
+    NewWord { word: String, near: bool },
     /// The on-screen keyboard: come, go away, the other of the two.
     ScreenKeyboard(Option<bool>),
     Close(u64),
     Maximize(u64),
+    /// The menu of a window, as Alt+Space opens it.
+    WindowMenu(u64),
+    Bubble(u64),
+    Hint(String),
     Minimize(u64),
     Snap(u64, Option<SnapZone>),
     MoveWorkspace(u64, u32),
@@ -109,6 +123,8 @@ pub enum IpcCommand {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClipCommand {
+    /// The text of the clipboard editor.
+    Edited,
     Paste(u64),
     Delete(u64),
     Pin(u64),
@@ -171,6 +187,8 @@ pub fn parse_command(line: &str) -> Result<IpcCommand, String> {
                 Ok(IpcCommand::Screenshot(PathBuf::from(rest)))
             }
         }
+        "record-panel" => Ok(IpcCommand::RecordPanel),
+        "long-screenshot" if !rest.is_empty() => Ok(IpcCommand::LongScreenshot(PathBuf::from(rest))),
         "stats" => {
             if rest.is_empty() {
                 Ok(IpcCommand::Stats)
@@ -284,6 +302,7 @@ pub fn parse_command(line: &str) -> Result<IpcCommand, String> {
                 "delete" => ClipCommand::Delete(id()?),
                 "pin" => ClipCommand::Pin(id()?),
                 "clear" => ClipCommand::Clear,
+                "edited" => ClipCommand::Edited,
                 "type" if !arg.is_empty() => ClipCommand::Type(arg.to_string()),
                 "files" => {
                     let mut it = arg.split_whitespace();
@@ -320,6 +339,22 @@ pub fn parse_command(line: &str) -> Result<IpcCommand, String> {
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(IpcCommand::Key(code, mods))
         }
+        "word" => match rest.split_once('\t') {
+            Some((old, new)) if !old.is_empty() => Ok(IpcCommand::Word { old: old.into(), new: new.into(), back: false }),
+            _ => Err("usage: word <old>TAB<new>".to_string()),
+        },
+        "word-back" => match rest.split('\t').collect::<Vec<_>>()[..] {
+            [old, new, sign] => {
+                let sign = sign.parse().ok().and_then(char::from_u32).ok_or("not a sign")?;
+                Ok(IpcCommand::Word { old: format!("{old}{sign}"), new: format!("{new}{sign}"), back: true })
+            }
+            _ => Err("usage: word-back <old>TAB<new>TAB<code>".to_string()),
+        },
+        "word-erase" if !rest.is_empty() => Ok(IpcCommand::Word { old: rest.into(), new: String::new(), back: true }),
+        "word-new" => match rest.split_once(' ') {
+            Some((near, word)) if !word.is_empty() => Ok(IpcCommand::NewWord { word: word.into(), near: near == "1" }),
+            _ => Err("usage: word-new <0|1> <word>".to_string()),
+        },
         "type" if !rest.is_empty() => Ok(IpcCommand::Type(rest.to_string())),
         "tablet-state" => Ok(IpcCommand::TabletState),
         "tablet-list" => Ok(IpcCommand::TabletList),
@@ -371,6 +406,10 @@ pub fn parse_command(line: &str) -> Result<IpcCommand, String> {
             _ => Err("usage: screen-keyboard <show|hide|toggle>".to_string()),
         },
         "close" => parse_window_id_cmd("close", rest).map(IpcCommand::Close),
+        "bubble" => parse_window_id_cmd("bubble", rest).map(IpcCommand::Bubble),
+        "hint" if !rest.trim().is_empty() => Ok(IpcCommand::Hint(rest.trim().chars().take(200).collect())),
+        "hint" => Err("usage: hint <text>".to_string()),
+        "window-menu" => parse_window_id_cmd("window-menu", rest).map(IpcCommand::WindowMenu),
         "maximize" => parse_window_id_cmd("maximize", rest).map(IpcCommand::Maximize),
         "minimize" => parse_window_id_cmd("minimize", rest).map(IpcCommand::Minimize),
         "snap" => {
@@ -1109,6 +1148,21 @@ fn dispatch_line<BackendData: Backend + 'static>(
             state.mark_dirty();
             Some("ok".to_string())
         }
+        IpcCommand::RecordPanel => {
+            // A recording begins only by the finger of the person, the bar just waits for it.
+            state.open_record_panel();
+            Some("ok".to_string())
+        }
+        IpcCommand::LongScreenshot(path) => {
+            let shown = state.space.outputs().map(|o| o.name()).find_map(|o| Some((state.long_shot_window(&o)?, o)));
+            match shown {
+                Some((window, output)) => {
+                    state.begin_long_shot(window, &output, path);
+                    Some("ok".to_string())
+                }
+                None => Some("err no window to scroll".to_string()),
+            }
+        }
         IpcCommand::Screenshot(path) => {
             let output_names: Vec<String> = state.space.outputs().map(|o| o.name()).collect();
             match state.screenshots.enqueue(client_id, path, &output_names) {
@@ -1149,6 +1203,21 @@ fn dispatch_line<BackendData: Backend + 'static>(
                 Ok(()) => "ok".to_string(),
                 Err(e) => format!("err {e}"),
             },
+            ClipCommand::Edited => {
+                // Written by the editor beside the history: the text may have lines.
+                let text = std::fs::read(crate::clip_history::ClipHistory::default_dirs().0.join("edited.txt"));
+                let _ = std::fs::remove_file(crate::clip_history::ClipHistory::default_dirs().0.join("edited.txt"));
+                match text {
+                    Ok(t) => {
+                        if let Ok(mut h) = state.clip_history.lock() {
+                            h.add(crate::clip_history::Kind::Text, &t);
+                        }
+                        state.copy_text_to_clipboard(String::from_utf8_lossy(&t).into_owned());
+                        "ok".to_string()
+                    }
+                    Err(e) => format!("err {e}"),
+                }
+            }
             ClipCommand::Type(text) => {
                 state.paste_text(text);
                 "ok".to_string()
@@ -1182,6 +1251,14 @@ fn dispatch_line<BackendData: Backend + 'static>(
         }),
         IpcCommand::Key(code, mods) => {
             state.type_key(code, &mods);
+            Some("ok".to_string())
+        }
+        IpcCommand::Word { old, new, back } => {
+            state.osk_replace(&old, &new, back);
+            Some("ok".to_string())
+        }
+        IpcCommand::NewWord { word, near } => {
+            state.osk_new_word(&word, near);
             Some("ok".to_string())
         }
         IpcCommand::Type(text) => {
@@ -1267,6 +1344,18 @@ fn dispatch_line<BackendData: Backend + 'static>(
             Ok(()) => "ok".to_string(),
             Err(err) => format!("err {err}"),
         }),
+        IpcCommand::Hint(text) => {
+            state.hint_words(text);
+            Some("ok".to_string())
+        }
+        IpcCommand::Bubble(id) => {
+            state.run_window_command(id, &crate::window_menu::WindowCommand::Bubble);
+            Some(if state.wm.window_by_id(id).is_some() { "ok" } else { "err no such window" }.to_string())
+        }
+        IpcCommand::WindowMenu(id) => {
+            state.open_window_menu(id, None);
+            Some(if state.builtin_shell.is_context_menu_open() { "ok" } else { "err no such window" }.to_string())
+        }
         IpcCommand::Maximize(id) => Some(match state.wm_toggle_maximize(id) {
             Ok(()) => "ok".to_string(),
             Err(err) => format!("err {err}"),
@@ -1482,6 +1571,12 @@ mod tests {
             parse_command("  screenshot   /tmp/my shot.png \r\n"),
             Ok(IpcCommand::Screenshot(PathBuf::from("/tmp/my shot.png")))
         );
+        let word = |old: &str, new: &str, back| Ok(IpcCommand::Word { old: old.into(), new: new.into(), back });
+        assert_eq!(parse_command("word thsi\tthis\n"), word("thsi", "this", false));
+        assert_eq!(parse_command("word-back this\tthsi\t32\n"), word("this ", "thsi ", true));
+        assert_eq!(parse_command("word-erase world\n"), word("world", "", true));
+        assert_eq!(parse_command("word-new 1 world\n"), Ok(IpcCommand::NewWord { word: "world".into(), near: true }));
+        assert!(parse_command("word-new 1").is_err());
         assert_eq!(parse_command("stats"), Ok(IpcCommand::Stats));
         assert_eq!(parse_command("stats\n"), Ok(IpcCommand::Stats));
         assert_eq!(parse_command("outputs"), Ok(IpcCommand::Outputs));
@@ -1502,6 +1597,7 @@ mod tests {
         assert_eq!(parse_command("focus 7"), Ok(IpcCommand::Focus(7)));
         assert_eq!(parse_command("close 3"), Ok(IpcCommand::Close(3)));
         assert_eq!(parse_command("maximize 4"), Ok(IpcCommand::Maximize(4)));
+        assert_eq!(parse_command("window-menu 4"), Ok(IpcCommand::WindowMenu(4)));
         assert_eq!(parse_command("minimize 5"), Ok(IpcCommand::Minimize(5)));
         assert_eq!(
             parse_command("snap 2 top-left"),

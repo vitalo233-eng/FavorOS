@@ -4,6 +4,7 @@
 
 #[path = "../../favor-shelf/src/pick.rs"]
 mod pick;
+mod long;
 mod shots;
 mod work;
 
@@ -34,7 +35,11 @@ fn main() -> ExitCode {
         shots::render(word(1).unwrap_or(".")).map_err(|e| e.to_string())
     } else {
         become_the_person(&args);
-        window(&settings, args.first().map(|a| full_path(a))).map_err(|e| e.to_string())
+        if word(0) == Some("--long") {
+            long::window(&settings, &args[1..]).map_err(|e| e.to_string())
+        } else {
+            window(&settings, args.first().map(|a| full_path(a))).map_err(|e| e.to_string())
+        }
     };
     if let Err(e) = done {
         eprintln!("favor-capture: {e}");
@@ -50,7 +55,8 @@ fn become_the_person(args: &[OsString]) {
     let root = unsafe { libc::geteuid() } == 0;
     if root && Path::new("/usr/bin/favor-box").exists() {
         if let Ok(me) = std::env::current_exe() {
-            let full = args.iter().map(|a| full_path(a).into_os_string());
+            let long = args.first().is_some_and(|a| a == "--long");
+            let full = args.iter().map(|a| if long { a.clone() } else { full_path(a).into_os_string() });
             let e = std::process::Command::new("/usr/bin/favor-box").args(["as-user", "--"]).arg(me).args(full).exec();
             eprintln!("favor-capture: {e}");
         }

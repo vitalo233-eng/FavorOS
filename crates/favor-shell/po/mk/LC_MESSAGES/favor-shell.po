@@ -45,6 +45,15 @@ msgstr "Скриј ја тастатурата"
 msgid "End"
 msgstr "Прекини"
 
+msgid "Share"
+msgstr "Сподели"
+
+msgid "Edit"
+msgstr "Уреди"
+
+msgid "Clipboard"
+msgstr "Табла со исечоци"
+
 msgid "Write a reply"
 msgstr "Напишете одговор"
 
@@ -56,6 +65,15 @@ msgstr "Откажи"
 
 msgid "Connect"
 msgstr "Поврзи"
+
+msgid "Flashlight strength"
+msgstr "Јачина на светилката"
+
+msgid "Turn off"
+msgstr "Исклучи"
+
+msgid "Done"
+msgstr "Готово"
 
 msgid "Wired"
 msgstr "Жична мрежа"
@@ -116,6 +134,18 @@ msgstr "Пристапна точка"
 
 msgid "Mobile data"
 msgstr "Мобилен интернет"
+
+msgid "Extra dim"
+msgstr "Дополнително затемнување"
+
+msgid "Colour inversion"
+msgstr "Инверзија на боите"
+
+msgid "Colour correction"
+msgstr "Корекција на боите"
+
+msgid "One-handed mode"
+msgstr "Режим со една рака"
 
 msgid "VPN"
 msgstr "VPN"
@@ -201,6 +231,15 @@ msgstr "Звучници на лаптопот"
 msgid "Concert hall"
 msgstr "Концертна сала"
 
+msgid "Connectivity"
+msgstr "Поврзливост"
+
+msgid "Utilities"
+msgstr "Алатки"
+
+msgid "Display"
+msgstr "Екран"
+
 msgid "Available networks"
 msgstr "Достапни мрежи"
 
@@ -249,6 +288,21 @@ msgstr "Не е во менито"
 msgid "Drag here what you do not need"
 msgstr "Повлечете го овде она што не ви треба"
 
+msgid "Reset"
+msgstr "Ресетирај"
+
+msgid "Select tiles to rearrange and resize"
+msgstr "Изберете плочки за преуредување и променување на големината"
+
+msgid "Remove"
+msgstr "Отстрани"
+
+msgid "Edit tiles"
+msgstr "Изменете ги плочките"
+
+msgid "Tap to position tile"
+msgstr "Допрете за да ја поставите плочката"
+
 msgid "Output device"
 msgstr "Излезен уред"
 
@@ -288,8 +342,11 @@ msgstr "уште ≈ {} мин"
 msgid "As it was"
 msgstr "Како што беше"
 
-msgid "Done"
-msgstr "Готово"
+msgid "Reset all tiles?"
+msgstr "Да се ресетираат сите плочки?"
+
+msgid "All Quick Settings tiles will reset to the device’s original settings"
+msgstr "Сите плочки на „Брзи поставки“ ќе се ресетираат на првичните поставки на уредот"
 
 msgid "No notifications"
 msgstr "Нема известувања"
@@ -297,11 +354,26 @@ msgstr "Нема известувања"
 msgid "Show less"
 msgstr "Прикажи помалку"
 
+msgid "Snooze"
+msgstr "Одложи аларм"
+
 msgid "Notifications"
 msgstr "Известувања"
 
+msgid "Notification history"
+msgstr "Историја на известувања"
+
+msgid "Settings"
+msgstr "Поставки"
+
 msgid "Clear"
 msgstr "Исчисти"
+
+msgid "Silent"
+msgstr "Исклучи звук"
+
+msgid "Clear all silent notifications"
+msgstr "Избриши ги сите бесчујни известувања"
 
 msgid "Good morning, {}"
 msgstr "Добро утро, {}"
@@ -317,6 +389,42 @@ msgstr "Добра ноќ, {}"
 
 msgid "Delete permanently"
 msgstr "Избриши трајно"
+
+msgid "Digital clock"
+msgstr "Дигитален часовник"
+
+msgid "Analog clock"
+msgstr "Аналоген часовник"
+
+msgid "Calendar"
+msgstr "Календар"
+
+msgid "Batteries"
+msgstr "Батерии"
+
+msgid "Notes"
+msgstr "Белешки"
+
+msgid "Nothing is playing"
+msgstr "Ништо не се репродуцира"
+
+msgid "Widgets"
+msgstr "Виџети"
+
+msgid "Touch & hold to move a widget."
+msgstr "Допрете и задржете за да преместите виџет."
+
+msgid "Add"
+msgstr "Додај"
+
+msgid "Uninstall"
+msgstr "Деинсталирај"
+
+msgid "Item removed"
+msgstr "Отстрането е"
+
+msgid "Undo"
+msgstr "Врати"
 
 msgid "Network name"
 msgstr "Име на мрежа"
@@ -335,12 +443,6 @@ msgstr "Уште програми: {}"
 
 msgid "Other users"
 msgstr "Други корисници"
-
-msgid "Swipe up to unlock"
-msgstr "Повлечете нагоре за да отклучите"
-
-msgid "Click to unlock"
-msgstr "Кликнете за отклучување"
 
 msgid "Checking…"
 msgstr "Се проверува…"
@@ -363,11 +465,29 @@ msgstr "Погрешна шема. Обидете се повторно."
 msgid "Wrong password. Try again."
 msgstr "Погрешна лозинка. Обидете се повторно."
 
+msgid "Touch & hold shortcut"
+msgstr "Допрете и задржете ја кратенката"
+
+msgid "Swipe up to unlock"
+msgstr "Повлечете нагоре за да отклучите"
+
+msgid "Click to unlock"
+msgstr "Кликнете за отклучување"
+
 msgid "Swipe up to sign in"
 msgstr "Повлечете нагоре за да се најавите"
 
 msgid "Click to sign in"
 msgstr "Кликнете за најава"
+
+msgid "PIN is required after lockdown"
+msgstr "Потребен е PIN-код по заклучување"
+
+msgid "Pattern is required after lockdown"
+msgstr "Потребна е шема по заклучување"
+
+msgid "Password is required after lockdown"
+msgstr "Потребна е лозинка по заклучување"
 
 msgid "PIN"
 msgstr "ПИН"
@@ -432,8 +552,47 @@ msgstr "Отворете ги очите"
 msgid "After a restart, the password is needed once"
 msgstr "По рестартирање лозинката е потребна еднаш"
 
-msgid "Settings"
-msgstr "Поставки"
+msgid "15 minutes"
+msgstr "15 минути"
+
+msgid "30 minutes"
+msgstr "30 минути"
+
+msgid "2 hours"
+msgstr "2 часа"
+
+msgid "1 hour"
+msgstr "1 час"
+
+msgid "These notifications can't be modified."
+msgstr "Известувањава не може да се изменат."
+
+msgid "Default"
+msgstr "Стандардно"
+
+msgid "May ring or vibrate based on device settings"
+msgstr "Може да ѕвони или да вибрира во зависност од поставките за уредот"
+
+msgid "No sound or vibration"
+msgstr "Без звук или вибрации"
+
+msgid "Dismiss"
+msgstr "Отфрли"
+
+msgid "Apply"
+msgstr "Примени"
+
+msgid "All {} notifications"
+msgstr "Сите известувања од {}"
+
+msgid "Snoozed for {}"
+msgstr "Одложено за {}"
+
+msgid "Using one-handed mode"
+msgstr "Користење на режимот со една рака"
+
+msgid "To exit, swipe up from the bottom of the screen or tap anywhere above the app"
+msgstr "За да излезете, повлечете нагоре од дното на екранот или допрете каде било над апликацијата"
 
 msgid "Type to search apps and files"
 msgstr "Пишувајте за пребарување апликации и датотеки"
@@ -452,6 +611,9 @@ msgstr "Нема прозорци на оваа работна површина"
 
 msgid "Nothing found"
 msgstr "Ништо не е пронајдено"
+
+msgid "Choose another app to use split screen"
+msgstr "Изберете друга апликација за да користите поделен екран"
 
 msgid "Close all"
 msgstr "Затвори ги сите"
@@ -498,8 +660,14 @@ msgstr "Зачувај"
 msgid "Again"
 msgstr "Одново"
 
-msgid "What do you want to do?"
-msgstr "Што сакате да направите?"
+msgid "Not now"
+msgstr "Не сега"
+
+msgid "Try again"
+msgstr "Обиди се повторно"
+
+msgid "Lockdown"
+msgstr "Заклучување"
 
 msgid "Lock"
 msgstr "Заклучи"
@@ -519,8 +687,92 @@ msgstr "Рестартирај"
 msgid "Shut down"
 msgstr "Исклучи"
 
+msgid "What do you want to do?"
+msgstr "Што сакате да направите?"
+
 msgid "Press Esc to cancel"
 msgstr "Притиснете Esc за откажување"
+
+msgid "In use now"
+msgstr "Се користат сега"
+
+msgid "Camera"
+msgstr "Камера"
+
+msgid "Screen"
+msgstr "Екран"
+
+msgid "{} closed"
+msgstr "Апликацијата {} е затворена"
+
+msgid "In use by {}"
+msgstr "Се користи од „{}“"
+
+msgid "Recently used by {}"
+msgstr "Неодамна користено од {}"
+
+msgid "Close this app"
+msgstr "Затвори ја апликацијава"
+
+msgid "Privacy"
+msgstr "Приватност"
+
+msgid "Recent app use"
+msgstr "Скорешно користење од апликациите"
+
+msgid "See recent access"
+msgstr "Видете го скорешниот пристап"
+
+msgid "Pinch, drag, and tap selfie to adjust"
+msgstr "Штипнете, повлечете и допрете го селфито за да приспособите"
+
+msgid "Close"
+msgstr "Затвори"
+
+msgid "Screen recording settings"
+msgstr "Поставки за снимање на екранот"
+
+msgid "Stop"
+msgstr "Запри"
+
+msgid "Start"
+msgstr "Започни"
+
+msgid "Single app"
+msgstr "Една апликација"
+
+msgid "Entire screen"
+msgstr "Цел екран"
+
+msgid "App to record"
+msgstr "Апликација за снимање"
+
+msgid "Record device audio"
+msgstr "Снимај звук од уредот"
+
+msgid "Record microphone"
+msgstr "Снимај со микрофон"
+
+msgid "Show selfie camera"
+msgstr "Прикажи ја камерата за селфи"
+
+msgid "Show touches"
+msgstr "Прикажувај допири"
+
+msgid "When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "При снимањето на апликацијата, се снима сѐ што се прикажува или пушта во таа апликација. Затоа, бидете внимателни со лозинките, податоците за плаќање, пораките, фотографиите, аудиото и видеото."
+
+msgid "When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "При снимањето на целиот екран, се снима сѐ што се прикажува на екранот. Затоа, бидете внимателни со лозинките, податоците за плаќање, пораките, фотографиите, аудиото и видеото."
+
+msgid "Single app (Open an app to choose)"
+msgstr "Една апликација (отворете апликација за да изберете)"
+
+msgid "Back"
+msgstr "Назад"
+
+msgid "Choose an app to record"
+msgstr "Изберете апликација за снимање"
 
 msgid "No open windows"
 msgstr "Нема отворени прозорци"
@@ -528,17 +780,23 @@ msgstr "Нема отворени прозорци"
 msgid "Selection"
 msgstr "Област"
 
-msgid "Screen"
-msgstr "Екран"
-
 msgid "Window"
 msgstr "Прозорец"
 
 msgid "Show pointer"
 msgstr "Прикажи покажувач"
 
+msgid "Copy"
+msgstr "Копирај"
+
 msgid "Open"
 msgstr "Отвори"
+
+msgid "Delete"
+msgstr "Избриши"
+
+msgid "Capture more"
+msgstr "Сними повеќе"
 
 msgid "Run"
 msgstr "Изврши"
@@ -585,9 +843,6 @@ msgstr "Отвори со"
 msgid "Cut"
 msgstr "Исечи"
 
-msgid "Copy"
-msgstr "Копирај"
-
 msgid "Duplicate"
 msgstr "Дуплирај"
 
@@ -611,6 +866,12 @@ msgstr "Премести во корпа"
 
 msgid "Properties"
 msgstr "Својства"
+
+msgid "App info"
+msgstr "Детали за апликација"
+
+msgid "Split the screen"
+msgstr "Подели го екранот"
 
 msgid "Create"
 msgstr "Создај"
@@ -732,8 +993,11 @@ msgstr "Огнен ѕид"
 msgid "New window"
 msgstr "Нов прозорец"
 
-msgid "Split the screen"
-msgstr "Подели го екранот"
+msgid "Always show the dock"
+msgstr "Секогаш прикажувај го докот"
+
+msgid "Dock and top bar"
+msgstr "Док и горна лента"
 
 msgid "Pin to dock"
 msgstr "Прикачи на док"
@@ -777,11 +1041,38 @@ msgstr "Разгрупирај папка"
 msgid "Sort alphabetically"
 msgstr "Подреди по азбучен ред"
 
+msgid "Calls and notifications will ring ({})"
+msgstr "Повиците и известувањата ќе ѕвонат ({})"
+
+msgid "Calls and notifications will be muted"
+msgstr "Повиците и известувањата нема да имаат звук"
+
+msgid "Calls and notifications will vibrate"
+msgstr "Повиците и известувањата ќе вибрираат"
+
 msgid "Restart now"
 msgstr "Рестартирај сега"
 
 msgid "Later"
 msgstr "Подоцна"
+
+msgid "Playing {} on"
+msgstr "{}: пуштено на"
+
+msgid "Media will play on"
+msgstr "Содржините се пуштаат на"
+
+msgid "Other device"
+msgstr "Друг уред"
+
+msgid "Media volume"
+msgstr "Јачина на звук за аудио/видео"
+
+msgid "Volume"
+msgstr "Јачина на звук"
+
+msgid "App is pinned"
+msgstr "Апликацијата е закачена"
 
 msgid "Swipe up from the bottom edge"
 msgstr "Повлечете нагоре од долниот раб"
@@ -807,6 +1098,9 @@ msgstr "Задржете го прстот на икона во докот"
 msgid "That is all"
 msgstr "Тоа е сè"
 
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Ќе се гледа сѐ додека не ја откачите. Повлечете нагоре и задржете за откачување."
+
 msgid "All programs come up after the finger. Over a program, a short swipe from the edge brings the dock."
 msgstr "Сите програми се креваат по прстот. Над програма, кратко повлекување од работ го носи докот."
 
@@ -831,5 +1125,26 @@ msgstr "Се отвора неговото мени. Продолжете да �
 msgid "The mouse does the same: press the left button and drag. Settings show the gestures again."
 msgstr "Глушецот го прави истото: притиснете го левото копче и повлечете. Поставките повторно ги прикажуваат движењата."
 
+msgid "Personal data may be accessible (such as contacts and email content)."
+msgstr "Може да бидат достапни лични податоци (како контакти и содржини од е-пошта)."
+
+msgid "Pinned app may open other apps."
+msgstr "Закачената апликација може да отвора други апликации."
+
+msgid "No thanks"
+msgstr "Не, фала"
+
+msgid "Got it"
+msgstr "Сфатив"
+
 msgid "Skip"
 msgstr "Прескокни"
+
+msgid "Ring"
+msgstr "Ѕвонење"
+
+msgid "Mute"
+msgstr "Исклучи звук"
+
+msgid "Vibrate"
+msgstr "Вибрации"

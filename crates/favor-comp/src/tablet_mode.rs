@@ -40,9 +40,9 @@ const DOCK_DURATION: Duration = Duration::from_millis(420);
 
 /// How a window stood before tablet mode took it.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Before {
-    snap: WindowSnapState,
-    floating: Option<Rectangle<i32, Logical>>,
+pub(crate) struct Before {
+    pub snap: WindowSnapState,
+    pub floating: Option<Rectangle<i32, Logical>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -107,6 +107,12 @@ impl TabletMode {
     /// The window fills the screen because of the mode: it is not moved, resized or restored.
     pub fn holds(&self, id: u64) -> bool {
         self.on && self.held.contains_key(&id)
+    }
+
+    /// The window leaves the mode as it is (it becomes a circle at the edge).
+    pub(crate) fn let_go(&mut self, id: u64) -> Option<Before> {
+        self.queue.retain(|(_, w)| *w != id);
+        self.held.remove(&id)
     }
 
     /// `Some(true)`: the title bar goes with the size change being made, `Some(false)`: it returns.
@@ -192,7 +198,7 @@ fn progress(now: Duration, start: Duration, length: Duration) -> f64 {
 
 /// Ordinary windows of programs fill the screen; dialogs, tool windows, windows of one size and
 /// those kept above the others stay as they are.
-fn fills_screen(w: &WmWindow) -> bool {
+pub(crate) fn fills_screen(w: &WmWindow) -> bool {
     w.window.alive()
         && w.layer == WindowLayer::Normal
         && w.owner.is_none()
@@ -228,7 +234,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let now: Duration = self.clock.now().into();
         let animate = self.wm.animations_enabled() && !self.is_session_locked() && self.space.outputs().next().is_some();
         self.tablet_mode.on = on;
+        self.builtin_shell.one_banner_at_a_time(on);
         self.tour_mode_changed(on);
+        if !on {
+            self.pin_answered(false);
+            self.pin_ends();
+        }
         self.osk_tell();
 
         let (icon, full) = (self.wm.settings.dock_icon(false), self.wm.settings.dock_icon(true));
@@ -315,6 +326,28 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             WindowSnapState::Snapped(zone) => self.wm_snap_window(id, zone),
         };
         self.tablet_bar_done(id, false);
+    }
+
+    /// A window that had left the mode fills the screen again; false when the mode is off.
+    pub(crate) fn tablet_takes_back(&mut self, id: u64, was: Before) -> bool {
+        if !self.tablet_mode.on {
+            return false;
+        }
+        self.tablet_hold(id);
+        match self.tablet_mode.held.get_mut(&id) {
+            Some(b) => {
+                *b = was;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The title bar goes or returns with the change of size made by `change`.
+    pub(crate) fn tablet_bar_goes(&mut self, id: u64, bare: bool, change: impl FnOnce(&mut Self)) {
+        self.tablet_mode.bar_change = Some((id, bare));
+        change(self);
+        self.tablet_bar_done(id, bare);
     }
 
     /// A fullscreen window did not change size now: its title bar changes here.

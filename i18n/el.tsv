@@ -95,6 +95,9 @@
 7 days	7 ημέρες
 <not installed>	<δεν έχει εγκατασταθεί>
 === PE analysis: {} ===	=== Ανάλυση PE: {} ===
+Programs appear here once they have played something	Τα προγράμματα εμφανίζονται εδώ αφού αναπαράγουν κάτι
+Programs in the player	Προγράμματα στο πρόγραμμα αναπαραγωγής
+Turn off those whose music and video the player should not show	Απενεργοποιήστε εκείνα των οποίων η μουσική και τα βίντεο δεν πρέπει να εμφανίζονται
 [Preview] Checking {} selected disks and clearing old metadata...	[Προεπισκόπηση] Έλεγχος {} επιλεγμένων δίσκων και εκκαθάριση παλιών μεταδεδομένων...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Προεπισκόπηση] Ανάπτυξη FavorOS 0.5 και προφίλ C:\\Users\\{} (κωδικός: {}, αυτόματη είσοδος: {})
 [Preview] mdadm {}	[Προεπισκόπηση] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	Ο φορτιστής αποσυνδέθηκε
 Charging	Φορτίζει
 charging	φόρτιση
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	Η φόρτιση σταματά νωρίτερα, εκεί που αποφάσισε ο κατασκευαστής. Η μπαταρία διαρκεί περισσότερα χρόνια.
+Chat	Συνομιλία
 Check	Έλεγχος
 Check again	Έλεγχος ξανά
 Check and connect missing system libraries to run natively on the host.	Έλεγχος και σύνδεση των βιβλιοθηκών συστήματος που λείπουν, για εκτέλεση στο κύριο σύστημα.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	Σφάλμα wpa_supplicant: {}
 Wrap	Αναδίπλωση
 Write	Εγγραφή
 write	εγγραφή
+Write a message…	Γράψτε ένα μήνυμα…
 Write a message… Ctrl+Enter sends it	Γράψτε ένα μήνυμα… Το Ctrl+Enter το στέλνει
 Write a reply	Γράψτε μια απάντηση
 Write a tag	Εγγραφή ετικέτας
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	Διατήρηση όλων
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	Η μετακίνηση του «{}» διακόπηκε και ο φάκελος άλλαξε από τότε. Δεν διαγράφηκε τίποτα· τα αντίγραφα είναι εδώ: {}. Για ολοκλήρωση: Ρυθμίσεις → Αποθηκευτικός χώρος
 From another computer or an earlier system	Από άλλον υπολογιστή ή προηγούμενο σύστημα
+Choose another app to use split screen	Επιλέξτε άλλη εφαρμογή για διαχωρισμό οθόνης
+App info	Πληροφ. εφαρμογής
+Ring	Κουδούνισμα
+Vibrate	Δόνηση
+Uninstall	Απεγκατάσταση
+Item removed	Το στοιχείο καταργήθηκε
+Touch & hold shortcut	Παρατεταμένο άγγιγμα συντόμευσης
+Left shortcut	Αριστερή συντόμ.
+Right shortcut	Δεξιά συντόμευση
+Show media on lock screen	Εμφάνιση μέσων στην οθόνη κλειδώματος
+To quickly resume playback, media player stays open on lock screen	Για να συνεχιστεί γρήγορα η αναπαραγωγή, το πρόγραμμα αναπαραγωγής μέσων παραμένει ανοικτό στην οθόνη κλειδώματος.
+Silent	Σίγαση
+Calls and notifications will ring ({})	Θα υπάρχει ηχητική ειδοποίηση για κλήσεις και ειδοποιήσεις ({})
+Calls and notifications will be muted	Οι κλήσεις και οι ειδοποιήσεις θα τεθούν σε παύση
+Calls and notifications will vibrate	Θα υπάρχει δόνηση για κλήσεις και ειδοποιήσεις
+Video camera	Βιντεοκάμερα
+Edit tiles	Επεξεργασία πλακιδίων
+Select tiles to rearrange and resize	Επιλέξτε πλακίδια για αναδιάταξη και αλλαγή μεγέθους
+Tap to position tile	Πατήστε για τοποθέτηση πλακιδίου
+Reset all tiles?	Επαναφορά όλων των πλακιδίων;
+All Quick Settings tiles will reset to the device’s original settings	Σε όλα τα πλακίδια Γρήγορων ρυθμίσεων θα γίνει επαναφορά στις αρχικές ρυθμίσεις της συσκευής
+Connectivity	Συνδεσιμότητα
+App permissions	Άδειες
+No permissions granted	Δεν έχουν εκχωρηθεί δικαιώματα
+Show correction suggestions	Εμφ. προτάσεων διόρθωσης
+Display suggested words while typing	Προβολή προτεινόμενων λέξεων κατά την πληκτρολόγηση
+Auto-correction	Αυτόματη διόρθωση
+Spacebar and punctuation automatically correct mistyped words	Τα πλήκτρα διαστήματος και στίξης διορθ. αυτόμ. λάθος λέξεις
+Enable gesture typing	Ενεργ. πληκτρολ. με κινήσεις
+Input a word by sliding through the letters	Εισαγάγετε μια λέξη με ολίσθηση μεταξύ των γραμμάτων
+Digital clock	Ψηφιακό ρολόι
+Analog clock	Αναλογικό ρολόι
+Touch & hold to move a widget.	Πατήστε παρατετ. για μετακίνηση γραφ. στοιχείου.
+Nothing is playing	Δεν αναπαράγεται τίποτα
+App is pinned	Η εφαρμογή είναι καρφιτσωμένη.
+This keeps it in view until you unpin. Swipe up & hold to unpin.	Με αυτόν τον τρόπο, παραμένει σε προβολή μέχρι να το ξεκαρφιτσώσετε. Σύρετε προς τα επάνω και κρατήστε πατημένο το δάχτυλό σας για ξεκαρφίτσωμα.
+Personal data may be accessible (such as contacts and email content).	Τα προσωπικά δεδομένα ενδέχεται να είναι προσβάσιμα (όπως επαφές και περιεχόμενο μηνυμάτων ηλεκτρονικού ταχυδρομείου).
+Pinned app may open other apps.	Η καρφιτσωμένη εφαρμογή μπορεί να ανοίξει άλλες εφαρμογές.
+To unpin this app, swipe up & hold	Για να ξεκαρφ. την εφαρμογή, σύρετε προς τα πάνω και κρατήστε
+Got it	Το κατάλαβα
+No thanks	Όχι
+App pinned	Η εφαρμογή καρφιτσώθηκε
+App unpinned	Η εφαρμογή ξεκαρφιτσώθηκε
+Pin	Καρφίτσωμα
+App pinning	Καρφίτσωμα εφαρμογών
+Lock device when unpinning	Κλείδωμα της συσκευής κατά το ξεκαρφίτσωμα
+Capture more	Περισσότερα
+Clipboard Editor	Πρόγραμμα επεξεργασίας προχείρου
+Recent app use	Πρόσφατη χρήση εφαρμογής
+See recent access	Εμφάνιση πρόσφατης πρόσβασης
+Close this app	Κλείσιμο αυτής της εφαρμογής
+{} closed	Η εφαρμογή {} έκλεισε
+In use by {}	Χρησιμοποιείται από την εφαρμογή {}
+Recently used by {}	Χρησιμοποιήθηκε πρόσφατα από την εφαρμογή {}
+Pen with a Bluetooth button	Γραφίδα με κουμπί Bluetooth
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	Πρώτα κάντε σύζευξη της γραφίδας. Ένα πάτημα είναι το κάτω κουμπί, δύο το επάνω. Μακριά από την οθόνη ελέγχει διαφάνειες, κάμερα και μουσική
+One-handed mode	Λειτουργία ενός χεριού
+Swipe down to	Σύρετε προς τα κάτω για
+Pull screen into reach	Μεταφορά οθόνης σε απόσταση αγγίγματος
+The top of the screen will move into reach of your thumb.	Το επάνω τμήμα της οθόνης θα μετακινηθεί σε σημείο που φτάνετε με τον αντίχειρά σας.
+Notifications and settings will appear.	Οι ειδοποιήσεις και οι ρυθμίσεις θα εμφανίζονται.
+Swipe down near the bottom edge of the screen	Σύρετε προς τα κάτω κοντά στο κάτω άκρο της οθόνης
+Using one-handed mode	Χρήση λειτουργίας ενός χεριού
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	Για έξοδο, σύρετε προς τα πάνω από το κάτω μέρος της οθόνης ή πατήστε οπουδήποτε πάνω από την εφαρμογή.
+1.5	1,5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	Ούτε τα Windows 64 bit εκτελούν τέτοια προγράμματα. Αναζητήστε νεότερη έκδοση από τον προγραμματιστή.
+A 16-bit program for old versions of Windows	Πρόγραμμα 16 bit για παλιές εκδόσεις των Windows
+A program for DOS	Πρόγραμμα για DOS
+Access	Πρόσβαση
+Allow this program to change the system?	Να επιτραπεί στο πρόγραμμα να αλλάξει το σύστημα;
+Always allow	Να επιτρέπεται πάντα
+and {0} more	και {0} ακόμη
+Another installer ran at the same time, so it is not certain what belongs to which.	Την ίδια στιγμή εκτελούνταν άλλο πρόγραμμα εγκατάστασης, οπότε δεν είναι βέβαιο τι ανήκει σε ποιο.
+Asking the programs…	Ερώτηση στα προγράμματα…
+Built for a {0} processor	Φτιαγμένο για επεξεργαστή {0}
+Download it again from the developer's site.	Κατεβάστε το ξανά από τον ιστότοπο του προγραμματιστή.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	Κατεβάστε την έκδοση για συνηθισμένους υπολογιστές: το όνομά της έχει συχνά x64, x86-64 ή x86.
+Entries: {0}	Καταχωρίσεις: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	Ζητά δικαιώματα διαχειριστή των Windows. Δεν αποκτά δικαιώματα διαχειριστή στο FavorOS.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	Φέρνει πρόγραμμα οδήγησης για τον πυρήνα των Windows. Το Linux δεν φορτώνει τέτοια προγράμματα οδήγησης και χωρίς αυτό ίσως δεν λειτουργεί.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	Δεν ξεκινά μόνο του. Το πρόγραμμα οδήγησης μιας συσκευής εγκαθίσταται από το αρχείο .inf δίπλα του.
+Nothing for these files	Τίποτα για αυτά τα αρχεία
+Nothing is left of it.	Δεν έμεινε τίποτα από αυτό.
+Nothing was changed.	Δεν άλλαξε τίποτα.
+Online play is not available	Το διαδικτυακό παιχνίδι δεν είναι διαθέσιμο
+Online play is not available, and FavorOS cannot change that. Single player may work.	Το διαδικτυακό παιχνίδι δεν είναι διαθέσιμο και το FavorOS δεν μπορεί να το αλλάξει. Το παιχνίδι για έναν παίκτη ίσως λειτουργεί.
+Only what the installer added and nobody changed since is removed.	Αφαιρείται μόνο ό,τι πρόσθεσε η εγκατάσταση και δεν άλλαξε κανείς από τότε.
+Program folders on C:\\, the shared registry and Windows services	Φάκελοι προγραμμάτων στο C:\\, το κοινό μητρώο και οι υπηρεσίες των Windows
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	Τέτοια προγράμματα λειτουργούν σε εξομοιωτή DOS, για παράδειγμα στο DOSBox από το Favor Store.
+Reason	Αιτία
+Registry	Μητρώο
+Registry copy	Αντίγραφο μητρώου
+Shortcuts	Συντομεύσεις
+Some files or entries are still in place. The files already removed are in the Trash.	Ορισμένα αρχεία ή καταχωρίσεις παραμένουν στη θέση τους. Όσα αρχεία αφαιρέθηκαν βρίσκονται στον κάδο.
+Start anyway	Εκκίνηση παρ' όλα αυτά
+Start the program it belongs to.	Ξεκινήστε το πρόγραμμα στο οποίο ανήκει.
+Start without this window	Εκκίνηση χωρίς αυτό το παράθυρο
+Stays	Παραμένει
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	Ο προγραμματιστής του παιχνιδιού δεν ενεργοποίησε την υποστήριξη Linux στο Easy Anti-Cheat
+The file is damaged or is not a Windows program	Το αρχείο είναι κατεστραμμένο ή δεν είναι πρόγραμμα των Windows
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	Τα αρχεία πηγαίνουν στον κάδο και οι καταχωρίσεις μητρώου αποθηκεύονται σε αρχείο, ώστε να μπορούν να επανέλθουν.
+The installation cannot be undone	Η εγκατάσταση δεν μπορεί να αναιρεθεί
+The installation is not fully undone	Η εγκατάσταση δεν αναιρέθηκε πλήρως
+The installation is undone	Η εγκατάσταση αναιρέθηκε
+The program closed with an error	Το πρόγραμμα έκλεισε με σφάλμα
+The program is running. Close it and try again.	Το πρόγραμμα εκτελείται. Κλείστε το και δοκιμάστε ξανά.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	Δεν υπάρχει για Linux, οπότε το παιχνίδι πιθανότατα δεν θα ξεκινήσει ή δεν θα συνδεθεί. Το FavorOS δεν μπορεί να το αλλάξει.
+This is a library, not a program	Αυτό είναι βιβλιοθήκη, όχι πρόγραμμα
+This is a Windows driver, not a program	Αυτό είναι πρόγραμμα οδήγησης των Windows, όχι εφαρμογή
+This program cannot run	Αυτό το πρόγραμμα δεν μπορεί να εκτελεστεί
+Undo installation	Αναίρεση εγκατάστασης
+Undo the installation of this program?	Να αναιρεθεί η εγκατάσταση του προγράμματος;
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	Το Windows Installer διαγράφει τα αρχεία του προγράμματος και δεν μπορούν να επανέλθουν από τον κάδο.
+{0} uses its folder too.	Τον φάκελό του χρησιμοποιεί και το {0}.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	Το {0} θέλει να αλλάξει το σύστημα και αυτό πρέπει να επιτραπεί. Ανοίξτε το στην επιφάνεια εργασίας.
+{0} works only in the kernel of Windows	Το {0} λειτουργεί μόνο στον πυρήνα των Windows
+The {0} module for Linux is not on this computer	Η μονάδα του {0} για Linux δεν υπάρχει σε αυτόν τον υπολογιστή
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	Είναι δωρεάν: στη βιβλιοθήκη του Steam εμφανίστε τα εργαλεία και εγκαταστήστε το «{0}». Το διαδικτυακό παιχνίδι λειτουργεί μόνο αν ο δημιουργός του παιχνιδιού έχει επιτρέψει το Linux.
+Dismiss	Παράβλεψη
+Turn off	Απενεργοποίηση
+May ring or vibrate based on device settings	Ενδέχεται να κουδουνίζει ή να δονείται βάσει των ρυθμίσεων συσκευής
+No sound or vibration	Χωρίς ήχο ή δόνηση
+These notifications can't be modified.	Δεν είναι δυνατή η τροποποίηση αυτών των ειδοποιήσεων
+All {} notifications	Και των {} ειδοποιήσεων
+Snoozed for {}	Σε αναβολή για {}
+Allow notification snoozing	Να επιτρέπεται η αναβολή των ειδοποιήσεων
+Snooze	Αναβολή
+15 minutes	15 λεπτά
+30 minutes	30 λεπτά
+Quickly open camera	Γρήγορο άνοιγμα κάμερας
+To quickly open camera, press the power button twice. Works from any screen.	Για να ανοίξετε γρήγορα την κάμερα, πατήστε δύο φορές το κουμπί λειτουργίας. Αυτή η ενέργεια μπορεί να πραγματοποιηθεί από οποιαδήποτε οθόνη.
+Clear all silent notifications	Διαγραφή όλων των ειδοποιήσεων σε σίγαση
+Double tap to turn off screen	Διπλό πάτημα για απενεργοποίηση οθόνης
+Double tap an empty space on the home or lock screen to turn off the screen.	Πατήστε δύο φορές σε έναν κενό χώρο στην αρχική οθόνη ή στην οθόνη κλειδώματος για να απενεργοποιήσετε την οθόνη.
+Prevent ringing	Αποτροπή ήχου κλήσης
+Press Power & Volume Up together to	Πατήστε μαζί το πλήκτρο λειτουργίας και το πλήκτρο αύξησης έντασης ήχου
+Extra dim	Επιπλέον μείωση φωτ.
+Dim screen beyond the minimum brightness	Μείωση φωτεινότητας οθόνης κάτω από το ελάχιστο επίπεδο φωτεινότητας
+Colour inversion	Αντιστροφή χρωμάτων
+Color inversion turns light screens dark. It also turns dark screens light.	Η αντιστροφή χρωμάτων μετατρέπει τις ανοιχτόχρωμες οθόνες σε σκουρόχρωμες. Επίσης, μετατρέπει τις σκουρόχρωμες οθόνες σε ανοιχτόχρωμες.
+Colour correction	Διόρθωση χρωμάτων
+Red-green, green weak	Κόκκινο-πράσινο, ασθενές πράσινο
+Red-green, red weak	Κόκκινο-πράσινο, ασθενές κόκκινο
+Blue-yellow	Μπλε-κίτρινο
+Grayscale	Κλίμακα του γκρι
+Intensity	Ένταση
+Notification history	Ιστορικό ειδοποιήσεων
+Show recent and snoozed notifications	Εμφάνιση πρόσφατων ειδοποιήσεων και ειδοποιήσεων που έχουν αναβληθεί
+Use notification history	Χρήση ιστορικού ειδοποιήσεων
+Notification history turned off	Το ιστορικό ειδοποιήσεων απενεργοποιήθηκε
+Turn on notification history to see recent notifications and snoozed notifications	Ενεργοποιήστε το ιστορικό ειδοποιήσεων, για να βλέπετε τις πρόσφατες ειδοποιήσεις και τις ειδοποιήσεις που έχουν αναβληθεί
+No recent notifications	Δεν υπάρχουν πρόσφατες ειδοποιήσεις
+Your recent and snoozed notifications will appear here	Οι πρόσφατες ειδοποιήσεις σας και οι ειδοποιήσεις που έχουν αναβληθεί θα εμφανίζονται εδώ
+Snoozed	Σε αναβολή
+Recently dismissed	Έγινε παράβλεψη πρόσφατα
+Last 24 hours	Τελευταίες 24 ώρες
+Lockdown	Κλείδωμα
+PIN is required after lockdown	Απαιτείται PIN μετά από κλείδωμα
+Password is required after lockdown	Απαιτείται κωδικός πρόσβασης μετά από κλείδωμα
+Pattern is required after lockdown	Απαιτείται μοτίβο μετά από κλείδωμα
+Entire screen	Ολόκληρη την οθόνη
+Single app	Μία εφαρμογή
+App to record	Εφαρμογή για εγγραφή
+Single app (Open an app to choose)	Μία εφαρμογή (Άν. εφαρμ. για επιλ.)
+Record device audio	Εγγραφή ήχου συσκευής
+Record microphone	Εγγραφή μικροφώνου
+Can't change audio settings while recording	Αδύνατη η αλλαγή ρυθμίσεων ήχου
+Show touches	Εμφάνιση αγγιγμάτων
+Choose an app to record	Επιλογή εφαρμογής για εγγραφή
+Screen recording settings	Ρυθμίσεις εγγραφής οθόνης
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Όταν κάνετε εγγραφή ολόκληρης της οθόνη σας, καταγράφεται οτιδήποτε εμφανίζεται σε αυτήν. Επομένως, να είστε προσεκτικοί με τους κωδικούς πρόσβασης, τα στοιχεία πληρωμής, τα μηνύματα, τις φωτογραφίες, τον ήχο και το βίντεο.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Όταν κάνετε εγγραφή μιας εφαρμογής, καταγράφεται οτιδήποτε εμφανίζεται ή αναπαράγεται στη συγκεκριμένη εφαρμογή. Επομένως, να είστε προσεκτικοί με τους κωδικούς πρόσβασης, τα στοιχεία πληρωμής, τα μηνύματα, τις φωτογραφίες, τον ήχο και το βίντεο.
+Turn on Battery Saver?	Ενεργοποίηση Εξοικονόμησης μπαταρίας;
+Pause	Παύση
+Video saved	Το βίντεο αποθηκεύτηκε
+Video deleted	Το βίντεο διαγράφηκε
+Delete this recording?	Διαγραφή αυτής της εγγραφής;
+Playing {} on	Αναπαραγωγή {} σε
+Media will play on	Η αναπαραγωγή των μέσων θα γίνει σε
+Other device	Άλλη συσκευή
+Media volume	Ένταση ήχου πολυμέσων
+Flashlight strength	Ένταση φακού
+Open app as a bubble	Άνοιγμα εφαρμογής σε συννεφάκι
+Move to fullscreen	Μετακίνηση σε πλήρη οθόνη
+Always show the dock	Να εμφανίζεται πάντα το Dock
+Show selfie camera	Εμφάνιση κάμερας selfie
+Pinch, drag, and tap selfie to adjust	Πλησιάστε τα δάχτυλα, σύρετε και πατήστε τη selfie για προσαρμογή

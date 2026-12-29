@@ -1,0 +1,254 @@
+// What plays, in the shade: the card above the notifications and the row above the tiles. Sizes and
+// movements of `Media.kt` of SystemUI (Android Open Source Project, Apache License 2.0).
+import { Theme, Icons } from "@favor";
+import { ShellState } from "common.slint";
+
+// The colours of the card go after the picture; without one they are the theme's.
+global MediaInk {
+    out property <color> ground: ShellState.player-tinted ? ShellState.player-ground : #182236;
+    out property <color> ink: ShellState.player-tinted ? ShellState.player-ink : #DCE6FA;
+    out property <color> sign: ShellState.player-tinted ? ShellState.player-sign : #1B2740;
+}
+
+component PlayButton inherits Rectangle {
+    in property <color> ground;
+    in property <color> sign;
+    in property <length> round: 24px;
+    width: 72px;
+    height: 48px;
+    property <float> grown: 1.0;
+    animate grown { duration: Theme.animations ? 250ms : 0ms; easing: ease-in-out; }
+    Timer {
+        interval: 250ms;
+        running: root.grown > 1.12;
+        triggered => { root.grown = 1.0; }
+    }
+    Rectangle {
+        width: parent.width * root.grown;
+        height: parent.height * root.grown;
+        // Round while it stands, squarer while it plays.
+        border-radius: ShellState.player-playing ? 16px : root.round;
+        animate border-radius { duration: Theme.animations ? 300ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+        background: ta.pressed ? root.ground.mix(root.sign, 0.88) : root.ground;
+        Image {
+            width: 24px;
+            height: 24px;
+            source: ShellState.player-playing ? Icons.pause : Icons.play;
+            colorize: root.sign;
+        }
+    }
+    ta := TouchArea {
+        clicked => {
+            if Theme.animations { root.grown = 1.125; }
+            ShellState.player-command("toggle");
+        }
+    }
+}
+
+component SmallButton inherits Rectangle {
+    in property <image> icon;
+    in property <color> ink;
+    in property <bool> can: true;
+    callback clicked();
+    width: 48px;
+    height: 48px;
+    border-radius: 24px;
+    background: ta.pressed ? root.ink.transparentize(0.84) : transparent;
+    animate background { duration: Theme.fast; }
+    Image { width: 22px; height: 22px; source: root.icon; colorize: root.ink; opacity: root.can ? 1 : 0.38; }
+    ta := TouchArea { enabled: root.can; clicked => { root.clicked(); } }
+}
+
+component Names inherits VerticalLayout {
+    in property <color> ink;
+    alignment: center;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    Text {
+        text: ShellState.player-title;
+        color: root.ink;
+        font-size: Theme.font-m;
+        font-weight: 650;
+        overflow: elide;
+    }
+    if ShellState.player-artist != "": Text {
+        text: ShellState.player-artist;
+        color: root.ink;
+        opacity: 0.85;
+        font-size: Theme.font-s;
+        overflow: elide;
+    }
+}
+
+component TimeText inherits Text {
+    in property <float> ms;
+    property <int> seconds: floor(root.ms / 1000);
+    property <int> minutes: floor(root.seconds / 60);
+    pure function two(n: int) -> string { return n < 10 ? "0" + n : n; }
+    text: (root.minutes >= 60 ? floor(root.minutes / 60) + ":" + root.two(Math.mod(root.minutes, 60)) : root.minutes) + ":" + root.two(Math.mod(root.seconds, 60));
+    width: 48px;
+    height: 48px;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    font-size: Theme.font-s;
+    color: white;
+}
+
+// The place in the song: a wave up to the thumb while it plays, a line after it.
+component SeekBar inherits Rectangle {
+    out property <bool> held: ta.pressed && ShellState.player-can-seek;
+    property <float> hand;
+    property <float> at: ShellState.player-position;
+    property <float> gone: 0;
+    property <duration> since;
+    property <length> phase;
+    out property <float> now: root.held ? root.hand * ShellState.player-length : min(ShellState.player-length, root.at + root.gone);
+    property <length> thumb: ShellState.player-length > 0 ? root.width * clamp(root.now / ShellState.player-length, 0, 1) : 0px;
+    property <int> told: ShellState.player-told;
+    property <bool> goes: ShellState.player-seen && ShellState.player-playing;
+    // As high as the wave is: it grows when the song starts and lies down when it stops or is moved.
+    property <float> high: root.goes && !root.held && Theme.animations ? 6.0 : 0.0;
+    animate high { duration: Theme.animations && ShellState.player-seen ? 300ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    function begin() {
+        root.at = ShellState.player-position;
+        root.gone = 0;
+        root.since = animation-tick();
+    }
+    init => { root.begin(); }
+    changed told => { root.begin(); }
+    // It moves by 8 px in a second: thirty pictures of it are enough, and none while nobody looks.
+    Timer {
+        interval: Theme.animations ? 33ms : 500ms;
+        running: root.goes;
+        triggered => {
+            root.gone = (animation-tick() - root.since) / 1ms;
+            root.phase = Math.mod(root.gone * 0.008, 20) * 1px;
+        }
+    }
+    height: 48px;
+    // The line that is still to come.
+    Rectangle {
+        x: root.thumb;
+        width: root.width - root.thumb;
+        height: 2px;
+        border-radius: 1px;
+        background: white.transparentize(0.6);
+    }
+    Rectangle {
+        x: 0px;
+        width: root.thumb;
+        height: 12px;
+        clip: true;
+        Path {
+            // The line is fitted without its thickness: with room for it, one is one pixel.
+            x: -root.phase - 1px;
+            y: -1px;
+            width: 802px;
+            height: 14px;
+            viewbox-x: 0;
+            viewbox-y: -6;
+            viewbox-width: 800;
+            viewbox-height: 12;
+            stroke: white;
+            stroke-width: 2px;
+            stroke-line-cap: round;
+            commands: ShellState.player-wave(root.high);
+        }
+    }
+    if ShellState.player-can-seek: Rectangle {
+        x: root.thumb - 2px;
+        width: 4px;
+        height: root.held ? 22px : 16px;
+        animate height { duration: Theme.fast; }
+        border-radius: 2px;
+        background: white;
+    }
+    ta := TouchArea {
+        enabled: ShellState.player-can-seek;
+        changed pressed => { if self.pressed { root.hand = clamp(self.mouse-x / root.width, 0, 1); } }
+        moved => { root.hand = clamp(self.mouse-x / root.width, 0, 1); }
+        pointer-event(e) => { if e.kind == PointerEventKind.up && ShellState.player-can-seek {
+            // It stays where the finger left it; the program confirms it a moment later.
+            root.at = root.hand * ShellState.player-length;
+            root.gone = 0;
+            root.since = animation-tick();
+            ShellState.player-command("seek:" + round(root.at));
+        } }
+    }
+}
+
+export component MediaCard inherits Rectangle {
+    // Two rows instead of three where the screen is low.
+    property <bool> low: root.height < 150px;
+    // On the locked screen there is no list of outputs to open.
+    in property <bool> locked;
+    callback raised();
+    border-radius: 26px;
+    clip: true;
+    background: MediaInk.ground;
+    animate background { duration: Theme.animations ? 300ms : 0ms; }
+    if ShellState.player-cover.width > 0: Image {
+        width: 100%;
+        height: 100%;
+        source: ShellState.player-cover;
+        image-fit: cover;
+    }
+    if ShellState.player-cover.width > 0: Rectangle {
+        background: @radial-gradient(circle, MediaInk.ground.transparentize(0.35) 0%, MediaInk.ground.transparentize(0.25) 100%);
+    }
+    TouchArea { clicked => { ShellState.player-command("raise"); root.raised(); } }
+    Image { x: 16px; y: 16px; width: 24px; height: 24px; source: Icons.music; colorize: MediaInk.ink; }
+    // Where the sound goes to.
+    if !root.locked: Rectangle {
+        x: root.width - self.width - 8px;
+        y: 8px;
+        width: 48px;
+        height: 40px;
+        Rectangle {
+            width: 32px;
+            height: 24px;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: MediaInk.ink;
+            background: out-ta.pressed ? MediaInk.ink.transparentize(0.8) : transparent;
+            Image { width: 16px; height: 16px; source: Icons.volume; colorize: MediaInk.ink; }
+        }
+        out-ta := TouchArea { clicked => { ShellState.player-command("output"); } }
+    }
+    HorizontalLayout {
+        x: 16px;
+        y: root.low ? root.height - 64px : root.height - 48px - 16px - 52px;
+        width: root.width - 32px;
+        height: 52px;
+        spacing: 8px;
+        Names { ink: white; }
+        if root.low: SmallButton { y: 2px; icon: Icons.track-next; ink: white; can: ShellState.player-can-next; clicked => { ShellState.player-command("next"); } }
+        VerticalLayout { alignment: center; PlayButton { ground: MediaInk.ink; sign: MediaInk.sign; } }
+    }
+    if !root.low: Rectangle {
+        x: 4px;
+        y: root.height - 56px;
+        width: root.width - 8px;
+        height: 48px;
+        // The buttons give their places to the times while the thumb is held.
+        SmallButton { x: 0px; visible: !bar.held; icon: Icons.track-previous; ink: white; can: ShellState.player-can-previous; clicked => { ShellState.player-command("previous"); } }
+        SmallButton { x: parent.width - self.width; visible: !bar.held; icon: Icons.track-next; ink: white; can: ShellState.player-can-next; clicked => { ShellState.player-command("next"); } }
+        if bar.held: TimeText { x: 0px; ms: bar.now; }
+        if bar.held: TimeText { x: parent.width - self.width; ms: ShellState.player-length; }
+        bar := SeekBar { x: 52px; width: parent.width - 104px; }
+    }
+}
+
+export component MediaRow inherits Rectangle {
+    border-radius: 26px;
+    background: Theme.surface-2;
+    TouchArea { clicked => { ShellState.player-command("raise"); } }
+    HorizontalLayout {
+        padding: 16px;
+        spacing: 12px;
+        Image { width: 24px; source: Icons.music; colorize: Theme.text; }
+        Names { ink: Theme.text; }
+        if ShellState.player-can-next: SmallButton { icon: Icons.track-next; ink: Theme.text; clicked => { ShellState.player-command("next"); } }
+        PlayButton { ground: Theme.accent; sign: white; }
+    }
+}

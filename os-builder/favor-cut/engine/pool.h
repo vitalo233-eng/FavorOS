@@ -49,6 +49,7 @@ public:
     double wait(const std::string &kind, double megapixels);
     double speedOf(const Gpu &gpu, const std::string &kind);
     /// A guess for work that was not measured on a card yet, from work of the same nature.
+    void set(const Gpu &gpu, const std::string &kind, double msForMegapixel);
     void guess(const std::string &kind, const std::string &from, double times);
 
 private:

@@ -13,7 +13,6 @@ pub mod hw;
 pub mod isp;
 pub mod lamp;
 pub mod mind;
-pub mod mp4;
 pub mod photo;
 pub mod probe;
 pub mod session;

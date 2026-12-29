@@ -1,0 +1,39 @@
+// "Turn the screen": shown for a while when the device is held another way and does not turn by
+// itself. Ported from the Android Open Source Project (Apache License 2.0): `FloatingRotationButton`
+// and `ic_sysbar_rotate_button` of SystemUI.
+import { Theme, Icons } from "@favor";
+
+export component TurnButton inherits Rectangle {
+    // The way the picture will turn.
+    in property <bool> left;
+    in property <bool> shown;
+    callback clicked();
+
+    property <duration> since: 0ms;
+    property <float> t: Theme.animations && root.shown ? mod(max(0, (animation-tick() - root.since) / 1s), 2) : 1.5;
+    // It turns, waits, and shows it again.
+    property <float> k: clamp((root.t - 0.5) / 0.6, 0, 1);
+    property <float> eased: root.k * root.k * (3 - 2 * root.k);
+    init => { root.since = animation-tick(); }
+    changed shown => { if root.shown { root.since = animation-tick(); } }
+
+    width: 52px;
+    height: 52px;
+    border-radius: 26px;
+    background: ta.pressed ? Theme.surface-press : Theme.window-solid;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: 14px;
+    drop-shadow-offset-y: 3px;
+    drop-shadow-color: #00000050;
+    animate background { duration: Theme.fast; }
+    Image {
+        source: Icons.rotate;
+        width: 28px;
+        height: 28px;
+        colorize: Theme.text;
+        opacity: clamp(min(root.t, 2 - root.t) * 10, 0, 1);
+        transform-rotation: (root.left ? 90deg : -90deg) * (1 - root.eased);
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}

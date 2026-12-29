@@ -1,9 +1,13 @@
 // Control centre (quick settings) and calendar/notification popovers.
-import { Theme, Icons, Slider, Spinner } from "@favor";
+import { PrivacyList } from "privacy.slint";
+import { Swipe } from "swipe.slint";
+import { NoteGuts } from "note_guts.slint";
+import { Theme, Icons, Slider, Spinner, GlassPane, GlassPill } from "@favor";
 import { ShellState, Glass, Notice, NoteButtons, NoticePicture, NoticeProgress, DayCell, WifiNetItem, BtDeviceItem, AppVolume } from "common.slint";
 import { HotspotDrawer } from "hotspot.slint";
 import { ScrollPart } from "scroll.slint";
-import { QuickTile, QuickTileItem, TileBadge, ModeCard } from "quick.slint";
+import { MediaCard, MediaRow } from "media.slint";
+import { QuickTile, QuickTileItem, QuickSection, TileBadge, ModeCard } from "quick.slint";
 
 // Inline password prompt shown beneath a secured unsaved Wi-Fi network row.
 component WifiPasswordBox inherits Rectangle {
@@ -44,6 +48,8 @@ component WifiPasswordBox inherits Rectangle {
                 Rectangle {
                     horizontal-stretch: 1;
                     pw-input := TextInput {
+                        selection-background-color: Theme.accent;
+                        selection-foreground-color: Theme.text-on-accent;
                         text <=> root.password;
                         input-type: root.show-password ? InputType.text : InputType.password;
                         font-size: Theme.font-s;
@@ -177,9 +183,10 @@ component SliderRow inherits HorizontalLayout {
     in-out property <float> value;
     callback changed(float);
     callback icon-clicked();
+    in property <bool> icon-button;
     spacing: 12px;
-    Rectangle {
-        width: Theme.sized(32px, 48px);
+    if !Theme.touch: Rectangle {
+        width: 32px;
         height: self.width;
         border-radius: self.width / 2;
         background: ita.has-hover ? Theme.surface-hover : transparent;
@@ -189,6 +196,9 @@ component SliderRow inherits HorizontalLayout {
     Slider {
         y: Theme.sized(4px, 0px);
         wheel: true;
+        icon: root.icon;
+        icon-button: root.icon-button;
+        icon-clicked => { root.icon-clicked(); }
         value <=> root.value;
         changed(v) => { root.changed(v); }
     }
@@ -359,6 +369,123 @@ component PillButton inherits Rectangle {
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+// How bright the flashlight is: a beam of light, longer the brighter it is. It works as the slider
+// of Android 17 does (`VerticalFlashlightSlider`, `FlashlightDialogDelegate`).
+component TorchCard inherits Rectangle {
+    callback changed(int, bool);
+    callback done();
+    // On a phone held aside the buttons stand beside the lamp, not under it.
+    property <bool> low: root.height < 380px;
+    property <float> t: 0;
+    animate t { duration: Theme.animations ? 420ms : 0ms; easing: cubic-bezier(0.22, 1.06, 0.36, 1.0); }
+    init => { self.t = 1; }
+    background: #000000.with-alpha(0.5 * clamp(root.t, 0, 1));
+    TouchArea { clicked => { root.done(); } }
+    GlassPane {
+        t: root.t;
+        opacity: clamp(root.t * 1.6, 0, 1);
+        density: 0.94;
+        y: (parent.height - self.height) / 2 + 28px * (1 - root.t);
+        width: min(parent.width - 32px, root.low ? 460px : 340px);
+        height: min(parent.height - 16px, words.preferred-height);
+        TouchArea { }
+        words := VerticalLayout {
+            padding: root.low ? 16px : 22px;
+            spacing: root.low ? 4px : 14px;
+            HorizontalLayout {
+                spacing: 12px;
+                Text { text: @tr("Flashlight strength"); font-size: Theme.font-l; font-weight: 650; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                Text { text: round(beam.frac * 100) + "%"; font-size: Theme.font-l; font-weight: 700; color: Theme.accent; vertical-alignment: center; }
+            }
+            beam := Rectangle {
+                height: 206px;
+                property <float> aim;
+                property <float> frac: ta.pressed ? self.aim : ShellState.torch && ShellState.torch-max > 0 ? ShellState.torch-level / ShellState.torch-max : 0;
+                property <float> at: self.frac;
+                animate at { duration: ta.pressed || !Theme.animations ? 0ms : 380ms; easing: cubic-bezier(0.22, 1.06, 0.36, 1.0); }
+                property <length> knob-y: 18px + 126px * (1 - self.at);
+                accessible-role: slider;
+                accessible-label: @tr("Flashlight strength");
+                accessible-value: round(self.frac * 100) + "%";
+                // What the beam falls on.
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: beam.knob-y - self.height / 2;
+                    width: 120px + 110px * beam.at;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    opacity: beam.at;
+                    background: @radial-gradient(circle, Theme.accent.with-alpha(0.42) 0%, Theme.accent.with-alpha(0) 70%);
+                }
+                for soft in [3, 2, 1, 0]: Path {
+                    property <float> half: (12 + 32 * beam.at) + soft * 5;
+                    property <float> foot: 9 + soft * 2;
+                    property <float> long: self.height / 1px;
+                    property <float> glow: soft == 0 ? 0.85 : 0.16;
+                    property <color> light: Theme.accent.mix(#FFFFFF, soft == 0 ? 0.62 : 0.85);
+                    x: (parent.width - self.width) / 2;
+                    y: beam.knob-y;
+                    width: 120px;
+                    height: max(1px, 158px - self.y);
+                    visible: beam.at > 0.01;
+                    viewbox-width: 120;
+                    viewbox-height: self.height / 1px;
+                    fill: @linear-gradient(0deg, self.light.with-alpha(self.glow) 0%, self.light.with-alpha(self.glow * 0.55) 55%, self.light.with-alpha(0) 100%);
+                    MoveTo { x: 60 - foot; y: long; }
+                    LineTo { x: 60 - half; y: 0; }
+                    LineTo { x: 60 + half; y: 0; }
+                    LineTo { x: 60 + foot; y: long; }
+                    Close { }
+                }
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: beam.knob-y - self.height / 2;
+                    width: ta.pressed ? 34px : 28px;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: #FFFFFF;
+                    drop-shadow-blur: ta.pressed ? 28px : 16px;
+                    drop-shadow-color: beam.at > 0 ? Theme.accent : #00000059;
+                    animate width, drop-shadow-blur, drop-shadow-color { duration: Theme.fast; easing: ease-out; }
+                }
+                Image { y: 158px; width: 46px; height: 46px; source: Icons.flashlight; colorize: beam.at > 0 ? Theme.accent : Theme.text-dim; animate colorize { duration: Theme.slow; } }
+                ta := TouchArea {
+                    x: (parent.width - self.width) / 2;
+                    y: 0px;
+                    width: 160px;
+                    height: 162px;
+                    property <int> told: -1;
+                    function lead(last: bool) {
+                        beam.aim = clamp(1 - (self.mouse-y - 18px) / 126px, 0, 1);
+                        if last || round(beam.aim * ShellState.torch-max) != self.told {
+                            self.told = round(beam.aim * ShellState.torch-max);
+                            root.changed(self.told, last);
+                        }
+                    }
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down { self.told = -1; self.lead(false); }
+                        if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { self.lead(true); }
+                    }
+                    moved => { self.lead(false); }
+                }
+            }
+            Rectangle {
+                height: root.low ? 0px : 48px;
+                HorizontalLayout {
+                    x: 0px;
+                    y: root.low ? -52px : 0px;
+                    width: parent.width;
+                    height: 48px;
+                    alignment: space-between;
+                    spacing: 8px;
+                    GlassPill { text: @tr("Turn off"); clicked => { root.changed(0, true); root.done(); } }
+                    GlassPill { text: @tr("Done"); primary: true; clicked => { root.done(); } }
+                }
+            }
+        }
+    }
+}
+
 // Glass popover container that clamps to `max-height` and scrolls (wheel, touchpad, drag)
 // with soft top/bottom edge fades and chevron hints whenever content is taller than the screen.
 component PopoverBox inherits Glass {
@@ -367,7 +494,7 @@ component PopoverBox inherits Glass {
     in property <bool> mouse-drag-pan: Theme.touch;
     out property <bool> scrolls: root.body-height > root.height + 0.5px;
     out property <bool> more-below: root.scrolls && fl.content-y > root.height - root.body-height + 1px;
-    property <color> fade-surface: Theme.dark ? #0B1222 : #F8FAFF;
+    property <color> fade-surface: Theme.dark ? Theme.glass-dark : Theme.glass-light;
     height: min(root.body-height, max(120px, root.limit-height));
 
     function clamp-scroll() {
@@ -464,29 +591,82 @@ export component ControlCenter inherits Glass {
     in property <[QuickTileItem]> quick-tiles;
     in property <int> quick-rows;
     in property <int> shelf-rows;
+    in property <[QuickSection]> shelf-sections;
     in-out property <bool> editing: false;
     callback tile-placed(string, int, int);
     callback tile-hidden(string);
     callback tile-resized(string);
+    callback privacy-close(int);
+    callback privacy-more();
     callback tiles-reset();
     callback tiles-done();
     callback tablet-mode-selected(bool);
     callback power-mode-selected(int);
     property <float> edit-t: root.editing ? 1.0 : 0.0;
     animate edit-t { duration: Theme.animations ? 320ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-    property <bool> swaying: root.editing && Theme.animations && !root.held;
+    property <bool> swaying: root.editing && Theme.animations && !root.held && !Theme.touch;
+    // Under a finger the tiles are edited as in Android 17 (`infinitegrid/EditTile.kt`): one is
+    // selected by a tap and gets a frame with a handle for its size, the bar above takes it away and
+    // undoes; two taps, and the next one says where it goes; held, it is carried.
+    property <bool> choosing: root.editing && Theme.touch;
+    property <float> choose-t: Theme.touch ? root.edit-t : 0.0;
+    in-out property <string> selected;
+    in-out property <bool> placing;
+    in-out property <bool> asking;
+    in property <bool> can-undo;
+    // What is there now is kept, for a step back.
+    callback tiles-mark();
+    callback tiles-undo();
+    // The tile after this one, or before the last; the first for none.
+    pure callback tile-beside(string) -> string;
+    property <bool> selected-shown;
+    property <length> bar-h: root.choose-t * (root.beside ? 52px : 96px + root.hint-h);
+    // Words longer than the panel go on below.
+    property <length> hint-h: max(20px, measure.preferred-height);
+    function take-away() {
+        if root.selected-shown {
+            root.tiles-mark();
+            root.next-one = root.tile-beside(root.selected);
+            root.tile-hidden(root.selected);
+            root.selected = root.next-one;
+        }
+    }
+    property <string> next-one;
+    function add-tile(id: string) {
+        if Theme.touch { root.tiles-mark(); root.selected = id; root.placing = false; }
+        root.tile-placed(id, 1000, 0);
+    }
+    function tap-tile(id: string, row: int, col: int) {
+        if !root.placing { root.selected = id; }
+        else {
+            root.placing = false;
+            if id != root.selected {
+                root.tiles-mark();
+                root.tile-placed(root.selected, row, col);
+            }
+        }
+    }
     private property <length> tile-h: Theme.tall(62px, 72px);
     private property <length> tile-step: root.tile-h + 10px;
     property <length> grid-h: max(root.editing ? 1 : 0, root.quick-rows) * root.tile-step - (root.quick-rows > 0 || root.editing ? 10px : 0px);
-    property <length> shelf-h: 14px + 24px + max(1, root.shelf-rows) * root.tile-step - 10px;
+    property <length> shelf-h: Theme.touch ? 24px + root.shelf-sections.length * root.section-more + root.shelf-rows * root.shelf-step + 72px : 14px + 24px + max(1, root.shelf-rows) * (root.shelf-rows > 0 ? root.shelf-step : root.tile-step) - 10px;
+    // The name of a section and the edges around its tiles.
+    property <length> section-more: 60px;
+    pure function shelf-top(section: int, row: int) -> length {
+        return root.shelf-y + (Theme.touch ? section * root.section-more + 48px : 24px) + row * root.shelf-step;
+    }
     animate grid-h, shelf-h { duration: Theme.animations && root.edit-t > 0.01 ? 300ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
     // Tiles in a row; on a wide low screen the sliders and the buttons stand beside the tiles.
     in property <int> columns: 2;
     in property <bool> beside;
     property <length> side-w: 300px;
-    property <length> grid-w: root.beside ? root.width - 28px - 12px - root.side-w : root.width - 28px;
+    property <length> grid-w: root.beside ? root.width - 28px - (12px + root.side-w) * (1 - root.choose-t) : root.width - 28px;
+    // What plays stands above the tiles under a finger (`MediaPresentationStyle.Compact`).
+    property <bool> media: Theme.touch && ShellState.player != "" && !root.editing;
+    property <length> media-h: root.media ? 92px : 0px;
+    animate media-h { duration: Theme.animations && ShellState.player-seen ? 300ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
     property <length> tiles-h: root.grid-h + root.drawer-h + root.edit-t * root.shelf-h;
-    property <length> shelf-y: root.grid-h + root.drawer-h + 14px;
+    property <length> shelf-y: root.grid-h + root.drawer-h + 14px + root.choose-t * 10px;
     // The tile whose list is open.
     property <QuickTileItem> drawer-tile: root.quick-tiles[root.active-drawer - 1];
     property <length> drawer-y: root.drawer-tile.row * root.tile-step + root.tile-h;
@@ -511,8 +691,8 @@ export component ControlCenter inherits Glass {
         interval: 16ms;
         running: root.held && tiles-part.scrolls;
         triggered => {
-            if root.at-y + 14px + tiles-part.offset < 36px { root.carry-on(7px); }
-            else if root.at-y + 14px + tiles-part.offset > tiles-part.height - 36px { root.carry-on(-7px); }
+            if root.at-y + root.media-h + 14px + tiles-part.offset < 36px { root.carry-on(7px); }
+            else if root.at-y + root.media-h + 14px + tiles-part.offset > tiles-part.height - 36px { root.carry-on(-7px); }
         }
     }
     property <length> was-offset;
@@ -534,13 +714,18 @@ export component ControlCenter inherits Glass {
         root.grip-y = gy;
         root.last-row = -1;
         root.last-col = -1;
+        if Theme.touch {
+            root.tiles-mark();
+            root.placing = false;
+            root.selected = root.quick-tiles[index].id;
+        }
         settle.running = false;
     }
     function carry(px: length, py: length) {
         root.at-x = px;
         root.at-y = py;
         // A wide tile is held by its middle once it becomes narrow.
-        root.hand-w = root.quick-tiles[root.carried].shown && root.quick-tiles[root.carried].wide ? root.tile-w * 2 + 10px : root.tile-w;
+        root.hand-w = root.quick-tiles[root.carried].span * root.cell-step - 10px;
         // It stays within the menu, whose edges would cut it.
         root.hand-x = clamp(px - min(root.grip-x, root.hand-w - 20px), -8px, max(-8px, root.grid-w + 8px - root.hand-w));
         root.hand-y = max(-8px, py - root.grip-y);
@@ -552,7 +737,7 @@ export component ControlCenter inherits Glass {
                 root.tile-hidden(root.quick-tiles[root.carried].id);
             }
         } else {
-            place-at(floor(max(0px, py) / root.tile-step), clamp(floor((px + 5px) / (root.tile-w + 10px)), 0, root.columns - 1));
+            place-at(floor(max(0px, py) / root.tile-step), clamp(floor((px + 5px) / root.cell-step), 0, root.cells - 1));
         }
     }
     function place-at(row: int, col: int) {
@@ -564,10 +749,11 @@ export component ControlCenter inherits Glass {
     }
     function put-down() {
         root.held = false;
+        if Theme.touch && !root.quick-tiles[root.carried].shown { root.selected = root.tile-beside(""); }
         root.over-shelf = false;
-        root.hand-x = root.quick-tiles[root.carried].col * (root.tile-w + 10px);
+        root.hand-x = root.quick-tiles[root.carried].col * root.cell-step;
         root.hand-y = root.quick-tiles[root.carried].shown ? root.quick-tiles[root.carried].row * root.tile-step
-            : root.shelf-y + 24px + root.quick-tiles[root.carried].row * root.tile-step;
+            : root.shelf-top(root.quick-tiles[root.carried].section, root.quick-tiles[root.carried].row);
         if Theme.animations { settle.running = true; } else { root.carried = -1; }
     }
     settle := Timer {
@@ -583,6 +769,8 @@ export component ControlCenter inherits Glass {
         if id == "modes" { return 3; }
         // The number of a list is the place of its tile in the catalogue.
         if id == "hotspot" { return 17; }
+        // Not a list: how bright it is.
+        if id == "torch" { return Theme.touch && ShellState.torch-max > 1 ? -1 : 0; }
         return 0;
     }
     pure function tile-icon(id: string) -> image {
@@ -605,6 +793,10 @@ export component ControlCenter inherits Glass {
         if id == "hotspot" { return Icons.hotspot; }
         if id == "mobile" { return Icons.sim; }
         if id == "nfc" { return Icons.nfc; }
+        if id == "dim" { return Icons.brightness-low; }
+        if id == "invert" { return Icons.invert; }
+        if id == "correct" { return Icons.colour-correct; }
+        if id == "onehand" { return Icons.one-hand; }
         return ShellState.vpn-state == 2 ? Icons.lock : Icons.shield;
     }
     pure function tile-title(id: string) -> string {
@@ -629,6 +821,10 @@ export component ControlCenter inherits Glass {
         if id == "hotspot" { return @tr("Hotspot"); }
         if id == "mobile" { return @tr("Mobile data"); }
         if id == "nfc" { return "NFC"; }
+        if id == "dim" { return @tr("Extra dim"); }
+        if id == "invert" { return @tr("Colour inversion"); }
+        if id == "correct" { return @tr("Colour correction"); }
+        if id == "onehand" { return @tr("One-handed mode"); }
         return @tr("VPN");
     }
     pure function on-off(on: bool) -> string { return on ? @tr("On") : @tr("Off"); }
@@ -672,6 +868,7 @@ export component ControlCenter inherits Glass {
                 : ShellState.mobile-generation != "" ? ShellState.mobile-operator + " · " + ShellState.mobile-generation : ShellState.mobile-operator;
         }
         if id == "nfc" { return root.on-off(ShellState.nfc); }
+        if id == "dim" || id == "invert" || id == "correct" || id == "onehand" { return root.on-off(root.tile-on(id)); }
         if id == "vpn" { return ShellState.vpn-state == 1 ? @tr("Connecting…") : ShellState.vpn-name; }
         return "";
     }
@@ -700,7 +897,59 @@ export component ControlCenter inherits Glass {
         if id == "hotspot" { return ShellState.hotspot-state != 0; }
         if id == "mobile" { return ShellState.mobile-state >= 3 && ShellState.mobile-data; }
         if id == "nfc" { return ShellState.nfc; }
+        if id == "dim" { return ShellState.dim; }
+        if id == "invert" { return ShellState.invert; }
+        if id == "correct" { return ShellState.correct; }
+        if id == "onehand" { return ShellState.one-hand; }
         return false;
+    }
+    // A pressed tile grows by 8 px and its neighbours give way (`Bounceable`); a quick touch as well.
+    property <int> pressed-tile: -1;
+    property <int> press-row;
+    property <int> press-col;
+    property <int> press-to;
+    property <bool> press-on;
+    property <length> press-b: root.press-on ? 8px : 0px;
+    animate press-b { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
+    function press-tile(i: int, row: int, col: int, to: int) {
+        if Theme.touch && !root.editing {
+            root.pressed-tile = i;
+            root.press-row = row;
+            root.press-col = col;
+            root.press-to = to;
+            root.press-on = true;
+            root.tile-down = true;
+            press-min.running = true;
+            press-min.restart();
+        }
+    }
+    function release-tile() {
+        root.tile-down = false;
+        if !press-min.running { root.press-on = false; }
+    }
+    press-min := Timer {
+        interval: 110ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            if !root.tile-down { root.press-on = false; }
+        }
+    }
+    property <bool> tile-down;
+    // A held tile opens its page of Settings.
+    callback tile-held(string);
+    pure function tile-page(id: string) -> string {
+        if id == "wifi" || id == "airplane" || id == "vpn" || id == "hotspot" || id == "mobile" { return "network"; }
+        if id == "bluetooth" || id == "keyboard" { return id; }
+        if id == "modes" || id == "onehand" { return "touch-mode"; }
+        if id == "dnd" { return "notifications"; }
+        if id == "power" || id == "awake" { return "power"; }
+        if id == "night" || id == "rotate" || id == "autolight" || id == "dim" || id == "invert" || id == "correct" { return "display"; }
+        if id == "theme" { return "appearance"; }
+        if id == "gamebar" { return "gaming"; }
+        // Not a page: what is recorded, with which sound.
+        if id == "record" { return "record"; }
+        return "";
     }
     function tile-clicked(id: string) {
         if id == "wifi" { if ShellState.has-wifi { root.wifi-toggled(); } }
@@ -723,14 +972,19 @@ export component ControlCenter inherits Glass {
         else if id == "hotspot" { root.hotspot-toggled(); }
         else if id == "mobile" { root.mobile-toggled(); }
         else if id == "nfc" { root.nfc-toggled(); }
+        else if id == "dim" || id == "invert" || id == "correct" || id == "onehand" { root.setting-toggled(id); }
     }
     function start-editing() {
         root.expanded-drawer = 0;
         root.sinks-open = false;
         root.displays-open = false;
+        root.placing = false;
+        root.asking = false;
+        root.selected = root.tile-beside("");
         root.editing = true;
+        if Theme.touch { root.to-top(); }
     }
-    changed editing => { if !root.editing { root.held = false; root.over-shelf = false; root.carried = -1; } }
+    changed editing => { if !root.editing { root.held = false; root.over-shelf = false; root.carried = -1; root.placing = false; root.asking = false; } }
 
     callback wifi-toggled();
     callback wifi-drawer-opened();
@@ -752,12 +1006,16 @@ export component ControlCenter inherits Glass {
     callback auto-rotate-toggled();
     callback auto-light-toggled();
     callback torch-toggled();
+    callback torch-changed(int, bool);
+    in-out property <bool> torch-open;
     callback game-bar();
     callback screen-keyboard-toggled();
     callback vpn-toggled();
     callback hotspot-toggled();
     callback mobile-toggled();
     callback nfc-toggled();
+    // A tile that is only a setting.
+    callback setting-toggled(string);
     callback hotspot-drawer-opened();
     callback sink-selected(int);
     in-out property <bool> sinks-open;
@@ -825,6 +1083,12 @@ export component ControlCenter inherits Glass {
     }
 
     function toggle-drawer(which: int) {
+        if which == -1 {
+            // `FlashlightTileUserActionInteractor`: it is lit as well.
+            if !ShellState.torch { root.torch-toggled(); }
+            root.torch-open = true;
+            return;
+        }
         if root.expanded-drawer == which {
             root.expanded-drawer = 0;
         } else {
@@ -844,14 +1108,18 @@ export component ControlCenter inherits Glass {
     }
     in property <length> panel-w: 392px;
     width: root.panel-w;
-    property <length> tile-w: (root.grid-w - (root.columns - 1) * 10px) / root.columns;
+    // Cells in a row: as many as columns, twice as many under a finger.
+    in property <int> cells: 2;
+    property <length> cell-step: (root.grid-w + 10px) / root.cells;
+    // On the shelf names stand under the signs there.
+    property <length> shelf-step: root.tile-step + (Theme.touch ? 38px * Theme.text-scale : 0px);
     follow-transparency: true;
     // The height of the panel with nothing scrolled, `ControlCenterWindow.panel-height`: the window
     // is made for it up to `max-panel-h`. The tiles get what the sliders and the buttons leave:
     // these are always seen whole.
     in property <length> max-panel-h: 4000px;
     property <length> rest-h: sliders.preferred-height + 12px + buttons.preferred-height;
-    height: 28px + (root.beside ? max(root.tiles-h, root.rest-h) : root.tiles-h + 12px + root.rest-h);
+    height: 28px + root.bar-h + (root.beside ? max(root.media-h + root.tiles-h, root.rest-h * (1 - root.choose-t)) : root.media-h + root.tiles-h + (12px + root.rest-h) * (1 - root.choose-t));
     border-radius: 24px;
     background: transparent;
     border-width: 0px;
@@ -861,8 +1129,8 @@ export component ControlCenter inherits Glass {
     property <length> box-h: min(root.height, root.max-panel-h);
     // Two rows of tiles at least stay beside an open list of the sound devices.
     property <length> sliders-h: max(0px, min(sliders.preferred-height,
-        root.box-h - 28px - 12px - buttons.preferred-height - (root.beside ? 0px : 12px + min(root.tiles-h, root.tile-step + root.tile-h))));
-    out property <length> tiles-seen: max(0px, root.box-h - 28px - (root.beside ? 0px : 24px + buttons.preferred-height + root.sliders-h));
+        root.box-h - 28px - 12px - buttons.preferred-height - (root.beside ? 0px : 12px + min(root.media-h + root.tiles-h, root.tile-step + root.tile-h))));
+    out property <length> tiles-seen: max(0px, root.box-h - 28px - root.bar-h - (root.beside ? 0px : (24px + buttons.preferred-height + root.sliders-h) * (1 - root.choose-t)));
     // For the checks: the end of the last row of buttons, what of the sliders is out of sight.
     out property <length> buttons-bottom: buttons.y + buttons.height;
     out property <length> buttons-over: buttons.min-width - buttons.width;
@@ -870,11 +1138,12 @@ export component ControlCenter inherits Glass {
     // The list opened under a tile is brought into view as it grows, until the person scrolls.
     property <bool> follow-drawer;
     function show-drawer() {
-        if root.follow-drawer && root.expanded-drawer != 0 && root.drawer-y + root.drawer-h + tiles-part.offset > root.tiles-seen {
-            tiles-part.show(max(root.tiles-seen - root.drawer-y - root.drawer-h, -root.drawer-tile.row * root.tile-step), false);
+        if root.follow-drawer && root.expanded-drawer != 0 && root.media-h + root.drawer-y + root.drawer-h + tiles-part.offset > root.tiles-seen {
+            tiles-part.show(max(root.tiles-seen - root.media-h - root.drawer-y - root.drawer-h, -root.media-h - root.drawer-tile.row * root.tile-step), false);
         }
     }
     public function to-top() { tiles-part.show(0px, false); }
+    public function to-end() { tiles-part.show(-100000px, false); }
     changed drawer-h => { root.show-drawer(); }
     changed tiles-seen => { root.show-drawer(); }
 
@@ -891,32 +1160,127 @@ export component ControlCenter inherits Glass {
         // is not cut.
         tiles-part := ScrollPart {
             x: 0px;
-            y: 0px;
+            y: root.bar-h;
             width: root.grid-w + 28px - (root.beside ? 8px : 0px);
             height: root.tiles-seen + 14px + (root.beside ? 14px : 6px);
-            border-top-left-radius: root.border-radius;
-            border-top-right-radius: root.beside ? 0px : root.border-radius;
+            border-top-left-radius: root.bar-h > 0px ? 0px : root.border-radius;
+            border-top-right-radius: root.beside || root.bar-h > 0px ? 0px : root.border-radius;
             border-bottom-left-radius: root.beside ? root.border-radius : 0px;
-            body-height: root.tiles-h + 14px + (root.beside ? 14px : 6px);
+            body-height: root.media-h + root.tiles-h + 14px + (root.beside ? 14px : 6px);
             still: root.held;
             moved => { root.follow-drawer = false; }
         // Tiles stand by row and column of the person's own arrangement; the list of a tile opens
         // under its row and moves the rows below.
-        tiles := Rectangle {
+        if root.media-h > 1px: MediaRow {
             x: 14px;
             y: 14px;
             width: root.grid-w;
+            height: 80px;
+            opacity: clamp((root.media-h - 40px) / 52px, 0, 1);
+        }
+        tiles := Rectangle {
+            x: 14px;
+            y: 14px + root.media-h;
+            width: root.grid-w;
             height: root.tiles-h;
 
+            // The menu as it will be, in a frame.
+            if root.choose-t > 0.01: Rectangle {
+                x: -8px;
+                y: -8px;
+                width: parent.width + 16px;
+                height: root.grid-h + 16px;
+                border-radius: min(36px, root.tile-h / 2) + 8px;
+                border-width: 2px;
+                border-color: Theme.accent;
+                background: Theme.accent.transparentize(0.85);
+                opacity: root.choose-t;
+            }
+            // Every tile there is stands below by sections; those of the menu are faint.
+            if root.choose-t > 0.01: Rectangle {
+                y: 0px;
+                height: parent.height;
+                opacity: root.placing ? 0 : root.choose-t;
+                animate opacity { duration: Theme.animations ? 200ms : 0ms; }
+                for s[n] in root.shelf-sections: Rectangle {
+                    x: -8px;
+                    y: root.shelf-top(n, s.row) - 48px;
+                    width: parent.width + 16px;
+                    height: s.rows * root.shelf-step + root.section-more - 2px;
+                    border-top-left-radius: n == 0 ? 28px : 4px;
+                    border-top-right-radius: n == 0 ? 28px : 4px;
+                    border-bottom-left-radius: n == root.shelf-sections.length - 1 ? 28px : 4px;
+                    border-bottom-right-radius: n == root.shelf-sections.length - 1 ? 28px : 4px;
+                    background: root.over-shelf ? Theme.accent.transparentize(0.86) : Theme.surface-2.transparentize(0.55);
+                    animate background { duration: Theme.fast; }
+                    Image {
+                        x: 18px;
+                        y: 14px;
+                        width: Theme.icon-m;
+                        height: self.width;
+                        source: s.kind == 0 ? Icons.wifi : s.kind == 1 ? Icons.apps : Icons.monitor;
+                        colorize: Theme.text;
+                    }
+                    Text {
+                        x: 26px + Theme.icon-m;
+                        y: 14px;
+                        width: parent.width - self.x - 14px;
+                        height: Theme.icon-m;
+                        text: s.kind == 0 ? @tr("Connectivity") : s.kind == 1 ? @tr("Utilities") : @tr("Display");
+                        font-size: Theme.font-s;
+                        font-weight: 600;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                for t in root.quick-tiles: Rectangle {
+                    x: t.shelf-col * root.cell-step;
+                    y: root.shelf-top(t.section, t.shelf-row);
+                    width: root.cell-step - 10px;
+                    height: root.shelf-step - 6px;
+                    visible: t.available && t.shown;
+                    opacity: 0.38;
+                    QuickTile {
+                        y: 0px;
+                        width: parent.width;
+                        small: true;
+                        icon: root.tile-icon(t.id);
+                    }
+                    Text {
+                        x: 0px;
+                        y: root.tile-h + 5px;
+                        width: parent.width;
+                        height: root.shelf-step - root.tile-step;
+                        text: root.tile-title(t.id);
+                        font-size: Theme.font-xs;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                        overflow: elide;
+                    }
+                    // It is there already: nothing to press.
+                    TouchArea { }
+                }
+            }
             for t[i] in root.quick-tiles: tile := Rectangle {
                 property <bool> placed: t.available && t.shown;
                 property <bool> on: root.tile-on(t.id);
                 visible: t.available && (t.shown || root.edit-t > 0.01);
-                opacity: t.shown ? 1.0 : root.edit-t;
-                x: t.col * (root.tile-w + 10px);
-                y: self.placed ? t.row * root.tile-step + (t.row > root.drawer-tile.row ? root.drawer-h : 0px) : root.shelf-y + 24px + t.row * root.tile-step;
-                width: self.placed && t.wide ? root.tile-w * 2 + 10px : root.tile-w;
+                property <bool> chosen: root.choosing && t.shown && t.id == root.selected;
+                changed chosen => { if self.chosen { root.selected-shown = true; } else if t.id == root.selected { root.selected-shown = false; } }
+                // Waiting for its new place the chosen one alone is bright.
+                property <float> faint: root.placing && !self.chosen ? (t.shown ? 0.4 : 0.0) : 1.0;
+                animate faint { duration: Theme.animations ? 200ms : 0ms; }
+                opacity: (t.shown ? 1.0 : root.edit-t) * self.faint;
+                x: t.col * root.cell-step;
+                y: self.placed ? t.row * root.tile-step + (t.row > root.drawer-tile.row ? root.drawer-h : 0px) : root.shelf-top(t.section, t.row);
+                width: t.span * root.cell-step - 10px;
                 height: root.tile-h;
+                // Its neighbour is pressed and grows: this one gives way.
+                property <bool> beside: root.press-b > 0px && self.placed && t.row == root.press-row;
+                property <length> give-left: i == root.pressed-tile ? (t.col > 0 ? -root.press-b : 0px) : self.beside && t.col == root.press-to ? root.press-b : 0px;
+                property <length> give-right: i == root.pressed-tile ? (t.col + t.span < root.cells ? -root.press-b : 0px) : self.beside && t.col + t.span == root.press-col ? root.press-b : 0px;
                 animate x, y, width {
                     duration: Theme.animations && root.edit-t > 0.01 ? 300ms : 0ms;
                     easing: cubic-bezier(0.22, 1.12, 0.36, 1.0);
@@ -924,30 +1288,112 @@ export component ControlCenter inherits Glass {
 
                 // The empty place of the tile that is being carried.
                 if root.carried == i: Rectangle {
-                    border-radius: 18px;
-                    background: Theme.accent.transparentize(0.86);
-                    border-width: 1.5px;
+                    border-radius: Theme.touch ? min(36px, self.height / 2) : 18px;
+                    background: Theme.accent.transparentize(Theme.touch ? 0.7 : 0.86);
+                    border-width: Theme.touch ? 0px : 1.5px;
                     border-color: Theme.accent.transparentize(0.45);
                 }
                 // Tiles sway a little while the menu is edited: they can be picked up.
                 if root.carried != i: QuickTile {
                     property <angle> phase: root.swaying ? animation-tick() / 1ms * 0.42deg + i * 73deg : 0deg;
-                    x: root.swaying ? Math.sin(self.phase) * 0.9px * root.edit-t : 0px;
+                    x: root.swaying ? Math.sin(self.phase) * 0.9px * root.edit-t : tile.give-left;
                     y: root.swaying ? Math.cos(self.phase * 1.3) * 0.7px * root.edit-t : 0px;
-                    width: parent.width;
+                    width: parent.width - tile.give-left - tile.give-right;
+                    changed down => {
+                        if self.down { root.press-tile(i, t.row, t.col, t.col + t.span); } else { root.release-tile(); }
+                    }
+                    small: t.small;
+                    // Held, a sign opens the list there is no arrow for.
+                    held => {
+                        if t.small && root.tile-drawer(t.id) != 0 { root.toggle-drawer(root.tile-drawer(t.id)); } else { root.tile-held(root.tile-page(t.id)); }
+                    }
                     icon: root.tile-icon(t.id);
                     title: root.tile-title(t.id);
-                    detail: root.tile-detail(t.id);
-                    enabled: root.tile-enabled(t.id);
-                    on: tile.on;
+                    // Edited under a finger they are all alike: what is on does not matter there.
+                    detail: root.choosing ? "" : root.tile-detail(t.id);
+                    enabled: root.choosing || root.tile-enabled(t.id);
+                    on: tile.on && !root.choosing;
                     danger-on: t.id == "record";
-                    trailing: root.editing ? 36px : 0px;
-                    expandable: !root.editing && root.tile-drawer(t.id) != 0;
+                    trailing: root.choosing ? (t.shown ? 16px : 36px) : root.editing ? 36px : 0px;
+                    expandable: !root.editing && !t.small && root.tile-drawer(t.id) != 0;
                     expanded: root.expanded-drawer != 0 && root.expanded-drawer == root.tile-drawer(t.id);
                     toggled => { root.tile-clicked(t.id); }
                     more => { root.toggle-drawer(root.tile-drawer(t.id)); }
                 }
-                if root.editing: TouchArea {
+                if root.choosing && !t.shown && root.carried != i: Text {
+                    x: 0px;
+                    y: root.tile-h + 5px;
+                    width: parent.width;
+                    height: root.shelf-step - root.tile-step;
+                    text: root.tile-title(t.id);
+                    font-size: Theme.font-xs;
+                    color: Theme.text;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    overflow: elide;
+                }
+                if tile.chosen && root.carried != i: Rectangle {
+                    border-radius: min(36px, self.height / 2);
+                    border-width: 2px;
+                    border-color: Theme.accent;
+                    Rectangle {
+                        visible: !root.placing && t.wide == t.asked-wide;
+                        x: parent.width - self.width / 2 - 1px;
+                        width: 8px;
+                        height: 16px;
+                        border-radius: 4px;
+                        background: Theme.accent;
+                    }
+                }
+                if root.choosing: TouchArea {
+                    property <bool> lifted;
+                    changed pressed => {
+                        if self.pressed {
+                            self.lifted = false;
+                            lift.running = true;
+                            lift.restart();
+                        } else {
+                            lift.running = false;
+                            if self.lifted { root.put-down(); }
+                        }
+                    }
+                    // Held as long as anything is held in Android; before that the finger scrolls.
+                    lift := Timer {
+                        interval: 400ms;
+                        running: false;
+                        triggered => {
+                            self.running = false;
+                            if parent.pressed && !root.placing {
+                                parent.lifted = true;
+                                root.pick-up(i, tile.width, parent.pressed-x, parent.pressed-y);
+                                root.carry(tile.x + parent.mouse-x, tile.y + parent.mouse-y);
+                            }
+                        }
+                    }
+                    moved => { if self.lifted { root.carry(tile.x + self.mouse-x, tile.y + self.mouse-y); } }
+                    clicked => {
+                        if !self.lifted {
+                            if t.shown { root.tap-tile(t.id, t.row, t.col); } else if !root.placing { root.add-tile(t.id); }
+                        }
+                    }
+                    double-clicked => { if !self.lifted && t.shown && t.id == root.selected { root.placing = true; } }
+                }
+                // The handle: a tap or a pull to the side, and the tile takes the row or gives it back.
+                if tile.chosen && root.carried != i && !root.placing && t.wide == t.asked-wide: TouchArea {
+                    property <bool> done;
+                    x: parent.width - 24px;
+                    width: 32px;
+                    changed pressed => { if self.pressed { self.done = false; } }
+                    moved => {
+                        if self.pressed && !self.done && (!t.small ? self.mouse-x - self.pressed-x < -root.cell-step / 2 : self.mouse-x - self.pressed-x > root.cell-step / 2) {
+                            self.done = true;
+                            root.tiles-mark();
+                            root.tile-resized(t.id);
+                        }
+                    }
+                    clicked => { if !self.done { self.done = true; root.tiles-mark(); root.tile-resized(t.id); } }
+                }
+                if root.editing && !Theme.touch: TouchArea {
                     property <bool> lifted;
                     mouse-cursor: self.lifted ? grabbing : grab;
                     changed pressed => {
@@ -970,17 +1416,17 @@ export component ControlCenter inherits Glass {
                         if !self.lifted && !t.shown { root.tile-placed(t.id, 1000, 0); }
                     }
                 }
-                if root.editing && root.carried != i: TileBadge {
+                if root.editing && root.carried != i && (!Theme.touch || !t.shown): TileBadge {
                     x: parent.width - self.width;
-                    y: t.shown ? 0px : (parent.height - self.height) / 2;
+                    y: t.shown || Theme.touch ? 0px : (parent.height - self.height) / 2;
                     icon: t.shown ? Icons.close : Icons.plus;
                     strong: !t.shown;
                     on-accent: tile.on;
                     clicked => {
-                        if t.shown { root.tile-hidden(t.id); } else { root.tile-placed(t.id, 1000, 0); }
+                        if t.shown { root.tile-hidden(t.id); } else if !root.placing { root.add-tile(t.id); }
                     }
                 }
-                if root.editing && root.carried != i && t.shown && t.wide == t.asked-wide: TileBadge {
+                if root.editing && !Theme.touch && root.carried != i && t.shown && t.wide == t.asked-wide: TileBadge {
                     x: parent.width - self.width;
                     y: 31px;
                     icon: t.wide ? Icons.narrow : Icons.widen;
@@ -1531,7 +1977,7 @@ export component ControlCenter inherits Glass {
 
                         // Luminous accent pill along the top edge pointing to the active tile (left/right).
                         Rectangle {
-                            x: ((root.drawer-tile.wide ? root.tile-w * 2 + 10px : root.tile-w) - self.width) / 2 + root.drawer-tile.col * (root.tile-w + 10px);
+                            x: (root.drawer-tile.span * root.cell-step - 10px - self.width) / 2 + root.drawer-tile.col * root.cell-step;
                             y: 0px;
                             width: 48px;
                             height: 2.5px;
@@ -1543,7 +1989,7 @@ export component ControlCenter inherits Glass {
                 }
 
             // The shelf: tiles that are not in the menu.
-            if root.edit-t > 0.01: Rectangle {
+            if root.edit-t > 0.01 && !Theme.touch: Rectangle {
                 y: root.shelf-y;
                 height: 20px;
                 opacity: root.edit-t;
@@ -1559,15 +2005,24 @@ export component ControlCenter inherits Glass {
                     animate color { duration: Theme.fast; }
                 }
             }
-            if root.edit-t > 0.01 && root.shelf-rows == 0: Rectangle {
+            if root.edit-t > 0.01 && root.shelf-rows == 0 && !Theme.touch: Rectangle {
                 y: root.shelf-y + 24px;
                 height: root.tile-h;
                 opacity: root.edit-t;
-                border-radius: 18px;
+                border-radius: Theme.touch ? min(36px, self.height / 2) : 18px;
                 border-width: 1.5px;
                 border-color: root.over-shelf ? Theme.accent : Theme.border-strong;
                 background: root.over-shelf ? Theme.accent.transparentize(0.86) : transparent;
                 animate border-color, background { duration: Theme.fast; }
+            }
+
+            if root.choose-t > 0.01: PillButton {
+                x: (parent.width - self.width) / 2;
+                y: root.tiles-h - self.height - 10px;
+                opacity: root.placing ? 0 : root.choose-t;
+                text: @tr("Reset");
+                primary: true;
+                clicked => { if !root.placing { root.asking = true; } }
             }
 
             // The tile in the hand, above all others; let go, it flies to its place.
@@ -1576,8 +2031,8 @@ export component ControlCenter inherits Glass {
                 y: root.hand-y;
                 width: root.hand-w;
                 height: root.tile-h;
-                border-radius: 18px;
-                background: Theme.dark ? #1B2740 : #FFFFFF;
+                border-radius: Theme.touch ? min(36px, self.height / 2) : 18px;
+                background: Theme.glass-base;
                 drop-shadow-blur: root.held ? 26px : 8px;
                 drop-shadow-offset-y: root.held ? 10px : 2px;
                 drop-shadow-color: #00000066;
@@ -1585,24 +2040,86 @@ export component ControlCenter inherits Glass {
                 property <QuickTileItem> t: root.quick-tiles[root.carried];
                 QuickTile {
                     width: parent.width;
+                    small: parent.t.small;
                     icon: root.tile-icon(parent.t.id);
                     title: root.tile-title(parent.t.id);
-                    detail: root.tile-detail(parent.t.id);
-                    on: root.tile-on(parent.t.id);
+                    detail: root.choosing ? "" : root.tile-detail(parent.t.id);
+                    on: root.tile-on(parent.t.id) && !root.choosing;
                     danger-on: parent.t.id == "record";
                 }
             }
         }
         }
+        measure := Text {
+            visible: false;
+            width: root.width - 36px;
+            text: @tr("Select tiles to rearrange and resize");
+            font-size: Theme.font-s;
+            wrap: word-wrap;
+        }
+        // The bar over the tiles being edited (`EditModeTopBar`).
+        if root.choose-t > 0.01: Rectangle {
+            x: 8px;
+            y: 8px;
+            width: root.width - 16px;
+            height: root.beside ? 48px : 88px + root.hint-h;
+            opacity: root.choose-t;
+            RoundAction {
+                x: 0px;
+                y: 0px;
+                icon: Icons.back;
+                clicked => { root.editing = false; root.tiles-done(); }
+            }
+            away := PillButton {
+                x: parent.width - self.width - 2px;
+                y: 0px;
+                text: @tr("Remove");
+                primary: true;
+                opacity: root.selected-shown ? 1.0 : 0.38;
+                animate opacity { duration: Theme.normal; }
+                clicked => { root.take-away(); }
+            }
+            RoundAction {
+                x: away.x - self.width - 8px;
+                y: 0px;
+                visible: root.can-undo;
+                icon: Icons.undo;
+                clicked => { root.placing = false; root.tiles-undo(); }
+            }
+            Text {
+                x: root.beside ? 60px : 10px;
+                y: root.beside ? 0px : 52px;
+                width: root.beside ? max(1px, away.x - 124px) : parent.width - 20px;
+                height: root.beside ? 48px : 30px;
+                text: @tr("Edit tiles");
+                font-size: root.beside ? Theme.font-l : Theme.fits(self.text, self.width, Theme.font-xl);
+                font-weight: 600;
+                color: Theme.text;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if !root.beside: Text {
+                x: 10px;
+                y: 82px;
+                width: parent.width - 20px;
+                height: root.hint-h;
+                text: root.placing ? @tr("Tap to position tile") : @tr("Select tiles to rearrange and resize");
+                font-size: Theme.font-s;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+                overflow: elide;
+            }
+        }
         Rectangle {
+            visible: root.choose-t < 0.99;
             x: root.beside ? root.width - 14px - root.side-w : 14px;
-            y: root.beside ? 14px : 14px + root.tiles-seen + 12px;
+            y: root.beside ? 14px : 14px + root.bar-h + root.tiles-seen + 12px;
             width: root.beside ? root.side-w : root.grid-w;
             height: root.sliders-h;
             border-radius: 18px;
             background: Theme.surface-2;
             // These always stay in the menu; they rest while the tiles are edited.
-            opacity: 1.0 - 0.55 * root.edit-t;
+            opacity: Theme.touch ? 1.0 - root.choose-t : 1.0 - 0.55 * root.edit-t;
             sliders-part := ScrollPart {
                 width: parent.width;
                 height: parent.height;
@@ -1620,6 +2137,7 @@ export component ControlCenter inherits Glass {
                         icon: ShellState.muted ? Icons.volume-mute : Icons.volume;
                         value <=> ShellState.volume;
                         changed(v) => { root.volume-changed(v); }
+                        icon-button: true;
                         icon-clicked => { root.mute-toggled(); }
                     }
                     if root.has-mixer: Rectangle {
@@ -1862,6 +2380,7 @@ export component ControlCenter inherits Glass {
             }
         }
         buttons := HorizontalLayout {
+            visible: !root.choosing;
             x: root.beside ? root.width - 14px - root.side-w : 14px;
             y: root.box-h - 14px - self.height;
             width: root.beside ? root.side-w : root.grid-w;
@@ -1942,6 +2461,53 @@ export component ControlCenter inherits Glass {
             if !root.editing: RoundAction { icon: Icons.settings; clicked => { root.open-settings(); } }
             if !root.editing: RoundAction { icon: Icons.lock; clicked => { root.lock(); } }
             if !root.editing: RoundAction { icon: Icons.power; clicked => { root.power-menu(); } }
+        }
+        // Who uses the camera and the microphone.
+        if ShellState.privacy-list: PrivacyList {
+            border-radius: root.border-radius;
+            done => { ShellState.privacy-list = false; }
+            more => { root.privacy-more(); }
+            close-app(i) => { root.privacy-close(i); }
+        }
+        if root.torch-open: TorchCard {
+            border-radius: root.border-radius;
+            changed(v, last) => { root.torch-changed(v, last); }
+            done => { root.torch-open = false; }
+        }
+        // Everything back as it was at first: asked before (`QSResetDialogDelegate`).
+        if root.asking: Rectangle {
+            border-radius: root.border-radius;
+            background: #00000080;
+            TouchArea { clicked => { root.asking = false; } }
+            GlassPane {
+                density: 0.94;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: min(parent.width - 32px, 360px);
+                height: words.preferred-height;
+                TouchArea { }
+                words := VerticalLayout {
+                    padding: 24px;
+                    spacing: 14px;
+                    Text { text: @tr("Reset all tiles?"); font-size: Theme.font-l; font-weight: 600; color: Theme.text; wrap: word-wrap; }
+                    Text { text: @tr("All Quick Settings tiles will reset to the device’s original settings"); font-size: Theme.font-s; color: Theme.text-dim; wrap: word-wrap; }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+                        GlassPill { text: @tr("Cancel"); clicked => { root.asking = false; } }
+                        GlassPill {
+                            text: @tr("Reset");
+                            primary: true;
+                            clicked => {
+                                root.asking = false;
+                                root.tiles-mark();
+                                root.tiles-reset();
+                                root.selected = root.tile-beside("");
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -2029,18 +2595,91 @@ component NoticeCard inherits Rectangle {
     callback typing(bool, string);
     callback reply(string);
     in property <int> keys-left;
+    // A finger pulls the card beside it: how far, and the share this one takes.
+    in property <length> drawn: 0px;
+    out property <length> pull: sw.pull;
+    out property <bool> pulls: sw.active;
+    callback felt();
+    // Held, the card opens to what may be done with its program (`NotificationGuts`): 0 = closed,
+    // then as `NoteGuts.kind`. Only one card is open; a touch of another closes it.
+    in property <int> guts-turn;
+    // Held on the locked screen: it is open from the start.
+    in property <bool> guts-wanted;
+    changed guts-wanted => { root.open-wanted(); }
+    function open-wanted() { if root.guts-wanted { root.open-guts(1, root.width / 2, 31px); } }
+    callback guts-takes();
+    callback snooze(int);
+    callback snooze-done();
+    callback rule(bool);
+    callback off();
+    callback more();
+    property <int> guts: 0;
+    property <int> guts-kind: 1;
+    property <int> my-turn;
+    property <length> guts-x;
+    property <length> guts-y;
+    property <float> guts-k: root.guts != 0 ? 1.0 : 0.0;
+    animate guts-k { duration: Theme.animations ? 360ms : 0ms; easing: cubic-bezier(0.4, 0.0, 0.2, 1.0); }
+    // The circle it comes out of (`createCircularReveal`).
+    property <float> guts-reveal: root.guts != 0 ? 1.0 : 0.0;
+    animate guts-reveal { duration: Theme.animations ? 360ms : 0ms; easing: root.guts != 0 ? cubic-bezier(0.0, 0.0, 0.2, 1.0) : cubic-bezier(0.4, 0.0, 1.0, 1.0); }
+    property <length> guts-h: 62px;
+    animate guts-h { duration: Theme.animations && root.guts != 0 && root.guts-k > 0.0 ? 360ms : 0ms; easing: cubic-bezier(0.4, 0.0, 0.2, 1.0); }
+    property <length> guts-far: 1px * sqrt(pow(max(root.guts-x, root.width - root.guts-x) / 1px, 2) + pow(max(root.guts-y, root.card-h - root.guts-y) / 1px, 2));
+    function open-guts(kind: int, x: length, y: length) {
+        root.pointer-down = false;
+        root.guts-x = x;
+        root.guts-y = y;
+        root.guts-kind = kind;
+        guts-box.expanded = false;
+        guts-box.minutes = 60;
+        guts-box.loud = root.notice.loud;
+        root.guts-takes();
+        root.my-turn = root.guts-turn;
+        root.guts = kind;
+        if kind == 2 { root.snooze(60); }
+        root.felt();
+    }
+    changed guts-turn => {
+        if root.guts != 0 && root.guts-turn != root.my-turn {
+            if root.guts == 2 && guts-box.expanded {
+                // The first touch beside it closes the list of times.
+                guts-box.expanded = false;
+                root.my-turn = root.guts-turn;
+            } else if root.guts == 2 {
+                root.snooze-done();
+            } else {
+                root.guts = 0;
+            }
+        }
+    }
+    hold := Timer {
+        interval: 400ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            if root.pointer-down && !root.dragging-swipe && !root.scrolling-swipe && !root.folding {
+                root.open-guts(1, root.press-x, root.press-y);
+            }
+        }
+    }
+    sw := Swipe {
+        span: root.width;
+        felt => { root.felt(); }
+    }
 
     // A closed group shows the older cards peeking out under the newest one.
     property <bool> stacked: root.notice.stack > 1 && !root.notice.expanded;
     property <length> stack-extra: root.stacked ? 12px : 0px;
     animate stack-extra { duration: Theme.animations ? 220ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
     property <length> gap: root.notice.member ? 6px : 10px;
-    property <length> dismiss-threshold: 96px;
     // Under a closed group there is no telling which of the notes the buttons belong to.
     property <bool> with-buttons: root.notice.actions.length > 0 && !root.stacked;
-    property <length> buttons-h: root.with-buttons ? Theme.tall(42px, 54px) : 0px;
+    property <bool> with-sleep: root.notice.sleeps && !root.stacked;
+    property <length> buttons-h: root.with-buttons || root.with-sleep ? Theme.tall(42px, 54px) : 0px;
     animate buttons-h { duration: Theme.animations ? 240ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-    property <length> card-h: max(62px, card-content.preferred-height) + root.buttons-h;
+    property <length> plain-h: max(62px, card-content.preferred-height) + root.buttons-h;
+    property <length> card-h: root.plain-h + (root.guts-h - root.plain-h) * root.guts-k;
 
     // Entrance animation (new notification arriving while center is open).
     property <bool> entered: true;
@@ -2073,11 +2712,14 @@ component NoticeCard inherits Rectangle {
     property <bool> leaving: root.single-dismissing || root.clear-dismissing;
     property <bool> collapse-started: false;
     property <length> leave-from-x: 0px;
+    // It leaves with the finger that moved it: as fast, and to its side.
+    property <bool> swept: false;
+    property <duration> leave-time: root.swept && Theme.touch ? sw.time : 210ms;
 
     property <float> exit-t: root.leaving ? 1.0 : 0.0;
     animate exit-t {
-        duration: Theme.animations ? 210ms : 0ms;
-        easing: cubic-bezier(0.25, 0.9, 0.32, 1.0);
+        duration: Theme.animations ? root.leave-time : 0ms;
+        easing: !root.swept || !Theme.touch ? cubic-bezier(0.25, 0.9, 0.32, 1.0) : sw.thrown ? cubic-bezier(0.2, 0.2, 0.8, 0.9) : cubic-bezier(0.4, 0.0, 1.0, 1.0);
     }
     property <float> collapse-t: root.collapse-started ? 0.0 : 1.0;
     animate collapse-t {
@@ -2085,7 +2727,7 @@ component NoticeCard inherits Rectangle {
         easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
     }
     collapse-delay-timer := Timer {
-        interval: 45ms;
+        interval: root.swept && Theme.touch ? max(45ms, root.leave-time - 60ms) : 45ms;
         running: false;
         triggered => {
             self.running = false;
@@ -2099,12 +2741,8 @@ component NoticeCard inherits Rectangle {
     property <bool> scrolling-swipe: false;
     property <length> press-x: 0px;
     property <length> press-y: 0px;
-    property <length> drag-base-x: 0px;
-    property <length> swipe-x: 0px;
-    animate swipe-x {
-        duration: (Theme.animations && !root.dragging-swipe && !root.scrolling-swipe && !root.leaving) ? 220ms : 0ms;
-        easing: cubic-bezier(0.22, 1.12, 0.36, 1.0);
-    }
+    property <length> scrolled: 0px;
+    property <length> swipe-x: sw.offset;
     scroll-settle-timer := Timer {
         interval: 110ms;
         running: false;
@@ -2112,10 +2750,9 @@ component NoticeCard inherits Rectangle {
             self.running = false;
             root.scrolling-swipe = false;
             if !root.leaving && !root.clear-in-flight {
-                if root.swipe-x >= root.dismiss-threshold {
+                if sw.release() {
+                    root.swept = true;
                     root.trigger-single-dismiss();
-                } else {
-                    root.swipe-x = 0px;
                 }
             }
         }
@@ -2129,7 +2766,7 @@ component NoticeCard inherits Rectangle {
         root.dragging-swipe = false;
         root.scrolling-swipe = false;
         scroll-settle-timer.running = false;
-        root.leave-from-x = max(0px, root.swipe-x);
+        root.leave-from-x = root.swipe-x;
         root.clear-dismissing = true;
         if Theme.animations {
             collapse-delay-timer.running = true;
@@ -2151,7 +2788,7 @@ component NoticeCard inherits Rectangle {
             root.dismiss-clicked();
             return;
         }
-        root.leave-from-x = max(0px, root.swipe-x);
+        root.leave-from-x = root.swipe-x;
         root.single-dismissing = true;
         collapse-delay-timer.running = true;
         collapse-delay-timer.restart();
@@ -2172,6 +2809,7 @@ component NoticeCard inherits Rectangle {
             root.pointer-down = false;
             root.dragging-swipe = false;
             root.scrolling-swipe = false;
+            sw.back();
         }
     }
 
@@ -2183,34 +2821,40 @@ component NoticeCard inherits Rectangle {
 
     property <float> slot-t: clamp(root.enter-t, 0.0, 1.03) * clamp(root.collapse-t, 0.0, 1.0) * root.fold-k;
     property <length> rest-y: root.gap * clamp(root.slot-t, 0.0, 1.0);
-    property <length> leave-target-x: root.clear-dismissing ? 210px : root.width;
+    property <length> leave-target-x: root.clear-dismissing ? 210px : root.swept ? sw.way * root.width : root.width;
     // Always evaluate `exit-t` unconditionally (even while `!leaving`) so Slint records its
     // resting value 0.0 on the first frame and animates smoothly 0.0 -> 1.0 when leaving begins.
-    property <length> card-x: (root.leaving ? root.leave-from-x : root.swipe-x)
+    property <length> card-x: (root.leaving ? root.leave-from-x : root.swipe-x + root.drawn)
         + (root.leave-target-x - root.leave-from-x) * root.exit-t;
-    property <float> swipe-fade: root.swipe-x > 0px ? (1.0 - clamp(root.swipe-x / 300px, 0.0, 0.72)) : 1.0;
-    property <float> swipe-scale: root.swipe-x > 0px ? (1.0 - clamp(root.swipe-x / 2400px, 0.0, 0.04)) : 1.0;
-    property <float> leave-scale: 1.0 - (root.clear-dismissing ? 0.09 : 0.05) * root.exit-t;
+    property <float> swipe-fade: Theme.touch
+        ? 1.0 - clamp(abs(root.leaving ? root.card-x : root.swipe-x) / root.width / 0.6, 0.0, 1.0)
+        : 1.0 - clamp(abs(root.swipe-x) / 300px, 0.0, 0.72);
+    property <float> swipe-scale: Theme.touch ? 1.0 : 1.0 - clamp(abs(root.swipe-x) / 2400px, 0.0, 0.04);
+    property <float> leave-scale: 1.0 - (root.clear-dismissing ? 0.09 : root.swept && Theme.touch ? 0.0 : 0.05) * root.exit-t;
     property <float> enter-scale: 0.96 + 0.04 * clamp(root.enter-t, 0.0, 1.0);
     property <float> fold-k: 1.0 - clamp(root.fold-t, 0.0, 1.0);
     property <float> card-scale: root.enter-scale * root.swipe-scale * root.leave-scale * (0.94 + 0.06 * root.fold-k);
     property <float> card-opacity: clamp(root.enter-t * 1.25, 0.0, 1.0)
         * root.swipe-fade
-        * clamp(1.0 - root.exit-t * 1.12, 0.0, 1.0)
+        * (Theme.touch && root.swept ? 1.0 : clamp(1.0 - root.exit-t * 1.12, 0.0, 1.0))
         * clamp(root.fold-k * 1.4 - 0.4, 0.0, 1.0);
-    property <bool> past-threshold: root.swipe-x >= root.dismiss-threshold;
-    property <bool> show-close: (nta.has-hover || close-ta.has-hover)
+    // The corners grow round while it comes off, as on Android.
+    property <float> loose: Theme.touch ? (sw.off ? 1.0 : clamp(abs(root.swipe-x) / 72px, 0.0, 0.8)) : 0.0;
+    animate loose { duration: sw.active && !sw.off ? 0ms : Theme.animations ? 200ms : 0ms; }
+    property <bool> past-threshold: sw.off && abs(root.swipe-x) >= 96px;
+    // Under a finger there is none: it would lie unseen where a tap opens the note.
+    property <bool> show-close: !Theme.touch && (nta.has-hover || close-ta.has-hover)
         && !root.dragging-swipe
         && !root.scrolling-swipe
         && !root.leaving
         && !root.clear-in-flight
-        && root.swipe-x < 6px;
+        && abs(root.swipe-x) < 6px;
 
     height: max(0px, (root.card-h + root.gap + root.stack-extra) * root.slot-t);
     clip: true;
 
     // Subtle dismiss indicator revealed behind the card while swiping right.
-    if root.swipe-x > 6px && !root.leaving: Rectangle {
+    if !Theme.touch && root.swipe-x > 6px && !root.leaving: Rectangle {
         property <float> reveal-k: clamp((root.swipe-x - 6px) / 72px, 0.0, 1.0);
         width: min(max(0px, root.swipe-x - 16px), 34px);
         height: 34px;
@@ -2251,11 +2895,11 @@ component NoticeCard inherits Rectangle {
         height: root.card-h * root.card-scale;
         x: root.card-x + (root.width - self.width) / 2;
         y: (root.leaving ? root.rest-y : (root.height - root.card-h - root.stack-extra)) + (root.card-h - self.height) / 2;
-        border-radius: 16px * root.card-scale;
+        border-radius: (16px + 12px * root.loose) * root.card-scale;
         clip: true;
         opacity: root.card-opacity;
         border-width: 1px;
-        border-color: (root.past-threshold && !root.leaving)
+        border-color: (root.past-threshold && !root.leaving && !Theme.touch)
             ? Theme.danger.transparentize(0.45)
             : (nta.has-hover || close-ta.has-hover) ? Theme.border-strong : Theme.border;
         background: (nta.pressed && !root.dragging-swipe && !root.leaving)
@@ -2274,7 +2918,8 @@ component NoticeCard inherits Rectangle {
 
         card-content := HorizontalLayout {
             x: (parent.width - self.width) / 2;
-            y: (parent.height - root.buttons-h - self.height) / 2;
+            y: (parent.height - root.buttons-h - self.height) / 2 * (1.0 - root.guts-k) + 0px;
+            opacity: 1.0 - root.guts-k;
             width: root.width;
             height: self.preferred-height;
             padding: 12px;
@@ -2359,16 +3004,59 @@ component NoticeCard inherits Rectangle {
         }
     }
 
+    // Always there: its height is known before it opens, and its choices outlive a new text.
+    Rectangle {
+        visible: root.guts-reveal > 0.0;
+        property <length> r: root.guts-far * root.guts-reveal;
+        property <bool> whole: root.guts-reveal >= 1.0;
+        x: card-box.x + (self.whole ? 0px : root.guts-x - self.r);
+        y: card-box.y + (self.whole ? 0px : root.guts-y - self.r);
+        width: self.whole ? card-box.width : 2 * self.r;
+        height: self.whole ? card-box.height : 2 * self.r;
+        border-radius: self.whole ? card-box.border-radius : self.r;
+        clip: true;
+        opacity: root.card-opacity;
+        guts-back := Rectangle {
+            x: parent.whole ? 0px : parent.r - root.guts-x;
+            y: parent.whole ? 0px : parent.r - root.guts-y;
+            width: card-box.width;
+            height: card-box.height;
+            border-radius: card-box.border-radius;
+            clip: true;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.surface-2;
+            guts-box := NoteGuts {
+                y: 0px;
+                width: root.width;
+                notice: root.notice;
+                kind: root.guts != 0 ? root.guts : root.guts-kind;
+                changed body-height => { root.guts-h = self.body-height; }
+                init => { root.guts-h = self.body-height; }
+                turn-off => { root.guts-kind = 3; root.guts = 3; }
+                close => { root.guts = 0; }
+                undo => { root.snooze(0); root.guts = 0; }
+                chosen(m) => { root.snooze(m); }
+                rule(loud) => { root.rule(loud); }
+                off => { root.off(); }
+                more => { root.guts = 0; root.more(); }
+                dismiss => { root.guts = 0; root.trigger-single-dismiss(); }
+            }
+        }
+    }
+
     // Stationary hit area in slot coordinates so pointer drag deltas never jitter as the card slides.
     nta := TouchArea {
         x: 0px;
         y: root.rest-y;
         width: root.width;
         height: root.card-h;
-        enabled: !root.leaving && !root.clear-in-flight;
+        enabled: !root.leaving && !root.clear-in-flight && root.guts == 0;
+        // An open card takes its own touches.
+        visible: root.guts == 0;
         mouse-cursor: pointer;
         clicked => {
-            if !root.dragging-swipe && !root.leaving && !root.clear-in-flight && root.swipe-x < 6px {
+            if !root.dragging-swipe && !root.leaving && !root.clear-in-flight && abs(root.swipe-x) < 6px {
                 if root.stacked {
                     root.toggle-clicked();
                 } else {
@@ -2380,6 +3068,11 @@ component NoticeCard inherits Rectangle {
             if root.leaving || root.clear-in-flight {
                 return;
             }
+            // With a mouse the right button does what holding does under a finger.
+            if ev.button == PointerEventButton.right && ev.kind == PointerEventKind.down && !Theme.touch && !root.pointer-down {
+                root.open-guts(1, self.mouse-x, self.mouse-y);
+                return;
+            }
             if ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down {
                 root.pointer-down = true;
                 root.dragging-swipe = false;
@@ -2387,30 +3080,37 @@ component NoticeCard inherits Rectangle {
                 scroll-settle-timer.running = false;
                 root.press-x = self.mouse-x;
                 root.press-y = self.mouse-y;
-                root.drag-base-x = root.swipe-x;
+                root.guts-takes();
+                if Theme.touch {
+                    hold.running = true;
+                    hold.restart();
+                }
             } else if ev.kind == PointerEventKind.move && root.pointer-down {
                 if !root.dragging-swipe {
                     if abs(self.mouse-x - root.press-x) > 8px
                         && abs(self.mouse-x - root.press-x) > abs(self.mouse-y - root.press-y) * 1.15
                     {
                         root.dragging-swipe = true;
+                        hold.running = false;
+                        // The way until it was clear is not counted under a finger.
+                        root.press-x += Theme.touch ? (self.mouse-x > root.press-x ? 8px : -8px) : 0px;
+                        sw.begin();
                     }
                 }
+                if hold.running && abs(self.mouse-y - root.press-y) > 8px { hold.running = false; }
                 if root.dragging-swipe {
-                    if root.drag-base-x + (self.mouse-x - root.press-x) >= 0px {
-                        root.swipe-x = min(root.drag-base-x + (self.mouse-x - root.press-x), root.width);
-                    } else {
-                        root.swipe-x = max(-18px, (root.drag-base-x + (self.mouse-x - root.press-x)) * 0.18);
-                    }
+                    sw.move(self.mouse-x - root.press-x);
                 }
             } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
                 root.pointer-down = false;
+                hold.running = false;
                 if root.dragging-swipe {
                     root.dragging-swipe = false;
-                    if root.swipe-x >= root.dismiss-threshold {
+                    if ev.kind == PointerEventKind.cancel {
+                        sw.back();
+                    } else if sw.release() {
+                        root.swept = true;
                         root.trigger-single-dismiss();
-                    } else {
-                        root.swipe-x = 0px;
                     }
                 }
             }
@@ -2420,16 +3120,20 @@ component NoticeCard inherits Rectangle {
                 return reject;
             }
             if abs(ev.delta-x) > abs(ev.delta-y) && abs(ev.delta-x) > 0.5px {
-                root.scrolling-swipe = true;
-                if root.swipe-x + ev.delta-x >= 0px {
-                    root.swipe-x = min(root.swipe-x + ev.delta-x, root.width);
-                } else {
-                    root.swipe-x = max(-18px, (root.swipe-x + ev.delta-x) * 0.25);
+                if !root.scrolling-swipe {
+                    root.scrolling-swipe = true;
+                    root.scrolled = 0px;
+                    sw.begin();
                 }
-                if root.swipe-x >= 136px {
+                root.scrolled += ev.delta-x;
+                sw.move(root.scrolled);
+                if !Theme.touch && abs(root.scrolled) >= 136px {
                     root.scrolling-swipe = false;
                     scroll-settle-timer.running = false;
-                    root.trigger-single-dismiss();
+                    if sw.release() {
+                        root.swept = true;
+                        root.trigger-single-dismiss();
+                    }
                 } else {
                     scroll-settle-timer.running = true;
                     scroll-settle-timer.restart();
@@ -2446,7 +3150,8 @@ component NoticeCard inherits Rectangle {
         y: app-label.absolute-position.y - root.absolute-position.y - 3px;
         width: root.notice.stack > 1 ? 96px : 0px;
         height: app-label.height + 6px;
-        enabled: root.notice.stack > 1 && !root.leaving && !root.clear-in-flight;
+        enabled: root.notice.stack > 1 && !root.leaving && !root.clear-in-flight && root.guts == 0;
+        visible: root.guts == 0;
         mouse-cursor: pointer;
         clicked => { root.toggle-clicked(); }
     }
@@ -2454,10 +3159,10 @@ component NoticeCard inherits Rectangle {
     if root.notice.actions.length > 0: NoteButtons {
         x: card-box.x + 60px;
         y: card-box.y + card-box.height - self.height - 12px;
-        width: root.width - 72px;
-        visible: root.buttons-h > 0px;
-        opacity: root.card-opacity * clamp(root.buttons-h / Theme.tall(42px, 54px) * 1.6 - 0.6, 0.0, 1.0);
-        enabled: root.with-buttons && !root.leaving && !root.folding && !root.clear-in-flight;
+        width: root.width - 72px - (root.with-sleep ? 48px : 0px);
+        visible: root.buttons-h > 0px && root.guts-k < 1.0;
+        opacity: root.card-opacity * (1.0 - root.guts-k) * clamp(root.buttons-h / Theme.tall(42px, 54px) * 1.6 - 0.6, 0.0, 1.0);
+        enabled: root.with-buttons && !root.leaving && !root.folding && !root.clear-in-flight && root.guts == 0;
         actions: root.notice.actions;
         reply-at: root.notice.reply-at;
         reply-hint: root.notice.reply-hint;
@@ -2465,6 +3170,23 @@ component NoticeCard inherits Rectangle {
         action(i) => { root.use-action(i); }
         typing(on, text) => { root.typing(on, text); }
         reply(text) => { root.reply(text); }
+    }
+
+    if root.with-sleep && root.guts-k < 1.0: Rectangle {
+        width: 44px;
+        height: 44px;
+        x: card-box.x + card-box.width - self.width - 10px;
+        y: card-box.y + card-box.height - self.height - 12px;
+        border-radius: 22px;
+        background: sleep-ta.pressed ? Theme.surface-press : transparent;
+        opacity: root.card-opacity * (1.0 - root.guts-k);
+        accessible-role: button;
+        accessible-label: @tr("Snooze");
+        Image { source: Icons.snooze; width: 24px; height: 24px; colorize: Theme.text-dim; }
+        sleep-ta := TouchArea {
+            enabled: !root.leaving && !root.folding && !root.clear-in-flight && root.guts == 0;
+            clicked => { root.open-guts(2, root.width - 32px, root.card-h - 34px); }
+        }
     }
 
     // Hover close button above `nta` in z-order.
@@ -2488,7 +3210,8 @@ component NoticeCard inherits Rectangle {
             colorize: (close-ta.has-hover || close-ta.pressed) ? #FFFFFF : Theme.text;
         }
         close-ta := TouchArea {
-            enabled: !root.leaving && !root.dragging-swipe && !root.clear-in-flight && root.swipe-x < 6px;
+            visible: !Theme.touch;
+            enabled: !Theme.touch && !root.leaving && !root.dragging-swipe && !root.clear-in-flight && abs(root.swipe-x) < 6px;
             mouse-cursor: self.enabled ? pointer : default;
             clicked => { root.trigger-single-dismiss(); }
         }
@@ -2496,6 +3219,21 @@ component NoticeCard inherits Rectangle {
 }
 
 export component CalendarPopover inherits Glass {
+    out property <int> guts-turn;
+    in-out property <int> guts-wanted: -1;
+    // Minutes until the note comes back, 0 = it stays; it goes when the card closes.
+    callback snooze(int, int);
+    callback snooze-done(int);
+    // Whether the program may make itself heard, no word of it at all, its page in the settings.
+    callback note-rule(int, bool);
+    callback note-off(int);
+    callback clear-quiet();
+    callback note-settings(int);
+    callback notes-page(bool);
+    // The card a finger moves, and how far it draws the ones beside it.
+    property <int> pulled-row: -1;
+    property <length> pulled-by: 0px;
+    callback felt();
     // Neither the notifications nor the whole has more below.
     property <bool> notices-more;
     out property <bool> at-end: !box.more-below && !root.notices-more;
@@ -2590,6 +3328,9 @@ export component CalendarPopover inherits Glass {
         root.clear-notices();
     }
 
+    property <bool> media: Theme.touch && ShellState.player != "";
+    // On a low screen it has two rows instead of three.
+    property <length> media-h: !root.media ? 0px : (root.max-panel-h < 480px ? 128px : 176px) + 10px + (root.notices.length > 0 ? 10px : 0px);
     // Two columns, or on a phone the calendar under the notifications.
     in property <length> panel-w: 720px;
     property <bool> narrow: root.panel-w < 700px;
@@ -2643,6 +3384,24 @@ export component CalendarPopover inherits Glass {
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                 }
+                // `FooterView`: settings and history.
+                if Theme.touch: HorizontalLayout {
+                    spacing: 2px;
+                    for history in [false, true]: Rectangle {
+                        width: 40px;
+                        border-radius: 14px;
+                        background: nta.pressed || nta.has-hover ? Theme.surface-hover : transparent;
+                        animate background { duration: Theme.fast; }
+                        Image { source: history ? Icons.history : Icons.settings; width: Theme.icon-m; height: Theme.icon-m; colorize: Theme.text-dim; }
+                        nta := TouchArea {
+                            y: -8px;
+                            height: parent.height + 16px;
+                            accessible-role: button;
+                            accessible-label: history ? @tr("Notification history") : @tr("Settings");
+                            clicked => { root.notes-page(history); }
+                        }
+                    }
+                }
                 if root.notices.length > 0: Rectangle {
                     property <bool> active: !root.clear-in-flight && root.dismissing-count < root.notices.length;
                     y: (parent.height - self.height) / 2;
@@ -2670,13 +3429,22 @@ export component CalendarPopover inherits Glass {
                     }
                 }
             }
+            // What plays, above the notifications (`MediaPresentationStyle.Default`).
+            if root.media: media-box := Rectangle {
+                height: root.media-h;
+                MediaCard {
+                    y: 10px;
+                    width: root.notes-w;
+                    height: root.media-h - 10px - (root.notices.length > 0 ? 10px : 0px);
+                }
+            }
             if root.notices.length == 0: EmptyNoticesState {
                 animate-in: root.animate-entrances;
             }
             // Up to about five cards, then the list scrolls (with a soft fade at the edge it continues
             // past), so no notification is lost from view.
             if root.notices.length > 0: notice-box := Rectangle {
-                property <color> fade-surface: Theme.dark ? #0B1222 : #F8FAFF;
+                property <color> fade-surface: Theme.dark ? Theme.glass-dark : Theme.glass-light;
                 width: root.notes-w;
                 height: notice-scroll.height;
                 property <bool> more: notice-scroll.interactive && notice-scroll.content-y > notice-scroll.height - notice-scroll.content-height + 1px;
@@ -2686,7 +3454,7 @@ export component CalendarPopover inherits Glass {
                     // A fixed limit, about five cards: one that depended on the rows would make the
                     // panel jump while a group opens or closes.
                     // On a narrow screen they leave room for the month below.
-                    property <length> five-cards: root.narrow ? clamp(root.max-panel-h - month.preferred-height - 65px - 28px - 12px, 188px, 480px) : 480px;
+                    property <length> five-cards: root.narrow ? clamp(root.max-panel-h - root.media-h - month.preferred-height - 65px - 28px - 12px, 188px, 480px) : 480px;
                     width: root.notes-w;
                     height: min(notice-list.preferred-height, self.five-cards);
                     content-width: root.notes-w;
@@ -2695,23 +3463,70 @@ export component CalendarPopover inherits Glass {
                     notice-list := VerticalLayout {
                         width: root.notes-w;
                         spacing: 0px;
-                        for n[i] in root.notices: NoticeCard {
-                            width: root.notes-w;
-                            notice: n;
-                            animate-in: root.animate-entrances;
-                            clear-triggered: root.clearing-all && i <= root.clear-wave;
-                            clear-in-flight: root.clear-in-flight;
-                            open-clicked => { root.open-notice(i); }
-                            toggle-clicked => { root.toggle-group(i); }
-                            use-action(a) => { root.use-action(i, a); }
-                            typing(on, text) => { root.typing(i, on); }
-                            reply(text) => { root.reply(i, text); }
-                            keys-left: root.keys-left;
-                            dismiss-clicked => {
-                                if Theme.animations {
-                                    root.dismissing-count += 1;
+                        for n[i] in root.notices: VerticalLayout {
+                            // `NotificationSectionsManager`: those without a sound come last, under
+                            // a heading with a button that takes them all away.
+                            Rectangle {
+                                height: n.quiet-head && !n.folding ? Theme.tall(34px, 44px) : 0px;
+                                animate height { duration: Theme.animations ? 240ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+                                clip: true;
+                                if n.quiet-head: Text {
+                                    x: 4px;
+                                    y: 4px;
+                                    height: parent.height - 4px;
+                                    text: @tr("Silent");
+                                    color: Theme.text-dim;
+                                    font-size: Theme.font-m;
+                                    font-weight: 650;
+                                    vertical-alignment: center;
                                 }
-                                root.dismiss(i);
+                                if n.quiet-head: Rectangle {
+                                    width: Theme.sized(28px, 40px);
+                                    height: self.width;
+                                    x: parent.width - self.width;
+                                    border-radius: self.width / 2;
+                                    background: qta.pressed || qta.has-hover ? Theme.surface-hover : transparent;
+                                    Image { source: Icons.close; width: Theme.icon-s; height: Theme.icon-s; colorize: Theme.text-dim; }
+                                    qta := TouchArea {
+                                        accessible-role: button;
+                                        accessible-label: @tr("Clear all silent notifications");
+                                        clicked => { root.clear-quiet(); }
+                                    }
+                                }
+                            }
+                            NoticeCard {
+                                // The cards beside the pulled one give way a little: 12 and 4 hundredths.
+                                drawn: Theme.touch && root.pulled-row >= 0 && i != root.pulled-row
+                                    ? root.pulled-by * (abs(i - root.pulled-row) == 1 ? 0.12 : abs(i - root.pulled-row) == 2 ? 0.04 : 0.0)
+                                    : 0px;
+                                changed pulls => { if self.pulls { root.pulled-row = i; } }
+                                changed pull => { if root.pulled-row == i { root.pulled-by = self.pull; } }
+                                felt => { root.felt(); }
+                                guts-turn: root.guts-turn;
+                                guts-wanted: root.guts-wanted == i;
+                                guts-takes => { root.guts-turn += 1; root.guts-wanted = -1; }
+                                snooze(m) => { root.snooze(i, m); }
+                                snooze-done => { root.snooze-done(i); }
+                                rule(loud) => { root.note-rule(i, loud); }
+                                off => { root.note-off(i); }
+                                more => { root.note-settings(i); }
+                                width: root.notes-w;
+                                notice: n;
+                                animate-in: root.animate-entrances;
+                                clear-triggered: root.clearing-all && i <= root.clear-wave;
+                                clear-in-flight: root.clear-in-flight;
+                                open-clicked => { root.open-notice(i); }
+                                toggle-clicked => { root.toggle-group(i); }
+                                use-action(a) => { root.use-action(i, a); }
+                                typing(on, text) => { root.typing(i, on); }
+                                reply(text) => { root.reply(i, text); }
+                                keys-left: root.keys-left;
+                                dismiss-clicked => {
+                                    if Theme.animations {
+                                        root.dismissing-count += 1;
+                                    }
+                                    root.dismiss(i);
+                                }
                             }
                         }
                     }

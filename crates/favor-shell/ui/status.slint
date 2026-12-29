@@ -56,6 +56,7 @@ component Indicators inherits Rectangle {
         Image { source: root.net; width: root.s; height: root.s; colorize: root.offline ? Theme.text-faint : Theme.text; }
         if ShellState.hotspot-state == 2: Image { source: Icons.hotspot; width: root.s; height: root.s; colorize: Theme.accent; }
         if ShellState.vpn-state == 2: Image { source: Icons.lock; width: root.s - 1px; height: root.s - 1px; y: 0.5px; colorize: Theme.accent; }
+        if ShellState.ring != 0: Image { source: ShellState.ring == 2 ? Icons.vibrate : Icons.bell-off; width: root.s; height: root.s; colorize: Theme.text; }
         Image { source: root.vol; width: root.s; height: root.s; colorize: Theme.text; }
         if ShellState.battery >= 0: BatteryShape { y: (root.s - 12px) / 2; }
     }
@@ -64,6 +65,7 @@ component Indicators inherits Rectangle {
         spacing: 8px;
         Image { source: root.net; width: root.s; height: root.s; colorize: root.offline ? Theme.text-faint : Theme.text; }
         if ShellState.hotspot-state == 2: Image { source: Icons.hotspot; width: root.s; height: root.s; colorize: Theme.accent; }
+        if ShellState.ring != 0: Image { source: ShellState.ring == 2 ? Icons.vibrate : Icons.bell-off; width: root.s; height: root.s; colorize: Theme.text; }
         Image { source: root.vol; width: root.s; height: root.s; colorize: Theme.text; }
         if ShellState.battery >= 0: BatteryShape { x: (root.s - self.width) / 2; }
     }
@@ -488,7 +490,7 @@ export component DockStatus inherits Rectangle {
         x: root.vertical ? (root.thickness + 8px) : p-tray.start;
         y: root.vertical ? max(0px, p-tray.start) : (-self.height - 10px);
         border-radius: 12px;
-        background: Theme.dark ? #0B1222F2 : #FFFFFFF5;
+        background: Theme.dark ? Theme.glass-dark.with-alpha(0.95) : #FFFFFFF5;
         border-width: 1px;
         border-color: Theme.border;
         drop-shadow-blur: 18px;

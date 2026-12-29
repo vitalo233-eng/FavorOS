@@ -218,7 +218,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     fn pocket_may_sleep(&mut self) -> bool {
         self.sync_idle_inhibitors();
         // Zero: on mains, kept awake, or «Never» in Settings → Power.
-        self.idle.is_screen_off() && !self.idle.is_inhibited() && (self.pocket.asked || self.idle_sleep_minutes() > 0) && !self.resting_screen_listens() && !self.calls.going()
+        self.idle.is_screen_off() && !self.idle.is_inhibited() && !self.is_remote_help_active() && (self.pocket.asked || self.idle_sleep_minutes() > 0) && !self.resting_screen_listens() && !self.calls.going()
     }
 
     fn pocket_goes_to_sleep(&mut self) {

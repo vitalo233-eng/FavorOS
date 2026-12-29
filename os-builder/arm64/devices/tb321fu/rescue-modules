@@ -1,0 +1,31 @@
+# Drivers of Favor Boot on this tablet, loaded in this order; what they depend on comes along.
+# The headset chip comes before all: the USB-C sockets wait for it, the external screen for them, and the
+# driver of the display begins only when both screens are there.
+snd-soc-wcd939x
+# The talk with the other processors comes first: Wi-Fi, sound and the battery wait for it.
+qrtr-mhi
+qcom_pd_mapper
+rtc-pm8xxx
+nvmem_qcom-spmi-sdam
+nt36523_ts
+aw86937-y700
+# Wi-Fi
+pci-pwrctrl-pwrseq
+ath12k_wifi7
+# The processor that looks after sound, the battery and charging
+qcom_q6v5_pas
+# Speakers
+q6apm-dai
+q6apm-lpass-dais
+q6prm-clocks
+snd-soc-sc8280xp
+snd-soc-aw882xx
+snd-soc-wcd939x-sdw
+snd-soc-lpass-rx-macro
+snd-soc-lpass-tx-macro
+snd-soc-lpass-va-macro
+snd-soc-lpass-wsa-macro
+pinctrl-sm8650-lpass-lpi
+soundwire-qcom
+# Sensors
+fastrpc

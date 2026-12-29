@@ -129,6 +129,45 @@ msgstr "Tukšs: jūsu laika joslas pilsēta. Vieta tiek nosūtīta uz open-meteo
 msgid "Temperature"
 msgstr "Temperatūra"
 
+msgid "Back"
+msgstr "Atpakaļ"
+
+msgid "Open"
+msgstr "Atvērt"
+
+msgid "Remove"
+msgstr "Noņemt"
+
+msgid "Close"
+msgstr "Aizvērt"
+
+msgid "Cancel"
+msgstr "Atcelt"
+
+msgid "Could not remove {}"
+msgstr "Neizdevās noņemt {}"
+
+msgid "App permissions"
+msgstr "Atļaujas"
+
+msgid "No permissions granted"
+msgstr "Nav piešķirta neviena atļauja."
+
+msgid "Compatibility"
+msgstr "Saderība"
+
+msgid "Move"
+msgstr "Pārvietot"
+
+msgid "Storage"
+msgstr "Krātuve"
+
+msgid "Calculating…"
+msgstr "Aprēķina…"
+
+msgid "Version {}"
+msgstr "Versija {}"
+
 msgid "Goes in now"
 msgstr "Uzlādējas tagad"
 
@@ -194,9 +233,6 @@ msgstr "Skatos divas sekundes…"
 
 msgid "The computer is resting"
 msgstr "Dators atpūšas"
-
-msgid "Back"
-msgstr "Atpakaļ"
 
 msgid "Live captions"
 msgstr "Tiešsaistes subtitri"
@@ -335,9 +371,6 @@ msgstr "Savienojiet vismaz 4 punktus"
 
 msgid "From 4 to 16 digits"
 msgstr "No 4 līdz 16 cipariem"
-
-msgid "Cancel"
-msgstr "Atcelt"
 
 msgid "Next"
 msgstr "Tālāk"
@@ -545,6 +578,15 @@ msgstr "Ko citu monitoru doki rāda aiz programmām"
 
 msgid "Drag to change the order, turn off what you do not need"
 msgstr "Velciet, lai mainītu secību, izslēdziet nevajadzīgo"
+
+msgid "Programs in the player"
+msgstr "Programmas atskaņotājā"
+
+msgid "Turn off those whose music and video the player should not show"
+msgstr "Izslēdziet tās, kuru mūziku un video atskaņotājam nav jārāda"
+
+msgid "Programs appear here once they have played something"
+msgstr "Programmas parādās šeit, kad tās kaut ko ir atskaņojušas"
 
 msgid "Face"
 msgstr "Seja"
@@ -1011,15 +1053,6 @@ msgstr "Pagaidu faili"
 msgid "Free"
 msgstr "Brīvs"
 
-msgid "Close"
-msgstr "Aizvērt"
-
-msgid "Move"
-msgstr "Pārvietot"
-
-msgid "Storage"
-msgstr "Krātuve"
-
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Kas aizņem vietu, ko var noņemt un kur glabāt jauno"
 
@@ -1040,9 +1073,6 @@ msgstr "Ko var noņemt"
 
 msgid "Nothing is removed until you look through the list and agree."
 msgstr "Nekas netiek noņemts, kamēr neesat apskatījis sarakstu un piekritis."
-
-msgid "Calculating…"
-msgstr "Aprēķina…"
 
 msgid "Nothing here yet"
 msgstr "Šeit vēl nekā nav"
@@ -1155,6 +1185,36 @@ msgstr "Birkas un vēsture"
 msgid "Write a tag, look at what was read"
 msgstr "Ierakstīt birku, skatīt nolasīto"
 
+msgid "Notification history"
+msgstr "Paziņojumu vēsture"
+
+msgid "Show recent and snoozed notifications"
+msgstr "Rādīt jaunākos un atliktos paziņojumus"
+
+msgid "Use notification history"
+msgstr "Izmantot paziņojumu vēsturi"
+
+msgid "No recent notifications"
+msgstr "Nav nesenu paziņojumu"
+
+msgid "Notification history turned off"
+msgstr "Paziņojumu vēsture izslēgta"
+
+msgid "Your recent and snoozed notifications will appear here"
+msgstr "Šeit būs redzami jūsu nesenie un atliktie paziņojumi."
+
+msgid "Turn on notification history to see recent notifications and snoozed notifications"
+msgstr "Ieslēdziet paziņojumu vēsturi, lai skatītu jaunākos un atliktos paziņojumus."
+
+msgid "Snoozed"
+msgstr "Atliktas"
+
+msgid "Recently dismissed"
+msgstr "Nesen noraidītie"
+
+msgid "Last 24 hours"
+msgstr "Pēdējās 24 stundas"
+
 msgid "Privacy"
 msgstr "Privātums"
 
@@ -1196,9 +1256,6 @@ msgstr "Paroles"
 
 msgid "Passwords, one-time codes, keys and notes under one master password"
 msgstr "Paroles, vienreizējie kodi, atslēgas un piezīmes zem vienas galvenās paroles"
-
-msgid "Open"
-msgstr "Atvērt"
 
 msgid "Time Capsule"
 msgstr "Laika kapsula"
@@ -2154,15 +2211,6 @@ msgstr "Šeit tiek noņemtas lietotnes no Flathub, Linux distributīviem un Wind
 msgid "Search apps"
 msgstr "Meklēt lietotnes"
 
-msgid "Could not remove {}"
-msgstr "Neizdevās noņemt {}"
-
-msgid "Remove"
-msgstr "Noņemt"
-
-msgid "Compatibility"
-msgstr "Saderība"
-
 msgid "Default apps"
 msgstr "Noklusējuma lietotnes"
 
@@ -2424,6 +2472,9 @@ msgstr "Tikai programma un skaits"
 msgid "Everything with its text"
 msgstr "Viss ar tā tekstu"
 
+msgid "Allow notification snoozing"
+msgstr "Atļaut paziņojumu atlikšanu"
+
 msgid "App notifications"
 msgstr "Lietotņu paziņojumi"
 
@@ -2546,6 +2597,24 @@ msgstr "Rādīt tastatūru, pieskaroties teksta laukam"
 
 msgid "Comes up under the finger and leaves by itself; the window rises so that the text stays in sight"
 msgstr "Parādās zem pirksta un pazūd pats; logs paceļas, lai teksts paliktu redzams"
+
+msgid "Show correction suggestions"
+msgstr "Rādīt labojumu ieteikumus"
+
+msgid "Display suggested words while typing"
+msgstr "Ievades laikā attēlot ieteiktos vārdus"
+
+msgid "Auto-correction"
+msgstr "Automātiska labošana"
+
+msgid "Spacebar and punctuation automatically correct mistyped words"
+msgstr "Atstarpes taustiņš un interpunkcija; automātiska kļūdainu vārdu labošana"
+
+msgid "Enable gesture typing"
+msgstr "Iespējot ievadi ar žestiem"
+
+msgid "Input a word by sliding through the letters"
+msgstr "Ievadiet vārdu, velkot ar pirkstu pa burtiem."
 
 msgid "Screen reader"
 msgstr "Ekrāna lasītājs"
@@ -2955,11 +3024,74 @@ msgstr "Līnija apakšējā malā"
 msgid "Shows where gestures begin"
 msgstr "Parāda, kur sākas žesti"
 
+msgid "One-handed mode"
+msgstr "Vienas rokas režīms"
+
+msgid "Swipe down near the bottom edge of the screen"
+msgstr "Velciet lejup ekrāna apakšmalas tuvumā"
+
+msgid "Swipe down to"
+msgstr "Velciet lejup:"
+
+msgid "The top of the screen will move into reach of your thumb."
+msgstr "Ekrāna augšdaļa tiks pārvietota tā, lai to varētu sasniegt ar īkšķi."
+
+msgid "Notifications and settings will appear."
+msgstr "Tiks parādīti paziņojumi un iestatījumi."
+
+msgid "Pull screen into reach"
+msgstr "Vilkt ekrānu, lai tas būtu pieejams"
+
+msgid "App pinning"
+msgstr "Lietotņu piespraušana"
+
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Šādi tas būs redzams līdz brīdim, kad to atspraudīsiet. Velciet augšup un turiet to, lai atspraustu."
+
+msgid "Lock device when unpinning"
+msgstr "Bloķēt ierīci, kad tiek veikta atspraušana"
+
+msgid "Quickly open camera"
+msgstr "Ātra kameras atvēršana"
+
+msgid "To quickly open camera, press the power button twice. Works from any screen."
+msgstr "Lai ātri atvērtu kameru, divreiz nospiediet barošanas pogu. Šī funkcija darbojas jebkurā ekrānā."
+
+msgid "Prevent ringing"
+msgstr "Zvana signāla novēršana"
+
+msgid "Press Power & Volume Up together to"
+msgstr "Vienlaikus nospiediet barošanas un skaļuma palielināšanas pogu"
+
+msgid "Vibrate"
+msgstr "Vibrēt"
+
+msgid "Silent"
+msgstr "Izslēgt skaņu"
+
 msgid "Gestures"
 msgstr "Žesti"
 
 msgid "Shows them one after another to try them out"
 msgstr "Parāda tos pa vienam izmēģināšanai"
+
+msgid "Left shortcut"
+msgstr "Saīsne pa kreisi"
+
+msgid "Flashlight"
+msgstr "Lukturītis"
+
+msgid "Video camera"
+msgstr "Videokamera"
+
+msgid "Right shortcut"
+msgstr "Saīsne pa labi"
+
+msgid "Show media on lock screen"
+msgstr "Rādīt multividi bloķēšanas ekrānā"
+
+msgid "To quickly resume playback, media player stays open on lock screen"
+msgstr "Multivides atskaņotājs paliek atvērts bloķēšanas ekrānā, lai varētu ātri atsākt atskaņošanu"
 
 msgid "Desktop"
 msgstr "Darbvirsma"
@@ -3834,9 +3966,6 @@ msgstr "FavorOS {} trīs reizes pēc kārtas nepalaidās, tāpēc iepriekšējā
 msgid "Roll back"
 msgstr "Atgriezties"
 
-msgid "Version {}"
-msgstr "Versija {}"
-
 msgid "About"
 msgstr "Par sistēmu"
 
@@ -4572,6 +4701,12 @@ msgstr "Pēc noklusējuma nodod zīmēšanas lietotnēm vai vidējam klikšķim"
 msgid "Upper pen button preset"
 msgstr "Augšējās pildspalvas pogas sākotnējais iestatījums"
 
+msgid "Pen with a Bluetooth button"
+msgstr "Pildspalva ar Bluetooth pogu"
+
+msgid "Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music"
+msgstr "Vispirms savienojiet pildspalvu pārī. Viens spiediens ir apakšējā poga, divi — augšējā. Tālāk no ekrāna tā vada slaidus, kameru un mūziku"
+
 msgid "Programs without pen support"
 msgstr "Programmas bez pildspalvas atbalsta"
 
@@ -4761,6 +4896,39 @@ msgstr "Pievienots iPhone vai iPad. Tam nav šāda režīma, un te tas nevar bū
 msgid "No Webcam in the list? That phone cannot do it: some makers leave it out. The microphone of the phone is not used. Without a cable this does not work yet."
 msgstr "Sarakstā nav Webcam? Tad šis tālrunis to nevar: daži ražotāji šo režīmu nav iekļāvuši. Tālruņa mikrofons netiek izmantots. Bez kabeļa tas pagaidām nedarbojas."
 
+msgid "Extra dim"
+msgstr "Papildu aptumšošana"
+
+msgid "Dim screen beyond the minimum brightness"
+msgstr "Padarīt ekrānu tumšāku par minimālo spilgtumu"
+
+msgid "Intensity"
+msgstr "Intensitāte"
+
+msgid "Colour inversion"
+msgstr "Krāsu inversija"
+
+msgid "Color inversion turns light screens dark. It also turns dark screens light."
+msgstr "Izmantojot krāsu inversiju, gaišs ekrāna saturs tiek rādīts tumšā krāsā, bet tumšs — gaišā."
+
+msgid "Colour correction"
+msgstr "Krāsu korekcija"
+
+msgid "Red-green, green weak"
+msgstr "Sarkanā/zaļā krāsa, vāja jutība pret zaļo"
+
+msgid "Red-green, red weak"
+msgstr "Sarkanā/zaļā krāsa, vāja jutība pret sarkano"
+
+msgid "Blue-yellow"
+msgstr "Zila/dzeltena krāsa"
+
+msgid "Grayscale"
+msgstr "Pelēktoņu iestatījums"
+
+msgid "Mode"
+msgstr "Režīms"
+
 msgid "Taps and picking up"
 msgstr "Pieskārieni un pacelšana"
 
@@ -4773,11 +4941,11 @@ msgstr "Darbojas arī miega režīmā"
 msgid "Double tap to wake"
 msgstr "Pieskarties divreiz, lai pamodinātu"
 
-msgid "Double tap on the desktop"
-msgstr "Dubultskāriens uz darbvirsmas"
+msgid "Double tap to turn off screen"
+msgstr "Veiciet dubultskārienu, lai izslēgtu ekrānu"
 
-msgid "With a finger on an empty place. The screen locks too."
-msgstr "Ar pirkstu tukšā vietā. Ekrāns tiek arī bloķēts."
+msgid "Double tap an empty space on the home or lock screen to turn off the screen."
+msgstr "Lai izslēgtu ekrānu, veiciet dubultskārienu tukšā laukumā sākuma vai bloķēšanas ekrānā."
 
 msgid "Widgets"
 msgstr "Logrīki"

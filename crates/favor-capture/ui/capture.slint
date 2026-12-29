@@ -1,6 +1,7 @@
 // Marking up a picture: the picture in the middle, tools in a floating bar below it.
 import { Theme, Icons, Button, ButtonKind, IconButton, GlassBackdrop, FilePicker, PickerPlace, PickerEntry, ScrollBar, Spinner } from "@favor";
-export { Theme, Icons, PickerPlace, PickerEntry }
+import { LongWindow } from "long.slint";
+export { Theme, Icons, PickerPlace, PickerEntry, LongWindow }
 
 export enum Tool { hand, crop, arrow, frame, pen, marker, text, hide }
 
@@ -342,6 +343,8 @@ export component CaptureWindow inherits Window {
                             border-color: Theme.accent;
                             background: #00000030;
                             words-in := TextInput {
+                                selection-background-color: Theme.accent;
+                                selection-foreground-color: Theme.text-on-accent;
                                 x: 6px;
                                 y: 4px;
                                 width: parent.width - 12px;

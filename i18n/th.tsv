@@ -95,6 +95,9 @@
 7 days	7 วัน
 <not installed>	<ไม่ได้ติดตั้ง>
 === PE analysis: {} ===	=== การวิเคราะห์ PE: {} ===
+Programs appear here once they have played something	โปรแกรมจะปรากฏที่นี่เมื่อเล่นบางอย่างแล้ว
+Programs in the player	โปรแกรมในเครื่องเล่น
+Turn off those whose music and video the player should not show	ปิดโปรแกรมที่ไม่ต้องการให้เครื่องเล่นแสดงเพลงและวิดีโอ
 [Preview] Checking {} selected disks and clearing old metadata...	[ตัวอย่าง] กำลังตรวจสอบดิสก์ที่เลือก {} ลูก และล้างข้อมูลเมตาเก่า...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[ตัวอย่าง] กำลังติดตั้ง FavorOS 0.5 และโปรไฟล์ C:\\Users\\{} (รหัสผ่าน: {}, เข้าสู่ระบบอัตโนมัติ: {})
 [Preview] mdadm {}	[ตัวอย่าง] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	ถอดที่ชาร์จแล้ว
 Charging	กำลังชาร์จ
 charging	กำลังชาร์จ
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	หยุดชาร์จเร็วขึ้นตามที่ผู้ผลิตกำหนด แบตเตอรี่จะใช้งานได้นานหลายปีกว่า
+Chat	แชต
 Check	ตรวจสอบ
 Check again	ตรวจสอบอีกครั้ง
 Check and connect missing system libraries to run natively on the host.	ตรวจสอบและเชื่อมต่อไลบรารีระบบที่ขาดหายไป เพื่อให้ทำงานแบบเนทีฟบนโฮสต์
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	ข้อผิดพลาด wpa_supplicant: {}
 Wrap	ตัดคำขึ้นบรรทัดใหม่
 Write	เขียน
 write	เขียน
+Write a message…	เขียนข้อความ…
 Write a message… Ctrl+Enter sends it	เขียนข้อความ… Ctrl+Enter เพื่อส่ง
 Write a reply	เขียนตอบกลับ
 Write a tag	เขียนแท็ก
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	เก็บไว้ทั้งหมด
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	การย้าย “{}” ถูกขัดจังหวะ และโฟลเดอร์เปลี่ยนไปตั้งแต่นั้น ไม่มีอะไรถูกลบ สำเนาอยู่ที่นี่: {} หากต้องการทำให้เสร็จ: การตั้งค่า → พื้นที่จัดเก็บ
 From another computer or an earlier system	จากคอมพิวเตอร์เครื่องอื่นหรือระบบก่อนหน้า
+Choose another app to use split screen	เลือกแอปอื่นเพื่อใช้การแยกหน้าจอ
+App info	ข้อมูลแอป
+Ring	ทำให้ส่งเสียง
+Vibrate	สั่น
+Uninstall	ถอนการติดตั้ง
+Item removed	นำรายการออกแล้ว
+Touch & hold shortcut	แตะทางลัดค้างไว้
+Left shortcut	ทางลัดทางซ้าย
+Right shortcut	ทางลัดทางขวา
+Show media on lock screen	แสดงสื่อในหน้าจอล็อก
+To quickly resume playback, media player stays open on lock screen	มีเดียเพลเยอร์จะยังเปิดอยู่ในหน้าจอล็อกเพื่อกลับมาเล่นต่อได้โดยเร็ว
+Silent	ปิดเสียง
+Calls and notifications will ring ({})	สายเรียกเข้าและการแจ้งเตือนจะส่งเสียง ({})
+Calls and notifications will be muted	สายเรียกเข้าและการแจ้งเตือนจะไม่ส่งเสียง
+Calls and notifications will vibrate	สายเรียกเข้าและการแจ้งเตือนจะสั่น
+Video camera	กล้องวิดีโอ
+Edit tiles	แก้ไขการ์ด
+Select tiles to rearrange and resize	เลือกการ์ดเพื่อจัดเรียงใหม่และปรับขนาด
+Tap to position tile	แตะเพื่อกำหนดตำแหน่งการ์ด
+Reset all tiles?	รีเซ็ตการ์ดทั้งหมดใช่ไหม
+All Quick Settings tiles will reset to the device’s original settings	การ์ดการตั้งค่าด่วนทั้งหมดจะรีเซ็ตเป็นการตั้งค่าเดิมของอุปกรณ์
+Connectivity	การเชื่อมต่อ
+App permissions	สิทธิ์
+No permissions granted	ไม่มีการมอบสิทธิ์
+Show correction suggestions	แสดงคำแนะนำการแก้ไข
+Display suggested words while typing	แสดงคำที่แนะนำขณะพิมพ์
+Auto-correction	การแก้ไขคำผิดอัตโนมัติ
+Spacebar and punctuation automatically correct mistyped words	กดเว้นวรรคและเครื่องหมายจะแก้คำผิดอัตโนมัติ
+Enable gesture typing	เปิดการป้อนข้อมูลด้วยท่าทาง
+Input a word by sliding through the letters	ป้อนคำด้วยการเลื่อนผ่านตัวอักษร
+Digital clock	นาฬิกาดิจิทัล
+Analog clock	นาฬิกาแอนะล็อก
+Touch & hold to move a widget.	แตะค้างไว้เพื่อย้ายวิดเจ็ต
+Nothing is playing	ไม่มีอะไรกำลังเล่น
+App is pinned	ปักหมุดแอปอยู่
+This keeps it in view until you unpin. Swipe up & hold to unpin.	วิธีนี้ช่วยให้เห็นแอปบนหน้าจอตลอดจนกว่าจะเลิกปักหมุด ปัดขึ้นค้างไว้เพื่อเลิกปักหมุด
+Personal data may be accessible (such as contacts and email content).	อาจมีการเข้าถึงข้อมูลส่วนตัว (เช่น รายชื่อติดต่อและเนื้อหาในอีเมล)
+Pinned app may open other apps.	แอปที่ปักหมุดไว้อาจเปิดแอปอื่นๆ
+To unpin this app, swipe up & hold	หากต้องการเลิกปักหมุดแอปนี้ ให้ปัดขึ้นค้างไว้
+Got it	รับทราบ
+No thanks	ไม่เป็นไร ขอบคุณ
+App pinned	ปักหมุดแอปแล้ว
+App unpinned	เลิกปักหมุดแอปแล้ว
+Pin	ปักหมุด
+App pinning	การปักหมุดแอป
+Lock device when unpinning	ล็อกอุปกรณ์เมื่อเลิกปักหมุด
+Capture more	จับภาพได้มากขึ้น
+Clipboard Editor	เครื่องมือแก้ไขคลิปบอร์ด
+Recent app use	การใช้แอปครั้งล่าสุด
+See recent access	ดูการเข้าถึงล่าสุด
+Close this app	ปิดแอปนี้
+{} closed	{} ปิดแล้ว
+In use by {}	ใช้อยู่โดย {}
+Recently used by {}	ใช้ล่าสุดโดย {}
+Pen with a Bluetooth button	ปากกาที่มีปุ่ม Bluetooth
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	จับคู่ปากกาก่อน กดหนึ่งครั้งคือปุ่มล่าง สองครั้งคือปุ่มบน เมื่ออยู่ห่างจากหน้าจอจะควบคุมสไลด์ กล้อง และเพลง
+One-handed mode	โหมดมือเดียว
+Swipe down to	ปัดลงเพื่อ
+Pull screen into reach	ดึงหน้าจอเข้ามาใกล้
+The top of the screen will move into reach of your thumb.	ด้านบนของหน้าจอจะเลื่อนเข้ามาใกล้นิ้วโป้ง
+Notifications and settings will appear.	การแจ้งเตือนและการตั้งค่าจะปรากฏขึ้น
+Swipe down near the bottom edge of the screen	ปัดลงที่บริเวณขอบด้านล่างของหน้าจอ
+Using one-handed mode	การใช้โหมดมือเดียว
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	หากต้องการออก ให้ปัดขึ้นจากด้านล่างของหน้าจอหรือแตะที่ใดก็ได้เหนือแอป
+1.5	1.5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	Windows 64 บิตก็ไม่เปิดโปรแกรมแบบนี้เช่นกัน ลองหาเวอร์ชันใหม่กว่าจากผู้พัฒนา
+A 16-bit program for old versions of Windows	โปรแกรม 16 บิตสำหรับ Windows รุ่นเก่า
+A program for DOS	โปรแกรมสำหรับ DOS
+Access	การเข้าถึง
+Allow this program to change the system?	อนุญาตให้โปรแกรมนี้เปลี่ยนแปลงระบบหรือไม่
+Always allow	อนุญาตเสมอ
+and {0} more	และอีก {0} รายการ
+Another installer ran at the same time, so it is not certain what belongs to which.	มีตัวติดตั้งอื่นทำงานพร้อมกัน จึงไม่แน่ชัดว่าสิ่งใดเป็นของตัวใด
+Asking the programs…	กำลังถามโปรแกรม…
+Built for a {0} processor	สร้างขึ้นสำหรับโปรเซสเซอร์ {0}
+Download it again from the developer's site.	ดาวน์โหลดใหม่จากเว็บไซต์ของผู้พัฒนา
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	ดาวน์โหลดเวอร์ชันสำหรับคอมพิวเตอร์ทั่วไป ในชื่อมักมี x64, x86-64 หรือ x86
+Entries: {0}	รายการ: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	โปรแกรมขอสิทธิ์ผู้ดูแลระบบของ Windows แต่จะไม่ได้สิทธิ์ผู้ดูแลระบบใน FavorOS
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	โปรแกรมมีไดรเวอร์สำหรับเคอร์เนล Windows มาด้วย Linux ไม่โหลดไดรเวอร์แบบนี้ และหากไม่มี โปรแกรมอาจไม่ทำงาน
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	ไดรเวอร์ไม่เริ่มทำงานเอง ไดรเวอร์ของอุปกรณ์ติดตั้งจากไฟล์ .inf ที่อยู่ข้างกัน
+Nothing for these files	ไม่มีรายการสำหรับไฟล์เหล่านี้
+Nothing is left of it.	ไม่เหลืออะไรแล้ว
+Nothing was changed.	ไม่มีอะไรเปลี่ยนแปลง
+Online play is not available	เล่นออนไลน์ไม่ได้
+Online play is not available, and FavorOS cannot change that. Single player may work.	เล่นออนไลน์ไม่ได้ และ FavorOS เปลี่ยนเรื่องนี้ไม่ได้ โหมดเล่นคนเดียวอาจใช้งานได้
+Only what the installer added and nobody changed since is removed.	จะลบเฉพาะสิ่งที่ตัวติดตั้งเพิ่มและไม่มีใครแก้ไขตั้งแต่นั้นมา
+Program folders on C:\\, the shared registry and Windows services	โฟลเดอร์โปรแกรมบน C:\\ รีจิสทรีส่วนกลาง และบริการของ Windows
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	โปรแกรมแบบนี้ทำงานในโปรแกรมจำลอง DOS เช่น DOSBox จาก Favor Store
+Reason	เหตุผล
+Registry	รีจิสทรี
+Registry copy	สำเนารีจิสทรี
+Shortcuts	ทางลัด
+Some files or entries are still in place. The files already removed are in the Trash.	ไฟล์หรือรายการบางส่วนยังอยู่ที่เดิม ไฟล์ที่ลบแล้วอยู่ในถังขยะ
+Start anyway	เริ่มต่อไป
+Start the program it belongs to.	เริ่มโปรแกรมที่เป็นเจ้าของไฟล์นี้
+Start without this window	เริ่มโดยไม่แสดงหน้าต่างนี้
+Stays	คงอยู่
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	ผู้พัฒนาเกมไม่ได้เปิดการรองรับ Linux ใน Easy Anti-Cheat
+The file is damaged or is not a Windows program	ไฟล์เสียหายหรือไม่ใช่โปรแกรม Windows
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	ไฟล์จะไปอยู่ในถังขยะ และรายการรีจิสทรีจะถูกบันทึกลงไฟล์ จึงกู้คืนได้ทั้งสองอย่าง
+The installation cannot be undone	ยกเลิกการติดตั้งไม่ได้
+The installation is not fully undone	ยกเลิกการติดตั้งไม่ครบถ้วน
+The installation is undone	ยกเลิกการติดตั้งแล้ว
+The program closed with an error	โปรแกรมปิดลงเนื่องจากข้อผิดพลาด
+The program is running. Close it and try again.	โปรแกรมกำลังทำงานอยู่ ปิดแล้วลองอีกครั้ง
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	ไม่มีสำหรับ Linux เกมจึงมักจะไม่เริ่มหรือเชื่อมต่อออนไลน์ไม่ได้ FavorOS เปลี่ยนเรื่องนี้ไม่ได้
+This is a library, not a program	นี่คือไลบรารี ไม่ใช่โปรแกรม
+This is a Windows driver, not a program	นี่คือไดรเวอร์ Windows ไม่ใช่โปรแกรม
+This program cannot run	เปิดโปรแกรมนี้ไม่ได้
+Undo installation	ยกเลิกการติดตั้ง
+Undo the installation of this program?	ยกเลิกการติดตั้งโปรแกรมนี้หรือไม่
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	Windows Installer จะลบไฟล์ของโปรแกรม และกู้คืนจากถังขยะไม่ได้
+{0} uses its folder too.	{0} ใช้โฟลเดอร์นี้ด้วย
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} ต้องการเปลี่ยนแปลงระบบ ซึ่งต้องได้รับอนุญาต เปิดโปรแกรมบนเดสก์ท็อป
+{0} works only in the kernel of Windows	{0} ทำงานได้เฉพาะในเคอร์เนล Windows
+The {0} module for Linux is not on this computer	คอมพิวเตอร์เครื่องนี้ไม่มีโมดูล {0} สำหรับ Linux
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	โมดูลนี้ฟรี: ในคลัง Steam ให้แสดงเครื่องมือ แล้วติดตั้ง “{0}” การเล่นออนไลน์จะใช้ได้ก็ต่อเมื่อผู้พัฒนาเกมอนุญาต Linux แล้วเท่านั้น
+Dismiss	ปิด
+Turn off	ปิดการแจ้งเตือน
+May ring or vibrate based on device settings	อาจส่งเสียงหรือสั่นโดยขึ้นอยู่กับการตั้งค่าอุปกรณ์
+No sound or vibration	ไม่มีเสียงหรือการสั่น
+These notifications can't be modified.	แก้ไขการแจ้งเตือนเหล่านี้ไม่ได้
+All {} notifications	การแจ้งเตือนทั้งหมดของ {}
+Snoozed for {}	ปิดเสียงเตือนชั่วคราวไว้เป็นเวลา {}
+Allow notification snoozing	อนุญาตให้เลื่อนการแจ้งเตือน
+Snooze	ปิดเสียงเตือนชั่วคราว
+15 minutes	15 นาที
+30 minutes	30 นาที
+Quickly open camera	เปิดกล้องอย่างรวดเร็ว
+To quickly open camera, press the power button twice. Works from any screen.	หากต้องการเปิดกล้องอย่างรวดเร็ว ให้กดปุ่มเปิด/ปิด 2 ครั้งจากหน้าจอใดก็ได้
+Clear all silent notifications	ล้างการแจ้งเตือนแบบไม่มีเสียงทั้งหมด
+Double tap to turn off screen	แตะสองครั้งเพื่อปิดหน้าจอ
+Double tap an empty space on the home or lock screen to turn off the screen.	แตะสองครั้งที่พื้นที่ว่างบนหน้าจอหลักหรือหน้าจอล็อกเพื่อปิดหน้าจอ
+Prevent ringing	ป้องกันการส่งเสียง
+Press Power & Volume Up together to	กดปุ่มเปิด/ปิดและปุ่มเพิ่มระดับเสียงพร้อมกันเพื่อ
+Extra dim	หรี่แสงเพิ่มเติม
+Dim screen beyond the minimum brightness	หรี่แสงหน้าจอให้มืดกว่าความสว่างต่ำสุด
+Colour inversion	การกลับสี
+Color inversion turns light screens dark. It also turns dark screens light.	การกลับสีจะปรับหน้าจอที่สว่างให้กลายเป็นมืด และยังปรับหน้าจอที่มืดให้กลายเป็นสว่างด้วย
+Colour correction	การแก้สี
+Red-green, green weak	สีแดง/เขียว เห็นสีเขียวได้น้อย
+Red-green, red weak	สีแดง/เขียว เห็นสีแดงได้น้อย
+Blue-yellow	สีน้ำเงิน/เหลือง
+Grayscale	โทนสีเทา
+Intensity	ความเข้ม
+Notification history	ประวัติการแจ้งเตือน
+Show recent and snoozed notifications	แสดงการแจ้งเตือนล่าสุดและการแจ้งเตือนที่มีการเลื่อนเวลา
+Use notification history	ใช้ประวัติการแจ้งเตือน
+Notification history turned off	ประวัติการแจ้งเตือนปิดอยู่
+Turn on notification history to see recent notifications and snoozed notifications	เปิดประวัติการแจ้งเตือนเพื่อดูการแจ้งเตือนล่าสุดและที่มีการเลื่อนเวลา
+No recent notifications	ไม่มีการแจ้งเตือนล่าสุด
+Your recent and snoozed notifications will appear here	การแจ้งเตือนล่าสุดและที่มีการเลื่อนเวลาจะปรากฏขึ้นที่นี่
+Snoozed	เลื่อนเวลา
+Recently dismissed	ปิดล่าสุด
+Last 24 hours	24 ชั่วโมงที่ผ่านมา
+Lockdown	ปิดล็อก
+PIN is required after lockdown	ต้องป้อน PIN หลังจากการปิดล็อก
+Password is required after lockdown	ต้องป้อนรหัสผ่านหลังจากการปิดล็อก
+Pattern is required after lockdown	ต้องวาดรูปแบบหลังจากการปิดล็อก
+Entire screen	ทั้งหน้าจอ
+Single app	แอปเดียว
+App to record	แอปที่จะบันทึก
+Single app (Open an app to choose)	แอปเดียว (เปิดแอปเพื่อเลือก)
+Record device audio	บันทึกเสียงจากอุปกรณ์
+Record microphone	บันทึกเสียงจากไมโครโฟน
+Can't change audio settings while recording	เปลี่ยนการตั้งค่าเสียงขณะบันทึกไม่ได้
+Show touches	แสดงการแตะ
+Choose an app to record	เลือกแอปเพื่อบันทึก
+Screen recording settings	การตั้งค่าการบันทึกหน้าจอ
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	ขณะบันทึกทั้งหน้าจอ ระบบจะบันทึกทุกสิ่งที่แสดงอยู่บนหน้าจอ ดังนั้นโปรดระวังเมื่อใช้ข้อมูลต่างๆ เช่น รหัสผ่าน รายละเอียดการชำระเงิน ข้อความ รูปภาพ รวมถึงเสียงและวิดีโอ
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	ขณะบันทึกแอป ระบบจะบันทึกทุกสิ่งที่แสดงหรือเล่นอยู่ในแอปดังกล่าว ดังนั้นโปรดระวังสิ่งต่างๆ อย่างเช่นรหัสผ่าน รายละเอียดการชำระเงิน ข้อความ รูปภาพ รวมถึงเสียงและวิดีโอ
+Turn on Battery Saver?	เปิดโหมดประหยัดแบตเตอรี่ใช่ไหม
+Pause	หยุดชั่วคราว
+Video saved	บันทึกวิดีโอแล้ว
+Video deleted	ลบวิดีโอแล้ว
+Delete this recording?	ลบการบันทึกนี้ใช่ไหม
+Playing {} on	กำลังเล่น {} ใน
+Media will play on	สื่อจะเล่นใน
+Other device	อุปกรณ์อื่น
+Media volume	ระดับเสียงของสื่อ
+Flashlight strength	ความสว่างของไฟฉาย
+Open app as a bubble	เปิดแอปเป็นบับเบิล
+Move to fullscreen	เปลี่ยนเป็นแบบเต็มหน้าจอ
+Always show the dock	แสดงด็อกเสมอ
+Show selfie camera	แสดงกล้องเซลฟี
+Pinch, drag, and tap selfie to adjust	บีบ ลาก และแตะเซลฟีเพื่อปรับ

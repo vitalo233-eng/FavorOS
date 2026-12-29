@@ -497,6 +497,8 @@ export component OtherLocationsView inherits Rectangle {
                             Rectangle {
                                 horizontal-stretch: 1;
                                 addr-in := TextInput {
+                                    selection-background-color: Theme.accent;
+                                    selection-foreground-color: Theme.text-on-accent;
                                     text <=> root.connect-address;
                                     font-size: Theme.font-m;
                                     color: Theme.text;

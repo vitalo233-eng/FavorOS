@@ -45,6 +45,15 @@ msgstr "Piilota näppäimistö"
 msgid "End"
 msgstr "Lopeta"
 
+msgid "Share"
+msgstr "Jaa"
+
+msgid "Edit"
+msgstr "Muokkaa"
+
+msgid "Clipboard"
+msgstr "Leikepöytä"
+
 msgid "Write a reply"
 msgstr "Kirjoita vastaus"
 
@@ -56,6 +65,15 @@ msgstr "Peruuta"
 
 msgid "Connect"
 msgstr "Yhdistä"
+
+msgid "Flashlight strength"
+msgstr "Taskulampun kirkkaus"
+
+msgid "Turn off"
+msgstr "Laita pois päältä"
+
+msgid "Done"
+msgstr "Valmis"
 
 msgid "Wired"
 msgstr "Kiinteä verkko"
@@ -116,6 +134,18 @@ msgstr "Yhteyspiste"
 
 msgid "Mobile data"
 msgstr "Mobiilidata"
+
+msgid "Extra dim"
+msgstr "Erittäin himmeä"
+
+msgid "Colour inversion"
+msgstr "Käänteiset värit"
+
+msgid "Colour correction"
+msgstr "Värinkorjaus"
+
+msgid "One-handed mode"
+msgstr "Yhden käden moodi"
 
 msgid "VPN"
 msgstr "VPN"
@@ -201,6 +231,15 @@ msgstr "Kannettavan kaiuttimet"
 msgid "Concert hall"
 msgstr "Konserttisali"
 
+msgid "Connectivity"
+msgstr "Yhteydet"
+
+msgid "Utilities"
+msgstr "Apuohjelmat"
+
+msgid "Display"
+msgstr "Näyttö"
+
 msgid "Available networks"
 msgstr "Käytettävissä olevat verkot"
 
@@ -249,6 +288,21 @@ msgstr "Ei valikossa"
 msgid "Drag here what you do not need"
 msgstr "Vedä tähän se, mitä et tarvitse"
 
+msgid "Reset"
+msgstr "Nollaa"
+
+msgid "Select tiles to rearrange and resize"
+msgstr "Valitse laatat, joita haluat siirtää ja joiden kokoa muuttaa"
+
+msgid "Remove"
+msgstr "Poista"
+
+msgid "Edit tiles"
+msgstr "Muokkaa laattoja"
+
+msgid "Tap to position tile"
+msgstr "Sijoita laatta napauttamalla"
+
 msgid "Output device"
 msgstr "Lähtölaite"
 
@@ -288,8 +342,11 @@ msgstr "noin {} min jäljellä"
 msgid "As it was"
 msgstr "Kuten ennen"
 
-msgid "Done"
-msgstr "Valmis"
+msgid "Reset all tiles?"
+msgstr "Palautetaanko kaikki laatat?"
+
+msgid "All Quick Settings tiles will reset to the device’s original settings"
+msgstr "Kaikki pika-asetuslaatat palautetaan laitteen alkuperäisiin asetuksiin"
 
 msgid "No notifications"
 msgstr "Ei ilmoituksia"
@@ -297,11 +354,26 @@ msgstr "Ei ilmoituksia"
 msgid "Show less"
 msgstr "Näytä vähemmän"
 
+msgid "Snooze"
+msgstr "Torkku"
+
 msgid "Notifications"
 msgstr "Ilmoitukset"
 
+msgid "Notification history"
+msgstr "Ilmoitushistoria"
+
+msgid "Settings"
+msgstr "Asetukset"
+
 msgid "Clear"
 msgstr "Tyhjennä"
+
+msgid "Silent"
+msgstr "Äänetön"
+
+msgid "Clear all silent notifications"
+msgstr "Tyhjennä kaikki hiljaiset ilmoitukset"
 
 msgid "Good morning, {}"
 msgstr "Hyvää huomenta, {}"
@@ -317,6 +389,42 @@ msgstr "Hyvää yötä, {}"
 
 msgid "Delete permanently"
 msgstr "Poista pysyvästi"
+
+msgid "Digital clock"
+msgstr "Digitaalinen kello"
+
+msgid "Analog clock"
+msgstr "Analoginen kello"
+
+msgid "Calendar"
+msgstr "Kalenteri"
+
+msgid "Batteries"
+msgstr "Akut"
+
+msgid "Notes"
+msgstr "Muistiinpanot"
+
+msgid "Nothing is playing"
+msgstr "Mitään ei toisteta"
+
+msgid "Widgets"
+msgstr "Widgetit"
+
+msgid "Touch & hold to move a widget."
+msgstr "Kosketa pitkään, niin voit siirtää widgetiä."
+
+msgid "Add"
+msgstr "Lisää"
+
+msgid "Uninstall"
+msgstr "Poista asennus"
+
+msgid "Item removed"
+msgstr "Kohde poistettiin"
+
+msgid "Undo"
+msgstr "Kumoa"
 
 msgid "Network name"
 msgstr "Verkon nimi"
@@ -335,12 +443,6 @@ msgstr "Lisää ohjelmia: {}"
 
 msgid "Other users"
 msgstr "Muut käyttäjät"
-
-msgid "Swipe up to unlock"
-msgstr "Avaa lukitus pyyhkäisemällä ylös"
-
-msgid "Click to unlock"
-msgstr "Avaa lukitus napsauttamalla"
 
 msgid "Checking…"
 msgstr "Tarkistetaan…"
@@ -363,11 +465,29 @@ msgstr "Väärä kuvio. Yritä uudelleen."
 msgid "Wrong password. Try again."
 msgstr "Väärä salasana. Yritä uudelleen."
 
+msgid "Touch & hold shortcut"
+msgstr "Kosketa pikakuvaketta pitkään"
+
+msgid "Swipe up to unlock"
+msgstr "Avaa lukitus pyyhkäisemällä ylös"
+
+msgid "Click to unlock"
+msgstr "Avaa lukitus napsauttamalla"
+
 msgid "Swipe up to sign in"
 msgstr "Kirjaudu pyyhkäisemällä ylös"
 
 msgid "Click to sign in"
 msgstr "Kirjaudu napsauttamalla"
+
+msgid "PIN is required after lockdown"
+msgstr "PIN-koodi tarvitaan lukitustilan jälkeen"
+
+msgid "Pattern is required after lockdown"
+msgstr "Kuvio tarvitaan lukitustilan jälkeen"
+
+msgid "Password is required after lockdown"
+msgstr "Salasana tarvitaan lukitustilan jälkeen"
 
 msgid "PIN"
 msgstr "PIN-koodi"
@@ -432,8 +552,47 @@ msgstr "Avaa silmäsi"
 msgid "After a restart, the password is needed once"
 msgstr "Uudelleenkäynnistyksen jälkeen salasana tarvitaan kerran"
 
-msgid "Settings"
-msgstr "Asetukset"
+msgid "15 minutes"
+msgstr "15 minuuttia"
+
+msgid "30 minutes"
+msgstr "30 minuuttia"
+
+msgid "2 hours"
+msgstr "2 tuntia"
+
+msgid "1 hour"
+msgstr "1 tunti"
+
+msgid "These notifications can't be modified."
+msgstr "Näitä ilmoituksia ei voi muokata"
+
+msgid "Default"
+msgstr "Oletus"
+
+msgid "May ring or vibrate based on device settings"
+msgstr "Voi soida tai väristä laitteen asetuksista riippuen"
+
+msgid "No sound or vibration"
+msgstr "Ei ääntä tai värinää"
+
+msgid "Dismiss"
+msgstr "Hylkää"
+
+msgid "Apply"
+msgstr "Käytä"
+
+msgid "All {} notifications"
+msgstr "Kaikki {} ‑ilmoitukset"
+
+msgid "Snoozed for {}"
+msgstr "Torkku: {}"
+
+msgid "Using one-handed mode"
+msgstr "Yhden käden moodin käyttö"
+
+msgid "To exit, swipe up from the bottom of the screen or tap anywhere above the app"
+msgstr "Poistu pyyhkäisemällä ylös näytön alareunasta tai napauttamalla sovelluksen yllä"
 
 msgid "Type to search apps and files"
 msgstr "Etsi sovelluksia ja tiedostoja kirjoittamalla"
@@ -452,6 +611,9 @@ msgstr "Tällä työpöydällä ei ole ikkunoita"
 
 msgid "Nothing found"
 msgstr "Mitään ei löytynyt"
+
+msgid "Choose another app to use split screen"
+msgstr "Käytä jaettua näyttöä valitsemalla toinen sovellus"
 
 msgid "Close all"
 msgstr "Sulje kaikki"
@@ -498,8 +660,14 @@ msgstr "Tallenna"
 msgid "Again"
 msgstr "Uudelleen"
 
-msgid "What do you want to do?"
-msgstr "Mitä haluat tehdä?"
+msgid "Not now"
+msgstr "Ei nyt"
+
+msgid "Try again"
+msgstr "Yritä uudelleen"
+
+msgid "Lockdown"
+msgstr "Lukitse"
 
 msgid "Lock"
 msgstr "Lukitse"
@@ -519,8 +687,92 @@ msgstr "Käynnistä uudelleen"
 msgid "Shut down"
 msgstr "Sammuta"
 
+msgid "What do you want to do?"
+msgstr "Mitä haluat tehdä?"
+
 msgid "Press Esc to cancel"
 msgstr "Peruuta painamalla Esc"
+
+msgid "In use now"
+msgstr "Käytössä nyt"
+
+msgid "Camera"
+msgstr "Kamera"
+
+msgid "Screen"
+msgstr "Näyttö"
+
+msgid "{} closed"
+msgstr "{} suljettu"
+
+msgid "In use by {}"
+msgstr "{} käyttää"
+
+msgid "Recently used by {}"
+msgstr "{} käytti tätä äskettäin"
+
+msgid "Close this app"
+msgstr "Sulje tämä sovellus"
+
+msgid "Privacy"
+msgstr "Yksityisyys"
+
+msgid "Recent app use"
+msgstr "Sovellusten viimeaikainen käyttö"
+
+msgid "See recent access"
+msgstr "Katso viimeaikainen käyttö"
+
+msgid "Pinch, drag, and tap selfie to adjust"
+msgstr "Säädä selfietä nipistämällä, vetämällä ja napauttamalla"
+
+msgid "Close"
+msgstr "Sulje"
+
+msgid "Screen recording settings"
+msgstr "Näytön tallennusasetukset"
+
+msgid "Stop"
+msgstr "Pysäytä"
+
+msgid "Start"
+msgstr "Aloita"
+
+msgid "Single app"
+msgstr "Yksittäinen sovellus"
+
+msgid "Entire screen"
+msgstr "Koko näyttö"
+
+msgid "App to record"
+msgstr "Tallennettava sovellus"
+
+msgid "Record device audio"
+msgstr "Tallenna laitteen audiota"
+
+msgid "Record microphone"
+msgstr "Tallenna mikrofonia"
+
+msgid "Show selfie camera"
+msgstr "Näytä etukamera"
+
+msgid "Show touches"
+msgstr "Näytä kosketukset"
+
+msgid "When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "Kun tallennat sovellusta, kaikki sovelluksessa näkyvä tai toistettu sisältö tallennetaan. Ole siis varovainen, kun lisäät salasanoja, maksutietoja, viestejä, kuvia, audiota tai videoita."
+
+msgid "When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "Kun tallennat koko näyttöä, kaikki näytöllä näkyvä sisältö tallennetaan. Ole siis varovainen, kun lisäät salasanoja, maksutietoja, viestejä, kuvia, audiota tai videoita."
+
+msgid "Single app (Open an app to choose)"
+msgstr "Yksittäinen sovellus (valitse)"
+
+msgid "Back"
+msgstr "Takaisin"
+
+msgid "Choose an app to record"
+msgstr "Valitse tallennettava sovellus"
 
 msgid "No open windows"
 msgstr "Ei avoimia ikkunoita"
@@ -528,17 +780,23 @@ msgstr "Ei avoimia ikkunoita"
 msgid "Selection"
 msgstr "Valinta"
 
-msgid "Screen"
-msgstr "Näyttö"
-
 msgid "Window"
 msgstr "Ikkuna"
 
 msgid "Show pointer"
 msgstr "Näytä osoitin"
 
+msgid "Copy"
+msgstr "Kopioi"
+
 msgid "Open"
 msgstr "Avaa"
+
+msgid "Delete"
+msgstr "Poista"
+
+msgid "Capture more"
+msgstr "Kuvaa enemmän"
 
 msgid "Run"
 msgstr "Suorita"
@@ -585,9 +843,6 @@ msgstr "Avaa sovelluksella"
 msgid "Cut"
 msgstr "Leikkaa"
 
-msgid "Copy"
-msgstr "Kopioi"
-
 msgid "Duplicate"
 msgstr "Monista"
 
@@ -611,6 +866,12 @@ msgstr "Siirrä roskakoriin"
 
 msgid "Properties"
 msgstr "Ominaisuudet"
+
+msgid "App info"
+msgstr "Sovelluksen tiedot"
+
+msgid "Split the screen"
+msgstr "Jaa näyttö"
 
 msgid "Create"
 msgstr "Luo"
@@ -732,8 +993,11 @@ msgstr "Palomuuri"
 msgid "New window"
 msgstr "Uusi ikkuna"
 
-msgid "Split the screen"
-msgstr "Jaa näyttö"
+msgid "Always show the dock"
+msgstr "Näytä telakka aina"
+
+msgid "Dock and top bar"
+msgstr "Telakka ja yläpalkki"
 
 msgid "Pin to dock"
 msgstr "Kiinnitä telakkaan"
@@ -777,11 +1041,38 @@ msgstr "Pura kansio"
 msgid "Sort alphabetically"
 msgstr "Järjestä aakkosittain"
 
+msgid "Calls and notifications will ring ({})"
+msgstr "Puhelut ja ilmoitukset soivat ({})"
+
+msgid "Calls and notifications will be muted"
+msgstr "Puhelut ja ilmoitukset mykistetään"
+
+msgid "Calls and notifications will vibrate"
+msgstr "Puhelut ja ilmoitukset värisevät"
+
 msgid "Restart now"
 msgstr "Käynnistä uudelleen nyt"
 
 msgid "Later"
 msgstr "Myöhemmin"
+
+msgid "Playing {} on"
+msgstr "Toistetaan: {}"
+
+msgid "Media will play on"
+msgstr "Mediaa toistetaan:"
+
+msgid "Other device"
+msgstr "Muu laite"
+
+msgid "Media volume"
+msgstr "Median äänenvoimakkuus"
+
+msgid "Volume"
+msgstr "Äänenvoimakkuus"
+
+msgid "App is pinned"
+msgstr "Sovellus on kiinnitetty"
 
 msgid "Swipe up from the bottom edge"
 msgstr "Pyyhkäise ylös alareunasta"
@@ -807,6 +1098,9 @@ msgstr "Pidä sormea telakan kuvakkeen päällä"
 msgid "That is all"
 msgstr "Siinä kaikki"
 
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Pysyy näkyvissä, kunnes irrotat sen. Irrota pyyhkäisemällä ylös ja painamalla pitkään."
+
 msgid "All programs come up after the finger. Over a program, a short swipe from the edge brings the dock."
 msgstr "Kaikki ohjelmat nousevat sormen perässä. Ohjelman päällä lyhyt pyyhkäisy reunasta tuo telakan esiin."
 
@@ -831,5 +1125,26 @@ msgstr "Sen valikko avautuu. Jatka liikettä, niin kuvake tulee mukana."
 msgid "The mouse does the same: press the left button and drag. Settings show the gestures again."
 msgstr "Hiiri tekee saman: paina vasenta painiketta ja vedä. Asetuksissa eleet voi katsoa uudelleen."
 
+msgid "Personal data may be accessible (such as contacts and email content)."
+msgstr "Henkilökohtaisiin tietoihin (esim. yhteystietoihin ja sähköpostin sisältöön) voi saada pääsyn."
+
+msgid "Pinned app may open other apps."
+msgstr "Kiinnitetty sovellus voi avata muita sovelluksia."
+
+msgid "No thanks"
+msgstr "Ei kiitos"
+
+msgid "Got it"
+msgstr "Selvä"
+
 msgid "Skip"
 msgstr "Ohita"
+
+msgid "Ring"
+msgstr "Soittoääni"
+
+msgid "Mute"
+msgstr "Mykistä"
+
+msgid "Vibrate"
+msgstr "Värinä"

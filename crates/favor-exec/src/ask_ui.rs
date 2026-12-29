@@ -11,7 +11,7 @@ use favor_authenticode::{Revocation, Verdict, Why};
 use favor_config::i18n::pick;
 use favor_config::tr;
 
-use crate::first_start::News;
+use crate::first_start::{Admin, News};
 use favor_fileops::trust::{self, Origin, Signature};
 
 /// An answer sooner than this was meant for the window before.
@@ -28,6 +28,8 @@ pub(crate) struct Facts {
     pub installer: bool,
     /// The person blocked another file that had this name.
     pub blocked_before: bool,
+    /// Does it want to change the system, and is this window about that alone?
+    pub admin: Admin,
 }
 
 /// What the check has said so far.
@@ -290,6 +292,8 @@ slint::slint! {
         in property <bool> last;
         accessible-role: text;
         accessible-label: root.label + ": " + root.value;
+        // A long value takes as many lines as it needs.
+        min-height: max(words.preferred-height, title.preferred-height) + 18px + (root.narrow ? title.preferred-height + 2px : 0px);
         l := GridLayout {
             padding-top: 9px;
             padding-bottom: 9px;
@@ -297,7 +301,7 @@ slint::slint! {
             padding-right: 14px;
             spacing-horizontal: 12px;
             spacing-vertical: 2px;
-            Text { row: 0; col: 0; width: root.narrow ? root.width - 28px : 112px; text: root.label; font-size: root.narrow ? 12px : 13px; vertical-alignment: top; wrap: word-wrap; color: root.dark ? #8E9BB3 : #64748B; }
+            title := Text { row: 0; col: 0; width: root.narrow ? root.width - 28px : 112px; text: root.label; font-size: root.narrow ? 12px : 13px; vertical-alignment: top; wrap: word-wrap; color: root.dark ? #8E9BB3 : #64748B; }
             HorizontalLayout {
                 row: root.narrow ? 1 : 0;
                 col: root.narrow ? 0 : 1;
@@ -307,7 +311,7 @@ slint::slint! {
                     alignment: start;
                     Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.dot; animate background { duration: 260ms; } }
                 }
-                Text { horizontal-stretch: 1; min-width: 0px; text: root.value; font-size: 13px; font-weight: 600; font-family: root.mono ? "monospace" : ""; wrap: word-wrap; color: root.dark ? #F1F5F9 : #0F172A; }
+                words := Text { horizontal-stretch: 1; min-width: 0px; text: root.value; font-size: 13px; font-weight: 600; font-family: root.mono ? "monospace" : ""; wrap: word-wrap; color: root.dark ? #F1F5F9 : #0F172A; }
             }
         }
         if !root.last: Rectangle { x: 14px; y: parent.height - 1px; width: parent.width - 28px; height: 1px; background: root.dark ? #FFFFFF12 : #0F172A12; }
@@ -326,6 +330,10 @@ slint::slint! {
         in property <string> from;
         in property <string> runs-label;
         in property <string> runs;
+        in property <string> access-label;
+        in property <string> access;
+        // The question is whether it may change the system; the third button is "Always allow".
+        in property <bool> only-admin;
         in property <string> publisher-label;
         in property <string> publisher;
         in property <string> signature-label;
@@ -346,7 +354,8 @@ slint::slint! {
         callback cancel();
         callback block();
 
-        private property <bool> cancel-first: root.level == 3;
+        // Someone unknown does not get the rights with one press of Enter.
+        private property <bool> cancel-first: root.level == 3 || (root.only-admin && root.level != 1);
         private property <bool> on-start: root.at == 1 || (root.at == 0 && !root.cancel-first);
         private property <color> tint: root.level == 1 ? #34D399 : root.level == 3 ? #F87171 : root.level == 2 ? #94A3B8 : #38BDF8;
         private property <bool> narrow: root.width < 420px;
@@ -452,6 +461,7 @@ slint::slint! {
                         // The size of a shortcut says nothing, its command does.
                         Fact { label: root.runs != "" ? root.runs-label : root.size-label; value: root.runs != "" ? root.runs : root.size; mono: root.runs != ""; dark: root.dark; narrow: root.narrow; }
                         Fact { label: root.from-label; value: root.from; dark: root.dark; narrow: root.narrow; }
+                        if root.access != "": Fact { label: root.access-label; value: root.access; dark: root.dark; narrow: root.narrow; }
                         Fact { label: root.publisher-label; value: root.publisher; dark: root.dark; narrow: root.narrow; }
                         Fact { label: root.signature-label; value: root.signature; dot: root.tint; dark: root.dark; narrow: root.narrow; last: true; }
                         if root.level == 0: Rectangle {
@@ -481,6 +491,147 @@ slint::slint! {
                     AskButton { horizontal-stretch: root.narrow ? 1 : 0; text: root.start-text; dark: root.dark; primary: !root.cancel-first; tint: #38BDF8; focused: root.at == 1; enabled: root.can-start; clicked => { root.agree(); } }
                 }
                 if root.narrow: QuietButton { text: root.block-text; dark: root.dark; focused: root.at == 3; clicked => { root.block(); } }
+            }
+        }
+    }
+
+    export struct NoticeFact { label: string, value: string, }
+
+    // Something to know or to decide about a program: see `notice`.
+    export component NoticeDialog inherits Window {
+        in property <bool> dark: true;
+        in property <bool> animations: true;
+        in property <string> heading;
+        in property <string> subtitle;
+        in property <[NoticeFact]> facts;
+        in property <string> note;
+        // 1 all is well, 2 a part does not work, 3 serious, 4 a question
+        in property <int> level;
+        // Empty: no such button. The secondary one is always there and closes the window.
+        in property <string> primary;
+        in property <string> secondary;
+        in property <string> quiet;
+        // Enter means the secondary button.
+        in property <bool> careful;
+        // 0 the default button, 1 primary, 2 secondary, 3 quiet
+        in-out property <int> at;
+        out property <length> wanted: col.preferred-height;
+        callback chosen(int);
+
+        private property <bool> second-first: root.careful || root.primary == "";
+        private property <int> on: root.at != 0 ? root.at : root.second-first ? 2 : 1;
+        private property <bool> narrow: root.width < 420px;
+        // Long labels do not fit beside each other: one under another then.
+        private property <bool> stacked: root.primary != "" && root.width < first.preferred-width + second.preferred-width + 2 * 36px + 10px + 2 * (root.narrow ? 18px : 24px);
+        private property <bool> shown: !root.animations;
+        private property <color> tint: root.level == 1 ? #34D399 : root.level == 2 ? #F59E0B : root.level == 3 ? #F87171 : #38BDF8;
+        function step(to: int) -> int {
+            if (to == 1 && root.primary == "") || (to == 3 && root.quiet == "") { return 2; }
+            return to;
+        }
+
+        title: root.heading;
+        min-width: 300px;
+        preferred-width: 480px;
+        max-width: 720px;
+        min-height: min(col.preferred-height, 520px);
+        preferred-height: col.preferred-height;
+        background: root.dark ? #0D1426 : #F7F9FD;
+        init => { root.shown = true; keys.focus(); }
+
+        first := Text { visible: false; x: 0px; y: 0px; text: root.primary; font-size: 14px; font-weight: 700; }
+        second := Text { visible: false; x: 0px; y: 0px; text: root.secondary; font-size: 14px; font-weight: 700; }
+
+        Rectangle { x: -70px; y: -100px; width: 280px; height: 280px; border-radius: 140px; background: @radial-gradient(circle, root.tint.with-alpha(0.24) 0%, root.tint.with-alpha(0) 70%); }
+        Rectangle { x: parent.width - 180px; y: parent.height - 160px; width: 240px; height: 240px; border-radius: 120px; background: @radial-gradient(circle, #A78BFA26 0%, #A78BFA00 70%); }
+
+        keys := FocusScope {
+            key-pressed(e) => {
+                if (e.text == Key.Escape || e.text == Key.Back) { root.chosen(2); return accept; }
+                if (e.text == Key.Tab || e.text == Key.RightArrow || e.text == Key.DownArrow) { root.at = root.step(root.on == 1 ? 2 : root.on == 2 ? (root.quiet != "" ? 3 : 1) : 1); return accept; }
+                if (e.text == Key.Backtab || e.text == Key.LeftArrow || e.text == Key.UpArrow) { root.at = root.step(root.on == 1 ? 3 : root.on == 2 ? (root.primary != "" ? 1 : 3) : 2); return accept; }
+                if ((e.text == Key.Return || e.text == " ") && !e.repeat) { root.chosen(root.on); return accept; }
+                reject
+            }
+        }
+
+        Flickable {
+            width: 100%;
+            height: 100%;
+            content-width: root.width;
+            content-height: max(root.height, col.preferred-height);
+            col := VerticalLayout {
+                x: 0px;
+                y: root.shown ? 0px : 12px;
+                width: root.width;
+                height: max(root.height, self.preferred-height);
+                opacity: root.shown ? 1 : 0;
+                animate y { duration: root.animations ? 360ms : 0ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1.1); }
+                animate opacity { duration: root.animations ? 220ms : 0ms; easing: ease-out; }
+                padding: root.narrow ? 18px : 24px;
+                spacing: 16px;
+
+                HorizontalLayout {
+                    spacing: 14px;
+                    VerticalLayout {
+                        alignment: start;
+                        Rectangle {
+                            width: 48px;
+                            height: 48px;
+                            border-radius: 15px;
+                            background: root.tint.with-alpha(0.16);
+                            border-width: 1px;
+                            border-color: root.tint.with-alpha(0.42);
+                            Path {
+                                width: 26px;
+                                height: 26px;
+                                viewbox-width: 24;
+                                viewbox-height: 24;
+                                stroke: root.tint;
+                                stroke-width: 2px;
+                                stroke-line-cap: round;
+                                stroke-line-join: round;
+                                commands: root.level == 1 ? "M4 12.5 L9.5 18 L20 6.5"
+                                    : root.level == 4 ? "M4 9 H15 C18.3 9 20.5 11.2 20.5 14 C20.5 16.8 18.3 19 15 19 H9 M8 4.5 L3.5 9 L8 13.5"
+                                    : "M12 3 L22 20.5 H2 Z M12 10 V14.5 M12 17.4 V17.6";
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        Text { text: root.heading; font-size: 18px; font-weight: 700; wrap: word-wrap; color: root.dark ? #F1F5F9 : #0F172A; accessible-role: text; }
+                        Text { text: root.subtitle; font-size: 13px; wrap: word-wrap; color: root.dark ? #A9B4C7 : #475569; accessible-role: text; }
+                    }
+                }
+
+                if root.facts.length > 0: Rectangle {
+                    border-radius: 14px;
+                    background: root.dark ? #FFFFFF0C : #FFFFFFB8;
+                    border-width: 1px;
+                    border-color: root.dark ? #FFFFFF14 : #0F172A14;
+                    clip: true;
+                    VerticalLayout {
+                        for f[i] in root.facts: Fact { label: f.label; value: f.value; dark: root.dark; narrow: root.narrow; last: i == root.facts.length - 1; }
+                    }
+                }
+
+                if root.note != "": Text { text: root.note; font-size: 13px; wrap: word-wrap; color: root.dark ? #A9B4C7 : #475569; accessible-role: text; }
+
+                Rectangle { vertical-stretch: 1; }
+
+                if !root.stacked: HorizontalLayout {
+                    spacing: 10px;
+                    if !root.narrow && root.quiet == "": Rectangle { horizontal-stretch: 1; }
+                    AskButton { horizontal-stretch: root.narrow || root.quiet != "" ? 1 : 0; text: root.secondary; dark: root.dark; primary: root.second-first; tint: root.dark ? #E2E8F0 : #B6C2D2; focused: root.at == 2; clicked => { root.chosen(2); } }
+                    if root.primary != "": AskButton { horizontal-stretch: root.narrow || root.quiet != "" ? 1 : 0; text: root.primary; dark: root.dark; primary: !root.second-first; tint: #38BDF8; focused: root.at == 1; clicked => { root.chosen(1); } }
+                }
+                if root.stacked: VerticalLayout {
+                    spacing: 8px;
+                    AskButton { text: root.primary; dark: root.dark; primary: !root.second-first; tint: #38BDF8; focused: root.at == 1; clicked => { root.chosen(1); } }
+                    AskButton { text: root.secondary; dark: root.dark; primary: root.second-first; tint: root.dark ? #E2E8F0 : #B6C2D2; focused: root.at == 2; clicked => { root.chosen(2); } }
+                }
+                if root.quiet != "": QuietButton { text: root.quiet; dark: root.dark; focused: root.at == 3; clicked => { root.chosen(3); } }
             }
         }
     }
@@ -680,8 +831,51 @@ fn stop_window(stop: &trust::Stop, other: Option<&str>, dark: bool, animations: 
     Some((d, after))
 }
 
+/// The window of a notice and the button pressed (1, 2 or 3); 0 when it was closed otherwise.
+pub(crate) fn notice(n: &crate::notice::Notice) -> Option<i32> {
+    use slint::ComponentHandle;
+    if std::env::var_os("SLINT_BACKEND").is_none() {
+        std::env::set_var("SLINT_BACKEND", "winit-software");
+    }
+    let look = favor_config::Settings::load(&favor_config::favor_root()).appearance;
+    let (d, pressed) = notice_window(n, look.dark, look.animations)?;
+    d.run().ok()?;
+    Some(pressed.get())
+}
+
+fn notice_window(n: &crate::notice::Notice, dark: bool, animations: bool) -> Option<(NoticeDialog, Rc<Cell<i32>>)> {
+    use slint::ComponentHandle;
+    let d = NoticeDialog::new().ok()?;
+    d.set_dark(dark);
+    d.set_animations(animations);
+    d.set_heading(n.heading.as_str().into());
+    d.set_subtitle(n.subtitle.as_str().into());
+    let facts: Vec<NoticeFact> = n.facts.iter().map(|(l, v)| NoticeFact { label: l.as_str().into(), value: v.as_str().into() }).collect();
+    d.set_facts(slint::ModelRc::new(slint::VecModel::from(facts)));
+    d.set_note(n.note.as_str().into());
+    d.set_level(n.level as i32);
+    d.set_careful(n.careful);
+    d.set_primary(n.primary.as_str().into());
+    d.set_secondary(n.secondary.as_str().into());
+    d.set_quiet(n.quiet.as_str().into());
+    let pressed = Rc::new(Cell::new(0));
+    let (weak, p, since) = (d.as_weak(), pressed.clone(), Instant::now());
+    d.on_chosen(move |b| {
+        // A key meant for the window before closes nothing and starts nothing.
+        if since.elapsed() < SETTLE {
+            return;
+        }
+        p.set(b);
+        if let Some(d) = weak.upgrade() {
+            let _ = d.hide();
+        }
+    });
+    Some((d, pressed))
+}
+
 fn fill(d: &AskDialog, facts: &Facts) {
     let net = matches!(facts.from, Origin::Internet(_));
+    let only = facts.admin == Admin::Only;
     d.set_heading(if facts.installer { pick("Установить программу?", "Install this program?", "Встановити програму?") } else { pick("Запустить программу?", "Run this program?", "Запустити програму?") }.into());
     d.set_subtitle(
         if net {
@@ -699,6 +893,29 @@ fn fill(d: &AskDialog, facts: &Facts) {
         }
         .into(),
     );
+    if only {
+        d.set_heading(pick("Разрешить программе менять систему?", "Allow this program to change the system?", "Дозволити програмі змінювати систему?").into());
+        d.set_subtitle(
+            pick(
+                "Она просит права администратора Windows. Прав администратора FavorOS она не получит.",
+                "It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.",
+                "Вона просить права адміністратора Windows. Прав адміністратора FavorOS вона не отримає.",
+            )
+            .into(),
+        );
+    }
+    d.set_only_admin(only);
+    if facts.admin != Admin::No {
+        d.set_access_label(pick("Доступ", "Access", "Доступ").into());
+        d.set_access(
+            pick(
+                "Папки программ на C:\\, общий реестр и службы Windows",
+                "Program folders on C:\\, the shared registry and Windows services",
+                "Папки програм на C:\\, спільний реєстр і служби Windows",
+            )
+            .into(),
+        );
+    }
     d.set_name_label(pick("Файл", "File", "Файл").into());
     d.set_name(facts.name.clone().into());
     d.set_size_label(pick("Размер", "Size", "Розмір").into());
@@ -712,6 +929,10 @@ fn fill(d: &AskDialog, facts: &Facts) {
     d.set_start_text(pick("Запустить", "Run", "Запустити").into());
     d.set_cancel_text(pick("Отмена", "Cancel", "Скасувати").into());
     d.set_block_text(pick("Заблокировать", "Block", "Заблокувати").into());
+    if only {
+        d.set_start_text(pick("Разрешить", "Allow", "Дозволити").into());
+        d.set_block_text(pick("Всегда разрешать", "Always allow", "Завжди дозволяти").into());
+    }
 }
 
 fn apply(d: &AskDialog, facts: &Facts, state: &State) {
@@ -742,6 +963,8 @@ fn apply(d: &AskDialog, facts: &Facts, state: &State) {
 pub(crate) enum Answer {
     Run { hash: String, signature: Signature, publisher: String },
     No { signature: Signature, publisher: String },
+    /// Now and every time, for these contents.
+    Always(String),
     /// Not now and never again.
     Block { signature: Signature, publisher: String },
     /// These contents turned out to be allowed already.
@@ -818,8 +1041,20 @@ fn question(facts: Facts, state: State, news: Receiver<News>, allowed: Box<dyn F
             let _ = d.hide();
         }
     });
-    let (weak, st, ans) = (d.as_weak(), state.clone(), answer.clone());
+    let (weak, st, ans, t, only) = (d.as_weak(), state.clone(), answer.clone(), since.clone(), facts.admin == Admin::Only);
     d.on_block(move || {
+        if only {
+            // More than "Allow", so held to the same: after the check and not by accident.
+            let State::Checked(hash, ..) = &*st.borrow() else { return };
+            if t.get().elapsed() < SETTLE {
+                return;
+            }
+            *ans.borrow_mut() = Some(Answer::Always(hash.clone()));
+            if let Some(d) = weak.upgrade() {
+                let _ = d.hide();
+            }
+            return;
+        }
         let (signature, publisher) = summary(&st.borrow());
         *ans.borrow_mut() = Some(Answer::Block { signature, publisher });
         if let Some(d) = weak.upgrade() {
@@ -890,7 +1125,7 @@ mod tests {
     }
 
     fn facts(name: &str) -> Facts {
-        Facts { name: name.into(), size: 57_300_000, from: Origin::Internet("example.com".into()), runs: String::new(), installer: false, blocked_before: false }
+        Facts { name: name.into(), size: 57_300_000, from: Origin::Internet("example.com".into()), runs: String::new(), installer: false, blocked_before: false, admin: Admin::No }
     }
 
     #[test]
@@ -1014,6 +1249,25 @@ mod tests {
         press(&q, Key::Return);
         assert!(matches!(&*q.answer.borrow(), Some(Answer::Block { signature: Signature::None, .. })));
 
+        // The rights to change the system: Enter gives them to a confirmed publisher only, and
+        // "Always allow" counts after the check.
+        let admin = |f: Facts| Facts { admin: Admin::Only, ..f };
+        let q = open(admin(facts("game.exe")), state("plain.exe", None), idle(), true);
+        wait(650);
+        press(&q, Key::Return);
+        assert!(q.answer.borrow().is_none());
+        let q = open(admin(facts("game.exe")), State::Reading(0), idle(), true);
+        wait(650);
+        q.window.invoke_block();
+        q.window.invoke_agree();
+        assert!(q.answer.borrow().is_none());
+        let q = open(admin(facts("game.exe")), state("good.exe", None), idle(), true);
+        q.window.invoke_block();
+        assert!(q.answer.borrow().is_none());
+        wait(650);
+        q.window.invoke_block();
+        assert!(matches!(&*q.answer.borrow(), Some(Answer::Always(h)) if h.len() == 64));
+
         // Nothing starts before the check ends, and the window follows it.
         let (tx, rx) = std::sync::mpsc::channel();
         let q = open(facts("Setup.exe"), State::Reading(0), rx, true);
@@ -1050,6 +1304,9 @@ mod tests {
             ("linux", Facts { from: Origin::Unknown, ..facts("Krita-5.3.AppImage") }, || state("plain.exe", None)),
             ("disk", Facts { from: Origin::Medium("Фото 2024".into()), ..facts("setup") }, || state("plain.exe", None)),
             ("before", Facts { blocked_before: true, from: Origin::Own, ..facts("tool") }, || state("plain.exe", None)),
+            ("admin", admin(facts("Game.exe")), || state("good.exe", Some(Revocation::Good))),
+            ("admin-unknown", admin(facts("Trainer.exe")), || state("plain.exe", None)),
+            ("first-admin", Facts { admin: Admin::Also, ..facts("Setup.exe") }, || state("good.exe", Some(Revocation::Good))),
             ("shortcut", Facts { runs: "cmd /c start https://example.com/very/long/address/of/something".into(), ..facts("Договор.lnk") }, || state("plain.exe", None)),
         ];
         for (name, f, s) in all {
@@ -1063,6 +1320,50 @@ mod tests {
                     draw(&w, x, &format!("{lang}-{name}-{theme}-{x}.png"));
                 }
             }
+        }
+
+        use crate::notice::{Level as L, Notice};
+        let notes = [
+            ("notice-eac", crate::notice::about_trouble("Fortress.exe", crate::support::Trouble::EacWithoutLinux)),
+            ("notice-module", crate::notice::about_trouble("Fortress.exe", crate::support::Trouble::NoModule("BattlEye", "Proton BattlEye Runtime"))),
+            ("notice-16bit", crate::notice::about_trouble("SETUP.EXE", crate::support::Trouble::Bits16)),
+            ("notice-arm", crate::notice::about_trouble("app.exe", crate::support::Trouble::Processor("ARM64"))),
+            ("notice-undo", {
+                let p = crate::installs::Plan { files: 214, size: 57_300_000, links: vec!["a".into(), "b".into()], ..Default::default() };
+                crate::notice::about_undo("Sample 24.09", &["C:\\Program Files\\Sample".into()], &p, false, &["C:\\Program Files\\Sample\\notes.txt".into(), "C:\\Program Files\\Sample\\settings.ini".into()])
+            }),
+            ("notice-undone", crate::notice::about_undone("Sample 24.09", true, Some("C:\\ProgramData\\FavorOS\\undo\\1797621959-42.reg".into()))),
+            ("notice-shared", crate::notice::about_no_undo("Sample 24.09", &crate::installs::Hindrance::Shared("Sample Plugins".into()))),
+            ("notice-driver", crate::notice::about_driver("CpuTool.exe", "Low.sys")),
+        ];
+        for (name, n) in &notes {
+            for (dark, theme) in [(true, "dark"), (false, "light")] {
+                for x in [480, 340] {
+                    let (d, _) = notice_window(n, dark, false).unwrap();
+                    d.show().unwrap();
+                    let w = made.borrow().clone().unwrap();
+                    w.set_size(slint::PhysicalSize::new(x, 700));
+                    wait(1);
+                    PREFERRED.with(|p| p.set(d.get_wanted() as u32));
+                    draw(&w, x, &format!("{lang}-{name}-{theme}-{x}.png"));
+                }
+            }
+        }
+        // Enter: the first button, or the second one when care is needed; never within a moment.
+        for (careful, enter, tab) in [(false, 1, 2), (true, 2, 3)] {
+            let n = Notice { level: L::Question, primary: "a".into(), secondary: "b".into(), quiet: "c".into(), careful, ..Default::default() };
+            let (d, pressed) = notice_window(&n, true, false).unwrap();
+            d.show().unwrap();
+            d.window().dispatch_event(WindowEvent::WindowActiveChanged(true));
+            let key = |k: Key| d.window().dispatch_event(WindowEvent::KeyPressed { text: k.into() });
+            key(Key::Return);
+            assert_eq!(pressed.get(), 0);
+            wait(650);
+            key(Key::Return);
+            assert_eq!(pressed.get(), enter);
+            key(Key::Tab);
+            key(Key::Return);
+            assert_eq!(pressed.get(), tab);
         }
 
         let entry = |by| trust::Entry {

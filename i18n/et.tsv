@@ -95,6 +95,9 @@
 7 days	7 päeva
 <not installed>	<pole paigaldatud>
 === PE analysis: {} ===	=== PE-analüüs: {} ===
+Programs appear here once they have played something	Programmid ilmuvad siia pärast millegi esitamist
+Programs in the player	Programmid pleieris
+Turn off those whose music and video the player should not show	Lülitage välja need, mille muusikat ja videot pleier ei peaks näitama
 [Preview] Checking {} selected disks and clearing old metadata...	[Eelvaade] {} valitud ketta kontrollimine ja vanade metaandmete puhastamine...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Eelvaade] FavorOS 0.5 ja profiili C:\\Users\\{} juurutamine (parool: {}, automaatne sisselogimine: {})
 [Preview] mdadm {}	[Eelvaade] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	Laadija lahutatud
 Charging	Laeb
 charging	laeb
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	Laadimine peatub varem, kus tootja otsustas. Aku peab vastu rohkem aastaid.
+Chat	Vestlus
 Check	Kontrolli
 Check again	Kontrolli uuesti
 Check and connect missing system libraries to run natively on the host.	Kontrollige ja ühendage puuduvad süsteemiteegid natiivseks käivitamiseks hostil.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	wpa_supplicant viga: {}
 Wrap	Murra read
 Write	Kirjutamine
 write	kirjutamine
+Write a message…	Kirjutage sõnum…
 Write a message… Ctrl+Enter sends it	Kirjutage sõnum… Ctrl+Enter saadab selle
 Write a reply	Kirjuta vastus
 Write a tag	Kirjuta märgis
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	Säilita kõik
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	„{}“ teisaldamine katkes ja kaust on sellest ajast muutunud. Midagi ei kustutatud; koopiad on siin: {}. Lõpetamiseks: Seaded → Salvestusruum
 From another computer or an earlier system	Teisest arvutist või varasemast süsteemist
+Choose another app to use split screen	Valige jagatud ekraanikuva jaoks muu rakendus
+App info	Rakenduse teave
+Ring	Helisemine
+Vibrate	Vibreerimine
+Uninstall	Desinstalli
+Item removed	Üksus eemaldati
+Touch & hold shortcut	Puudutage otseteed pikalt
+Left shortcut	Vasak otsetee
+Right shortcut	Parem otsetee
+Show media on lock screen	Kuva meedia lukustuskuval
+To quickly resume playback, media player stays open on lock screen	Kiirelt taasesituse jätkamiseks jääb meediapleier lukustuskuval avatuks.
+Silent	Vaigistatud
+Calls and notifications will ring ({})	Kõnede ja märguannete puhul telefon heliseb ({})
+Calls and notifications will be muted	Kõned ja märguanded on vaigistatud
+Calls and notifications will vibrate	Kõnede ja märguannete puhul seade vibreerib
+Video camera	Videokaamera
+Edit tiles	Paanide muutmine
+Select tiles to rearrange and resize	Valige ümberkorraldamiseks ja suuruse muutmiseks paanid.
+Tap to position tile	Paani paigutamiseks puudutage
+Reset all tiles?	Kas lähtestada kõik paanid?
+All Quick Settings tiles will reset to the device’s original settings	Kõik kiirseadete paanid lähtestatakse seadme algseadetele.
+Connectivity	Ühenduvus
+App permissions	Load
+No permissions granted	Lube pole antud
+Show correction suggestions	Kuva korrigeerimise soovitused
+Display suggested words while typing	Kuva sisestamise ajal sõnasoovitusi
+Auto-correction	Automaatne korrigeerimine
+Spacebar and punctuation automatically correct mistyped words	Tühik ja kirjavahemärgid parand. autom. kirjavigadega sõnad
+Enable gesture typing	Luba joonistusega sisestamine
+Input a word by sliding through the letters	Sõna sisestamine tähtede lohistamisega
+Digital clock	Digitaalkell
+Analog clock	Analoogkell
+Touch & hold to move a widget.	Vidina teisaldamiseks puudutage ja hoidke all.
+Nothing is playing	Midagi ei esitata
+App is pinned	Rakendus on kinnitatud
+This keeps it in view until you unpin. Swipe up & hold to unpin.	See hoitakse kuval, kuni selle vabastate. Vabastamiseks pühkige üles ja hoidke sõrme ekraanil.
+Personal data may be accessible (such as contacts and email content).	Isiklikud andmed (nt kontaktid ja meilide sisu) võivad olla juurdepääsetavad.
+Pinned app may open other apps.	Kinnitatud rakendused võivad avada muid rakendusi.
+To unpin this app, swipe up & hold	Selle rakenduse vabastamiseks pühkige üles ja hoidke sõrme ekraanil
+Got it	Selge
+No thanks	Tänan, ei
+App pinned	Rakendus on kinnitatud
+App unpinned	Rakendus on vabastatud
+Pin	Kinnita
+App pinning	Rakenduse kinnitamine
+Lock device when unpinning	Vabastamise korral lukusta seade
+Capture more	Jäädvusta rohkem
+Clipboard Editor	Lõikelaua sisu muutmine
+Recent app use	Rakenduste hiljutine kasutamine
+See recent access	Kuva hiljutine juurdepääs
+Close this app	Sule see rakendus
+{} closed	{} on suletud
+In use by {}	Seda kasutab {}
+Recently used by {}	Kasutas hiljuti rakendus {}
+Pen with a Bluetooth button	Bluetoothi nupuga pliiats
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	Esmalt seo pliiats. Üks vajutus on alumine nupp, kaks ülemine. Ekraanist eemal juhib see slaide, kaamerat ja muusikat
+One-handed mode	Ühekäerežiim
+Swipe down to	Pühkige alla, et teha järgmist
+Pull screen into reach	Ekraanikuva tõmbamine ulatusse
+The top of the screen will move into reach of your thumb.	Ekraanikuva ülaosa teisaldatakse teie pöidla ulatusse.
+Notifications and settings will appear.	Kuvatakse märguanded ja seaded.
+Swipe down near the bottom edge of the screen	Pühkige ekraanikuva alumises servas alla
+Using one-handed mode	Ühekäerežiimi kasutamine
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	Väljumiseks pühkige ekraani alaosast üles või puudutage rakenduse kohal olevat ala.
+1.5	1,5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	Ka 64-bitine Windows ei käivita selliseid programme. Otsige arendajalt uuemat versiooni.
+A 16-bit program for old versions of Windows	16-bitine programm Windowsi vanadele versioonidele
+A program for DOS	DOS-i programm
+Access	Juurdepääs
+Allow this program to change the system?	Kas lubada sellel programmil süsteemi muuta?
+Always allow	Luba alati
+and {0} more	ja veel {0}
+Another installer ran at the same time, so it is not certain what belongs to which.	Samal ajal töötas teine paigaldusprogramm, seega pole kindel, mis kuulub millele.
+Asking the programs…	Programmidelt küsitakse…
+Built for a {0} processor	Tehtud {0} protsessorile
+Download it again from the developer's site.	Laadige see arendaja saidilt uuesti alla.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	Laadige alla versioon tavalistele arvutitele: nimes on sageli x64, x86-64 või x86.
+Entries: {0}	Kirjeid: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	See küsib Windowsi administraatori õigusi. FavorOS-i administraatori õigusi see ei saa.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	Sellega on kaasas Windowsi tuuma draiver. Linux selliseid draivereid ei laadi ja ilma selleta ei pruugi programm töötada.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	See ei käivitu iseseisvalt. Seadme draiver paigaldatakse selle kõrval olevast .inf-failist.
+Nothing for these files	Nende failide jaoks pole midagi
+Nothing is left of it.	Sellest pole midagi järel.
+Nothing was changed.	Midagi ei muudetud.
+Online play is not available	Võrgumäng pole saadaval
+Online play is not available, and FavorOS cannot change that. Single player may work.	Võrgumäng pole saadaval ja FavorOS ei saa seda muuta. Üksikmäng võib töötada.
+Only what the installer added and nobody changed since is removed.	Eemaldatakse ainult see, mille paigaldusprogramm lisas ja mida keegi pole pärast muutnud.
+Program folders on C:\\, the shared registry and Windows services	Programmikaustad kettal C:\\, ühine register ja Windowsi teenused
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	Sellised programmid töötavad DOS-i emulaatoris, näiteks Favor Store'i DOSBoxis.
+Reason	Põhjus
+Registry	Register
+Registry copy	Registri koopia
+Shortcuts	Otseteed
+Some files or entries are still in place. The files already removed are in the Trash.	Mõned failid või kirjed on alles. Juba eemaldatud failid on prügikastis.
+Start anyway	Käivita siiski
+Start the program it belongs to.	Käivitage programm, millele see kuulub.
+Start without this window	Käivita ilma selle aknata
+Stays	Jääb alles
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	Mängu arendaja pole Easy Anti-Cheatis Linuxi tuge sisse lülitanud
+The file is damaged or is not a Windows program	Fail on kahjustatud või pole Windowsi programm
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	Failid lähevad prügikasti ja registrikirjed salvestatakse faili, nii et mõlemad saab taastada.
+The installation cannot be undone	Paigaldust ei saa tagasi võtta
+The installation is not fully undone	Paigaldust ei võetud täielikult tagasi
+The installation is undone	Paigaldus on tagasi võetud
+The program closed with an error	Programm sulgus veaga
+The program is running. Close it and try again.	Programm töötab. Sulgege see ja proovige uuesti.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	Linuxi jaoks seda pole, seega mäng tõenäoliselt ei käivitu või ei pääse võrku. FavorOS ei saa seda muuta.
+This is a library, not a program	See on teek, mitte programm
+This is a Windows driver, not a program	See on Windowsi draiver, mitte programm
+This program cannot run	Seda programmi ei saa käivitada
+Undo installation	Võta paigaldus tagasi
+Undo the installation of this program?	Kas võtta selle programmi paigaldus tagasi?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	Programmi failid kustutab Windows Installer ja neid ei saa prügikastist taastada.
+{0} uses its folder too.	Selle kausta kasutab ka {0}.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} soovib süsteemi muuta ja seda tuleb lubada. Avage see töölaual.
+{0} works only in the kernel of Windows	{0} töötab ainult Windowsi tuumas
+The {0} module for Linux is not on this computer	Selles arvutis pole kaitse {0} Linuxi moodulit
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	See on tasuta: lülitage Steami teegis sisse tööriistade kuvamine ja installige „{0}“. Võrgumäng töötab ainult siis, kui mängu arendaja on Linuxi lubanud.
+Dismiss	Loobu
+Turn off	Lülita välja
+May ring or vibrate based on device settings	Võib seadme seadete põhjal heliseda või vibreerida.
+No sound or vibration	Ilma heli ja vibreerimiseta
+These notifications can't be modified.	Neid märguandeid ei saa muuta.
+All {} notifications	Kõik rakenduse {} märguanded
+Snoozed for {}	Edasi lükatud {}
+Allow notification snoozing	Luba märguandeid edasi lükata
+Snooze	Lükka edasi
+15 minutes	15 minutit
+30 minutes	30 minutit
+Quickly open camera	Kaamera kiire avamine
+To quickly open camera, press the power button twice. Works from any screen.	Kaamera kiireks avamiseks vajutage toitenuppu kaks korda. See töötab igast kuvast.
+Clear all silent notifications	Kustuta kõik hääletud märguanded
+Double tap to turn off screen	Ekraani väljalülitamiseks topeltpuudutage
+Double tap an empty space on the home or lock screen to turn off the screen.	Ekraani väljalülitamiseks topeltpuudutage ava- või lukustuskuval tühja ala.
+Prevent ringing	Helisemise vältimine
+Press Power & Volume Up together to	Korraga toitenupu ja helitugevuse suurendamise nupu vajutamine:
+Extra dim	Eriti tume
+Dim screen beyond the minimum brightness	Muutke ekraan minimaalse heledusega võrreldes veelgi tumedamaks.
+Colour inversion	Värvide ümberpööramine
+Color inversion turns light screens dark. It also turns dark screens light.	Värvide ümberpööramine muudab heledad ekraanikuvad tumedaks. Samuti muudab see tumedad ekraanikuvad heledaks.
+Colour correction	Värviparandus
+Red-green, green weak	Punane-roheline, rohelise vähenenud tajumine
+Red-green, red weak	Punane-roheline, punase vähenenud tajumine
+Blue-yellow	Sinine-kollane
+Grayscale	Halltoonid
+Intensity	Intensiivsus
+Notification history	Märguannete ajalugu
+Show recent and snoozed notifications	Kuva hiljutisi ja edasilükatud märguandeid
+Use notification history	Kasuta märguannete ajalugu
+Notification history turned off	Märguannete ajalugu on välja lülitatud
+Turn on notification history to see recent notifications and snoozed notifications	Hiljutiste ja edasilükatud märguannete nägemiseks lülitage märguannete ajalugu sisse.
+No recent notifications	Hiljutisi märguandeid ei ole
+Your recent and snoozed notifications will appear here	Teie hiljutised ja edasilükatud märguanded kuvatakse siin.
+Snoozed	Edasi lükatud
+Recently dismissed	Hiljuti loobutud
+Last 24 hours	Viimased 24 tundi
+Lockdown	Lukusta
+PIN is required after lockdown	Pärast lukustamist on PIN-kood nõutav
+Password is required after lockdown	Pärast lukustamist on parool nõutav
+Pattern is required after lockdown	Pärast lukustamist on muster nõutav
+Entire screen	Kogu ekraan
+Single app	Kindel rakendus
+App to record	Salvestatav rakendus
+Single app (Open an app to choose)	Üks rakendus (ava valimiseks äpp)
+Record device audio	Salvesta seadme heli
+Record microphone	Salvesta mikrofoniheli
+Can't change audio settings while recording	Heli seadeid ei saa salvestamisel muuta
+Show touches	Näita puuteid
+Choose an app to record	Valige salvestamiseks rakendus
+Screen recording settings	Ekraanisalvesti seaded
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Kui salvestate kogu ekraani, salvestatakse kõik ekraanil kuvatud andmed. Seega olge ettevaatlik selliste andmetega nagu paroolid, makseteave, sõnumid, fotod ning heli ja video.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Kui salvestate rakendust, salvestatakse kõik, mida selles rakenduses näidatakse või esitatakse. Seega olge ettevaatlik selliste andmetega nagu paroolid, makseteave, sõnumid, fotod ning heli ja video.
+Turn on Battery Saver?	Kas lülitada akusäästja sisse?
+Pause	Peata
+Video saved	Video salvestati
+Video deleted	Video kustutati
+Delete this recording?	Kas kustutada see salvestis?
+Playing {} on	Esitamine jätkub seadmes {}
+Media will play on	Meediat esitab seade
+Other device	Muu seade
+Media volume	Meedia helitugevus
+Flashlight strength	Taskulambi tugevus
+Open app as a bubble	Rakenduse avamine mullina
+Move to fullscreen	Lülitu täisekraanile
+Always show the dock	Kuva dokk alati
+Show selfie camera	Kuva selfikaamera
+Pinch, drag, and tap selfie to adjust	Selfi kohandamiseks liigutage sõrmi selfi peal kokku/lahku, lohistage ja puudutage seda.

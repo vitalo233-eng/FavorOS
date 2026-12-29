@@ -57,3 +57,62 @@ export component GlassBackdrop inherits NarrowWatch {
         background: @radial-gradient(circle, Theme.accent.with-alpha((1 - (Theme.dark ? 0.90 : 0.94)) * root.fx) 0%, Theme.accent.transparentize(1.0) 70%);
     }
 }
+
+// A card or a sheet of the shell: glass in the tone of the accent, its light from the corner, a
+// bright rim. `density` 0: as transparent as Settings → Window transparency has it (what is under it
+// must be blurred then), 1: solid, for a card over other words.
+// A wave of the accent's light runs over it as `t` goes from 0 to 1.
+export component GlassPane inherits Rectangle {
+    in property <float> density: 1;
+    in property <float> t: 1;
+    property <float> light: Theme.high-contrast ? 0 : 1;
+    border-radius: 24px;
+    background: Theme.glass-base.with-alpha(max(root.density, Theme.pane-opacity));
+    drop-shadow-blur: 28px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: #00000055;
+    Rectangle {
+        border-radius: root.border-radius;
+        background: @linear-gradient(150deg, Theme.accent.with-alpha((Theme.dark ? 0.20 : 0.16) * root.light) 0%, Theme.accent.with-alpha(0) 46%, Theme.accent.with-alpha(0) 74%, Theme.accent.with-alpha((Theme.dark ? 0.10 : 0.08) * root.light) 100%);
+    }
+    if root.t > 0.01 && root.t < 0.99: Rectangle {
+        property <float> mid: (root.t * 150 - 25) * 1%;
+        property <float> from: self.mid - 25%;
+        property <float> to: self.mid + 25%;
+        border-radius: root.border-radius;
+        opacity: (1 - root.t) * root.light;
+        background: @linear-gradient(115deg, Theme.accent.with-alpha(0) self.from, Theme.accent.with-alpha(0.55) self.mid, Theme.accent.with-alpha(0) self.to);
+    }
+    @children
+    Rectangle {
+        border-radius: root.border-radius;
+        border-width: 1px;
+        border-color: Theme.high-contrast ? Theme.border-strong : Theme.dark ? Theme.accent.mix(#FFFFFF, 0.35).with-alpha(0.20) : #FFFFFF99;
+    }
+}
+
+// A button of such a card: a pill of light, or a quiet one.
+export component GlassPill inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    callback clicked();
+    height: Theme.tall(38px, 48px);
+    width: max(88px, words.preferred-width + 40px);
+    border-radius: self.height / 2;
+    background: root.primary
+        ? @linear-gradient(160deg, Theme.accent.mix(#FFFFFF, 0.84) 0%, Theme.accent 55%, Theme.accent.mix(#000000, 0.90) 100%)
+        : @linear-gradient(160deg, Theme.accent.with-alpha(0.20) 0%, Theme.accent.with-alpha(0.12) 100%);
+    drop-shadow-blur: root.primary ? (ta.pressed ? 22px : 12px) : 0px;
+    drop-shadow-color: root.primary ? Theme.accent.with-alpha(ta.pressed ? 0.75 : 0.40) : transparent;
+    animate drop-shadow-blur, drop-shadow-color { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        border-radius: root.border-radius;
+        background: ta.pressed ? #FFFFFF33 : ta.has-hover ? #FFFFFF1A : transparent;
+        animate background { duration: Theme.fast; }
+    }
+    words := Text { text: root.text; font-size: Theme.font-s; font-weight: 650; color: root.primary ? Theme.text-on-accent : Theme.text; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}

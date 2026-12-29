@@ -1171,7 +1171,8 @@ pub fn batteries(root: &Root) -> Vec<Battery> {
         let voltage = micro("voltage_min_design").or_else(|| micro("voltage_now")).unwrap_or(0.0);
         // energy_* in µWh, or charge_* in µAh × voltage.
         let wh = |e: &str, c: &str| micro(e).or_else(|| micro(c).map(|ah| ah * voltage)).map(|v| v as f32);
-        let power = micro("power_now").or_else(|| Some(micro("current_now")? * micro("voltage_now")?)).map(|w| w.abs() as f32);
+        // Some drivers have a power that is always 0 next to a true current.
+        let power = micro("power_now").filter(|w| *w != 0.0).or_else(|| Some(micro("current_now")? * micro("voltage_now")?)).or_else(|| micro("power_now")).map(|w| w.abs() as f32);
         out.push(Battery {
             name: ps,
             percent: root.num(&format!("{base}/capacity")).unwrap_or(0.0),
@@ -1440,6 +1441,16 @@ mod tests {
         w("sys/class/hwmon/hwmon2/temp1_input", "61250\n");
         let root = Root(dir.path().to_path_buf());
         (dir, root)
+    }
+
+    #[test]
+    fn a_power_that_is_always_zero_is_counted_from_the_current() {
+        let (d, root) = fixture();
+        let bat = d.path().join("sys/class/power_supply/BAT0");
+        for (f, v) in [("power_now", "0\n"), ("current_now", "-500000\n"), ("voltage_now", "4000000\n")] {
+            fs::write(bat.join(f), v).unwrap();
+        }
+        assert_eq!(batteries(&root)[0].power_w, Some(2.0));
     }
 
     #[test]

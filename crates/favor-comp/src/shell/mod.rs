@@ -361,6 +361,10 @@ fn ensure_initial_configure(
                         .and_then(|data| data.app_id.clone())
                 })
                 .unwrap_or_default();
+                if app_id == crate::wm::pip::SELFIE_APP {
+                    // It is shown smaller: a square also where the screen is narrower than that.
+                    toplevel.with_pending_state(|state| state.bounds = None);
+                }
                 if keeps_own_titlebar(&app_id) || draws_own_titlebar(dh, surface) {
                     use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode;
                     toplevel.with_pending_state(|state| {

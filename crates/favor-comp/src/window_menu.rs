@@ -13,6 +13,8 @@ use crate::{
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WindowCommand {
+    /// The page of its program in Settings.
+    Info,
     Minimize,
     ToggleMaximize,
     Move,
@@ -21,11 +23,21 @@ pub enum WindowCommand {
     Sticky,
     /// A small picture in a corner, or back.
     Picture,
+    /// A circle at the edge, or back.
+    Bubble,
     /// To the workspace on the left or right.
     Workspace(i32),
     /// To the monitor with this name.
     Monitor(String),
     Close,
+    /// Tablet mode: the upper or left half of the screen.
+    Split,
+    /// It stays in view until it is unpinned.
+    Pin,
+    /// A picture of the window is saved.
+    Shot,
+    /// The card of the recent windows flies off and its window closes.
+    Dismiss,
 }
 
 /// What the menu says about a window.
@@ -40,6 +52,7 @@ pub struct WindowMenuState {
     pub picture: bool,
     /// It may become one.
     pub picture_allowed: bool,
+    pub bubble_allowed: bool,
     pub workspace: u32,
     pub workspaces: u32,
     /// The other monitors: name and what to call it.
@@ -96,6 +109,10 @@ pub fn rows(s: &WindowMenuState) -> Vec<WindowMenuRow> {
             enabled: s.picture_allowed,
             ..row(WindowCommand::Picture, tr!("Картинка в картинке", "Picture in picture", "Картинка в картинці"))
         },
+        WindowMenuRow {
+            enabled: s.bubble_allowed,
+            ..row(WindowCommand::Bubble, bubble_title())
+        },
     ];
     let mut moves = Vec::new();
     if !s.sticky {
@@ -122,18 +139,50 @@ pub fn rows(s: &WindowMenuState) -> Vec<WindowMenuRow> {
     out
 }
 
+pub(crate) fn bubble_title() -> String {
+    tr!("Открыть в кружке", "Open app as a bubble", "Відкрити в кружечку")
+}
+
+/// The menu of a card of the recent windows (`TaskShortcutFactory` of Android 17).
+pub fn card_rows(known: bool, split: bool, pin: bool, picture: bool, bubble: bool) -> Vec<WindowMenuRow> {
+    let row = |command, title: String| WindowMenuRow { command, title, enabled: true, checked: false, separator: false };
+    let mut out = Vec::new();
+    if known {
+        out.push(row(WindowCommand::Info, tr!("О приложении", "App info", "Про додаток")));
+    }
+    if split {
+        out.push(row(WindowCommand::Split, tr!("Разделить экран", "Split the screen", "Розділити екран")));
+    }
+    if pin {
+        out.push(row(WindowCommand::Pin, tr!("Закрепить", "Pin", "Закріпити")));
+    }
+    if picture {
+        out.push(row(WindowCommand::Picture, tr!("Картинка в картинке", "Picture in picture", "Картинка в картинці")));
+    }
+    if bubble {
+        out.push(row(WindowCommand::Bubble, bubble_title()));
+    }
+    out.push(row(WindowCommand::Shot, tr!("Снимок окна", "Window screenshot", "Знімок вікна")));
+    out.push(WindowMenuRow { separator: true, ..row(WindowCommand::Dismiss, tr!("Закрыть", "Close", "Закрити")) });
+    out
+}
+
 fn put_icon(item: &mut MenuItem, icons: &Icons<'_>, command: &WindowCommand, maximized: bool) {
     item.icon = match command {
         WindowCommand::Minimize => icons.get_minimize(),
         WindowCommand::ToggleMaximize if maximized => icons.get_restore(),
         WindowCommand::ToggleMaximize => icons.get_maximize(),
-        WindowCommand::Above => icons.get_pin(),
+        WindowCommand::Above | WindowCommand::Pin => icons.get_pin(),
         WindowCommand::Sticky => icons.get_multitask(),
         WindowCommand::Picture => icons.get_pip(),
+        WindowCommand::Bubble => icons.get_bubble(),
         WindowCommand::Workspace(d) if *d < 0 => icons.get_back(),
         WindowCommand::Workspace(_) => icons.get_forward(),
         WindowCommand::Monitor(_) => icons.get_monitor(),
-        WindowCommand::Close => icons.get_close(),
+        WindowCommand::Close | WindowCommand::Dismiss => icons.get_close(),
+        WindowCommand::Split => icons.get_split(),
+        WindowCommand::Info => icons.get_info(),
+        WindowCommand::Shot => icons.get_screenshot(),
         WindowCommand::Move | WindowCommand::Resize => return,
     };
 }
@@ -167,6 +216,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             sticky: w.sticky,
             picture: w.pip.is_some(),
             picture_allowed: self.wm_pip_allowed(id),
+            bubble_allowed: self.bubble_allowed(id),
             workspace: w.workspace,
             workspaces: self.wm.workspaces.count(),
             monitors,
@@ -211,6 +261,78 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         });
     }
 
+    /// Opens the menu of a card at a place of its monitor.
+    /// The program of the menu this window belongs to, and what the window calls itself.
+    fn app_of_window(&self, id: u64) -> Option<(String, String)> {
+        let (name, _) = self.wm.window_by_id(id)?.window.app_id_and_title();
+        Some((self.builtin_shell.overview()?.app_of(&name)?, name))
+    }
+
+    /// The page of a program in Settings (`AppInfo` of Android's `SystemShortcut`).
+    pub(crate) fn open_app_info(&mut self, app: String, windows: Option<String>) {
+        self.nav_dock_away();
+        self.close_overview(false);
+        let mut argv = vec!["favor-settings".to_string(), "--app".to_string(), app];
+        argv.extend(windows);
+        self.spawn_shell_command(&argv);
+    }
+
+    /// The menu of a circle (`BubbleManageMenu`).
+    pub(crate) fn open_bubble_menu(&mut self, id: u64, at: Point<f64, Logical>) {
+        let row = |command, title: String| WindowMenuRow { command, title, enabled: true, checked: false, separator: false };
+        let mut rows = vec![row(WindowCommand::Bubble, tr!("На весь экран", "Move to fullscreen", "На весь екран"))];
+        if self.app_of_window(id).is_some() {
+            rows.push(row(WindowCommand::Info, tr!("О приложении", "App info", "Про додаток")));
+        }
+        rows.push(WindowMenuRow { separator: true, ..row(WindowCommand::Close, tr!("Закрыть", "Close", "Закрити")) });
+        self.open_shell_menu_at(at, move |icons| {
+            let items = rows
+                .iter()
+                .map(|r| {
+                    let mut item = MenuItem {
+                        title: r.title.as_str().into(),
+                        danger: r.command == WindowCommand::Close,
+                        separator_before: r.separator,
+                        enabled: true,
+                        ..Default::default()
+                    };
+                    put_icon(&mut item, icons, &r.command, false);
+                    if r.command == WindowCommand::Bubble {
+                        item.icon = icons.get_maximize();
+                    }
+                    item
+                })
+                .collect();
+            (items, crate::builtin_shell::ActiveContextMenu::Window { id, commands: rows.into_iter().map(|r| r.command).collect() })
+        });
+    }
+
+    pub(crate) fn open_card_menu(&mut self, id: u64, x: f32, y: f32) {
+        if self.is_session_locked() || self.wm.window_by_id(id).is_none() {
+            return;
+        }
+        let paired = self.tablet_mode.split.is_some_and(|s| s.partner(id).is_some());
+        let rows = card_rows(self.app_of_window(id).is_some(), self.tablet_mode.holds(id) && !paired, self.pin_allowed(id), self.wm_pip_allowed(id), self.bubble_allowed(id));
+        let at = self.builtin_shell.last_output_geo.loc.to_f64() + Point::from((f64::from(x), f64::from(y)));
+        self.open_shell_menu_at(at, move |icons| {
+            let items = rows
+                .iter()
+                .map(|r| {
+                    let mut item = MenuItem {
+                        title: r.title.as_str().into(),
+                        danger: r.command == WindowCommand::Dismiss,
+                        separator_before: r.separator,
+                        enabled: true,
+                        ..Default::default()
+                    };
+                    put_icon(&mut item, icons, &r.command, false);
+                    item
+                })
+                .collect();
+            (items, crate::builtin_shell::ActiveContextMenu::Window { id, commands: rows.into_iter().map(|r| r.command).collect() })
+        });
+    }
+
     pub fn run_window_command(&mut self, id: u64, command: &WindowCommand) {
         match command {
             WindowCommand::Minimize => {
@@ -229,7 +351,32 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 let sticky = self.wm.window_by_id(id).is_some_and(|w| w.sticky);
                 self.wm_set_sticky(id, !sticky);
             }
+            WindowCommand::Split => {
+                self.tablet_stage(id);
+            }
+            WindowCommand::Pin => self.pin_ask(id),
+            WindowCommand::Info => {
+                if let Some((app, windows)) = self.app_of_window(id) {
+                    self.open_app_info(app, Some(windows));
+                }
+            }
+            WindowCommand::Shot => self.trigger_screenshot_window(id),
+            WindowCommand::Dismiss => {
+                if let Some(ov) = self.builtin_shell.overview_mut() {
+                    ov.dismiss_card(id);
+                }
+                self.mark_dirty();
+            }
+            WindowCommand::Bubble => {
+                self.close_overview(false);
+                if self.wm.bubbles.has(id) {
+                    self.wm_bubble_return(id);
+                } else {
+                    self.wm_make_bubble(id);
+                }
+            }
             WindowCommand::Picture => {
+                self.close_overview(false);
                 if self.wm_is_pip(id) {
                     let _ = self.wm_focus_window(id);
                 } else {
@@ -257,6 +404,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_card_has_its_own_menu() {
+        let of = |s, p| card_rows(s, s, s, p, false).into_iter().map(|r| r.command).collect::<Vec<_>>();
+        assert_eq!(of(true, true), [WindowCommand::Info, WindowCommand::Split, WindowCommand::Pin, WindowCommand::Picture, WindowCommand::Shot, WindowCommand::Dismiss]);
+        assert_eq!(of(false, false), [WindowCommand::Shot, WindowCommand::Dismiss]);
+    }
 
     fn commands(s: &WindowMenuState) -> Vec<WindowCommand> {
         rows(s).into_iter().filter(|r| r.enabled).map(|r| r.command).collect()

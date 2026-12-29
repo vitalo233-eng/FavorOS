@@ -45,6 +45,15 @@ msgstr "Dölj knappsatsen"
 msgid "End"
 msgstr "Avsluta"
 
+msgid "Share"
+msgstr "Dela"
+
+msgid "Edit"
+msgstr "Redigera"
+
+msgid "Clipboard"
+msgstr "Urklipp"
+
 msgid "Write a reply"
 msgstr "Skriv ett svar"
 
@@ -56,6 +65,15 @@ msgstr "Avbryt"
 
 msgid "Connect"
 msgstr "Anslut"
+
+msgid "Flashlight strength"
+msgstr "Ficklampans ljusstyrka"
+
+msgid "Turn off"
+msgstr "Inaktivera"
+
+msgid "Done"
+msgstr "Klar"
 
 msgid "Wired"
 msgstr "Trådbundet"
@@ -116,6 +134,18 @@ msgstr "Surfzon"
 
 msgid "Mobile data"
 msgstr "Mobildata"
+
+msgid "Extra dim"
+msgstr "Extradimmat"
+
+msgid "Colour inversion"
+msgstr "Inverterade färger"
+
+msgid "Colour correction"
+msgstr "Färgkorrigering"
+
+msgid "One-handed mode"
+msgstr "Enhandsläge"
 
 msgid "VPN"
 msgstr "VPN"
@@ -201,6 +231,15 @@ msgstr "Bärbara datorns högtalare"
 msgid "Concert hall"
 msgstr "Konserthus"
 
+msgid "Connectivity"
+msgstr "Anslutning"
+
+msgid "Utilities"
+msgstr "Verktyg"
+
+msgid "Display"
+msgstr "Skärm"
+
 msgid "Available networks"
 msgstr "Tillgängliga nätverk"
 
@@ -249,6 +288,21 @@ msgstr "Inte i menyn"
 msgid "Drag here what you do not need"
 msgstr "Dra hit det du inte behöver"
 
+msgid "Reset"
+msgstr "Återställ"
+
+msgid "Select tiles to rearrange and resize"
+msgstr "Välj rutor som du vill ordna om och ändra storlek på"
+
+msgid "Remove"
+msgstr "Ta bort"
+
+msgid "Edit tiles"
+msgstr "Redigera rutor"
+
+msgid "Tap to position tile"
+msgstr "Tryck för att placera rutan"
+
 msgid "Output device"
 msgstr "Utmatningsenhet"
 
@@ -288,8 +342,11 @@ msgstr "ca {} min kvar"
 msgid "As it was"
 msgstr "Som det var"
 
-msgid "Done"
-msgstr "Klar"
+msgid "Reset all tiles?"
+msgstr "Vill du återställa alla rutor?"
+
+msgid "All Quick Settings tiles will reset to the device’s original settings"
+msgstr "Alla Snabbinställningsrutor återställs till enhetens ursprungliga inställningar"
 
 msgid "No notifications"
 msgstr "Inga aviseringar"
@@ -297,11 +354,26 @@ msgstr "Inga aviseringar"
 msgid "Show less"
 msgstr "Visa mindre"
 
+msgid "Snooze"
+msgstr "Snooza"
+
 msgid "Notifications"
 msgstr "Aviseringar"
 
+msgid "Notification history"
+msgstr "Aviseringshistorik"
+
+msgid "Settings"
+msgstr "Inställningar"
+
 msgid "Clear"
 msgstr "Rensa"
+
+msgid "Silent"
+msgstr "Dölj"
+
+msgid "Clear all silent notifications"
+msgstr "Rensa alla ljudlösa aviseringar"
 
 msgid "Good morning, {}"
 msgstr "God morgon, {}"
@@ -317,6 +389,42 @@ msgstr "God natt, {}"
 
 msgid "Delete permanently"
 msgstr "Ta bort permanent"
+
+msgid "Digital clock"
+msgstr "Digital klocka"
+
+msgid "Analog clock"
+msgstr "Analog klocka"
+
+msgid "Calendar"
+msgstr "Kalender"
+
+msgid "Batteries"
+msgstr "Batterier"
+
+msgid "Notes"
+msgstr "Anteckningar"
+
+msgid "Nothing is playing"
+msgstr "Inget spelas upp"
+
+msgid "Widgets"
+msgstr "Widgetar"
+
+msgid "Touch & hold to move a widget."
+msgstr "Tryck länge för att flytta en widget."
+
+msgid "Add"
+msgstr "Lägg till"
+
+msgid "Uninstall"
+msgstr "Avinstallera"
+
+msgid "Item removed"
+msgstr "Objektet borttaget"
+
+msgid "Undo"
+msgstr "Ångra"
 
 msgid "Network name"
 msgstr "Nätverksnamn"
@@ -335,12 +443,6 @@ msgstr "Fler program: {}"
 
 msgid "Other users"
 msgstr "Andra användare"
-
-msgid "Swipe up to unlock"
-msgstr "Svep uppåt för att låsa upp"
-
-msgid "Click to unlock"
-msgstr "Klicka för att låsa upp"
 
 msgid "Checking…"
 msgstr "Kontrollerar…"
@@ -363,11 +465,29 @@ msgstr "Fel mönster. Försök igen."
 msgid "Wrong password. Try again."
 msgstr "Fel lösenord. Försök igen."
 
+msgid "Touch & hold shortcut"
+msgstr "Tryck länge på genvägen"
+
+msgid "Swipe up to unlock"
+msgstr "Svep uppåt för att låsa upp"
+
+msgid "Click to unlock"
+msgstr "Klicka för att låsa upp"
+
 msgid "Swipe up to sign in"
 msgstr "Svep uppåt för att logga in"
 
 msgid "Click to sign in"
 msgstr "Klicka för att logga in"
+
+msgid "PIN is required after lockdown"
+msgstr "Pinkod krävs efter låsning"
+
+msgid "Pattern is required after lockdown"
+msgstr "Mönster krävs efter låsning"
+
+msgid "Password is required after lockdown"
+msgstr "Lösenord krävs efter låsning"
 
 msgid "PIN"
 msgstr "PIN-kod"
@@ -432,8 +552,47 @@ msgstr "Öppna ögonen"
 msgid "After a restart, the password is needed once"
 msgstr "Efter en omstart behövs lösenordet en gång"
 
-msgid "Settings"
-msgstr "Inställningar"
+msgid "15 minutes"
+msgstr "15 minuter"
+
+msgid "30 minutes"
+msgstr "30 minuter"
+
+msgid "2 hours"
+msgstr "2 timmar"
+
+msgid "1 hour"
+msgstr "1 timme"
+
+msgid "These notifications can't be modified."
+msgstr "Det går inte att ändra de här aviseringarna."
+
+msgid "Default"
+msgstr "Standard"
+
+msgid "May ring or vibrate based on device settings"
+msgstr "Kan ringa eller vibrera beroende på inställningarna på enheten"
+
+msgid "No sound or vibration"
+msgstr "Inga ljud eller vibrationer"
+
+msgid "Dismiss"
+msgstr "Stäng"
+
+msgid "Apply"
+msgstr "Verkställ"
+
+msgid "All {} notifications"
+msgstr "Alla aviseringar från {}"
+
+msgid "Snoozed for {}"
+msgstr "Snoozad i {}"
+
+msgid "Using one-handed mode"
+msgstr "Använda enhandsläge"
+
+msgid "To exit, swipe up from the bottom of the screen or tap anywhere above the app"
+msgstr "Avsluta genom att svepa uppåt från skärmens nederkant eller trycka ovanför appen"
 
 msgid "Type to search apps and files"
 msgstr "Skriv för att söka appar och filer"
@@ -452,6 +611,9 @@ msgstr "Inga fönster på det här skrivbordet"
 
 msgid "Nothing found"
 msgstr "Inget hittades"
+
+msgid "Choose another app to use split screen"
+msgstr "Välj en annan app för att använda delad skärm"
 
 msgid "Close all"
 msgstr "Stäng alla"
@@ -498,8 +660,14 @@ msgstr "Spara"
 msgid "Again"
 msgstr "Igen"
 
-msgid "What do you want to do?"
-msgstr "Vad vill du göra?"
+msgid "Not now"
+msgstr "Inte nu"
+
+msgid "Try again"
+msgstr "Försök igen"
+
+msgid "Lockdown"
+msgstr "Låsning"
 
 msgid "Lock"
 msgstr "Lås"
@@ -519,8 +687,92 @@ msgstr "Starta om"
 msgid "Shut down"
 msgstr "Stäng av"
 
+msgid "What do you want to do?"
+msgstr "Vad vill du göra?"
+
 msgid "Press Esc to cancel"
 msgstr "Tryck på Esc för att avbryta"
+
+msgid "In use now"
+msgstr "Används nu"
+
+msgid "Camera"
+msgstr "Kamera"
+
+msgid "Screen"
+msgstr "Skärm"
+
+msgid "{} closed"
+msgstr "{} stängdes"
+
+msgid "In use by {}"
+msgstr "Används av {}"
+
+msgid "Recently used by {}"
+msgstr "Användes nyligen av {}"
+
+msgid "Close this app"
+msgstr "Stäng den här appen"
+
+msgid "Privacy"
+msgstr "Integritet"
+
+msgid "Recent app use"
+msgstr "Senaste appanvändning"
+
+msgid "See recent access"
+msgstr "Se senaste åtkomst"
+
+msgid "Pinch, drag, and tap selfie to adjust"
+msgstr "Nyp, dra och tryck på selfien för att justera"
+
+msgid "Close"
+msgstr "Stäng"
+
+msgid "Screen recording settings"
+msgstr "Inställningar för skärminspelning"
+
+msgid "Stop"
+msgstr "Stopp"
+
+msgid "Start"
+msgstr "Starta"
+
+msgid "Single app"
+msgstr "En app"
+
+msgid "Entire screen"
+msgstr "Hela skärmen"
+
+msgid "App to record"
+msgstr "App att spela in med"
+
+msgid "Record device audio"
+msgstr "Spela in enhetsljud"
+
+msgid "Record microphone"
+msgstr "Spela in via mikrofon"
+
+msgid "Show selfie camera"
+msgstr "Visa främre kameran"
+
+msgid "Show touches"
+msgstr "Visa tryckningar"
+
+msgid "When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "När du spelar in en app spelas allt som visas eller spelas upp i appen in. Var försiktig med sådant som lösenord, betalningsuppgifter, meddelanden, foton, ljud och video."
+
+msgid "When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "När du spelar in hela skärmen spelas allt som visas på skärmen in. Var försiktig med sådant som lösenord, betalningsuppgifter, meddelanden, foton, ljud och video."
+
+msgid "Single app (Open an app to choose)"
+msgstr "En app (öppna en app för att välja)"
+
+msgid "Back"
+msgstr "Tillbaka"
+
+msgid "Choose an app to record"
+msgstr "Välj en app att spela in"
 
 msgid "No open windows"
 msgstr "Inga öppna fönster"
@@ -528,17 +780,23 @@ msgstr "Inga öppna fönster"
 msgid "Selection"
 msgstr "Markering"
 
-msgid "Screen"
-msgstr "Skärm"
-
 msgid "Window"
 msgstr "Fönster"
 
 msgid "Show pointer"
 msgstr "Visa pekare"
 
+msgid "Copy"
+msgstr "Kopiera"
+
 msgid "Open"
 msgstr "Öppna"
+
+msgid "Delete"
+msgstr "Ta bort"
+
+msgid "Capture more"
+msgstr "Fånga mer"
 
 msgid "Run"
 msgstr "Kör"
@@ -585,9 +843,6 @@ msgstr "Öppna med"
 msgid "Cut"
 msgstr "Klipp ut"
 
-msgid "Copy"
-msgstr "Kopiera"
-
 msgid "Duplicate"
 msgstr "Duplicera"
 
@@ -611,6 +866,12 @@ msgstr "Flytta till papperskorgen"
 
 msgid "Properties"
 msgstr "Egenskaper"
+
+msgid "App info"
+msgstr "Info om appen"
+
+msgid "Split the screen"
+msgstr "Dela skärmen"
 
 msgid "Create"
 msgstr "Skapa"
@@ -732,8 +993,11 @@ msgstr "Brandvägg"
 msgid "New window"
 msgstr "Nytt fönster"
 
-msgid "Split the screen"
-msgstr "Dela skärmen"
+msgid "Always show the dock"
+msgstr "Visa alltid dockan"
+
+msgid "Dock and top bar"
+msgstr "Docka och övre fält"
 
 msgid "Pin to dock"
 msgstr "Fäst i dockan"
@@ -777,11 +1041,38 @@ msgstr "Lös upp mapp"
 msgid "Sort alphabetically"
 msgstr "Sortera alfabetiskt"
 
+msgid "Calls and notifications will ring ({})"
+msgstr "Ringsignal används för samtal och aviseringar (volym: {})"
+
+msgid "Calls and notifications will be muted"
+msgstr "Ljudet stängs av för samtal och aviseringar"
+
+msgid "Calls and notifications will vibrate"
+msgstr "Vibrerar vid samtal och aviseringar"
+
 msgid "Restart now"
 msgstr "Starta om nu"
 
 msgid "Later"
 msgstr "Senare"
+
+msgid "Playing {} on"
+msgstr "Spelar upp {} på"
+
+msgid "Media will play on"
+msgstr "Media spelas upp på"
+
+msgid "Other device"
+msgstr "Annan enhet"
+
+msgid "Media volume"
+msgstr "Medievolym"
+
+msgid "Volume"
+msgstr "Volym"
+
+msgid "App is pinned"
+msgstr "Appen har fästs"
 
 msgid "Swipe up from the bottom edge"
 msgstr "Svep uppåt från nederkanten"
@@ -807,6 +1098,9 @@ msgstr "Vila ett finger på en ikon i dockan"
 msgid "That is all"
 msgstr "Det var allt"
 
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Skärmen visas tills du lossar den. Svep uppåt och håll kvar fingret om du vill lossa skärmen."
+
 msgid "All programs come up after the finger. Over a program, a short swipe from the edge brings the dock."
 msgstr "Alla program följer med fingret upp. Över ett program tar ett kort svep från kanten fram dockan."
 
@@ -831,5 +1125,26 @@ msgstr "Dess meny öppnas. Fortsätt röra dig, så följer ikonen med."
 msgid "The mouse does the same: press the left button and drag. Settings show the gestures again."
 msgstr "Musen gör samma sak: tryck på vänster knapp och dra. Inställningar visar gesterna igen."
 
+msgid "Personal data may be accessible (such as contacts and email content)."
+msgstr "Personliga uppgifter kan bli tillgängliga (t.ex. kontakter och innehåll i e-post)."
+
+msgid "Pinned app may open other apps."
+msgstr "Den fästa appen kan öppna andra appar."
+
+msgid "No thanks"
+msgstr "Nej tack"
+
+msgid "Got it"
+msgstr "OK"
+
 msgid "Skip"
 msgstr "Hoppa över"
+
+msgid "Ring"
+msgstr "Ringsignal"
+
+msgid "Mute"
+msgstr "Ljud av"
+
+msgid "Vibrate"
+msgstr "Vibration"

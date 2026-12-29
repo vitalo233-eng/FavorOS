@@ -129,6 +129,45 @@ msgstr "Tomt: staden i din tidszon. Platsen skickas till open-meteo.com."
 msgid "Temperature"
 msgstr "Temperatur"
 
+msgid "Back"
+msgstr "Tillbaka"
+
+msgid "Open"
+msgstr "Öppna"
+
+msgid "Remove"
+msgstr "Ta bort"
+
+msgid "Close"
+msgstr "Stäng"
+
+msgid "Cancel"
+msgstr "Avbryt"
+
+msgid "Could not remove {}"
+msgstr "Kunde inte ta bort {}"
+
+msgid "App permissions"
+msgstr "Behörigheter"
+
+msgid "No permissions granted"
+msgstr "Inga behörigheter har beviljats"
+
+msgid "Compatibility"
+msgstr "Kompatibilitet"
+
+msgid "Move"
+msgstr "Flytta"
+
+msgid "Storage"
+msgstr "Lagring"
+
+msgid "Calculating…"
+msgstr "Beräknar…"
+
+msgid "Version {}"
+msgstr "Version {}"
+
 msgid "Goes in now"
 msgstr "Laddas nu"
 
@@ -194,9 +233,6 @@ msgstr "Tittar i två sekunder…"
 
 msgid "The computer is resting"
 msgstr "Datorn vilar"
-
-msgid "Back"
-msgstr "Tillbaka"
 
 msgid "Live captions"
 msgstr "Direktundertexter"
@@ -335,9 +371,6 @@ msgstr "Förbind minst 4 punkter"
 
 msgid "From 4 to 16 digits"
 msgstr "4 till 16 siffror"
-
-msgid "Cancel"
-msgstr "Avbryt"
 
 msgid "Next"
 msgstr "Nästa"
@@ -545,6 +578,15 @@ msgstr "Vad dockorna på de andra bildskärmarna visar efter programmen"
 
 msgid "Drag to change the order, turn off what you do not need"
 msgstr "Dra för att ändra ordningen, stäng av det du inte behöver"
+
+msgid "Programs in the player"
+msgstr "Program i spelaren"
+
+msgid "Turn off those whose music and video the player should not show"
+msgstr "Stäng av dem vars musik och video spelaren inte ska visa"
+
+msgid "Programs appear here once they have played something"
+msgstr "Program visas här när de har spelat något"
 
 msgid "Face"
 msgstr "Ansikte"
@@ -1011,15 +1053,6 @@ msgstr "Tillfälliga filer"
 msgid "Free"
 msgstr "Ledigt"
 
-msgid "Close"
-msgstr "Stäng"
-
-msgid "Move"
-msgstr "Flytta"
-
-msgid "Storage"
-msgstr "Lagring"
-
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Vad som tar plats, vad som kan tas bort och var nya saker sparas"
 
@@ -1040,9 +1073,6 @@ msgstr "Vad som kan tas bort"
 
 msgid "Nothing is removed until you look through the list and agree."
 msgstr "Inget tas bort förrän du har tittat igenom listan och godkänt."
-
-msgid "Calculating…"
-msgstr "Beräknar…"
 
 msgid "Nothing here yet"
 msgstr "Inget här ännu"
@@ -1155,6 +1185,36 @@ msgstr "Taggar och historik"
 msgid "Write a tag, look at what was read"
 msgstr "Skriv en tagg, se vad som har lästs"
 
+msgid "Notification history"
+msgstr "Aviseringshistorik"
+
+msgid "Show recent and snoozed notifications"
+msgstr "Visa de senaste aviseringarna och uppskjutna aviseringar"
+
+msgid "Use notification history"
+msgstr "Använd aviseringshistorik"
+
+msgid "No recent notifications"
+msgstr "Inga nya aviseringar"
+
+msgid "Notification history turned off"
+msgstr "Aviseringshistorik har inaktiverats"
+
+msgid "Your recent and snoozed notifications will appear here"
+msgstr "De senaste aviseringarna och uppskjutna aviseringar visas här"
+
+msgid "Turn on notification history to see recent notifications and snoozed notifications"
+msgstr "Aktivera aviseringshistorik för de senaste aviseringarna och uppskjutna aviseringar"
+
+msgid "Snoozed"
+msgstr "Snoozade"
+
+msgid "Recently dismissed"
+msgstr "Senast stängda"
+
+msgid "Last 24 hours"
+msgstr "Senaste 24 timmarna"
+
 msgid "Privacy"
 msgstr "Integritet"
 
@@ -1196,9 +1256,6 @@ msgstr "Lösenord"
 
 msgid "Passwords, one-time codes, keys and notes under one master password"
 msgstr "Lösenord, engångskoder, nycklar och anteckningar under ett huvudlösenord"
-
-msgid "Open"
-msgstr "Öppna"
 
 msgid "Time Capsule"
 msgstr "Tidskapsel"
@@ -2154,15 +2211,6 @@ msgstr "Här tas appar från Flathub, Linuxdistributioner och Windows bort; Favo
 msgid "Search apps"
 msgstr "Sök appar"
 
-msgid "Could not remove {}"
-msgstr "Kunde inte ta bort {}"
-
-msgid "Remove"
-msgstr "Ta bort"
-
-msgid "Compatibility"
-msgstr "Kompatibilitet"
-
 msgid "Default apps"
 msgstr "Standardappar"
 
@@ -2424,6 +2472,9 @@ msgstr "Bara programmet och hur många"
 msgid "Everything with its text"
 msgstr "Allt med sin text"
 
+msgid "Allow notification snoozing"
+msgstr "Tillåt att aviseringar snoozas"
+
 msgid "App notifications"
 msgstr "Appaviseringar"
 
@@ -2546,6 +2597,24 @@ msgstr "Visa tangentbordet när ett textfält berörs"
 
 msgid "Comes up under the finger and leaves by itself; the window rises so that the text stays in sight"
 msgstr "Kommer upp under fingret och försvinner av sig självt; fönstret höjs så att texten förblir synlig"
+
+msgid "Show correction suggestions"
+msgstr "Visa rättningsförslag"
+
+msgid "Display suggested words while typing"
+msgstr "Visar ordförslag när du skriver"
+
+msgid "Auto-correction"
+msgstr "Autokorrigering"
+
+msgid "Spacebar and punctuation automatically correct mistyped words"
+msgstr "Blanksteg/skiljetecken rättar felstavning"
+
+msgid "Enable gesture typing"
+msgstr "Aktivera svepskrivning"
+
+msgid "Input a word by sliding through the letters"
+msgstr "Skriv genom att dra från tecken till tecken utan att lyfta handen"
 
 msgid "Screen reader"
 msgstr "Skärmläsare"
@@ -2955,11 +3024,74 @@ msgstr "Linje längs nederkanten"
 msgid "Shows where gestures begin"
 msgstr "Visar var gesterna börjar"
 
+msgid "One-handed mode"
+msgstr "Enhandsläge"
+
+msgid "Swipe down near the bottom edge of the screen"
+msgstr "Svep nedåt nära skärmens nederkant"
+
+msgid "Swipe down to"
+msgstr "Svep nedåt för att"
+
+msgid "The top of the screen will move into reach of your thumb."
+msgstr "Skärmens överkant flyttas inom räckhåll för din tumme."
+
+msgid "Notifications and settings will appear."
+msgstr "Aviseringar och inställningar visas."
+
+msgid "Pull screen into reach"
+msgstr "Dra skärmen inom räckhåll"
+
+msgid "App pinning"
+msgstr "Fästa appar"
+
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Skärmen visas tills du lossar den. Svep uppåt och håll kvar fingret om du vill lossa skärmen."
+
+msgid "Lock device when unpinning"
+msgstr "Lås enheten när skärmen lossas"
+
+msgid "Quickly open camera"
+msgstr "Öppna kameran snabbt"
+
+msgid "To quickly open camera, press the power button twice. Works from any screen."
+msgstr "Tryck två gånger på av/på-knappen för att snabbt öppna kameran. Du kan göra det på alla skärmar."
+
+msgid "Prevent ringing"
+msgstr "Inaktivera ringsignal"
+
+msgid "Press Power & Volume Up together to"
+msgstr "Tryck ned av/på-knappen och knappen Höj volymen samtidigt för"
+
+msgid "Vibrate"
+msgstr "Vibration"
+
+msgid "Silent"
+msgstr "Dölj"
+
 msgid "Gestures"
 msgstr "Gester"
 
 msgid "Shows them one after another to try them out"
 msgstr "Visar dem efter varandra så att du kan prova"
+
+msgid "Left shortcut"
+msgstr "Vänster genväg"
+
+msgid "Flashlight"
+msgstr "Ficklampa"
+
+msgid "Video camera"
+msgstr "Videokamera"
+
+msgid "Right shortcut"
+msgstr "Höger genväg"
+
+msgid "Show media on lock screen"
+msgstr "Visa media på låsskärmen"
+
+msgid "To quickly resume playback, media player stays open on lock screen"
+msgstr "Mediespelaren finns tillgänglig på låsskärmen så att du kan återuppta uppspelningen snabbt"
 
 msgid "Desktop"
 msgstr "Skrivbord"
@@ -3834,9 +3966,6 @@ msgstr "FavorOS {} startade inte tre gånger i rad, så den tidigare versionen k
 msgid "Roll back"
 msgstr "Återställ"
 
-msgid "Version {}"
-msgstr "Version {}"
-
 msgid "About"
 msgstr "Om"
 
@@ -4572,6 +4701,12 @@ msgstr "Standard skickas vidare till ritprogram eller blir ett mittenklick"
 msgid "Upper pen button preset"
 msgstr "Förinställning för övre pennknappen"
 
+msgid "Pen with a Bluetooth button"
+msgstr "Penna med Bluetooth-knapp"
+
+msgid "Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music"
+msgstr "Parkoppla pennan först. Ett tryck är den nedre knappen, två den övre. Bort från skärmen styr den bilder, kameran och musik"
+
 msgid "Programs without pen support"
 msgstr "Program utan pennstöd"
 
@@ -4761,6 +4896,39 @@ msgstr "En iPhone eller iPad är ansluten. Den har inget sådant läge och kan i
 msgid "No Webcam in the list? That phone cannot do it: some makers leave it out. The microphone of the phone is not used. Without a cable this does not work yet."
 msgstr "Ingen Webbkamera i listan? Då klarar den telefonen inte det: vissa tillverkare utelämnar det. Telefonens mikrofon används inte. Utan kabel fungerar detta ännu inte."
 
+msgid "Extra dim"
+msgstr "Extradimmat"
+
+msgid "Dim screen beyond the minimum brightness"
+msgstr "Dimma skärmen mer än den lägsta ljusstyrkan"
+
+msgid "Intensity"
+msgstr "Intensitet"
+
+msgid "Colour inversion"
+msgstr "Inverterade färger"
+
+msgid "Color inversion turns light screens dark. It also turns dark screens light."
+msgstr "Med inverterade färger blir ljusa skärmar mörka och mörka skärmar ljusa."
+
+msgid "Colour correction"
+msgstr "Färgkorrigering"
+
+msgid "Red-green, green weak"
+msgstr "Röd-grön, nedsatt känslighet för grönt"
+
+msgid "Red-green, red weak"
+msgstr "Röd-grön, nedsatt känslighet för rött"
+
+msgid "Blue-yellow"
+msgstr "Gul–blå"
+
+msgid "Grayscale"
+msgstr "Gråskala"
+
+msgid "Mode"
+msgstr "Läge"
+
 msgid "Taps and picking up"
 msgstr "Tryck och lyft"
 
@@ -4773,11 +4941,11 @@ msgstr "Fungerar även i viloläge"
 msgid "Double tap to wake"
 msgstr "Tryck två gånger för att väcka"
 
-msgid "Double tap on the desktop"
-msgstr "Dubbeltryck på skrivbordet"
+msgid "Double tap to turn off screen"
+msgstr "Dubbeltryck för att stänga av skärmen"
 
-msgid "With a finger on an empty place. The screen locks too."
-msgstr "Med ett finger på en tom plats. Skärmen låses också."
+msgid "Double tap an empty space on the home or lock screen to turn off the screen."
+msgstr "Dubbeltryck på en tom plats på start- eller låsskärmen för att stänga av skärmen."
 
 msgid "Widgets"
 msgstr "Widgetar"

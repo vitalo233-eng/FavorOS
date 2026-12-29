@@ -49,6 +49,16 @@ use smithay::{
 };
 use tracing::{debug, info, warn};
 
+mod hint;
+mod one_hand;
+mod battery;
+mod clip_card;
+mod pen_card;
+pub(crate) mod record_panel;
+pub(crate) mod sound_sheet;
+mod privacy;
+mod snooze;
+mod shot_card;
 mod side_dock;
 use favor_config::DockPosition;
 use favor_config::i18n::{pick_in, tr_in};
@@ -56,7 +66,7 @@ use favor_shell::{
     context_menu::{ContextMenuLayer, MenuActivation},
     control::{
         BannerAction, BannerLayer, CalendarAction, CalendarLayer, ControlAction,
-        ControlCenterLayer, OsdKind, OsdLayer, SystemStatus,
+        ControlCenterLayer, OsdAction, OsdKind, OsdLayer, SystemStatus,
     },
     desktop::{
         open_command_for_entry, DesktopAction, DesktopLayer, DesktopMenuSpec, RectF,
@@ -127,7 +137,40 @@ const ACCENT_TRANSITION_DURATION: Duration = Duration::from_millis(200);
 const POPOVER_START_SCALE: f64 = 0.96;
 const MENU_OPEN_DURATION: Duration = Duration::from_millis(130);
 const MENU_CLOSE_DURATION: Duration = Duration::from_millis(90);
+/// Under a finger, as `ArrowPopup` of Launcher3 (Android Open Source Project, Apache License 2.0).
+const POPUP_OPEN_DURATION: Duration = Duration::from_millis(400);
+const POPUP_CLOSE_DURATION: Duration = Duration::from_millis(233);
+
+/// `PathInterpolator` of Android: the curve through (0, 0) and (1, 1) with these two points.
+fn path_curve((x1, y1, x2, y2): (f64, f64, f64, f64), x: f64) -> f64 {
+    let at = |a: f64, b: f64, t: f64| 3.0 * (1.0 - t).powi(2) * t * a + 3.0 * (1.0 - t) * t * t * b + t.powi(3);
+    let (mut low, mut high) = (0.0, 1.0);
+    for _ in 0..24 {
+        let t = (low + high) / 2.0;
+        if at(x1, x2, t) < x { low = t } else { high = t }
+    }
+    at(y1, y2, (low + high) / 2.0)
+}
+
+/// Size and opacity of such a menu, `p` of its way in or out: from half its size a little over the
+/// whole, and back.
+fn popup_pose(p: f64, closing: bool) -> (f64, f32) {
+    if closing {
+        let ms = (1.0 - p) * 233.0;
+        let k = path_curve((0.3, 0.0, 0.8, 0.15), 1.0 - p);
+        return (1.0 - 0.5 * k, 1.0 - ((ms - 150.0) / 83.0).clamp(0.0, 1.0) as f32);
+    }
+    let ms = p * 400.0;
+    let zoom = if ms < 200.0 {
+        0.5 + 0.52 * path_curve((0.05, 0.7, 0.1, 1.0), ms / 200.0)
+    } else {
+        1.02 - 0.02 * path_curve((0.3, 0.0, 0.33, 1.0), (ms - 200.0) / 200.0)
+    };
+    (zoom, (ms / 83.0).min(1.0) as f32)
+}
 const OSD_DISPLAY_DURATION: Duration = Duration::from_millis(1500);
+/// The volume panel waits for a finger (`VolumeDialogVisibilityInteractor`).
+const VOLUME_PANEL_DURATION: Duration = Duration::from_secs(3);
 const SYS_POLL_IDLE_INTERVAL: Duration = Duration::from_secs(6);
 /// Nobody sees the screen: only so that the battery is known.
 const SYS_POLL_DARK_INTERVAL: Duration = Duration::from_secs(60);
@@ -173,12 +216,24 @@ pub enum ShellLayerId {
     SideDock(u8),
     /// The card that teaches the gestures of tablet mode.
     Tour,
+    /// The volume panel of tablet mode.
+    Volume,
+    /// A taken screenshot in the corner, in tablet mode.
+    ShotCard,
+    /// What was just copied, in the same corner.
+    ClipCard,
+    /// The card that connects a pen.
+    PenCard,
+    RecordPanel,
+    SoundSheet,
 }
 
 #[derive(Debug, Clone)]
 struct LocalMediaNotice {
     path: PathBuf,
     is_video: bool,
+    /// The window a screenshot could go on in, and its monitor.
+    more: Option<(u64, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -193,6 +248,8 @@ pub(crate) enum LocalUpdateNotice {
     MissedCall(String),
     /// Messages of this number.
     Sms(String),
+    /// Little charge is left: save power?
+    Saver,
 }
 
 /// What hangs at the pointer.
@@ -214,10 +271,24 @@ pub(crate) enum ActiveContextMenu {
         runs: HashMap<usize, Vec<String>>,
         admin: Option<usize>,
         split: Option<usize>,
+        bubble: Option<usize>,
+        /// "App info" and the desktop id.
+        info: Option<(usize, String)>,
         actions: HashMap<usize, Vec<String>>,
     },
+    /// The dock itself.
+    DockOwn,
     /// Applications grid tile (`key`: app id or `folder:<name>`).
-    AppGrid { key: String, runs: HashMap<usize, Vec<String>>, admin: Option<usize> },
+    /// `own`: which row of `app_context_menu_items` stands at each place, if one does.
+    AppGrid {
+        key: String,
+        own: Vec<Option<usize>>,
+        runs: HashMap<usize, Vec<String>>,
+        admin: Option<usize>,
+        split: Option<usize>,
+        bubble: Option<usize>,
+        actions: HashMap<usize, Vec<String>>,
+    },
     /// Menu of a tray icon: dbusmenu ids behind the rows.
     Tray { key: String, ids: Vec<i32>, sub_ids: HashMap<usize, Vec<i32>> },
     /// Menu of a window: what its rows do.
@@ -264,6 +335,14 @@ impl ShellGlesTextureElement {
             transform: Transform::Flipped180,
             alpha: alpha.clamp(0.0, 1.0),
             program: None,
+        }
+    }
+
+    /// Bent by the wave from a pen. Its own name: all of it changes with every picture.
+    pub(crate) fn bend(&mut self, program: &GlesTexProgram, wave: &crate::pen_wave::Sample, height: f64) {
+        if self.program.is_none() {
+            self.program = Some((program.clone(), wave.bend(self.area, height)));
+            self.id = Id::new();
         }
     }
 
@@ -690,7 +769,7 @@ pub struct BuiltinShell {
     /// They were just made and take the colours as they are now.
     theme_side_docks: bool,
     /// What plays now, for the player in the docks.
-    player: Option<favor_shell::tray::Player>,
+    pub(crate) player: Option<favor_shell::tray::Player>,
     dock_preview: Option<DockPreviewLayer>,
     dock_preview_backing: Option<LayerBacking>,
     dock_preview_hover: DockPreviewHoverState,
@@ -722,6 +801,8 @@ pub struct BuiltinShell {
     field_prev_focus_window: Option<u64>,
     /// The note an answer is being typed into.
     banner_typing: Option<u32>,
+    /// The banner whose card is open: it stays.
+    banner_guts: Option<u32>,
     /// An answer is typed in the notification list.
     list_typing: Option<u32>,
     /// Notes that came while the screen is locked, oldest first.
@@ -755,13 +836,39 @@ pub struct BuiltinShell {
     banner_backing: Option<LayerBacking>,
     /// Files dragged out of Files, drawn at the pointer.
     drag_ghost: Option<DragGhostLayer>,
+    /// One-handed mode: how much lower the picture is, of how much.
+    pub(crate) one_hand_down: (f64, f64),
+    one_hand: Option<(favor_shell::one_hand::OneHandLayer, LayerBacking)>,
     tour: Option<TourLayer>,
+    shot_card: Option<shot_card::ShotCard>,
+    pen_card: Option<pen_card::PenCard>,
+    record_panel: Option<record_panel::RecordPanel>,
+    record_plan: record_panel::RecordPlan,
+    sound_sheet: Option<sound_sheet::SoundSheet>,
+    /// The power mode before saving power was agreed to.
+    saver_from: Option<u8>,
+    pen_looks: pen_card::PenLooks,
+    pen_wave: crate::pen_wave::PenWave,
+    clip_card: Option<clip_card::ClipCard>,
+    clip_card_last: Option<u64>,
+    /// A program being scrolled for a long picture, and the last of those pictures.
+    pub(crate) long_shot: Option<crate::long_shot::LongShot>,
+    pub long_shot_made: Option<PathBuf>,
+    /// Words that go by themselves: what waits to be said, and the layer (made when first needed).
+    hint_pending: Option<hint::Hint>,
+    hint: Option<(OsdLayer, LayerBacking)>,
+    hint_turn: u32,
     tour_backing: Option<LayerBacking>,
     /// What the card shows, and what it was last given.
     pub(crate) tour_view: Option<crate::tour::TourView>,
     tour_given: Option<crate::tour::TourView>,
     tour_at: Point<i32, Logical>,
     drag_ghost_backing: Option<LayerBacking>,
+    /// The icon that flies home with a window of tablet mode; what it is to show next.
+    flying: Option<(DragGhostLayer, LayerBacking)>,
+    flying_pending: Option<favor_shell::drag_ghost::AppPicture>,
+    /// Programs that were last opened from the desktop: they go back to their icon there.
+    pub(crate) from_desktop: std::collections::HashSet<String>,
     /// Files to show once the next frame is prepared (the layer needs the renderer).
     drag_ghost_pending: Option<Carried>,
     /// When the shrink after a drop is over.
@@ -773,6 +880,9 @@ pub struct BuiltinShell {
     banner_queue: BannerQueue,
     banner_expiry_timer: Option<RegistrationToken>,
     notify_history: NotificationHistory,
+    /// Notes that come back later.
+    snoozed: Vec<snooze::Snoozed>,
+    snooze_timer: Option<RegistrationToken>,
     system_status: SystemStatus,
     sys_worker: Option<SysWorkerHandle>,
     sys_poll_timer: Option<RegistrationToken>,
@@ -837,6 +947,8 @@ pub struct BuiltinShell {
     switcher_thumbs_dirty: bool,
     lock_screen: Option<LockScreenLayer>,
     pub(crate) finger_light: crate::finger_light::FingerLight,
+    /// How calls rang before the shortcut of the lock screen silenced them.
+    ring_before: favor_config::Ring,
     /// The lock screen may use the fingerprint reader and the camera. Kept here: the layer is made
     /// after the start and anew with every size of the screen.
     lock_reader_on: bool,
@@ -894,7 +1006,7 @@ pub struct BuiltinShell {
     pub(crate) calm: bool,
     /// The panels drawn ahead (bits of `Ahead`), and when the last was.
     ahead: (u8, Option<Duration>),
-    recording_elapsed_ui: u64,
+    recording_elapsed_ui: favor_shell::topbar::RecordTime,
     hot_corner: crate::hot_corner_fx::HotCornerController,
     hot_corner_dwell_timer: Option<RegistrationToken>,
     hot_corner_decay_timer: Option<RegistrationToken>,
@@ -903,7 +1015,7 @@ pub struct BuiltinShell {
     dock_hidden_target: bool,
     pointer_near_dock_edge: bool,
     output_name: Option<String>,
-    last_output_geo: Rectangle<i32, Logical>,
+    pub(crate) last_output_geo: Rectangle<i32, Logical>,
     /// Every monitor `(name, global rect)`, the panel's first: the desktop spans them all.
     desktop_screens: Vec<(String, Rectangle<i32, Logical>)>,
     /// Global origin of the context menu's coordinates (the monitor it is on).
@@ -914,6 +1026,9 @@ pub struct BuiltinShell {
     desktop_watch_token: Option<RegistrationToken>,
     desktop_watched_path: Option<PathBuf>,
     privacy_watch: bool,
+    privacy: privacy::Privacy,
+    /// In touch mode the dot is seen where the top bar is not.
+    privacy_dot_on: bool,
     desktop_reload_timer: Option<RegistrationToken>,
     desktop_bg_ping: Option<Ping>,
     shell_modifiers: smithay::input::keyboard::ModifiersState,
@@ -1058,6 +1173,7 @@ impl BuiltinShell {
             control_closing: false,
             field_prev_focus_window: None,
             banner_typing: None,
+            banner_guts: None,
             list_typing: None,
             lock_notes: Vec::new(),
             calendar: None,
@@ -1082,12 +1198,32 @@ impl BuiltinShell {
             banner: None,
             banner_backing: None,
             drag_ghost: None,
+            one_hand_down: (0.0, 0.0),
+            one_hand: None,
             tour: None,
+            shot_card: None,
+            pen_card: None,
+            record_panel: None,
+            sound_sheet: None,
+            record_plan: Default::default(),
+            saver_from: None,
+            pen_looks: Default::default(),
+            pen_wave: Default::default(),
+            clip_card: None,
+            clip_card_last: None,
+            long_shot: None,
+            long_shot_made: None,
+            hint_pending: None,
+            hint: None,
+            hint_turn: 0,
             tour_backing: None,
             tour_view: None,
             tour_given: None,
             tour_at: Point::from((0, 0)),
             drag_ghost_backing: None,
+            flying: None,
+            flying_pending: None,
+            from_desktop: std::collections::HashSet::new(),
             drag_ghost_pending: None,
             drag_ghost_hide_at: None,
             dock_carried: false,
@@ -1095,6 +1231,8 @@ impl BuiltinShell {
             banner_queue: BannerQueue::new(),
             banner_expiry_timer: None,
             notify_history: NotificationHistory::default(),
+            snoozed: Vec::new(),
+            snooze_timer: None,
             system_status: SystemStatus::default(),
             sys_worker: None,
             sys_poll_timer: None,
@@ -1140,6 +1278,7 @@ impl BuiltinShell {
             switcher_thumbs_dirty: false,
             lock_screen: None,
             finger_light: Default::default(),
+            ring_before: favor_config::Ring::Sound,
             lock_reader_on: false,
             lock_backing: None,
             ambient_view: None,
@@ -1182,7 +1321,7 @@ impl BuiltinShell {
             helper: String::new(),
             calm: false,
             ahead: (0, None),
-            recording_elapsed_ui: 0,
+            recording_elapsed_ui: favor_shell::topbar::RecordTime::Goes(0),
             hot_corner: crate::hot_corner_fx::HotCornerController::new(),
             hot_corner_dwell_timer: None,
             hot_corner_decay_timer: None,
@@ -1200,6 +1339,8 @@ impl BuiltinShell {
             desktop_watch_token: None,
             desktop_watched_path: None,
             privacy_watch: false,
+            privacy: Default::default(),
+            privacy_dot_on: false,
             desktop_reload_timer: None,
             desktop_bg_ping: None,
             shell_modifiers: smithay::input::keyboard::ModifiersState::default(),
@@ -1666,6 +1807,11 @@ impl BuiltinShell {
         self.clipboard_mimes.iter().any(|m| m == "image/png")
     }
 
+    /// Where the open menu is, on its monitor.
+    pub fn context_menu_rect(&self) -> Option<RectF> {
+        self.context_menu.as_ref().filter(|_| self.is_context_menu_open()).map(|m| m.menu_rect())
+    }
+
     pub fn is_context_menu_open(&self) -> bool {
         self.context_menu
             .as_ref()
@@ -1700,6 +1846,10 @@ impl BuiltinShell {
         self.calendar
             .as_ref()
             .is_some_and(CalendarLayer::is_open)
+    }
+
+    pub fn osd(&self) -> Option<&OsdLayer> {
+        self.osd.as_ref()
     }
 
     pub fn is_osd_visible(&self) -> bool {
@@ -1743,7 +1893,97 @@ impl BuiltinShell {
         self.drag_ghost_pending.is_some() || self.drag_ghost.as_ref().is_some_and(DragGhostLayer::is_visible)
     }
 
+    /// Unread notes of a window's program.
+    pub(crate) fn window_badge(&self, window_id: u64, app_id: &str) -> u32 {
+        self.dock().map_or(0, |d| d.badge_for_window(window_id, app_id))
+    }
+
+    /// The pixels of the icon of a window's program, premultiplied.
+    pub(crate) fn window_icon(&self, window_id: u64, app_id: &str) -> Option<image::RgbaImage> {
+        let icon = self.dock().and_then(|d| d.icon_picture_for_window(window_id, app_id))?.to_rgba8_premultiplied()?;
+        image::RgbaImage::from_raw(icon.width(), icon.height(), icon.as_bytes().to_vec())
+    }
+
+    /// The icon of this window gets ready to fly; false when the dock has no picture of it.
+    /// Tablet mode: the icon on the desktop a window goes home to (`getFirstHomeElementForAppClose`):
+    /// the one it was opened from, else the dock's own, else one on the page that is shown.
+    pub(crate) fn home_icon(&self, window_id: u64, app_id: &str) -> Option<(Rectangle<f64, Logical>, Option<PathBuf>)> {
+        let (id, pinned) = self.dock()?.program_of_window(window_id, app_id)?;
+        if pinned && !self.from_desktop.contains(&id.to_lowercase()) {
+            return None;
+        }
+        let (r, path) = self.desktop()?.icon_of_program(id)?;
+        Some((self.desktop_rect_global(r), path))
+    }
+
+    pub(crate) fn desktop_rect_global(&self, r: RectF) -> Rectangle<f64, Logical> {
+        let at = self.desktop_union().loc.to_f64() + Point::from((f64::from(r.x), f64::from(r.y)));
+        Rectangle::new(at, (f64::from(r.w).max(1.0), f64::from(r.h).max(1.0)).into())
+    }
+
+    pub(crate) fn fly_icon(&mut self, window_id: u64, app_id: &str) -> bool {
+        self.flying_pending = self.dock().and_then(|d| d.icon_picture_for_window(window_id, app_id));
+        self.flying_pending.is_some()
+    }
+
+    fn prepare_flying<R: FavorRenderer>(&mut self, scale: f32, settings: &favor_config::Settings, renderer: &mut R) {
+        if let Some(icon) = self.flying_pending.take() {
+            if self.flying.is_none() {
+                self.flying = Self::new_drag_ghost(scale, settings, renderer);
+            }
+            if let Some((g, _)) = self.flying.as_mut() {
+                g.show_icon(icon);
+            }
+        }
+        if let Some((g, backing)) = self.flying.as_mut().filter(|(g, _)| g.is_visible()) {
+            let resized = g.resize(scale);
+            render_layer_backing(g, backing, renderer, resized, "FlyingIcon");
+        }
+    }
+
+    /// The icon on its way home with a window.
+    pub(crate) fn render_flying_icon<R>(
+        &self,
+        output: &Output,
+        output_geo: Rectangle<i32, Logical>,
+        (screen, place, seen): &(Rectangle<i32, Logical>, Rectangle<f64, Logical>, f32),
+        renderer: &mut R,
+    ) -> Option<OutputRenderElements<R, WindowRenderElement<R>>>
+    where
+        R: FavorRenderer,
+        R::TextureId: Clone + Send + Texture + 'static,
+    {
+        let (_, backing) = self.flying.as_ref().filter(|_| *screen == output_geo)?;
+        // The icon is the left square of its layer.
+        let wide = f64::from(GHOST_W) / f64::from(GHOST_H);
+        let area = Rectangle::new(place.loc - output_geo.loc.to_f64(), (place.size.w * wide, place.size.h).into());
+        let scale = Scale::from(output.current_scale().fractional_scale());
+        match backing.render_element_transformed(renderer, scale, (0, 0).into(), 1.0, *seen)? {
+            OutputRenderElements::ShellTexture(e) => Some(OutputRenderElements::ShellTexture(e.at(area))),
+            _ => {
+                let LayerBacking::Software { buffer, phys_size, .. } = backing else { return None };
+                let src = Rectangle::from_size(phys_size.to_f64());
+                let at = area.loc.to_physical(scale);
+                let size = Some(area.size.to_i32_round());
+                MemoryRenderBufferRenderElement::from_buffer(renderer, at, buffer, Some(*seen), Some(src), size, Kind::Unspecified)
+                    .ok()
+                    .map(OutputRenderElements::Memory)
+            }
+        }
+    }
+
     fn init_drag_ghost<R: FavorRenderer>(&mut self, scale: f32, settings: &favor_config::Settings, renderer: &mut R) {
+        if let Some((g, backing)) = Self::new_drag_ghost(scale, settings, renderer) {
+            self.drag_ghost = Some(g);
+            self.drag_ghost_backing = Some(backing);
+        }
+    }
+
+    fn new_drag_ghost<R: FavorRenderer>(
+        scale: f32,
+        settings: &favor_config::Settings,
+        renderer: &mut R,
+    ) -> Option<(DragGhostLayer, LayerBacking)> {
         let rect = Rectangle::new((0, 0).into(), (GHOST_W as i32, GHOST_H as i32).into());
         if let Some(gles) = renderer.as_gles_renderer_mut() {
             let ctx_id = gles.context_id();
@@ -1755,16 +1995,12 @@ impl BuiltinShell {
                 r
             };
             if let Ok(g) = res {
-                self.drag_ghost = Some(g);
-                self.drag_ghost_backing = Some(LayerBacking::new_gles(ctx_id, rect));
-                return;
+                return Some((g, LayerBacking::new_gles(ctx_id, rect)));
             }
         }
-        if let Ok(g) = DragGhostLayer::new_software(scale, settings) {
-            let phys = g.physical_size();
-            self.drag_ghost = Some(g);
-            self.drag_ghost_backing = Some(LayerBacking::new_software(phys, rect));
-        }
+        let g = DragGhostLayer::new_software(scale, settings).ok()?;
+        let phys = g.physical_size();
+        Some((g, LayerBacking::new_software(phys, rect)))
     }
 
     /// Shows, steps and renders the drag ghost for this frame.
@@ -1932,8 +2168,12 @@ impl BuiltinShell {
     /// The flashlight tile as the lamp is now: a camera program lights it too.
     fn show_torch(&mut self) {
         self.system_status.torch = favor_sys::torch::torch();
+        self.system_status.torch_level = favor_sys::torch::level();
         if let Some(cc) = self.control_center.as_mut() {
             cc.apply_system_status(&self.system_status);
+        }
+        if let Some(l) = self.lock_screen.as_mut() {
+            l.apply_system_status(&self.system_status);
         }
     }
 
@@ -2006,6 +2246,11 @@ impl BuiltinShell {
         self.control_center.as_ref()
     }
 
+    #[doc(hidden)]
+    pub fn calendar_mut(&mut self) -> Option<&mut CalendarLayer> {
+        self.calendar.as_mut()
+    }
+
     pub fn calendar(&self) -> Option<&CalendarLayer> {
         self.calendar.as_ref()
     }
@@ -2020,6 +2265,14 @@ impl BuiltinShell {
 
     pub fn banner(&self) -> Option<&BannerLayer> {
         self.banner.as_ref()
+    }
+
+    pub(crate) fn one_banner_at_a_time(&mut self, single: bool) {
+        self.banner_queue.set_single(single);
+    }
+
+    pub fn is_note_listed(&self, id: u32) -> bool {
+        self.notify_history.contains(id)
     }
 
     pub fn banner_queue(&self) -> &BannerQueue {
@@ -2629,6 +2882,15 @@ impl BuiltinShell {
             || self.drag_ghost.as_ref().is_some_and(DragGhostLayer::has_active_animations)
             || self.tour_view != self.tour_given
             || self.tour.as_ref().is_some_and(TourLayer::has_active_animations)
+            || self.one_hand_moves()
+            || self.shot_card_moves()
+            || self.clip_card_moves()
+            || self.pen_card_moves()
+            || self.record_panel_moves()
+            || self.sound_sheet_moves()
+            || self.long_shot.as_ref().is_some_and(crate::long_shot::LongShot::fades)
+            || self.hint_pending.is_some()
+            || self.hint_layer().is_some_and(OsdLayer::has_active_animations)
             || !self.dock_hide_spring.is_settled()
             || self.side_docks_move()
             || (!self.overview_gesture_active && !self.overview_spring.is_settled())
@@ -2647,6 +2909,7 @@ impl BuiltinShell {
             || self.finger_tween.is_some()
             || (self.locked && self.theme_animations && self.finger_light.is_active(std::time::Instant::now()))
             || self.finger_light.is_shown_for_adding()
+            || self.pen_wave.moves(std::time::Instant::now())
             || self.rest.moves_picture()
             || self.hot_corner.is_animating(self.theme_animations)
             || (self.locked
@@ -2727,6 +2990,14 @@ impl BuiltinShell {
     pub fn needs_redraw(&self) -> bool {
         self.drag_ghost.as_ref().is_some_and(DragGhostLayer::needs_redraw)
             || self.tour.as_ref().is_some_and(TourLayer::needs_redraw)
+            || self.one_hand_moves()
+            || self.shot_card_needs_redraw()
+            || self.clip_card_needs_redraw()
+            || self.pen_card_needs_redraw()
+            || self.record_panel_needs_redraw()
+            || self.sound_sheet_needs_redraw()
+            || self.hint_pending.is_some()
+            || self.hint_layer().is_some_and(OsdLayer::needs_redraw)
             || self.top_bar.as_ref().is_some_and(TopBarLayer::needs_redraw)
             || self.desktop.as_ref().is_some_and(DesktopLayer::needs_redraw)
             || self.dock.as_ref().is_some_and(DockLayer::needs_redraw)
@@ -2835,6 +3106,24 @@ impl BuiltinShell {
         }
         if let Some(t) = self.tour.as_mut() {
             changed |= t.apply_theme(theme);
+        }
+        if let Some((l, _)) = self.hint.as_mut() {
+            changed |= l.apply_theme(theme);
+        }
+        if let Some(l) = self.clip_card_layer() {
+            changed |= l.apply_theme(theme);
+        }
+        if let Some(l) = self.pen_card_layer() {
+            changed |= l.apply_theme(theme);
+        }
+        if let Some(l) = self.record_panel_layer() {
+            changed |= l.apply_theme(theme);
+        }
+        if let Some(l) = self.sound_sheet_layer() {
+            changed |= l.apply_theme(theme);
+        }
+        if let Some(l) = self.shot_card_layer() {
+            changed |= l.apply_theme(theme);
         }
         if let Some(bn) = self.banner.as_mut() {
             changed |= bn.apply_theme(theme);
@@ -3066,7 +3355,7 @@ impl BuiltinShell {
     }
 
     /// Computes the current logical slide offset of the dock from `dock_hide_spring`.
-    fn dock_slide_offset(&self) -> Point<i32, Logical> {
+    pub(crate) fn dock_slide_offset(&self) -> Point<i32, Logical> {
         self.dock_slid_by(self.dock_gone().max(self.dock_under_sheet()))
     }
 
@@ -3177,6 +3466,8 @@ impl BuiltinShell {
             b.as_ref()
                 .is_some_and(|bk| !bk.matches_gles_context(renderer.as_gles_renderer_mut()))
         });
+        let need_recreate =
+            need_recreate || self.flying.as_ref().is_some_and(|(_, b)| !b.matches_gles_context(renderer.as_gles_renderer_mut()));
         if need_recreate {
             self.ahead = (0, None);
             self.top_bar = None;
@@ -3201,6 +3492,7 @@ impl BuiltinShell {
             self.radial_backing = None;
             self.drag_ghost = None;
             self.drag_ghost_backing = None;
+            self.flying = None;
             self.tour = None;
             self.tour_backing = None;
             self.tour_given = None;
@@ -3628,7 +3920,15 @@ impl BuiltinShell {
         }
 
         self.prepare_drag_ghost(scale, settings, renderer);
+        self.prepare_flying(scale, settings, renderer);
         self.prepare_tour(scale, settings, renderer);
+        self.prepare_shot_card((logical_w, logical_h, scale), settings, renderer);
+        self.prepare_clip_card((logical_w, logical_h, scale), settings, renderer);
+        self.prepare_pen_card((logical_w, logical_h, scale), settings, renderer);
+        self.prepare_record_panel((logical_w, logical_h, scale), settings, now, renderer);
+        self.prepare_sound_sheet((logical_w, logical_h, scale), settings, now, renderer);
+        self.prepare_one_hand((logical_w, scale), settings, renderer);
+        self.prepare_hint((logical_w, logical_h, scale), settings, renderer);
 
         // Render notification Banner stack if visible and dirty.
         if let (Some(bn), Some(backing)) = (self.banner.as_mut(), self.banner_backing.as_mut()) {
@@ -3731,6 +4031,7 @@ impl BuiltinShell {
                     bar.apply_settings(settings);
                     bar.apply_system_status(&self.system_status);
                     bar.set_unread(self.notify_history.unread());
+                    bar.set_notes(self.notify_history.items().iter());
                     bar.set_popover_states(self.is_control_center_open(), self.is_calendar_open());
                     bar.set_recording(self.recording_active_ui, self.recording_elapsed_ui);
                     bar.set_helper(&self.helper);
@@ -3749,6 +4050,7 @@ impl BuiltinShell {
                 bar.apply_settings(settings);
                 bar.apply_system_status(&self.system_status);
                 bar.set_unread(self.notify_history.unread());
+                    bar.set_notes(self.notify_history.items().iter());
                 bar.set_popover_states(self.is_control_center_open(), self.is_calendar_open());
                 bar.set_recording(self.recording_active_ui, self.recording_elapsed_ui);
                     bar.set_helper(&self.helper);
@@ -3799,6 +4101,7 @@ impl BuiltinShell {
                 Ok(mut desk) => {
                     info!(output = %output.name(), width = logical_w, height = logical_h, scale, "Initialized built-in Slint Desktop (FemtoVG GPU)");
                     desk.set_dock_insets(dock_desktop_insets(&settings.dock_shown(), settings.desktop.tablet_mode));
+                    desk.set_player(self.player.as_ref());
                     self.desktop = Some(desk);
                     self.desktop_backing = Some(LayerBacking::new_gles(ctx_id, rect));
                     return true;
@@ -3810,6 +4113,7 @@ impl BuiltinShell {
             Ok(mut desk) => {
                 info!(output = %output.name(), width = logical_w, height = logical_h, scale, "Initialized built-in Slint Desktop (Software)");
                 desk.set_dock_insets(dock_desktop_insets(&settings.dock_shown(), settings.desktop.tablet_mode));
+                desk.set_player(self.player.as_ref());
                 let phys = desk.physical_size();
                 self.desktop = Some(desk);
                 self.desktop_backing = Some(LayerBacking::new_software(phys, rect));
@@ -4065,6 +4369,7 @@ impl BuiltinShell {
                 if let Ok(ref mut cc) = r {
                     cc.apply_system_status(&self.system_status);
                     cc.set_recording(self.recording_active_ui, self.recording_elapsed_ui);
+                    cc.set_player(self.player.as_ref());
                 }
                 // SAFETY: restore Smithay's EGL context on the main thread after Slint init/resize.
                 let _ = unsafe { egl_ctx.make_current() };
@@ -4080,6 +4385,7 @@ impl BuiltinShell {
         if let Ok(mut cc) = ControlCenterLayer::new_software(output_w, output_h, scale, settings) {
             cc.apply_system_status(&self.system_status);
             cc.set_recording(self.recording_active_ui, self.recording_elapsed_ui);
+            cc.set_player(self.player.as_ref());
             let phys = cc.physical_size();
             let rect = rectf_to_logical(cc.window_rect());
             self.control_center = Some(cc);
@@ -4112,6 +4418,7 @@ impl BuiltinShell {
                 );
                 if let Ok(ref mut cal) = r {
                     cal.set_notices(&history);
+                    cal.set_player(self.player.as_ref());
                 }
                 // SAFETY: restore Smithay's EGL context on the main thread after Slint init/resize.
                 let _ = unsafe { egl_ctx.make_current() };
@@ -4128,6 +4435,7 @@ impl BuiltinShell {
             CalendarLayer::new_software(output_w, output_h, scale, favor_root, settings)
         {
             cal.set_notices(&history);
+            cal.set_player(self.player.as_ref());
             let phys = cal.physical_size();
             let rect = rectf_to_logical(cal.window_rect());
             self.calendar = Some(cal);
@@ -4231,6 +4539,7 @@ impl BuiltinShell {
                     settings,
                 );
                 if let Ok(ref mut bn) = r {
+                    bn.set_note_rules(&settings.notifications, self.notes_without_rules());
                     bn.sync_banners(self.banner_queue.visible());
                 }
                 // SAFETY: restore Smithay's EGL context on the main thread after Slint init/resize.
@@ -4247,6 +4556,7 @@ impl BuiltinShell {
         if let Ok(mut bn) =
             BannerLayer::new_software(output_w, output_h, scale, favor_root, settings)
         {
+            bn.set_note_rules(&settings.notifications, self.notes_without_rules());
             bn.sync_banners(self.banner_queue.visible());
             let phys = bn.physical_size();
             let rect = rectf_to_logical(bn.window_rect());
@@ -4294,6 +4604,7 @@ impl BuiltinShell {
                 attach_wakeup(&mut ls, &self.lock_auth_ping);
                 ls.apply_system_status(&self.system_status);
                 ls.update_layout(layout_short);
+                ls.set_player(self.player.as_ref());
                 ls.set_reader_on(self.lock_reader_on);
                 if self.locked {
                     ls.open(favor_root, settings, now);
@@ -4309,6 +4620,7 @@ impl BuiltinShell {
             attach_wakeup(&mut ls, &self.lock_auth_ping);
             ls.apply_system_status(&self.system_status);
             ls.update_layout(layout_short);
+            ls.set_player(self.player.as_ref());
             ls.set_reader_on(self.lock_reader_on);
             if self.locked {
                 ls.open(favor_root, settings, now);
@@ -4851,12 +5163,75 @@ impl BuiltinShell {
         if here != self.menu_origin() {
             return None;
         }
-        let p = self.menu_anim.map_or(1.0, |t| t.value().clamp(0.0, 1.0));
-        let zoom = POPOVER_START_SCALE + (1.0 - POPOVER_START_SCALE) * p;
         let scale = Scale::from(output.current_scale().fractional_scale());
-        self.menu_backing
-            .as_ref()?
-            .render_element_transformed(renderer, scale, Point::from((0, 0)), zoom, p as f32)
+        let (zoom, alpha, offset) = self.menu_pose();
+        self.menu_backing.as_ref()?.render_element_transformed(renderer, scale, offset, zoom, alpha)
+    }
+
+    /// How large the menu is now, how much of it is seen and how far it is from its place.
+    fn menu_pose(&self) -> (f64, f32, Point<i32, Logical>) {
+        let p = self.menu_anim.map_or(1.0, |t| t.value().clamp(0.0, 1.0));
+        match self.context_menu.as_ref().filter(|_| self.theme_touch) {
+            // It grows out of the point the finger held; the picture shrinks to the middle of its top.
+            Some(menu) => {
+                let (zoom, alpha) = popup_pose(p, self.menu_closing);
+                let (r, (x, y)) = (menu.window_rect(), menu.grows_from());
+                let by = |d: f32| (f64::from(d) * (1.0 - zoom)).round() as i32;
+                (zoom, alpha, Point::from((by(x - r.x - r.w / 2.0), by(y - r.y))))
+            }
+            None => (POPOVER_START_SCALE + (1.0 - POPOVER_START_SCALE) * p, p as f32, Point::from((0, 0))),
+        }
+    }
+
+    /// The glass of the open menu and its submenu on this screen, with the radius of the corners
+    /// and how much is seen.
+    pub fn menu_glass(&self) -> Vec<(u64, Rectangle<f64, Logical>, f32, f32)> {
+        let Some(menu) = self.context_menu.as_ref() else { return Vec::new() };
+        let (zoom, alpha, by) = self.menu_pose();
+        let radius = if self.theme_touch { 20.0 } else { 14.0 } * favor_shell::elements() * zoom as f32;
+        let whole = menu.window_rect();
+        let place = |r: RectF| zoomed(r, whole, zoom, by.to_f64());
+        let mut out = vec![(u64::MAX - 30, place(menu.menu_rect()), radius, alpha)];
+        out.extend(menu.submenu_rect().map(|r| (u64::MAX - 31, place(r), radius, alpha)));
+        out
+    }
+
+    /// The same of the banners.
+    pub fn banner_glass(&self) -> Vec<(u64, Rectangle<f64, Logical>, f32, f32)> {
+        let cards = self.banner.as_ref().map(BannerLayer::glass).unwrap_or_default();
+        cards.into_iter().zip(0..).map(|((r, radius, shown), i)| (u64::MAX - 40 - i, glass_area(r), radius, shown)).collect()
+    }
+
+    /// Of the level of the brightness and the volume, or of the languages of the keyboard.
+    pub fn osd_glass(&self) -> Option<(u64, Rectangle<f64, Logical>, f32, f32)> {
+        let osd = self.osd.as_ref()?;
+        let pill = osd.pill_glass().map(|(r, radius, shown)| (u64::MAX - 32, glass_area(r), radius, shown));
+        pill.or_else(|| Some((u64::MAX - 21, glass_area(osd.volume_glass()?), 30.0, 1.0)))
+    }
+
+    /// Of the words at the bottom.
+    pub fn hint_glass(&self) -> Option<(u64, Rectangle<f64, Logical>, f32, f32)> {
+        let (r, radius, shown) = self.hint_layer()?.pill_glass()?;
+        Some((u64::MAX - 35, glass_area(r), radius, shown))
+    }
+
+    /// Of the switcher of windows (Alt+Tab).
+    pub fn switcher_glass(&self) -> Option<(u64, Rectangle<f64, Logical>, f32, f32)> {
+        let sw = self.switcher.as_ref()?;
+        Some((u64::MAX - 33, glass_area(sw.card_rect()), 26.0 * favor_shell::elements(), 1.0))
+    }
+
+    /// Of the pictures of windows over the dock.
+    pub fn dock_preview_glass(&self) -> Option<(u64, Rectangle<f64, Logical>, f32, f32)> {
+        let dp = self.dock_preview.as_ref()?;
+        let (zoom, p) = self.dock_preview_pose();
+        let area = zoomed(dp.panel_rect(), dp.window_rect(), zoom, Point::from((0.0, 0.0)));
+        Some((u64::MAX - 34, area, 18.0 * favor_shell::elements() * zoom as f32, p))
+    }
+
+    fn dock_preview_pose(&self) -> (f64, f32) {
+        let p = self.dock_preview_anim.map_or(1.0, |t| t.value().clamp(0.0, 1.0));
+        (POPOVER_START_SCALE + (1.0 - POPOVER_START_SCALE) * p, p as f32)
     }
 
     /// Produces the render element for `ControlCenter` with its 180 ms scale (0.96→1) & opacity animation.
@@ -5251,15 +5626,11 @@ impl BuiltinShell {
         {
             return None;
         }
-        let p = self
-            .dock_preview_anim
-            .map(|t| t.value().clamp(0.0, 1.0))
-            .unwrap_or(1.0);
-        let zoom = POPOVER_START_SCALE + (1.0 - POPOVER_START_SCALE) * p;
+        let (zoom, p) = self.dock_preview_pose();
         let scale = Scale::from(output.current_scale().fractional_scale());
         self.dock_preview_backing
             .as_ref()?
-            .render_element_transformed(renderer, scale, Point::from((0, 0)), zoom, p as f32)
+            .render_element_transformed(renderer, scale, Point::from((0, 0)), zoom, p)
     }
 
     /// Produces the render element for the desktop layer (greeting + icons, under windows).
@@ -5604,6 +5975,21 @@ impl ShellLayerRenderable for AmbientLayer {
     }
 }
 
+impl ShellLayerRenderable for favor_shell::one_hand::OneHandLayer {
+    fn force_redraw(&self) {
+        Self::force_redraw(self);
+    }
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
+        Self::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        Self::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        Self::render_software_if_needed(self)
+    }
+}
+
 impl ShellLayerRenderable for TourLayer {
     fn force_redraw(&self) {
         TourLayer::force_redraw(self);
@@ -5616,6 +6002,81 @@ impl ShellLayerRenderable for TourLayer {
     }
     fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
         TourLayer::render_software_if_needed(self)
+    }
+}
+
+impl ShellLayerRenderable for favor_shell::shot_card::ShotCardLayer {
+    fn force_redraw(&self) {
+        favor_shell::shot_card::ShotCardLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
+        favor_shell::shot_card::ShotCardLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        favor_shell::shot_card::ShotCardLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        favor_shell::shot_card::ShotCardLayer::render_software_if_needed(self)
+    }
+}
+
+impl ShellLayerRenderable for favor_shell::clip_card::ClipCardLayer {
+    fn force_redraw(&self) {
+        favor_shell::clip_card::ClipCardLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
+        favor_shell::clip_card::ClipCardLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        favor_shell::clip_card::ClipCardLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        favor_shell::clip_card::ClipCardLayer::render_software_if_needed(self)
+    }
+}
+
+impl ShellLayerRenderable for favor_shell::pen_card::PenCardLayer {
+    fn force_redraw(&self) {
+        favor_shell::pen_card::PenCardLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
+        favor_shell::pen_card::PenCardLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        favor_shell::pen_card::PenCardLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        favor_shell::pen_card::PenCardLayer::render_software_if_needed(self)
+    }
+}
+
+impl ShellLayerRenderable for favor_shell::record_panel::RecordPanelLayer {
+    fn force_redraw(&self) {
+        favor_shell::record_panel::RecordPanelLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
+        favor_shell::record_panel::RecordPanelLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        favor_shell::record_panel::RecordPanelLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        favor_shell::record_panel::RecordPanelLayer::render_software_if_needed(self)
+    }
+}
+
+impl ShellLayerRenderable for favor_shell::sound_sheet::SoundSheetLayer {
+    fn force_redraw(&self) {
+        favor_shell::sound_sheet::SoundSheetLayer::force_redraw(self);
+    }
+    fn render_gl_if_needed(&mut self) -> Result<Option<u64>, String> {
+        favor_shell::sound_sheet::SoundSheetLayer::render_gl_if_needed(self)
+    }
+    fn gl_layer(&self) -> Option<&std::rc::Rc<GlLayer>> {
+        favor_shell::sound_sheet::SoundSheetLayer::gl_layer(self)
+    }
+    fn render_software_if_needed(&mut self) -> Option<SoftwareFrame<'_>> {
+        favor_shell::sound_sheet::SoundSheetLayer::render_software_if_needed(self)
     }
 }
 
@@ -5684,6 +6145,17 @@ fn rectf_to_logical(r: RectF) -> Rectangle<i32, Logical> {
         Point::from((r.x.round() as i32, r.y.round() as i32)),
         Size::from((r.w.ceil().max(1.0) as i32, r.h.ceil().max(1.0) as i32)),
     )
+}
+
+fn glass_area(r: RectF) -> Rectangle<f64, Logical> {
+    Rectangle::new(Point::from((f64::from(r.x), f64::from(r.y))), Size::from((f64::from(r.w), f64::from(r.h))))
+}
+
+/// A part `r` of the layer `whole` when the layer is drawn smaller around the middle of its top.
+fn zoomed(r: RectF, whole: RectF, zoom: f64, by: Point<f64, Logical>) -> Rectangle<f64, Logical> {
+    let (r, whole) = (glass_area(r), glass_area(whole));
+    let from = Point::<f64, Logical>::from((whole.loc.x + whole.size.w / 2.0, whole.loc.y));
+    Rectangle::new((r.loc - from).upscale(zoom) + from + by, r.size.upscale(zoom))
 }
 
 fn scale_rect_top_centered(rect: Rectangle<i32, Logical>, zoom: f64) -> Rectangle<i32, Logical> {
@@ -6002,6 +6474,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
         let mut ls = LockScreenLayer::new_software(logical_w, logical_h, scale, &root, &settings)?;
         ls.apply_system_status(&self.builtin_shell.system_status);
+        ls.set_player(self.builtin_shell.player.as_ref());
         ls.set_reader_on(self.builtin_shell.lock_reader_on);
         if self.builtin_shell.locked {
             ls.set_signed_in(!crate::state::STARTUP_LOCK.load(std::sync::atomic::Ordering::Relaxed));
@@ -6523,8 +6996,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
         let user_name = self.wm.settings.session.user_name.clone();
         let from_lock = self.builtin_shell.locked;
+        let lockdown = self.builtin_shell.lock_screen.as_ref().is_some_and(|ls| ls.needs_password() && !ls.is_locked_down());
         if let Some(pm) = self.builtin_shell.power_menu.as_mut() {
-            pm.open(&user_name, from_lock);
+            pm.open(&user_name, from_lock, lockdown);
         }
         let now: Duration = self.clock.now().into();
         let dur = if self.wm.animations_enabled() {
@@ -6602,7 +7076,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             self.builtin_shell.power_action_hook = Some(hook);
             match action {
                 PowerAction::Cancel => self.close_power_menu(),
-                PowerAction::Lock | PowerAction::Sleep | PowerAction::Hibernate => {
+                PowerAction::Lock | PowerAction::Lockdown | PowerAction::Sleep | PowerAction::Hibernate => {
                     self.close_power_menu();
                     self.lock_builtin_session();
                 }
@@ -6620,6 +7094,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             PowerAction::Lock => {
                 self.close_power_menu();
                 self.lock_builtin_session();
+            }
+            PowerAction::Lockdown => {
+                self.close_power_menu();
+                self.lock_builtin_session();
+                if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
+                    ls.lock_down();
+                }
+                self.sync_lock_notes();
             }
             PowerAction::Logout => {
                 // Signing out returns to the installer's account's sign-in screen next time.
@@ -6754,6 +7236,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     pub fn apply_shell_system_status(&mut self, mut status: SystemStatus) {
         // Preserve authoritative DND state owned by notifyd / shell.
         status.dnd = self.builtin_shell.system_status.dnd;
+        status.ring = self.wm.settings.ring();
         // Told by services of their own.
         status.mobile = self.builtin_shell.system_status.mobile.clone();
         status.nfc = self.builtin_shell.system_status.nfc;
@@ -6779,6 +7262,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if changed {
             self.mark_dirty();
         }
+        self.tell_sound_sheet();
     }
 
     fn handle_sys_worker_event(&mut self, evt: SysEvent) {
@@ -6810,6 +7294,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 let tablet_bat = status.tablet_battery.clone();
                 self.builtin_shell.net_status_seen = true;
                 self.apply_shell_system_status(status);
+                self.saver_goes_on();
                 self.refresh_always_on();
                 // Wireless / Bluetooth graphics tablet low-battery alert (< 15%, hysteresis reset at >= 20%).
                 match tablet_bat {
@@ -6930,18 +7415,24 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Processes an incoming event from `favor-notifyd` (or unit tests).
     pub fn handle_notify_client_event(&mut self, evt: NotifyClientEvent) {
+        self.builtin_shell.notify_history.keep_log(self.wm.settings.notifications.history);
         let now: Duration = self.clock.now().into();
         match evt {
-            NotifyClientEvent::History(notes) => {
+            NotifyClientEvent::History(mut notes) => {
+                self.snooze_as_before(&notes);
+                notes.retain(|n| !self.note_is_kept_back(n));
                 self.builtin_shell.notify_history.replace_all(notes);
                 self.sync_calendar_notices();
             }
             NotifyClientEvent::Show(note) => {
+                record_notification_app(&note);
+                if self.note_is_kept_back(&note) {
+                    return;
+                }
                 let cal_open = self.builtin_shell.is_calendar_open();
                 // The program changes a note it has already shown.
                 let shown = self.builtin_shell.banner_queue.is_shown(note.id, false);
                 let known = shown || self.builtin_shell.notify_history.contains(note.id);
-                record_notification_app(&note);
                 if !known && self.wm.settings.accessibility.screen_reader && !self.builtin_shell.system_status.dnd {
                     let lang = self.wm.settings.locale.language.clone();
                     crate::speech::speak(&format!("{}. {}. {}", note.app, note.summary, note.body), &lang);
@@ -6968,6 +7459,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     self.pocket_has_news();
                 }
                 if !known && !dnd && rule.sound && (!locked || on_lock_screen) {
+                    if note.sound != "none" {
+                        self.feel_note();
+                    }
                     // The program's wish first (hints), then the system sound; programs that
                     // play their own (Telegram…) get none, so it is not heard twice.
                     match note.sound.as_str() {
@@ -6989,6 +7483,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.sync_banners_and_timer();
             }
             NotifyClientEvent::Close(id) => {
+                if self.builtin_shell.snoozed.iter().any(|s| s.note.id == id) {
+                    self.builtin_shell.snoozed.retain(|s| s.note.id != id);
+                    self.snooze_waits();
+                }
                 self.builtin_shell.notify_history.remove(id);
                 self.builtin_shell.banner_queue.close_remote(id, now);
                 self.sync_calendar_notices();
@@ -7020,33 +7518,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             if let Some(cc) = self.builtin_shell.control_center.as_mut() {
                 cc.apply_system_status(&st);
             }
+            if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
+                ls.apply_system_status(&st);
+            }
             if on && self.builtin_shell.banner_queue.hide_non_critical(now) {
                 self.sync_banners_and_timer();
             }
             self.mark_dirty();
         }
-    }
-
-    fn warn_of_low_battery(&mut self, was: u8, left: u8) {
-        use favor_config::i18n::{pick_in, tr_in};
-        use favor_config::power_tuning::EMPTY_BATTERY_PCT;
-        let Some(level) = [EMPTY_BATTERY_PCT, 5, 10].into_iter().find(|l| left <= *l).filter(|l| was > *l) else {
-            return;
-        };
-        let lang = &self.wm.settings.locale.language;
-        let title = tr_in(lang, "Осталось {}% заряда", "{}% battery left", "Залишилося {}% заряду", &[&left]);
-        let body = if level == EMPTY_BATTERY_PCT {
-            pick_in(
-                lang,
-                "Подключите зарядку: через минуту устройство выключится.",
-                "Plug in the charger: the device turns off in a minute.",
-                "Підключіть зарядку: за хвилину пристрій вимкнеться.",
-            )
-        } else {
-            pick_in(lang, "Подключите зарядку.", "Plug in the charger.", "Підключіть зарядку.")
-        };
-        let app = pick_in(lang, "Батарея", "Battery", "Батарея").to_string();
-        self.push_local_error_banner(app, title, body.to_string());
     }
 
     /// Shows a short local error banner at top-right (e.g. failed hardware toggle).
@@ -7070,11 +7549,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Synchronizes the screen-recording red indicator & elapsed timer into TopBar and ControlCenter.
     pub fn sync_recording_shell_ui(&mut self) {
-        let active = self.recording.is_active();
-        let elapsed = if active {
-            self.recording.elapsed_secs(std::time::Instant::now())
-        } else {
-            0
+        let begins = self.recording_begins_in();
+        let active = self.recording.is_active() || begins.is_some();
+        let elapsed = match begins {
+            Some(left) => favor_shell::topbar::RecordTime::BeginsIn(left),
+            None => favor_shell::topbar::RecordTime::Goes(self.recording.elapsed_secs(std::time::Instant::now())),
         };
         self.builtin_shell.recording_active_ui = active;
         self.builtin_shell.recording_elapsed_ui = elapsed;
@@ -7286,12 +7765,19 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.mark_dirty();
     }
 
+    /// Under a finger a screenshot goes to a card in the corner instead of a banner.
+    pub(crate) fn shot_card_wanted(&self) -> bool {
+        self.builtin_shell.is_enabled() && self.wm.settings.desktop.tablet_mode && !self.is_session_locked()
+    }
+
     /// Shows a localized "Screenshot saved" notification with thumbnail and Open / Show in folder /
     /// Copy action buttons.
-    pub fn push_screenshot_saved_notification(&mut self, path: &Path) {
+    pub fn push_screenshot_saved_notification(&mut self, path: &Path, output_name: &str, banner: bool) {
         if !self.builtin_shell.is_enabled() {
             return;
         }
+        // The card in the corner has its own button for it.
+        let more = self.long_shot_window(output_name).filter(|_| banner).map(|w| (w, output_name.to_string()));
         let lang = self.wm.settings.locale.language.as_str();
         let app = pick_in(lang, "Снимок экрана", "Screenshot", "Знімок екрана");
         let summary = pick_in(lang, "Снимок экрана сохранён", "Screenshot saved", "Знімок екрана збережено");
@@ -7318,7 +7804,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 ("edit".to_string(), edit_lbl.to_string()),
                 ("folder".to_string(), folder_lbl.to_string()),
                 ("copy".to_string(), copy_lbl.to_string()),
-            ],
+            ]
+            .into_iter()
+            .chain(more.as_ref().map(|_| ("more".to_string(), pick_in(lang, "Снять с прокруткой", "Capture more", "Зняти з прокруткою").to_string())))
+            .collect(),
             urgency: 1,
             timeout_ms: 6000,
             time: unix_now,
@@ -7327,6 +7816,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         };
         let now: Duration = self.clock.now().into();
         let id = self.builtin_shell.banner_queue.push_local_note(note.clone(), now);
+        if !banner {
+            // The card in the corner says it; the list of notifications keeps it.
+            self.builtin_shell.banner_queue.close(id, true, now);
+        }
         let mut hist_note = note;
         hist_note.id = id;
         self.builtin_shell
@@ -7340,6 +7833,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             LocalMediaNotice {
                 path: path.to_path_buf(),
                 is_video: false,
+                more,
             },
         );
         self.sync_calendar_notices();
@@ -7433,6 +7927,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         };
         let now: Duration = self.clock.now().into();
         let id = self.builtin_shell.banner_queue.push_local_note(note.clone(), now);
+        let page = summary.reason == favor_record::StopReason::UserRequested && summary.frames_written > 0 && self.shot_card_wanted();
+        if page {
+            // Its page says it; the list of notifications keeps it.
+            self.builtin_shell.banner_queue.close(id, true, now);
+            self.open_recorded(&summary.path);
+        }
         let mut hist_note = note;
         hist_note.id = id;
         self.builtin_shell
@@ -7447,6 +7947,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 LocalMediaNotice {
                     path: summary.path.clone(),
                     is_video: true,
+                    more: None,
                 },
             );
         }
@@ -7794,6 +8295,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let dnd = if from_afar { (dnd && !rule.important) || !rule.banners } else { dnd };
         if from_afar {
             record_notification_app(&note);
+            if rule.off {
+                return;
+            }
         }
         let id = if dnd {
             // Respect Do Not Disturb for the pop-up banner, still record in notification center.
@@ -7811,6 +8315,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.pocket_has_news();
             }
             if if from_afar { rule.sound && (!locked || on_lock_screen) } else { !locked } {
+                self.feel_note();
                 favor_config::sound::play(favor_config::sound::event::NOTIFICATION);
             }
             let alloc = self.builtin_shell.banner_queue.push_local_note(note.clone(), now);
@@ -7897,7 +8402,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     pub(crate) fn withdraw_tablet_question(&mut self) {
-        let asked = |k: &LocalUpdateNotice| matches!(k, LocalUpdateNotice::TabletMode);
+        self.withdraw_system_note(|k| matches!(k, LocalUpdateNotice::TabletMode));
+    }
+
+    pub(crate) fn withdraw_system_note(&mut self, asked: impl Fn(&LocalUpdateNotice) -> bool) {
         let ids: Vec<u32> = self.builtin_shell.local_update_notices.iter().filter(|(_, k)| asked(k)).map(|(id, _)| *id).collect();
         if ids.is_empty() {
             return;
@@ -7917,6 +8425,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return;
         };
         match (kind, key) {
+            (LocalUpdateNotice::Saver, _) => self.saver_answered(key),
             (LocalUpdateNotice::Disks, _) => {
                 self.spawn_shell_command(&["favor-settings".to_string(), "--page".to_string(), "disks".to_string()]);
             }
@@ -7970,6 +8479,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             "copy" if !meta.is_video => {
                 self.copy_png_file_to_clipboard(&meta.path);
             }
+            "more" => {
+                if let Some((window, output)) = &meta.more {
+                    self.begin_long_shot(*window, output, meta.path.clone());
+                }
+            }
             _ => {}
         }
     }
@@ -7983,7 +8497,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             .cloned()
             .collect();
         let unread = self.builtin_shell.notify_history.unread();
+        let fixed = self.builtin_shell.notes_without_rules();
         if let Some(cal) = self.builtin_shell.calendar.as_mut() {
+            cal.set_note_rules(&self.wm.settings.notifications, fixed);
             cal.set_notices(&notes);
         }
         // The program took its note back in the middle of an answer.
@@ -7992,6 +8508,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
         if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
             bar.set_unread(unread);
+            bar.set_notes(notes.iter());
         }
         self.sync_note_counts();
         self.refresh_always_on();
@@ -8004,6 +8521,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         for dock in self.builtin_shell.all_docks_mut() {
             dock.set_note_counts(counts.clone());
         }
+        self.bubble_heed_notes();
     }
 
     /// Name of a program to show, from whatever it calls itself: a window's app id, a desktop
@@ -8173,10 +8691,18 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// The pointer came to the banners or left them. An answer being typed keeps them as well.
     fn hold_banners(&mut self, held: bool) {
         let now: Duration = self.clock.now().into();
-        let held = held || self.builtin_shell.banner_typing.is_some();
+        let held = held || self.builtin_shell.banner_typing.is_some() || self.builtin_shell.banner_guts.is_some();
         if self.builtin_shell.banner_queue.hold(held, now) {
             self.arm_banner_timer();
         }
+    }
+
+    /// The banners leave the screen, their notes stay in the list: a finger pushed them up, or pulls
+    /// the list down from them.
+    pub(crate) fn put_banners_away(&mut self, pushed: bool) {
+        let now: Duration = self.clock.now().into();
+        self.builtin_shell.banner_queue.put_away(pushed, now);
+        self.sync_banners_and_timer();
     }
 
     /// What came while the screen is locked, for the lock screen.
@@ -8187,7 +8713,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let Some(ls) = shell.lock_screen.as_mut() else { return };
         let history = &shell.notify_history;
         shell.lock_notes.retain(|id| shell.locked && history.contains(*id));
-        let notes: Vec<&NotifyNote> = shell.lock_notes.iter().filter_map(|id| history.get(*id)).collect();
+        let hidden = ls.is_locked_down();
+        let notes: Vec<&NotifyNote> = shell.lock_notes.iter().filter(|_| !hidden).filter_map(|id| history.get(*id)).collect();
         ls.set_notes(&notes, full, self.wm.settings.panel.clock_24h, self.wm.config_root());
         if shell.locked {
             self.mark_dirty();
@@ -8195,9 +8722,21 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     fn sync_banners_and_timer(&mut self) {
-        let visible = self.builtin_shell.banner_queue.visible().to_vec();
+        // `HeadsUpManager`: none while the shade is open.
+        if self.tablet_mode.is_on() && self.builtin_shell.is_calendar_open() {
+            let shell = &mut self.builtin_shell;
+            shell.banner_queue.leave_to_list(&shell.notify_history);
+        }
+        // Over a pinned program nothing comes up; the notes are in the list.
+        let visible = if self.pinned.is_on() { Vec::new() } else { self.builtin_shell.banner_queue.visible().to_vec() };
+        let fixed = self.builtin_shell.notes_without_rules();
         if let Some(bn) = self.builtin_shell.banner.as_mut() {
+            bn.set_note_rules(&self.wm.settings.notifications, fixed);
             bn.sync_banners(&visible);
+        }
+        if self.builtin_shell.banner_guts.is_some_and(|id| !visible.iter().any(|b| b.note.id == id)) {
+            self.builtin_shell.banner_guts = None;
+            self.hold_banners(false);
         }
         if self.builtin_shell.banner_typing.is_some_and(|id| !visible.iter().any(|b| b.note.id == id && !b.is_local)) {
             self.banner_typing_ends();
@@ -8333,6 +8872,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Opens `ControlCenter` with a 180 ms scale (0.96→1) & opacity animation.
     pub fn open_control_center(&mut self) {
+        if self.pin_refuses() {
+            return;
+        }
         if !self.builtin_shell.is_enabled()
             || self.builtin_shell.is_installer_mode()
             || self.is_session_locked()
@@ -8485,6 +9027,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Opens `CalendarPopover` (resetting to today's month and clearing the unread dot).
     pub fn open_calendar_popover(&mut self) {
+        if self.pin_refuses() {
+            return;
+        }
         if !self.builtin_shell.is_enabled()
             || self.builtin_shell.is_installer_mode()
             || self.is_session_locked()
@@ -8505,7 +9050,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             .iter()
             .cloned()
             .collect();
+        let fixed = self.builtin_shell.notes_without_rules();
         if let Some(cal) = self.builtin_shell.calendar.as_mut() {
+            cal.set_note_rules(&self.wm.settings.notifications, fixed);
             cal.set_notices(&notes);
             cal.open();
         }
@@ -8523,6 +9070,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             bar.set_popover_states(false, true);
         }
         self.sync_note_counts();
+        if self.tablet_mode.is_on() {
+            self.sync_banners_and_timer();
+        }
         self.schedule_pointer_focus_refresh();
         self.mark_dirty();
     }
@@ -8536,6 +9086,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return self.popover_pull_end(false, 0.0);
         }
         self.list_typing_ends();
+        self.snooze_closing_list();
         let cc_open = self.builtin_shell.is_control_center_open();
         if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
             bar.set_popover_states(cc_open, false);
@@ -8584,13 +9135,143 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
         self.builtin_shell.osd_output = None;
         let on_call = self.builtin_shell.is_call_full();
+        let ring = self.wm.settings.ring();
         if let Some(osd) = self.builtin_shell.osd.as_mut() {
+            if kind == OsdKind::Volume && !osd.is_panel() {
+                osd.set_ring(ring, self.feeler.vibrates());
+            }
             osd.set_layout_anchor(None);
             osd.set_on_top(on_call);
             osd.show(kind, value, muted);
         }
-        self.hide_osd_after(OSD_DISPLAY_DURATION);
+        self.keep_osd();
         self.mark_dirty();
+    }
+
+    /// Offers to turn the screen for five seconds (`RotationButtonController`).
+    pub(crate) fn offer_turn(&mut self, left: bool, right: bool, bottom: bool) {
+        if !self.builtin_shell.is_enabled() || self.builtin_shell.osd.as_ref().is_some_and(OsdLayer::is_panel) {
+            return;
+        }
+        let dock = bottom && self.wm.settings.dock.position == favor_config::DockPosition::Bottom && !self.builtin_shell.dock_is_away();
+        let clear = if dock {
+            let b = self.builtin_shell.last_output_geo;
+            let top = self.builtin_shell.dock().map_or(0.0, |d| d.glass_rect().y);
+            (b.size.h as f32 - top).clamp(0.0, 160.0)
+        } else if bottom {
+            0.0
+        } else {
+            24.0
+        };
+        self.builtin_shell.osd_output = None;
+        if let Some(osd) = self.builtin_shell.osd.as_mut() {
+            osd.show_turn(left, right, bottom, clear);
+        }
+        self.hide_osd_after(Duration::from_secs(5));
+        self.mark_dirty();
+    }
+
+    pub(crate) fn withdraw_turn(&mut self) {
+        if self.builtin_shell.osd.as_ref().is_some_and(OsdLayer::is_turn) {
+            self.hide_osd_after(Duration::ZERO);
+        }
+    }
+
+    fn keep_osd(&mut self) {
+        let panel = self.builtin_shell.osd.as_ref().is_some_and(OsdLayer::is_panel);
+        self.hide_osd_after(if panel { VOLUME_PANEL_DURATION } else { OSD_DISPLAY_DURATION });
+    }
+
+    /// Calls and notifications ring, vibrate or are silent from now on
+    /// (`VolumeDialogRingerDrawerViewModel.onRingerButtonClicked`).
+    pub(crate) fn choose_ring(&mut self, to: favor_config::Ring) {
+        self.wm.settings.audio.ring = to;
+        if let Err(err) = self.wm.save_settings() {
+            warn!(%err, "Failed to save the ring mode");
+        }
+        self.sync_ring();
+        match to {
+            favor_config::Ring::Sound => {
+                let audio = &self.wm.settings.audio;
+                if audio.system_sounds_enabled {
+                    favor_config::sound::play_at(favor_config::sound::event::VOLUME, audio.system_sounds_volume);
+                }
+            }
+            favor_config::Ring::Silent => self.feel(crate::feel::Feel::Toggle),
+            favor_config::Ring::Vibrate => self.feel_twice(30, 100, 30),
+        }
+    }
+
+    /// A shortcut of the lock screen that needs nobody to be let in.
+    fn lock_shortcut(&mut self, what: favor_config::LockShortcut) {
+        use favor_config::{LockShortcut, Ring};
+        match what {
+            LockShortcut::Flashlight => self.handle_control_action(ControlAction::ToggleTorch),
+            LockShortcut::DoNotDisturb => self.handle_control_action(ControlAction::ToggleDnd),
+            // Back to what it was (`MuteQuickAffordanceConfig`).
+            LockShortcut::Mute => match self.wm.settings.audio.ring {
+                Ring::Silent => self.choose_ring(self.builtin_shell.ring_before),
+                ring => {
+                    self.builtin_shell.ring_before = ring;
+                    self.choose_ring(Ring::Silent);
+                }
+            },
+            LockShortcut::Camera | LockShortcut::VideoCamera | LockShortcut::None => {}
+        }
+    }
+
+    /// The bar, the panel and a call that rings follow the setting.
+    fn sync_ring(&mut self) {
+        let ring = self.wm.settings.ring();
+        if self.builtin_shell.system_status.ring == ring {
+            return;
+        }
+        self.builtin_shell.system_status.ring = ring;
+        let st = self.builtin_shell.system_status.clone();
+        if let Some(bar) = self.builtin_shell.top_bar.as_mut() {
+            bar.apply_system_status(&st);
+        }
+        if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+            cc.apply_system_status(&st);
+        }
+        if let Some(ls) = self.builtin_shell.lock_screen.as_mut() {
+            ls.apply_system_status(&st);
+        }
+        if let Some(osd) = self.builtin_shell.osd.as_mut() {
+            osd.set_ring(ring, self.feeler.vibrates());
+        }
+        self.ring_anew();
+        self.mark_dirty();
+    }
+
+    fn drain_volume_panel(&mut self) {
+        for action in self.builtin_shell.osd.as_ref().map(OsdLayer::take_actions).unwrap_or_default() {
+            match action {
+                OsdAction::SetVolume(v) => self.handle_control_action(ControlAction::SetVolume(v)),
+                OsdAction::Ring(to) => {
+                    self.hint_ring(to);
+                    self.choose_ring(to);
+                }
+                OsdAction::OpenSettings => {
+                    self.hide_osd_after(Duration::ZERO);
+                    self.open_sound_sheet();
+                    continue;
+                }
+                OsdAction::Turn => {
+                    self.withdraw_turn();
+                    self.turn_as_held();
+                    continue;
+                }
+                OsdAction::Used => {}
+                OsdAction::Felt => self.feel(crate::feel::Feel::Point),
+            }
+            let st = &self.builtin_shell.system_status;
+            let (volume, muted) = (st.volume, st.muted);
+            if let Some(osd) = self.builtin_shell.osd.as_mut() {
+                osd.follow(volume, muted);
+            }
+            self.keep_osd();
+        }
     }
 
     /// Displays a brief text OSD toast pill above the dock (e.g. tablet screen / mode / dial).
@@ -8983,6 +9664,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Returns `(ShellLayerId, top_left_global)` if `pos` hits an above-windows built-in shell
     /// layer (`ContextMenu`, `TopBar`, or visible `Dock`).
+    /// A panel, the dock, a menu or the keyboard lies there; the desktop does not count.
+    pub(crate) fn shell_above_windows_at(&self, pos: Point<f64, Logical>) -> bool {
+        let Some((o, geo)) = self.space.outputs().filter_map(|o| self.space.output_geometry(o).map(|g| (o, g))).find(|(_, g)| g.to_f64().contains(pos)) else {
+            return true;
+        };
+        self.osk_covers(pos) || self.shell_layer_under(o, geo, pos).is_some_and(|(l, _)| l != ShellLayerId::Desktop)
+    }
+
     pub fn shell_layer_under(
         &self,
         output: &Output,
@@ -9084,6 +9773,32 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             }
         }
 
+        if let Some(l) = self.builtin_shell.sound_sheet_layer().filter(|l| !l.is_leaving()) {
+            // Everything beside it closes it.
+            let wr = l.window_rect();
+            return Some((ShellLayerId::SoundSheet, output_geo.loc.to_f64() + Point::from((f64::from(wr.x), f64::from(wr.y)))));
+        }
+
+        if let Some(l) = self.builtin_shell.record_panel_layer().filter(|l| self.builtin_shell.record_panel_takes_all() || l.contains(local_x, local_y)) {
+            let wr = l.window_rect();
+            return Some((ShellLayerId::RecordPanel, output_geo.loc.to_f64() + Point::from((f64::from(wr.x), f64::from(wr.y)))));
+        }
+
+        if let Some(l) = self.builtin_shell.pen_card_layer().filter(|l| l.contains(local_x, local_y)) {
+            let wr = l.window_rect();
+            return Some((ShellLayerId::PenCard, output_geo.loc.to_f64() + Point::from((f64::from(wr.x), f64::from(wr.y)))));
+        }
+
+        if let Some(l) = self.builtin_shell.clip_card_layer().filter(|l| l.contains(local_x, local_y)) {
+            let wr = l.window_rect();
+            return Some((ShellLayerId::ClipCard, output_geo.loc.to_f64() + Point::from((f64::from(wr.x), f64::from(wr.y)))));
+        }
+
+        if let Some(l) = self.builtin_shell.shot_card_layer().filter(|l| l.contains(local_x, local_y)) {
+            let wr = l.window_rect();
+            return Some((ShellLayerId::ShotCard, output_geo.loc.to_f64() + Point::from((f64::from(wr.x), f64::from(wr.y)))));
+        }
+
         // 0. Open Alt+Tab WindowSwitcher sits above everything else.
         if let Some(sw) = self.builtin_shell.switcher.as_ref() {
             if sw.is_open() && sw.card_rect().contains(local_x, local_y) {
@@ -9094,6 +9809,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 ));
                 return Some((ShellLayerId::WindowSwitcher, origin));
             }
+        }
+
+        if let Some(osd) = self.builtin_shell.osd.as_ref().filter(|o| (o.is_panel() || o.is_turn()) && o.panel_rect().contains(local_x, local_y)) {
+            let wr = osd.window_rect();
+            return Some((ShellLayerId::Volume, output_geo.loc.to_f64() + Point::from((f64::from(wr.x), f64::from(wr.y)))));
         }
 
         // 0.5. Active notification banners (top-right) sit above popovers and TopBar.
@@ -9245,6 +9965,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         app_id: &str,
         fallback_output_geo: Rectangle<i32, Logical>,
     ) -> (Rectangle<f64, Logical>, DockPosition) {
+        if let Some(there) = self.bubble_spot(window_id) {
+            return there;
+        }
         self.builtin_shell.dock_icon_rect_for_window(
             window_id,
             app_id,
@@ -9321,6 +10044,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             .windows
             .iter()
             .filter(|w| w.workspace == active_ws && !w.minimized && w.window.alive())
+            // Under a finger a small picture makes room for the dock, not the dock for it.
+            .filter(|w| w.pip.is_none() || !self.tablet_mode.is_on())
             .map(|w| Rectangle::new(self.space.element_location(&w.window).unwrap_or(w.location), w.window.geometry().size))
             .filter(|r| r.size.w > 0 && r.size.h > 0)
             .collect()
@@ -9332,6 +10057,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if !self.builtin_shell.is_enabled() {
             return;
         }
+        self.pip_heed_home();
         self.sync_side_docks_visibility();
         let Some(dock) = self.builtin_shell.dock.as_ref() else {
             return;
@@ -9344,7 +10070,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let pointer_near_edge = self.builtin_shell.pointer_near_dock_edge && !away;
         let menu_open = (matches!(
             self.builtin_shell.active_menu,
-            Some(ActiveContextMenu::Dock { .. })
+            Some(ActiveContextMenu::Dock { .. } | ActiveContextMenu::DockOwn)
         ) && self.builtin_shell.is_context_menu_open())
             || self.builtin_shell.is_dock_preview_open();
 
@@ -9393,9 +10119,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let (_, layout_short) = self.current_layout_info();
         let summaries = self.shell_window_summaries();
         let now: Duration = self.clock.now().into();
+        let front = self.wm.active_window().map(|w| w.window.app_id_and_title().0);
+        let front = front.map(|app| self.program_of_window(&app)).unwrap_or_default();
 
         let mut dirty = false;
         if let Some(bar) = self.builtin_shell.top_bar_mut() {
+            bar.set_front(&front.0, &front.1);
             if bar.update_wm_state(active_ws, ws_count, &active_app, &layout_short) {
                 dirty = true;
             }
@@ -9426,6 +10155,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Opens Overview (`initial_mode`: `0` = Windows, `1` = Applications) with 300 ms spring.
     pub fn open_overview(&mut self, initial_mode: i32) {
+        if self.pin_refuses() {
+            return;
+        }
         if !self.builtin_shell.is_enabled()
             || self.builtin_shell.is_installer_mode()
             || self.is_session_locked()
@@ -9561,6 +10293,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Toggles Overview (`mode`: `0` = Windows, `1` = Applications).
     pub fn toggle_overview(&mut self, mode: i32) {
+        if self.pin_refuses() {
+            return;
+        }
         if self.builtin_shell.is_installer_mode() {
             return;
         }
@@ -9644,6 +10379,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// `sheet`: all programs of tablet mode, pulled up from the bottom edge.
     pub(crate) fn begin_overview_gesture_in(&mut self, sheet: bool) -> Option<(OverviewStage, f64, f64)> {
+        if self.pin_refuses() {
+            return None;
+        }
         if !self.builtin_shell.is_enabled()
             || self.builtin_shell.is_installer_mode()
             || self.is_session_locked()
@@ -10349,6 +11087,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         // the dock changing style) would count from the old time and end at once.
         update_timers_and_animations();
         self.sync_tablet_mode();
+        self.sync_ring();
         favor_shell::set_text(self.wm.settings.text_scale());
         if favor_shell::set_elements(self.wm.settings.elements_scale()) {
             let output = self.space.outputs().find(|o| Some(o.name()) == self.builtin_shell.output_name).cloned();
@@ -10363,6 +11102,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let summaries = self.shell_window_summaries();
         let now: Duration = self.clock.now().into();
         self.update_night_light();
+        self.builtin_shell.notify_history.keep_log(self.wm.settings.notifications.history);
         // Dock style or side, top bar off or on: everything flies to its new place.
         self.builtin_shell.begin_morph(&settings);
 
@@ -10454,11 +11194,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// The signs of the top bar that do not come from the settings: who uses the camera, the
     /// microphone and the screen (`favor-privacy` writes the file), and whether captions run.
     pub fn sync_panel_signs(&mut self) {
-        let sensors = if self.wm.settings.privacy.show_topbar_indicators {
-            favor_config::privacy::sensors_now(Path::new(favor_config::privacy::FEED))
+        let feed = Path::new(favor_config::privacy::FEED);
+        let (sensors, uses) = if self.wm.settings.privacy.show_topbar_indicators {
+            (favor_config::privacy::sensors_now(feed), favor_config::privacy::uses_now(feed))
         } else {
             Default::default()
         };
+        let sensors = self.privacy_seen(sensors, uses);
         let captions = self.space.outputs().any(|o| smithay::desktop::layer_map_for_output(o).layers().any(|l| l.namespace() == "favor-captions"));
         if let Some(bar) = self.builtin_shell.top_bar_mut() {
             bar.set_privacy_sensors(sensors);
@@ -10708,6 +11450,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         } else {
             progressed |= self.builtin_shell.finger_light.tick(std::time::Instant::now());
         }
+        progressed |= self.builtin_shell.pen_wave.moves(std::time::Instant::now());
         // Lock / unlock effect: windows fade against the lock screen.
         match self.builtin_shell.lock_fx_state() {
             Some((_, windows, _, done)) => {
@@ -10758,10 +11501,15 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
 
         if self.builtin_shell.is_overview_visible() {
+            let mut felt = false;
             if let Some(ov) = self.builtin_shell.overview_mut() {
                 if ov.tick_cards() {
                     progressed = true;
                 }
+                felt = ov.take_felt();
+            }
+            if felt {
+                self.feel(crate::feel::Feel::Point);
             }
             if self.builtin_shell.tick_side_cards() {
                 progressed = true;
@@ -10804,6 +11552,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.sync_dock_preview_hover();
                 self.queue_shell_actions();
             }
+        }
+        // A program came over the open folder: back on the desktop it is closed.
+        if self.wm.active_window_id.and_then(|id| self.wm.window_by_id(id)).is_some_and(|w| !w.minimized) {
+            self.close_desktop_folder();
         }
         if let Some(desk) = self.builtin_shell.desktop_mut() {
             if desk.poll_background() {
@@ -10902,6 +11654,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 if self.builtin_shell.calendar_closing {
                     self.builtin_shell.calendar_closing = false;
                     self.builtin_shell.calendar_anim = None;
+                    self.snooze_closing_list();
                     if let Some(cal) = self.builtin_shell.calendar.as_mut() {
                         cal.close();
                     }
@@ -11090,8 +11843,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     fn open_desktop_context_menu(&mut self, local_x: f32, local_y: f32) {
         self.close_dock_preview(false);
         let can_paste = self.builtin_shell.can_paste_files();
-        let spec = match self.builtin_shell.desktop() {
-            Some(desk) => desk.build_context_menu(local_x, local_y, can_paste),
+        let (spec, icon) = match self.builtin_shell.desktop() {
+            Some(desk) => (desk.build_context_menu(local_x, local_y, can_paste), desk.menu_icon(local_x, local_y)),
             None => return,
         };
         // Desktop coordinates → the monitor under them; the menu opens there.
@@ -11108,6 +11861,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             .find(|r| r.contains(global))
             .unwrap_or(self.builtin_shell.last_output_geo);
         let (local_x, local_y) = ((global.x - screen.loc.x) as f32, (global.y - screen.loc.y) as f32);
+        let (dx, dy) = ((union.loc.x - screen.loc.x) as f32, (union.loc.y - screen.loc.y) as f32);
         let scale = self.builtin_shell.last_scale;
         self.builtin_shell.menu_origin = Some(screen.loc);
         if let Some(menu) = self.builtin_shell.context_menu.as_mut() {
@@ -11120,20 +11874,69 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 screen.size.h.max(1) as f32,
                 scale,
             );
+            if let Some(i) = icon {
+                menu.stand_by(RectF::new(i.x + dx, i.y + dy, i.w, i.h));
+            }
             self.show_menu(ActiveContextMenu::Desktop(spec));
             self.mark_dirty();
         }
     }
 
+    fn open_dock_own_menu(&mut self, side: Option<u8>, x: f32, y: f32) {
+        let spot = side.and_then(|i| self.builtin_shell.side_dock_spot(i));
+        let dock = match side {
+            Some(i) => self.builtin_shell.side_dock(i),
+            None => self.builtin_shell.dock(),
+        };
+        let Some(dock) = dock else { return };
+        let (items, r) = (dock.own_menu_items(), dock.window_rect());
+        // A short menu would find room over the dock itself.
+        let glass = (dock.position() == favor_config::DockPosition::Bottom).then(|| dock.resting_rect());
+        let slide = spot.as_ref().map_or_else(|| self.builtin_shell.dock_slide_offset(), |s| s.slide);
+        let geo = spot.as_ref().map_or(self.builtin_shell.last_output_geo, |s| s.geo);
+        let scale = self.builtin_shell.last_scale;
+        self.builtin_shell.menu_origin = spot.map(|s| s.geo.loc);
+        if let Some(menu) = self.builtin_shell.context_menu.as_mut() {
+            let (x, y) = (r.x + slide.x as f32 + x, r.y + slide.y as f32 + y);
+            menu.open_with_submenus(items, HashMap::new(), x, y, geo.size.w.max(1) as f32, geo.size.h.max(1) as f32, scale);
+            if let Some(g) = glass {
+                menu.stand_by(RectF::new(x - 20.0, g.y + slide.y as f32, 40.0, g.h));
+            }
+            self.show_menu(ActiveContextMenu::DockOwn);
+            self.sync_dock_visibility();
+            self.mark_dirty();
+        }
+    }
+
+    /// Whether the dock stays beside a program: the choice of the mode there is.
+    fn switch_dock_always(&mut self) {
+        use favor_config::DockVisibility;
+        let tablet = self.tablet_mode.is_on();
+        let d = &mut self.wm.settings.dock;
+        if tablet {
+            d.tablet_always = !d.tablet_always;
+        } else {
+            d.visibility = if d.visibility == DockVisibility::Always { DockVisibility::Intelligent } else { DockVisibility::Always };
+        }
+        if let Err(err) = self.wm.save_settings() {
+            warn!(%err, "Failed to save when the dock is seen");
+        }
+        self.on_shell_settings_changed();
+    }
+
     fn open_dock_context_menu(&mut self, side: Option<u8>, app_id: String, dock_local_x: f32, dock_local_y: f32) {
         self.close_dock_preview(false);
+        // The button of all programs has nothing else to offer.
+        if app_id.is_empty() || app_id == favor_shell::dock::LAUNCHER_APP_ID {
+            return self.open_dock_own_menu(side, dock_local_x, dock_local_y);
+        }
         let tablet = self.tablet_mode.is_on();
         let spot = side.and_then(|i| self.builtin_shell.side_dock_spot(i));
         let dock = match side {
             Some(i) => self.builtin_shell.side_dock(i),
             None => self.builtin_shell.dock(),
         };
-        let (items, subs, runs, admin, split, actions, anchor_x, anchor_y) = match dock {
+        let (items, subs, runs, admin, split, bubble, info, icon, actions, anchor_x, anchor_y) = match dock {
             Some(dock) => {
                 let mut items = dock.context_menu_items(&app_id);
                 let mut subs = HashMap::new();
@@ -11156,6 +11959,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     items.push(item);
                     items.len() - 1
                 });
+                // For the mouse as well: one row more, in the same place.
+                let bubble = dock.bubble_item(&app_id, &crate::window_menu::bubble_title(), split.is_none()).filter(|_| self.bubbles_allowed()).map(|item| {
+                    items.push(item);
+                    items.len() - 1
+                });
+                let info = tablet.then(|| dock.info_item(&app_id)).flatten().map(|(mut item, id)| {
+                    item.separator_before = split.is_none() && bubble.is_none();
+                    items.push(item);
+                    (items.len() - 1, id)
+                });
                 let mut actions = HashMap::new();
                 for (item, exec) in dock.action_items(&app_id) {
                     actions.insert(items.len(), exec);
@@ -11169,6 +11982,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     runs,
                     admin,
                     split,
+                    bubble,
+                    info,
+                    // Under a finger the icon stays in sight (`ArrowPopup`).
+                    dock.icon_rect_for_app(&app_id)
+                        .filter(|_| tablet)
+                        .map(|r| RectF::new(r.x + slide.x as f32, r.y + slide.y as f32, r.w, r.h)),
                     actions,
                     wr.x + slide.x as f32 + dock_local_x,
                     wr.y + slide.y as f32 + dock_local_y,
@@ -11189,10 +12008,43 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 out_geo.size.h.max(1) as f32,
                 scale,
             );
-            self.show_menu(ActiveContextMenu::Dock { app_id, runs, admin, split, actions });
+            if let Some(icon) = icon {
+                menu.stand_by(icon);
+            }
+            self.show_menu(ActiveContextMenu::Dock { app_id, runs, admin, split, bubble, info, actions });
             self.sync_dock_visibility();
             self.mark_dirty();
         }
+    }
+
+    /// Shows what plays in the dock, the bar and the shade; none takes the player away.
+    pub fn show_player(&mut self, player: Option<favor_shell::tray::Player>) {
+        for dock in self.builtin_shell.all_docks_mut() {
+            dock.set_player(player.as_ref());
+        }
+        if let Some(desk) = self.builtin_shell.desktop_mut() {
+            desk.set_player(player.as_ref());
+        }
+        let shell = &mut self.builtin_shell;
+        if let Some(bar) = shell.top_bar_mut() {
+            bar.set_player(player.as_ref());
+        }
+        if let Some(cc) = shell.control_center.as_mut() {
+            cc.set_player(player.as_ref());
+        }
+        if let Some(cal) = shell.calendar.as_mut() {
+            cal.set_player(player.as_ref());
+        }
+        if let Some(ls) = shell.lock_screen.as_mut() {
+            ls.set_player(player.as_ref());
+        }
+        shell.player = player;
+        if shell.locked {
+            // The notes give it room.
+            self.sync_lock_notes();
+        }
+        self.mark_dirty();
+        self.tell_sound_sheet();
     }
 
     /// Picks up tray changes published by favor-tray (called every second).
@@ -11204,14 +12056,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             self.mark_dirty();
         }
         if let Some(player) = self.builtin_shell.tray.poll_player() {
-            for dock in self.builtin_shell.all_docks_mut() {
-                dock.set_player(player.as_ref());
-            }
-            if let Some(bar) = self.builtin_shell.top_bar_mut() {
-                bar.set_player(player.as_ref());
-            }
-            self.builtin_shell.player = player;
-            self.mark_dirty();
+            self.show_player(player);
         }
         if let Some(icons) = self.builtin_shell.tray.poll() {
             if let Some(tb) = self.builtin_shell.top_bar_mut() {
@@ -11321,8 +12166,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.builtin_shell.active_menu = Some(menu);
         self.builtin_shell.menu_closing = false;
         let now: Duration = self.clock.now().into();
-        self.builtin_shell.menu_anim =
-            self.wm.animations_enabled().then(|| Tween::new(now, MENU_OPEN_DURATION, 0.0, 1.0, Easing::EaseOutCubic));
+        let (time, way) =
+            if self.builtin_shell.theme_touch { (POPUP_OPEN_DURATION, Easing::Linear) } else { (MENU_OPEN_DURATION, Easing::EaseOutCubic) };
+        self.builtin_shell.menu_anim = self.wm.animations_enabled().then(|| Tween::new(now, time, 0.0, 1.0, way));
     }
 
     /// Opens a menu with its corner at `at` (global), on the monitor there.
@@ -11381,7 +12227,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             let now: Duration = self.clock.now().into();
             let from = self.builtin_shell.menu_anim.map_or(1.0, |t| t.value());
             self.builtin_shell.menu_closing = true;
-            self.builtin_shell.menu_anim = Some(Tween::new(now, MENU_CLOSE_DURATION, from, 0.0, Easing::EaseInCubic));
+            self.builtin_shell.menu_anim = Some(if self.builtin_shell.theme_touch {
+                Tween::new(now, POPUP_CLOSE_DURATION, 1.0, 0.0, Easing::Linear)
+            } else {
+                Tween::new(now, MENU_CLOSE_DURATION, from, 0.0, Easing::EaseInCubic)
+            });
         }
         self.sync_dock_visibility();
         self.mark_dirty();
@@ -11822,8 +12672,18 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// A button of the player. Its picture brings the window forward; a program without one (hidden
     /// in the tray) is asked to show itself.
-    fn player_command(&mut self, name: &str, command: &str) {
+    pub(crate) fn player_command(&mut self, name: &str, command: &str) {
+        if command == "output" {
+            self.open_control_center();
+            if let Some(cc) = self.builtin_shell.control_center.as_mut() {
+                cc.show_sound_outputs();
+            }
+            return;
+        }
         if command == "raise" {
+            // The way to the program: the shade leaves it.
+            self.close_control_center();
+            self.close_calendar_popover();
             let window = self.wm.windows.iter().rev().find(|w| favor_shell::tray::is_window_of_player(name, &w.window.app_id_and_title().0)).map(|w| w.id);
             if let Some(id) = window {
                 if self.builtin_shell.is_overview_open() {
@@ -11874,6 +12734,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             TopBarAction::OpenSpotlight => {
                 self.spawn_shell_command(&["favor-spotlight".into()]);
             }
+            TopBarAction::OpenPrivacyList => self.open_privacy_list(),
+            TopBarAction::OpenGoing(id) => {
+                if let Some(note) = self.builtin_shell.notify_history.get(id).cloned() {
+                    let now: Duration = self.clock.now().into();
+                    self.builtin_shell.banner_queue.bring(note, now);
+                    self.sync_banners_and_timer();
+                }
+            }
             TopBarAction::OpenPrivacy => {
                 self.spawn_shell_command(&["favor-settings".into(), "--page".into(), "privacy".into()]);
             }
@@ -11884,7 +12752,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.spawn_shell_command(&["favor-captions".into(), "--toggle".into()]);
             }
             TopBarAction::StopRecording => {
-                let _ = self.stop_screen_recording();
+                self.record_chip_pressed();
             }
             TopBarAction::Tray { key, button, x } => {
                 self.tray_click(&key, button, x);
@@ -11900,6 +12768,19 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     pub fn drain_shell_actions(&mut self) {
+        if let Some(text) = favor_shell::platform::take_copied() {
+            // Told before anything else is: it can be pasted in the next field at once.
+            if let Ok(mut history) = self.clip_history.lock() {
+                history.add(crate::clip_history::Kind::Text, text.as_bytes());
+            }
+            self.copy_text_to_clipboard(text);
+        }
+        for what in favor_shell::platform::take_felt() {
+            if let Some(what) = crate::feel::Feel::parse(&what) {
+                self.feel(what);
+            }
+        }
+        self.drain_volume_panel();
         // 1. TopBar actions.
         if let Some(actions) = self.builtin_shell.top_bar().map(TopBarLayer::take_actions) {
             for action in actions {
@@ -11947,6 +12828,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                                     preview_open_for_app,
                                 )
                             });
+                        // The second program of a pair may come from the dock as well.
+                        if let Some(DockClickDecision::FocusWindow(wid) | DockClickDecision::MinimizeWindow(wid)) = decision {
+                            if self.tablet_staged_with(Some(wid)) {
+                                self.close_overview(false);
+                                continue;
+                            }
+                        }
                         if let Some(decision) = decision {
                             match decision {
                                 DockClickDecision::ShowPreviews(id) => {
@@ -11963,6 +12851,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                                     self.close_dock_preview(false);
                                     self.builtin_shell.dock_preview_quiet = Some(id.clone());
                                     if !exec.is_empty() {
+                                        self.tablet_staged_with(None);
                                         if self.builtin_shell.is_overview_open() {
                                             self.close_overview(false);
                                         }
@@ -11980,6 +12869,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                                                 .to_string();
                                             self.wm.record_dock_launch(id.clone(), exec_name, origin, now);
                                         }
+                                        self.builtin_shell.from_desktop.remove(&id.to_lowercase());
                                         self.spawn_shell_command_with_id(Some(&id), &exec);
                                         for dock in self.builtin_shell.all_docks_mut() {
                                             dock.start_launch_bounce(&id, now);
@@ -11994,6 +12884,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                                         self.close_overview(false);
                                     }
                                     self.nav_dock_away();
+                                    self.builtin_shell.from_desktop.remove(&app_id.to_lowercase());
                                     let _ = self.wm_focus_window(wid);
                                 }
                                 DockClickDecision::MinimizeWindow(wid) => {
@@ -12026,7 +12917,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                             let slot = dock.drop_slot_at(x - slide.x as f32, y - slide.y as f32);
                             dock.set_drop_slot(slot, now);
                         }
+                        self.bubble_hint_at(&id, x, y);
                         self.tablet_hint_at(x, y);
+                        if self.wm.bubble_hint.is_some() {
+                            self.tablet_mode.icon_side = None;
+                        }
                         self.sync_dock_visibility();
                         self.mark_dirty();
                     }
@@ -12035,7 +12930,17 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                         self.builtin_shell.hide_drag_ghost();
                         let (x, y) = self.dock_local_to_output(local_x, local_y);
                         self.tablet_mode.icon_side = None;
+                        self.bubble_hint_at(&id, x, y);
+                        let corner = self.wm.bubble_hint.take();
+                        self.wm.bubble_hint_at = None;
                         match self.tablet_side_at(x, y) {
+                            _ if corner.is_some() => {
+                                if self.wm.bubbles.list.is_empty() {
+                                    self.wm.bubbles.left = corner == Some(true);
+                                }
+                                self.bubble_app(&id);
+                                self.drop_dock_icon(favor_shell::dock::LAUNCHER_APP_ID, x, y);
+                            }
                             Some(first) if id != favor_shell::dock::LAUNCHER_APP_ID => {
                                 self.tablet_split_app(&id, first);
                                 self.drop_dock_icon(favor_shell::dock::LAUNCHER_APP_ID, x, y);
@@ -12107,11 +13012,20 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                         self.mark_dirty();
                     }
                 }
-                Some(ActiveContextMenu::Dock { app_id, runs, admin, split, actions }) => match act {
+                Some(ActiveContextMenu::DockOwn) => match act {
+                    MenuActivation::Primary(0) => self.switch_dock_always(),
+                    MenuActivation::Primary(_) => self.spawn_shell_command(&["favor-settings".into(), "--page".into(), "dock".into()]),
+                    _ => {}
+                },
+                Some(ActiveContextMenu::Dock { app_id, runs, admin, split, bubble, info, actions }) => match act {
+                    MenuActivation::Primary(idx) if info.as_ref().is_some_and(|(i, _)| *i == idx) => {
+                        self.open_app_info(info.unwrap().1, None);
+                    }
                     MenuActivation::Primary(idx) if actions.contains_key(&idx) => {
                         self.launch_dock_command(&app_id, &actions[&idx], None);
                     }
                     MenuActivation::Primary(idx) if split == Some(idx) => self.tablet_split_app(&app_id, false),
+                    MenuActivation::Primary(idx) if bubble == Some(idx) => self.bubble_app(&app_id),
                     MenuActivation::Primary(idx) if admin == Some(idx) => {
                         self.launch_dock_app(&app_id, Some(favor_fileops::apps::AS_ADMIN));
                     }
@@ -12125,13 +13039,31 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     }
                     _ => {}
                 },
-                Some(ActiveContextMenu::AppGrid { key, runs, admin }) => match act {
+                Some(ActiveContextMenu::AppGrid { key, own, runs, admin, split, bubble, actions }) => match act {
+                    MenuActivation::Primary(idx) if actions.contains_key(&idx) => {
+                        self.close_overview(false);
+                        self.launch_dock_command(&key, &actions[&idx], None);
+                    }
+                    MenuActivation::Primary(idx) if split == Some(idx) => self.split_from_grid(&key),
+                    MenuActivation::Primary(idx) if bubble == Some(idx) => match self.window_of_app(&key) {
+                        Some(id) => {
+                            self.close_overview(false);
+                            self.bubble_shown(id);
+                        }
+                        None => {
+                            self.wm_bubble_wait();
+                            let effect = self.builtin_shell.overview_mut().and_then(|ov| ov.launch_effect(&key));
+                            self.apply_app_menu_effect(effect, None);
+                        }
+                    },
                     MenuActivation::Primary(idx) if admin == Some(idx) => {
                         let effect = self.builtin_shell.overview_mut().and_then(|ov| ov.launch_effect(&key));
                         self.apply_app_menu_effect(effect, Some(favor_fileops::apps::AS_ADMIN));
                     }
                     MenuActivation::Primary(idx) if !runs.contains_key(&idx) => {
-                        self.handle_app_grid_menu_action(&key, idx);
+                        if let Some(idx) = own.get(idx).copied().flatten() {
+                            self.handle_app_grid_menu_action(&key, idx);
+                        }
                     }
                     MenuActivation::Submenu { parent, index } => {
                         if let Some(choice) = runs.get(&parent).and_then(|ids| ids.get(index)) {
@@ -12171,6 +13103,17 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         {
             for action in actions {
                 match action {
+                    OverviewAction::CancelSplit => {
+                        self.tablet_unstage();
+                    }
+                    OverviewAction::ActivateWindow(wid) if self.tablet_staged().is_some_and(|(id, _)| id != wid) => {
+                        // One that cannot share the screen: another is to be chosen.
+                        if self.tablet_staged_with(Some(wid)) {
+                            self.close_overview(false);
+                        } else {
+                            self.feel(crate::feel::Feel::Point);
+                        }
+                    }
                     OverviewAction::ActivateWindow(wid) => {
                         // In the row it grows out of its card, not out of the dock.
                         if self.builtin_shell.overview_is_row() {
@@ -12207,6 +13150,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                             self.mark_dirty();
                         }
                     }
+                    OverviewAction::ShotWindow { window_id, card } => {
+                        let from = Rectangle::new((card.x as i32, card.y as i32).into(), (card.w as i32, card.h as i32).into());
+                        self.screenshot_window_from(window_id, Some(from));
+                    }
+                    OverviewAction::CardMenu { window_id, x, y } => {
+                        self.feel(crate::feel::Feel::Point);
+                        self.open_card_menu(window_id, x as f32, y as f32);
+                    }
                     OverviewAction::SplitWindow { window_id, first } => {
                         self.tablet_split(window_id, first);
                         self.close_overview(false);
@@ -12228,7 +13179,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                         id,
                         exec,
                         terminal,
+                        from,
                     } => {
+                        if !exec.is_empty() {
+                            self.tablet_staged_with(None);
+                        }
                         self.nav_dock_away();
                         self.close_overview(false);
                         if !exec.is_empty() {
@@ -12239,10 +13194,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                             } else {
                                 exec
                             };
-                            self.spawn_shell_command_with_id(Some(&id), &argv);
-                            let now: Duration = self.clock.now().into();
-                            if let Some(dock) = self.builtin_shell.dock_mut() {
-                                dock.start_launch_bounce(&id, now);
+                            let (x, y) = self.builtin_shell.overview_primary_origin.get();
+                            let icon = from.map(|r| {
+                                Rectangle::new((x + f64::from(r.x), y + f64::from(r.y)).into(), (f64::from(r.w), f64::from(r.h)).into())
+                            });
+                            self.builtin_shell.from_desktop.remove(&id.to_lowercase());
+                            if self.start_out_of(Some(&id).filter(|i| !i.is_empty()).map(String::as_str), icon, &argv) {
+                                let now: Duration = self.clock.now().into();
+                                if let Some(dock) = self.builtin_shell.dock_mut() {
+                                    dock.start_launch_bounce(&id, now);
+                                }
                             }
                             self.mark_dirty();
                         }
@@ -12361,7 +13322,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             .map(LockScreenLayer::take_actions)
         {
             // A finger lets in from a dark screen too: it lights up.
-            if self.idle.is_screen_off() && actions.iter().any(|a| *a != LockAction::OpenPowerMenu) {
+            if self.idle.is_screen_off() && actions.iter().any(|a| !matches!(a, LockAction::OpenPowerMenu | LockAction::TappedTwice | LockAction::Shortcut(_) | LockAction::Player { .. })) {
                 self.builtin_shell.finger_light.dark = true;
                 self.notify_user_activity();
             }
@@ -12373,7 +13334,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     let login = match action {
                         LockAction::Unlocked => favor_config::users::session_login(&root),
                         LockAction::SwitchUser(l) => l,
-                        LockAction::OpenPowerMenu => continue,
+                        LockAction::OpenPowerMenu | LockAction::TappedTwice | LockAction::Shortcut(_) | LockAction::Player { .. } => continue,
                     }
                     .unwrap_or_else(|| favor_config::users::primary_login(&root));
                     println!("LOGIN {login}");
@@ -12389,9 +13350,28 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                             Some(l) if crate::user_sessions::find_other(&l).is_some() => {
                                 self.switch_session_user(Some(l));
                             }
-                            _ => self.unlock_builtin_session(),
+                            _ => {
+                                let wish = self.builtin_shell.lock_screen.as_ref().and_then(LockScreenLayer::take_wish);
+                                self.unlock_builtin_session();
+                                match wish {
+                                    Some(favor_shell::lock::Wish::Camera) => self.spawn_shell_command(&["favor-camera".to_string()]),
+                                    Some(favor_shell::lock::Wish::VideoCamera) => self.spawn_shell_command(&["favor-camera".to_string(), "--video".to_string()]),
+                                    Some(favor_shell::lock::Wish::Player(name)) => self.player_command(&name, "raise"),
+                                    Some(favor_shell::lock::Wish::Note { id, held: false }) => self.use_listed_note(id, "default"),
+                                    Some(favor_shell::lock::Wish::Note { id, held: true }) => {
+                                        self.open_calendar_popover();
+                                        if let Some(cal) = self.builtin_shell.calendar.as_mut() {
+                                            cal.open_card_of(id);
+                                        }
+                                    }
+                                    None => {}
+                                }
+                            }
                         }
                     }
+                    LockAction::Player { name, command } => self.player_command(&name, &command),
+                    LockAction::Shortcut(what) => self.lock_shortcut(what),
+                    LockAction::TappedTwice => self.tapped_twice(),
                     LockAction::OpenPowerMenu => {
                         self.open_power_menu();
                         crate::ipc::broadcast_event(self, "power-menu");
@@ -12635,8 +13615,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.builtin_shell.show_torch();
                 self.mark_dirty();
             }
+            ControlAction::SetTorch(level, keep) => {
+                if let Err(err) = favor_sys::torch::set_level(level, keep) {
+                    warn!("Flashlight: {err}");
+                }
+                self.builtin_shell.show_torch();
+                self.mark_dirty();
+            }
             ControlAction::ToggleMobile => self.toggle_mobile_data(),
             ControlAction::ToggleNfc => self.toggle_nfc(),
+            ControlAction::ToggleSetting(id) => self.toggle_setting(&id),
             ControlAction::OpenGameBar => {
                 self.close_control_center_force();
                 self.open_game_bar();
@@ -12661,9 +13649,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.close_control_center_force();
                 self.open_screenshot_ui(CaptureMode::Region, CaptureKind::Screenshot);
             }
+            ControlAction::ChooseRecord => {
+                self.feel(crate::feel::Feel::Hold);
+                self.close_control_center_force();
+                self.record_tile_held();
+            }
             ControlAction::ToggleRecord => {
                 self.close_control_center_force();
-                self.toggle_screen_recording();
+                self.record_tile_pressed();
             }
             ControlAction::SetVolume(v) => {
                 let clamped = v.clamp(0.0, 100.0);
@@ -12751,9 +13744,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 }
                 self.mark_dirty();
             }
+            ControlAction::ClosePrivacyApp(program) => self.close_privacy_app(&program),
             ControlAction::OpenSettings => {
                 self.close_control_center_force();
                 self.spawn_shell_command(&["favor-settings".to_string()]);
+            }
+            ControlAction::Player { name, command } => self.player_command(&name, &command),
+            ControlAction::OpenSettingsPage(page) => {
+                self.feel(crate::feel::Feel::Hold);
+                self.close_control_center_force();
+                self.spawn_shell_command(&["favor-settings".to_string(), "--page".to_string(), page]);
             }
             ControlAction::Lock => {
                 self.close_control_center_force();
@@ -12770,12 +13770,25 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     fn handle_calendar_action(&mut self, action: CalendarAction) {
         let now: Duration = self.clock.now().into();
         match action {
+            CalendarAction::Player { name, command } => self.player_command(&name, &command),
+            CalendarAction::Felt => self.feel(crate::feel::Feel::Point),
             CalendarAction::ClearNotices => {
                 self.builtin_shell.notify_history.clear();
                 if let Some(client) = self.builtin_shell.notify_client.as_ref() {
                     client.clear();
                 }
                 self.sync_calendar_notices();
+            }
+            CalendarAction::ClearQuiet(ids) => {
+                for id in ids {
+                    self.builtin_shell.notify_history.remove(id);
+                    self.builtin_shell.banner_queue.close_remote(id, now);
+                    if let Some(client) = self.builtin_shell.notify_client.as_ref() {
+                        client.dismiss(id);
+                    }
+                }
+                self.sync_calendar_notices();
+                self.sync_banners_and_timer();
             }
             CalendarAction::DismissNotice(id) => {
                 self.builtin_shell.notify_history.remove(id);
@@ -12801,6 +13814,18 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             }
             CalendarAction::OpenNotice(id) => self.use_listed_note(id, "default"),
             CalendarAction::Use { id, key } => self.use_listed_note(id, &key),
+            CalendarAction::Snooze { ids, minutes } => self.snooze_notes(&ids, minutes),
+            CalendarAction::Loud { id, loud } => self.note_program_loud(id, loud),
+            CalendarAction::TurnOff(id) => self.note_program_off(id),
+            CalendarAction::Page(page) => {
+                self.close_calendar_popover();
+                self.spawn_shell_command(&["favor-settings", "--page", page].map(String::from));
+            }
+            CalendarAction::NoteSettings(id) => {
+                let app = self.builtin_shell.notify_history.get(id).map_or(String::new(), |n| n.app.clone());
+                self.close_calendar_popover();
+                self.spawn_shell_command(&["favor-settings", "--page", "notifications", "--of", &app].map(String::from));
+            }
         }
     }
 
@@ -12831,6 +13856,28 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             self.wm_note_user_request();
         }
         match action {
+            BannerAction::Felt => self.feel(crate::feel::Feel::Point),
+            BannerAction::Guts { id, on } => {
+                self.builtin_shell.banner_guts = on.then_some(id);
+                self.hold_banners(on);
+                self.mark_dirty();
+            }
+            BannerAction::Card { is_local, does } => {
+                let (gone, settings) = match does {
+                    CalendarAction::TurnOff(id) => (Some(id), false),
+                    _ => (None, matches!(does, CalendarAction::NoteSettings(_))),
+                };
+                self.handle_calendar_action(does);
+                if let Some(id) = gone {
+                    self.builtin_shell.banner_queue.close(id, is_local, now);
+                }
+                if settings {
+                    // The settings come up under it.
+                    self.put_banners_away(false);
+                } else {
+                    self.sync_banners_and_timer();
+                }
+            }
             BannerAction::Typing { id, on: true } => {
                 self.builtin_shell.banner_typing = Some(id);
                 self.hold_banners(true);
@@ -12896,13 +13943,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         };
         for action in actions {
             match action {
-                DesktopAction::Open(entry) => {
-                    let (prog, mut args) = open_command_for_entry(&entry);
-                    let mut argv = Vec::with_capacity(args.len() + 1);
-                    argv.push(prog);
-                    argv.append(&mut args);
-                    self.spawn_shell_command(&argv);
+                DesktopAction::Open(entry) => self.open_from_desktop(&entry),
+                DesktopAction::AppInfo(id) => self.open_app_info(id, None),
+                DesktopAction::Uninstall(id) => {
+                    self.spawn_shell_command(&["favor-settings", "--page", "apps", "--remove", &id].map(String::from));
                 }
+                DesktopAction::Split { entry, app } => self.split_from_desktop(&entry, &app),
                 DesktopAction::OpenOnGpu { entry, gpu } => {
                     let (prog, mut args) = open_command_for_entry(&entry);
                     let mut argv = Vec::with_capacity(args.len() + 1);
@@ -12946,6 +13992,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     ]);
                 }
                 DesktopAction::TappedTwice => self.desktop_tapped_twice(),
+                DesktopAction::OverPlace => self.feel(crate::feel::Feel::Tap),
+                DesktopAction::Player { name, command } => self.player_command(&name, &command),
                 DesktopAction::OpenTrash => {
                     self.spawn_shell_command(&[
                         "favor-files".to_string(),
@@ -13195,7 +14243,45 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let out_geo = self.builtin_shell.last_output_geo;
         let scale = self.builtin_shell.last_scale;
         self.builtin_shell.menu_origin = None;
+        let tablet = self.tablet_mode.is_on();
+        let mut own: Vec<Option<usize>> = (0..items.len()).map(Some).collect();
         let mut items = items;
+        let (mut split, mut bubble, mut actions) = (None, None, HashMap::new());
+        let is_program = !key.starts_with(favor_shell::app_grid::FOLDER_PREFIX);
+        if let Some(ov) = self.builtin_shell.overview().filter(|_| tablet && is_program) {
+            // As Launcher3 has it: what the program offers, its page, the split screen; the rest is
+            // ours. A touch opens the program, there is no row for that.
+            let mut rest: Vec<_> = items.drain(..).enumerate().skip(1).collect();
+            own.clear();
+            for (item, exec) in ov.action_items(&key) {
+                actions.insert(items.len(), exec);
+                items.push(item);
+                own.push(None);
+            }
+            if let Some((i, mut item)) = rest.pop() {
+                item.separator_before = !items.is_empty();
+                items.push(item);
+                own.push(Some(i));
+            }
+            if let Some(item) = ov.split_item(&key) {
+                split = Some(items.len());
+                items.push(item);
+                own.push(None);
+            }
+            if let Some(item) = ov.bubble_item(&key, &crate::window_menu::bubble_title()).filter(|_| self.bubbles_allowed()) {
+                bubble = Some(items.len());
+                items.push(item);
+                own.push(None);
+            }
+            if let Some((_, first)) = rest.first_mut() {
+                first.separator_before = true;
+            }
+            for (i, item) in rest {
+                items.push(item);
+                own.push(Some(i));
+            }
+        }
+        let icon = self.builtin_shell.overview().filter(|_| tablet).and_then(|ov| ov.menu_icon(&key));
         let mut subs = HashMap::new();
         let mut runs = HashMap::new();
         let gpu = self.builtin_shell.overview().and_then(|ov| ov.gpu_menu(&key));
@@ -13214,7 +14300,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         });
         if let Some(menu) = self.builtin_shell.context_menu.as_mut() {
             menu.open_with_submenus(items, subs, x, y, out_geo.size.w.max(1) as f32, out_geo.size.h.max(1) as f32, scale);
-            self.show_menu(ActiveContextMenu::AppGrid { key, runs, admin });
+            if let Some(icon) = icon {
+                menu.stand_by(icon);
+            }
+            self.show_menu(ActiveContextMenu::AppGrid { key, own, runs, admin, split, bubble, actions });
             self.mark_dirty();
         }
     }
@@ -13268,6 +14357,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 }
             }
             Some(AppMenuEffect::AddToDesktop(id)) => self.add_app_to_desktop(&id, None),
+            Some(AppMenuEffect::Info(id)) => self.open_app_info(id, None),
             Some(AppMenuEffect::ShowInStore(id)) => {
                 self.close_overview(false);
                 self.spawn_shell_command(&["favor-store".to_string(), id]);
@@ -13325,7 +14415,101 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
     }
 
+    /// A program of the list takes a half of the screen: its open window, or a new one.
+    fn split_from_grid(&mut self, key: &str) {
+        if self.builtin_shell.dock().is_some_and(|d| d.item_by_id(key).is_some()) {
+            return self.tablet_split_app(key, false);
+        }
+        let ws = self.wm.workspaces.active();
+        let windows = self.shell_window_summaries();
+        let open = windows.iter().rev().find(|w| w.workspace == ws && w.app_id.eq_ignore_ascii_case(key)).map(|w| w.id);
+        let effect = self.builtin_shell.overview_mut().and_then(|ov| ov.launch_effect(key));
+        self.close_overview(false);
+        if let Some(id) = open {
+            if self.wm.window_by_id(id).is_some_and(|w| w.minimized) {
+                let _ = self.wm_unminimize_window(id);
+            }
+            return self.tablet_split(id, false);
+        }
+        self.tablet_split_wait(false);
+        self.apply_app_menu_effect(effect, None);
+    }
+
+    /// A program of the desktop takes a half of the screen: its open window, or a new one.
+    /// Opens an icon of the desktop: the window comes out of it. In tablet mode a program that runs
+    /// comes back instead of starting once more.
+    fn open_from_desktop(&mut self, entry: &favor_shell::desktop::DesktopEntry) {
+        let shell = &self.builtin_shell;
+        let program = shell.desktop().filter(|_| entry.is_desktop_file).and_then(|d| {
+            d.program_id(entry).or_else(|| entry.path.file_stem()?.to_str().map(str::to_string))
+        });
+        let icon = shell.desktop().and_then(|d| d.icon_at_path(&entry.path)).map(|r| shell.desktop_rect_global(r));
+        if let Some(id) = &program {
+            self.builtin_shell.from_desktop.insert(id.to_lowercase());
+        }
+        let (command, args) = open_command_for_entry(entry);
+        let argv: Vec<String> = std::iter::once(command).chain(args).collect();
+        self.start_out_of(program.as_deref(), icon, &argv);
+    }
+
+    /// Starts `argv` out of an icon of the screen. In tablet mode a program that runs comes back
+    /// out of it instead; false then.
+    fn start_out_of(&mut self, program: Option<&str>, icon: Option<Rectangle<f64, Logical>>, argv: &[String]) -> bool {
+        let open = program.filter(|_| self.tablet_mode.is_on()).and_then(|id| self.window_of_app(id));
+        if let Some(id) = open {
+            self.wm.opens_from = icon;
+            let _ = self.wm_focus_window(id);
+            self.wm.opens_from = None;
+            return false;
+        }
+        if let Some(r) = icon {
+            let exec = argv.first().and_then(|p| Path::new(p).file_name()).and_then(|s| s.to_str()).unwrap_or_default().to_string();
+            let mid = Point::from((r.loc.x + r.size.w / 2.0, r.loc.y + r.size.h / 2.0));
+            let now: Duration = self.clock.now().into();
+            self.wm.record_dock_launch(program.unwrap_or(&exec).to_string(), exec, mid, now);
+        }
+        self.spawn_shell_command_with_id(program, argv);
+        true
+    }
+
+    fn split_from_desktop(&mut self, entry: &favor_shell::desktop::DesktopEntry, app: &str) {
+        if self.builtin_shell.dock().is_some_and(|d| d.item_by_id(app).is_some()) {
+            return self.tablet_split_app(app, false);
+        }
+        let ws = self.wm.workspaces.active();
+        let windows = self.shell_window_summaries();
+        let open = windows.iter().rev().find(|w| w.workspace == ws && w.app_id.eq_ignore_ascii_case(app)).map(|w| w.id);
+        if let Some(id) = open {
+            if self.wm.window_by_id(id).is_some_and(|w| w.minimized) {
+                let _ = self.wm_unminimize_window(id);
+            }
+            return self.tablet_split(id, false);
+        }
+        self.tablet_split_wait(false);
+        let (program, args) = open_command_for_entry(entry);
+        let argv: Vec<String> = std::iter::once(program).chain(args).collect();
+        self.spawn_shell_command(&argv);
+    }
+
     /// The dock's program takes a half of the screen: its open window, or a new one.
+    /// The latest window of the program with this desktop id.
+    fn window_of_app(&self, app_id: &str) -> Option<u64> {
+        let ids = &self.builtin_shell.dock()?.item_by_id(app_id)?.window_ids;
+        self.wm.windows.iter().filter(|w| ids.contains(&w.id) && w.window.alive() && self.wm.owner_of(w.id).is_none()).max_by_key(|w| w.used).map(|w| w.id)
+    }
+
+    /// The program of the dock opens over the others, in a circle (`SystemShortcut.BubbleShortcut`).
+    fn bubble_app(&mut self, app_id: &str) {
+        match self.window_of_app(app_id) {
+            Some(id) => self.bubble_shown(id),
+            None => {
+                self.wm_bubble_wait();
+                self.launch_dock_app(app_id, None);
+            }
+        }
+        self.close_overview(false);
+    }
+
     fn tablet_split_app(&mut self, app_id: &str, first: bool) {
         let summaries = self.shell_window_summaries();
         let ws = self.wm.workspaces.active();
@@ -13516,6 +14700,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return;
         }
         self.check_pen_calibration(output);
+        self.builtin_shell.privacy_dot_on = self.tablet_mode.is_on();
+        if self.builtin_shell.privacy_dot_on {
+            self.builtin_shell.make_privacy_dot(output.current_scale().fractional_scale());
+        }
+        self.tidy_spots();
         self.builtin_shell.prepare_pen_calibration(
             output,
             self.pen_calibration.as_mut(),
@@ -14345,6 +15534,35 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     cal.on_pointer_motion(local.x as f32, local.y as f32);
                 }
             }
+            ShellLayerId::Volume => {
+                if let Some(osd) = self.builtin_shell.osd.as_ref() {
+                    osd.on_pointer_motion(local.x as f32, local.y as f32);
+                }
+            }
+            ShellLayerId::ClipCard => {
+                self.clip_card_touched();
+                if let Some(l) = self.builtin_shell.clip_card_layer() {
+                    l.on_pointer_motion(local.x as f32, local.y as f32);
+                }
+            }
+            ShellLayerId::RecordPanel => {
+                self.builtin_shell.record_panel_motion(local);
+            }
+            ShellLayerId::SoundSheet => {
+                self.builtin_shell.sound_sheet_motion(local);
+                self.drain_sound_sheet();
+            }
+            ShellLayerId::PenCard => {
+                if let Some(l) = self.builtin_shell.pen_card_layer() {
+                    l.on_pointer_motion(local.x as f32, local.y as f32);
+                }
+            }
+            ShellLayerId::ShotCard => {
+                self.shot_card_touched();
+                if let Some(l) = self.builtin_shell.shot_card_layer() {
+                    l.on_pointer_motion(local.x as f32, local.y as f32);
+                }
+            }
             ShellLayerId::Tour => {
                 if let Some(t) = self.builtin_shell.tour.as_ref() {
                     t.on_pointer_motion(local.x as f32, local.y as f32);
@@ -14464,6 +15682,36 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             ShellLayerId::CalendarPopover => {
                 if let Some(cal) = self.builtin_shell.calendar.as_ref() {
                     cal.on_pointer_leave();
+                }
+            }
+            ShellLayerId::Volume => {
+                if let Some(osd) = self.builtin_shell.osd.as_ref() {
+                    osd.on_pointer_leave();
+                }
+            }
+            ShellLayerId::ClipCard => {
+                if let Some(l) = self.builtin_shell.clip_card_layer() {
+                    l.on_pointer_leave();
+                }
+            }
+            ShellLayerId::RecordPanel => {
+                if let Some(l) = self.builtin_shell.record_panel_layer() {
+                    l.on_pointer_leave();
+                }
+            }
+            ShellLayerId::SoundSheet => {
+                if let Some(l) = self.builtin_shell.sound_sheet_layer() {
+                    l.on_pointer_leave();
+                }
+            }
+            ShellLayerId::PenCard => {
+                if let Some(l) = self.builtin_shell.pen_card_layer() {
+                    l.on_pointer_leave();
+                }
+            }
+            ShellLayerId::ShotCard => {
+                if let Some(l) = self.builtin_shell.shot_card_layer() {
+                    l.on_pointer_leave();
                 }
             }
             ShellLayerId::Tour => {
@@ -14693,12 +15941,43 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     cal.on_pointer_button(button, pressed);
                 }
             }
+            ShellLayerId::Volume => {
+                if let Some(osd) = self.builtin_shell.osd.as_ref() {
+                    osd.on_pointer_button(button, pressed);
+                }
+            }
+            ShellLayerId::ClipCard => {
+                self.clip_card_touched();
+                if let Some(l) = self.builtin_shell.clip_card_layer() {
+                    l.on_pointer_button(button, pressed);
+                }
+                self.drain_clip_card();
+            }
+            ShellLayerId::RecordPanel => self.record_panel_button(button, pressed),
+            ShellLayerId::SoundSheet => self.sound_sheet_button(button, pressed),
+            ShellLayerId::PenCard => {
+                if let Some(l) = self.builtin_shell.pen_card_layer() {
+                    l.on_pointer_button(button, pressed);
+                }
+                self.drain_pen_card();
+            }
+            ShellLayerId::ShotCard => {
+                self.shot_card_touched();
+                if let Some(l) = self.builtin_shell.shot_card_layer() {
+                    l.on_pointer_button(button, pressed);
+                }
+                self.drain_shot_card();
+            }
             ShellLayerId::Tour => {
-                let done = self.builtin_shell.tour.as_ref().is_some_and(|t| {
+                let (done, no) = self.builtin_shell.tour.as_ref().map_or((false, false), |t| {
                     t.on_pointer_button(button, pressed);
-                    t.take_skipped()
+                    (t.take_skipped(), t.take_declined())
                 });
-                if done {
+                if self.pinned.asks().is_some() {
+                    if done || no {
+                        self.pin_answered(done);
+                    }
+                } else if done {
                     self.tour_pressed();
                 }
             }
@@ -14975,7 +16254,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                     bn.on_key(keysym, utf8, pressed);
                 }
             }
-            ShellLayerId::WindowSwitcher | ShellLayerId::Dock | ShellLayerId::SideDock(_) | ShellLayerId::Tour => {}
+            ShellLayerId::WindowSwitcher | ShellLayerId::Dock | ShellLayerId::SideDock(_) | ShellLayerId::Tour | ShellLayerId::Volume | ShellLayerId::ShotCard | ShellLayerId::ClipCard | ShellLayerId::PenCard | ShellLayerId::RecordPanel | ShellLayerId::SoundSheet => {}
         }
         self.queue_shell_actions();
         if self.builtin_shell.needs_redraw() || take_any_redraw() {
@@ -15215,6 +16494,18 @@ mod game_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_menu_under_a_finger_springs_open() {
+        let (zoom, alpha) = popup_pose(0.0, false);
+        assert!((zoom - 0.5).abs() < 1e-3 && alpha == 0.0);
+        let (zoom, alpha) = popup_pose(0.5, false);
+        assert!((zoom - 1.02).abs() < 1e-3 && alpha == 1.0, "{zoom}");
+        assert!((popup_pose(1.0, false).0 - 1.0).abs() < 1e-3);
+        assert!((popup_pose(1.0, true).0 - 1.0).abs() < 1e-3 && popup_pose(0.5, true).1 == 1.0);
+        let (zoom, alpha) = popup_pose(0.0, true);
+        assert!((zoom - 0.5).abs() < 1e-3 && alpha < 1e-3);
+    }
     use favor_config::DockVisibility;
 
     #[test]

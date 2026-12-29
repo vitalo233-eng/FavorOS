@@ -187,6 +187,20 @@ impl Sampler {
     }
 }
 
+/// The cards for another program: `card`, kind, words when empty; then `row`, title, detail, value,
+/// percent for each line of it.
+pub fn said(cards: &[Card]) -> String {
+    let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
+    let mut out = String::new();
+    for c in cards {
+        out += &format!("card\t{}\t{}\n", c.kind, clean(&c.empty));
+        for l in &c.lines {
+            out += &format!("row\t{}\t{}\t{}\t{}\n", clean(&l.title), clean(&l.detail), clean(&l.value), l.percent);
+        }
+    }
+    out
+}
+
 fn clock_text(minutes: u32, h24: bool) -> String {
     let t = clock::DateTime { year: 2000, month: 1, day: 1, weekday: 5, hour: minutes / 60, minute: minutes % 60, second: 0 };
     clock::time_text(&t, h24, false)
@@ -221,6 +235,14 @@ mod tests {
         assert!(cards[2].lines.is_empty() && !cards[2].empty.is_empty());
         // The same minute and numbers give the same cards, so nothing is redrawn.
         assert_eq!(s.build(1_800_000_001)[0], cards[0]);
+    }
+
+    #[test]
+    fn words_for_the_shell_keep_their_lines() {
+        let mut c = Card::new("notes", "Notes".into());
+        c.empty = "No notes yet.".into();
+        c.lines.push(Line { title: "Milk\tand\nbread".into(), detail: String::new(), value: "8:00".into(), percent: -1, tone: 0 });
+        assert_eq!(said(&[c]), "card\tnotes\tNo notes yet.\nrow\tMilk and bread\t\t8:00\t-1\n");
     }
 
     #[test]

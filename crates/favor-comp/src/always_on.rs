@@ -26,6 +26,8 @@ const WEATHER_RETRY: Duration = Duration::from_secs(5 * 60);
 const WEATHER_OLD: Duration = Duration::from_secs(2 * 3600);
 /// How long the power button is held for the power menu.
 const POWER_HOLD: Duration = Duration::from_millis(600);
+/// Between two presses that open the camera (`POWER_DOUBLE_TAP_MAX_TIME_MS`).
+const POWER_TWICE: Duration = Duration::from_millis(300);
 const REST_TICK: Duration = Duration::from_millis(16);
 /// How long the screen shows the light of the resting clock after its slider was moved.
 const PREVIEW: Duration = Duration::from_millis(1200);
@@ -74,6 +76,9 @@ pub struct AlwaysOnState {
     power_hold: Option<RegistrationToken>,
     /// The press that woke the screen does nothing else.
     power_woke: bool,
+    /// When the button went down last, and the rest that waits for a second press.
+    power_last: Option<Instant>,
+    power_rests: Option<RegistrationToken>,
 }
 
 impl AlwaysOnState {
@@ -230,10 +235,15 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Two taps of a finger on an empty place of the desktop.
     pub(crate) fn desktop_tapped_twice(&mut self) {
-        use favor_config::wake::DesktopTap;
         if !self.finger.active {
             return;
         }
+        self.tapped_twice();
+    }
+
+    /// The same on the lock screen (`KeyguardTouchHandlingInteractor.onDoubleTap`).
+    pub(crate) fn tapped_twice(&mut self) {
+        use favor_config::wake::DesktopTap;
         match self.wm.settings.wake.desktop_tap {
             DesktopTap::Nothing => {}
             DesktopTap::Screen => {
@@ -660,19 +670,76 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         self.refresh_always_on();
     }
 
+    /// The screen rests; first there is time for a second press.
+    fn power_rests(&mut self) {
+        let waited = self.always_on.power_last.map_or(POWER_TWICE, |t| t.elapsed());
+        let left = POWER_TWICE.saturating_sub(waited);
+        if !self.wm.settings.desktop.power_camera || left.is_zero() {
+            self.lock_builtin_session();
+            return self.screen_to_rest();
+        }
+        let rest = self.handle.insert_source(Timer::from_duration(left), |_, _, state| {
+            state.always_on.power_rests = None;
+            state.lock_builtin_session();
+            state.screen_to_rest();
+            TimeoutAction::Drop
+        });
+        match rest {
+            Ok(t) => self.always_on.power_rests = Some(t),
+            Err(err) => {
+                warn!("Power button: {err}");
+                self.lock_builtin_session();
+                self.screen_to_rest();
+            }
+        }
+    }
+
+    pub(crate) fn power_is_down(&self) -> bool {
+        self.always_on.power_hold.is_some()
+    }
+
+    /// The press was part of something else: letting go does nothing.
+    pub(crate) fn power_press_is_spent(&mut self) {
+        self.always_on.power_last = None;
+        self.always_on.power_woke = false;
+        for t in [self.always_on.power_hold.take(), self.always_on.power_rests.take()].into_iter().flatten() {
+            self.handle.remove(t);
+        }
+    }
+
+    /// Two presses of the power button (`GestureLauncherService`). A locked screen lets in first.
+    fn camera_at_once(&mut self) {
+        self.feel(crate::feel::Feel::Go);
+        if self.is_session_locked() {
+            if let Some(lock) = self.builtin_shell.lock_screen_mut() {
+                lock.ask_for_camera();
+            }
+            self.mark_dirty();
+        } else {
+            self.spawn_shell_command(&["favor-camera".to_string()]);
+        }
+    }
+
     /// A tablet or a phone: a short press puts the screen to rest and locks, a long one opens the
     /// power menu. A press on a resting screen only wakes it.
     pub(crate) fn power_button(&mut self, pressed: bool) {
         if let Some(t) = self.always_on.power_hold.take() {
             self.handle.remove(t);
             if !pressed && !std::mem::take(&mut self.always_on.power_woke) {
-                self.lock_builtin_session();
-                self.screen_to_rest();
+                self.power_rests();
             }
             return;
         }
-        if !pressed {
+        if !pressed || self.power_joins_volume() {
             return;
+        }
+        let quick = self.always_on.power_last.replace(Instant::now()).is_some_and(|t| t.elapsed() < POWER_TWICE);
+        if quick && self.wm.settings.desktop.power_camera {
+            self.always_on.power_last = None;
+            if let Some(t) = self.always_on.power_rests.take() {
+                self.handle.remove(t);
+            }
+            return self.camera_at_once();
         }
         self.always_on.power_woke = self.idle.just_woken() || self.silence_call();
         let hold = self.handle.insert_source(Timer::from_duration(POWER_HOLD), |_, _, state| {

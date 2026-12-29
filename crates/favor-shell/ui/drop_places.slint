@@ -1,0 +1,111 @@
+// Places over the desktop that take a carried icon away, and the word about it with a way back.
+// After Launcher3 of Android 17 (DropTargetBar, ButtonDropTarget, Snackbar), Copyright The Android
+// Open Source Project, Apache License 2.0.
+import { Theme, Icons, GlassPane } from "@favor";
+
+component DropPlace inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> hot;
+    in property <length> most;
+    width: min(root.most, line.preferred-width);
+    height: 44px;
+    border-radius: self.height / 2;
+    border-width: root.hot ? 0px : 2px;
+    border-color: Theme.accent;
+    background: root.hot ? Theme.accent : (Theme.dark ? Theme.glass-dark.with-alpha(0.69) : #FFFFFFC0);
+    animate background { duration: Theme.animations ? 120ms : 0ms; }
+    line := HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 8px;
+        alignment: center;
+        Image {
+            width: 20px;
+            source: root.icon;
+            colorize: name.color;
+        }
+        name := Text {
+            text: root.text;
+            color: root.hot ? #FFFFFF : (Theme.dark ? #F1F5F9 : #0F172A);
+            font-size: Theme.font-l;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+export component DropPlaces inherits Rectangle {
+    in property <bool> shown;
+    in property <bool> uninstall;
+    in property <string> remove;
+    in property <int> at;
+    in property <length> most;
+    out property <length> remove-x: a.x;
+    out property <length> remove-w: a.width;
+    out property <length> uninstall-x: b.x;
+    out property <length> uninstall-w: b.width;
+    property <length> gap: 28px;
+    property <length> each: root.uninstall ? (root.most - root.gap) / 2 : root.most;
+    width: a.width + (root.uninstall ? root.gap + b.width : 0px);
+    height: 44px;
+    opacity: root.shown ? 1 : 0;
+    visible: self.opacity > 0;
+    animate opacity { duration: Theme.animations ? 175ms : 0ms; easing: ease-out; }
+    a := DropPlace {
+        x: 0px;
+        text: root.remove;
+        icon: Icons.close;
+        hot: root.at == 1;
+        most: root.each;
+    }
+    b := DropPlace {
+        x: a.width + root.gap;
+        visible: root.uninstall;
+        text: @tr("Uninstall");
+        icon: Icons.trash;
+        hot: root.at == 2;
+        most: root.each;
+    }
+}
+
+// Nothing blurs what is under it: only a little of it is seen.
+export component Snack inherits GlassPane {
+    in property <bool> shown;
+    out property <length> undo-w: undo.preferred-width + 32px;
+    callback over();
+    height: 48px;
+    border-radius: 24px;
+    density: 0.86;
+    t: root.shown ? 1 : 0;
+    animate t { duration: Theme.animations ? 700ms : 0ms; easing: ease-out; }
+    opacity: root.shown ? 1 : 0;
+    visible: self.opacity > 0;
+    transform-scale: root.shown ? 1.0 : 0.5;
+    animate opacity, transform-scale { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
+    Timer {
+        interval: 4s;
+        running: root.shown;
+        triggered => { root.over(); }
+    }
+    Text {
+        x: 20px;
+        width: max(1px, parent.width - self.x - root.undo-w);
+        height: parent.height;
+        text: @tr("Item removed");
+        color: Theme.text;
+        font-size: Theme.font-m;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    undo := Text {
+        x: parent.width - root.undo-w + 16px;
+        height: parent.height;
+        text: @tr("Undo");
+        color: Theme.dark ? Theme.accent.brighter(0.2) : Theme.accent.darker(0.5);
+        font-size: Theme.font-m;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+}

@@ -464,6 +464,19 @@ export global Kinds {
     }
 }
 
+// A row of what Windows programs add to the menu. kind: 0 entry, 1 menu inside, 2 line,
+// 3 the programs are being asked, 4 they have nothing.
+export struct WinRow {
+    id: string,
+    label: string,
+    depth: int,
+    kind: int,
+    open: bool,
+    enabled: bool,
+    checked: bool,
+    picture: image,
+}
+
 // A row of "Run on graphics card": `id` is "auto" or a card, `name` is empty for "auto".
 export struct GpuChoice {
     id: string,

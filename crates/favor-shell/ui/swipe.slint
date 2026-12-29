@@ -1,0 +1,160 @@
+// A notification under a finger that moves it sideways. Ported from the Android Open Source Project
+// (Apache License 2.0): `SwipeHelper` and `MagneticNotificationRowManagerImpl` of SystemUI. Lengths are
+// logical pixels (dp), speeds dp/s.
+import { Theme } from "@favor";
+
+export component Swipe inherits Rectangle {
+    // How far it is until the card is out of sight.
+    in property <length> span: 360px;
+    // Under a finger the card holds on to its place and its neighbours until it is pulled off; a
+    // mouse moves it as it is.
+    in property <bool> sticky: Theme.touch;
+
+    // Where the card stands, and how far its neighbours are drawn along (each takes its share).
+    out property <length> offset: root.aim + 1px * root.rest(root.t, root.own0, root.own-v, root.own-w, root.own-z);
+    out property <length> pull: root.pull-aim + 1px * root.rest(root.t, root.pull0, root.pull-v, root.pull-w, root.pull-z);
+    // The finger moves it, and it has come off: letting go sends it away.
+    out property <bool> active: false;
+    out property <bool> off: false;
+    // The way out after `release` said yes: which way and how long.
+    out property <float> way: 1;
+    out property <duration> time: 200ms;
+    out property <bool> thrown: false;
+    // It came off or caught again.
+    callback felt();
+
+    property <length> aim: 0px;
+    property <length> pull-aim: 0px;
+    property <length> from: 0px;
+    // Springs: what is left of the way and the speed at `since`, natural frequency, damping.
+    property <duration> since: 0ms;
+    property <bool> settling: false;
+    property <float> t: root.settling ? max(0, (animation-tick() - root.since) / 1s) : 100;
+    property <float> own0: 0;
+    property <float> own-v: 0;
+    property <float> own-w: 28.3;
+    property <float> own-z: 0.95;
+    property <float> pull0: 0;
+    property <float> pull-v: 0;
+    property <float> pull-w: 23.45;
+    property <float> pull-z: 0.6;
+    property <float> speed: 0;
+    property <duration> moved-at: 0ms;
+    property <length> last: 0px;
+
+    width: 0px;
+    height: 0px;
+
+    pure function rest(t: float, x0: float, v0: float, w: float, z: float) -> float {
+        if t > 1 {
+            return 0;
+        }
+        return exp(-z * w * t) * (x0 * cos(w * sqrt(1 - z * z) * t * 1rad)
+            + (v0 + z * w * x0) / (w * sqrt(1 - z * z)) * sin(w * sqrt(1 - z * z) * t * 1rad));
+    }
+    settled := Timer {
+        interval: 1000ms;
+        running: root.settling;
+        triggered => { root.settling = false; }
+    }
+    // From where both are now to `to` and `pull-to`.
+    function spring(to: length, v: float, w: float, z: float, pull-to: length, pull-v: float, pull-w: float, pull-z: float) {
+        root.own0 = (root.offset - to) / 1px;
+        root.pull0 = (root.pull - pull-to) / 1px;
+        root.own-v = v;
+        root.own-w = w;
+        root.own-z = z;
+        root.pull-v = pull-v;
+        root.pull-w = pull-w;
+        root.pull-z = pull-z;
+        root.aim = to;
+        root.pull-aim = pull-to;
+        root.since = animation-tick();
+        root.settling = Theme.animations;
+        settled.restart();
+    }
+
+    public function begin() {
+        // Caught on its way back: it goes on from there.
+        root.from = root.sticky && !root.off ? root.offset / 0.5 : root.offset;
+        root.settling = false;
+        root.active = true;
+        root.thrown = false;
+        root.speed = 0;
+        root.last = root.from;
+        root.moved-at = animation-tick();
+        root.follow(root.from);
+    }
+
+    function follow(at: length) {
+        root.pull-aim = root.sticky && !root.off ? at : 0px;
+        root.aim = root.sticky && !root.off ? 0.5 * at : at;
+    }
+
+    public function move(dx: length) {
+        if !root.active {
+            return;
+        }
+        if animation-tick() > root.moved-at {
+            root.speed += ((root.from + dx - root.last) / 1px / ((animation-tick() - root.moved-at) / 1s) - root.speed)
+                * (1 - exp(-1 * ((animation-tick() - root.moved-at) / 25ms)));
+            root.last = root.from + dx;
+            root.moved-at = animation-tick();
+        }
+        if !root.off && (!root.sticky || abs(root.from + dx) >= 72px) {
+            root.off = true;
+            root.way = root.from + dx < 0px ? -1 : 1;
+            if root.sticky {
+                root.spring(root.from + dx, root.way * abs(root.speed), 28.28, 0.95, 0px, 0, 23.45, 0.6);
+                root.felt();
+            } else {
+                root.follow(root.from + dx);
+            }
+        } else if root.off && root.sticky && abs(root.from + dx) <= 56px {
+            root.off = false;
+            root.spring(0.5 * (root.from + dx), -1 * root.way * abs(root.speed), 29.15, 0.95, root.from + dx, 0, 29.15, 0.95);
+            root.felt();
+        } else {
+            root.follow(root.from + dx);
+        }
+    }
+
+    // The finger is lifted: true when the card goes away.
+    public function release() -> bool {
+        if !root.active {
+            return false;
+        }
+        root.active = false;
+        if animation-tick() - root.moved-at > 60ms {
+            root.speed = 0;
+        }
+        if root.goes() {
+            root.thrown = abs(root.speed) > 500 && (root.speed > 0) == (root.offset > 0px);
+            root.way = root.off ? root.way : root.speed < 0 ? -1 : 1;
+            root.time = root.thrown
+                ? clamp((root.span - abs(root.offset)) / 1px / clamp(abs(root.speed), 2000, 4000) * 1s, 60ms, 400ms)
+                : 200ms;
+            // The neighbours go back, the card leaves from where it stands.
+            root.spring(root.offset, 0, 28.28, 0.95, 0px, 0, 23.45, 0.6);
+            return true;
+        }
+        root.back();
+        return false;
+    }
+
+    pure function goes() -> bool {
+        if root.off {
+            return root.sticky
+                ? !(abs(root.speed) >= 500 && (root.speed > 0) != (root.way > 0))
+                : abs(root.offset) >= 96px || (abs(root.speed) >= 500 && (root.speed > 0) == (root.offset > 0px));
+        }
+        return abs(root.speed) >= 500;
+    }
+
+    // To its place: the finger was taken away, or did not want it.
+    public function back() {
+        root.active = false;
+        root.off = false;
+        root.spring(0px, clamp(root.speed, -4000, 4000), 23.45, 0.6, 0px, 0.5 * clamp(root.speed, -4000, 4000), 23.45, 0.6);
+    }
+}

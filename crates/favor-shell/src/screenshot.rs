@@ -1142,7 +1142,7 @@ fn rgb(hex: u32) -> Color {
     Color::from_rgb_u8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 
-fn window_fallback_style(app_id: &str, icons: &Icons<'_>) -> (Image, Color, Color) {
+pub(crate) fn window_fallback_style(app_id: &str, icons: &Icons<'_>) -> (Image, Color, Color) {
     let lc = app_id.to_ascii_lowercase();
     if lc.contains("file") {
         (icons.get_folder(), rgb(0x38BDF8), rgb(0x2563EB))

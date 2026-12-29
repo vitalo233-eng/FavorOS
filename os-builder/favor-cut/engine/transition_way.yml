@@ -1,0 +1,31 @@
+schema_version: 7.0
+type: transition
+identifier: favor_way
+title: Way
+version: 1
+copyright: FavorOS
+license: GPLv3
+language: en
+tags:
+  - Video
+description: Ways from one shot into the next; some know how far everything is or where the person stands.
+parameters:
+  - identifier: kind
+    title: 0 whip, 1 zoom, 2 turn, 3 far first, 4 through the picture, 5 focus, 6 person last, 7 light, 8 bad signal, 9 flash, 10 ink, 11 prism
+    type: integer
+    minimum: 0
+    maximum: 11
+    default: 0
+  - identifier: angle
+    title: Direction in degrees
+    type: float
+    default: 0
+  - identifier: amount
+    title: Strength
+    type: float
+    minimum: 0
+    maximum: 100
+    default: 60
+  - identifier: colour
+    title: Colour
+    type: color

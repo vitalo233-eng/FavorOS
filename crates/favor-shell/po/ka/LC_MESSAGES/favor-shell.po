@@ -45,6 +45,15 @@ msgstr "კლავიშების დამალვა"
 msgid "End"
 msgstr "დასრულება"
 
+msgid "Share"
+msgstr "გაზიარება"
+
+msgid "Edit"
+msgstr "რედაქტირება"
+
+msgid "Clipboard"
+msgstr "ბუფერი"
+
 msgid "Write a reply"
 msgstr "პასუხის დაწერა"
 
@@ -56,6 +65,15 @@ msgstr "გაუქმება"
 
 msgid "Connect"
 msgstr "დაკავშირება"
+
+msgid "Flashlight strength"
+msgstr "ფარანის სიძლიერე"
+
+msgid "Turn off"
+msgstr "გამორთვა"
+
+msgid "Done"
+msgstr "მზადაა"
 
 msgid "Wired"
 msgstr "სადენიანი"
@@ -116,6 +134,18 @@ msgstr "წვდომის წერტილი"
 
 msgid "Mobile data"
 msgstr "მობილური ინტერნეტი"
+
+msgid "Extra dim"
+msgstr "დამატებითი დაბინდვა"
+
+msgid "Colour inversion"
+msgstr "ფერთა ინვერსია"
+
+msgid "Colour correction"
+msgstr "ფერთა კორექცია"
+
+msgid "One-handed mode"
+msgstr "ცალი ხელის რეჟიმი"
 
 msgid "VPN"
 msgstr "VPN"
@@ -201,6 +231,15 @@ msgstr "ლეპტოპის დინამიკები"
 msgid "Concert hall"
 msgstr "საკონცერტო დარბაზი"
 
+msgid "Connectivity"
+msgstr "კავშირი"
+
+msgid "Utilities"
+msgstr "ხელსაწყოები"
+
+msgid "Display"
+msgstr "ეკრანი"
+
 msgid "Available networks"
 msgstr "ხელმისაწვდომი ქსელები"
 
@@ -249,6 +288,21 @@ msgstr "მენიუში არ არის"
 msgid "Drag here what you do not need"
 msgstr "გადაათრიეთ აქ, რაც არ გჭირდებათ"
 
+msgid "Reset"
+msgstr "განულება"
+
+msgid "Select tiles to rearrange and resize"
+msgstr "აირჩიეთ მოზაიკის ფილები გადასაწყობად და ზომის შესაცვლელად"
+
+msgid "Remove"
+msgstr "წაშლა"
+
+msgid "Edit tiles"
+msgstr "ფილების რედაქტირება"
+
+msgid "Tap to position tile"
+msgstr "შეეხეთ პარამეტრების ფილის პოზიციის შესაცვლელად"
+
 msgid "Output device"
 msgstr "გამომავალი მოწყობილობა"
 
@@ -288,8 +342,11 @@ msgstr "დარჩა ≈ {} წთ"
 msgid "As it was"
 msgstr "როგორც იყო"
 
-msgid "Done"
-msgstr "მზადაა"
+msgid "Reset all tiles?"
+msgstr "გსურთ ყველა ფილის გადაყენება?"
+
+msgid "All Quick Settings tiles will reset to the device’s original settings"
+msgstr "სწრაფი პარამეტრების ყველა ფილა გადაყენდება მოწყობილობის ორიგინალ პარამეტრებზე"
 
 msgid "No notifications"
 msgstr "შეტყობინებები არ არის"
@@ -297,11 +354,26 @@ msgstr "შეტყობინებები არ არის"
 msgid "Show less"
 msgstr "ნაკლების ჩვენება"
 
+msgid "Snooze"
+msgstr "ჩაჩუმება"
+
 msgid "Notifications"
 msgstr "შეტყობინებები"
 
+msgid "Notification history"
+msgstr "შეტყობინებების ისტორია"
+
+msgid "Settings"
+msgstr "პარამეტრები"
+
 msgid "Clear"
 msgstr "გასუფთავება"
+
+msgid "Silent"
+msgstr "დადუმება"
+
+msgid "Clear all silent notifications"
+msgstr "ყველა ჩუმი შეტყობინების გასუფთავება"
 
 msgid "Good morning, {}"
 msgstr "დილა მშვიდობისა, {}"
@@ -317,6 +389,42 @@ msgstr "ღამე მშვიდობისა, {}"
 
 msgid "Delete permanently"
 msgstr "სამუდამოდ წაშლა"
+
+msgid "Digital clock"
+msgstr "ციფრული საათი"
+
+msgid "Analog clock"
+msgstr "ისრებიანი საათი"
+
+msgid "Calendar"
+msgstr "კალენდარი"
+
+msgid "Batteries"
+msgstr "ბატარეები"
+
+msgid "Notes"
+msgstr "ჩანაწერები"
+
+msgid "Nothing is playing"
+msgstr "არაფერი უკრავს"
+
+msgid "Widgets"
+msgstr "ვიჯეტები"
+
+msgid "Touch & hold to move a widget."
+msgstr "შეხებით აირჩიეთ და გეჭიროთ ვიჯეტის გადასაადგილებლად."
+
+msgid "Add"
+msgstr "დამატება"
+
+msgid "Uninstall"
+msgstr "დეინსტალაცია"
+
+msgid "Item removed"
+msgstr "ერთეული წაიშალა"
+
+msgid "Undo"
+msgstr "გაუქმება"
 
 msgid "Network name"
 msgstr "ქსელის სახელი"
@@ -335,12 +443,6 @@ msgstr "მეტი პროგრამა: {}"
 
 msgid "Other users"
 msgstr "სხვა მომხმარებლები"
-
-msgid "Swipe up to unlock"
-msgstr "განსაბლოკად გადაფურცლეთ ზევით"
-
-msgid "Click to unlock"
-msgstr "დააწკაპუნეთ განსაბლოკად"
 
 msgid "Checking…"
 msgstr "შემოწმება…"
@@ -363,11 +465,29 @@ msgstr "ნიმუში არასწორია. სცადეთ ხ�
 msgid "Wrong password. Try again."
 msgstr "არასწორი პაროლი. სცადეთ ხელახლა."
 
+msgid "Touch & hold shortcut"
+msgstr "შეხების დაamp; მოცდის მალსახმობი"
+
+msgid "Swipe up to unlock"
+msgstr "განსაბლოკად გადაფურცლეთ ზევით"
+
+msgid "Click to unlock"
+msgstr "დააწკაპუნეთ განსაბლოკად"
+
 msgid "Swipe up to sign in"
 msgstr "შესასვლელად გადაფურცლეთ ზევით"
 
 msgid "Click to sign in"
 msgstr "დააწკაპუნეთ შესასვლელად"
+
+msgid "PIN is required after lockdown"
+msgstr "დაბლოკვის შემდეგ საჭიროა PIN-კოდი"
+
+msgid "Pattern is required after lockdown"
+msgstr "დაბლოკვის შემდეგ საჭიროა ნიმუში"
+
+msgid "Password is required after lockdown"
+msgstr "დაბლოკვის შემდეგ საჭიროა პაროლი"
 
 msgid "PIN"
 msgstr "PIN კოდი"
@@ -432,8 +552,47 @@ msgstr "გაახილეთ თვალები"
 msgid "After a restart, the password is needed once"
 msgstr "გადატვირთვის შემდეგ პაროლი ერთხელ არის საჭირო"
 
-msgid "Settings"
-msgstr "პარამეტრები"
+msgid "15 minutes"
+msgstr "15 წუთი"
+
+msgid "30 minutes"
+msgstr "30 წუთი"
+
+msgid "2 hours"
+msgstr "2 საათი"
+
+msgid "1 hour"
+msgstr "1 საათი"
+
+msgid "These notifications can't be modified."
+msgstr "ამ შეტყობინებების შეცვლა შეუძლებელია."
+
+msgid "Default"
+msgstr "ნაგულისხმევი"
+
+msgid "May ring or vibrate based on device settings"
+msgstr "დარეკვა ან ვიბრაცია მოწყობილობის პარამეტრების მიხედვით"
+
+msgid "No sound or vibration"
+msgstr "ხმისა და ვიბრაციის გარეშე"
+
+msgid "Dismiss"
+msgstr "დახურვა"
+
+msgid "Apply"
+msgstr "გამოყენება"
+
+msgid "All {} notifications"
+msgstr "{}-ის ყველა შეტყობინება"
+
+msgid "Snoozed for {}"
+msgstr "ჩაჩუმებული იქნება {}"
+
+msgid "Using one-handed mode"
+msgstr "ცალი ხელის რეჟიმის გამოყენება"
+
+msgid "To exit, swipe up from the bottom of the screen or tap anywhere above the app"
+msgstr "გასასვლელად გადაფურცლეთ ეკრანის ქვედა კიდიდან ზემოთ ან შეეხეთ ნებისმიერ ადგილას აპის ზემოთ"
 
 msgid "Type to search apps and files"
 msgstr "აკრიფეთ აპებისა და ფაილების მოსაძებნად"
@@ -452,6 +611,9 @@ msgstr "ამ სამუშაო მაგიდაზე ფანჯრე
 
 msgid "Nothing found"
 msgstr "ვერაფერი მოიძებნა"
+
+msgid "Choose another app to use split screen"
+msgstr "აირჩიეთ სხვა აპი ეკრანის გასაყოფად"
 
 msgid "Close all"
 msgstr "ყველას დახურვა"
@@ -498,8 +660,14 @@ msgstr "შენახვა"
 msgid "Again"
 msgstr "ხელახლა"
 
-msgid "What do you want to do?"
-msgstr "რა გსურთ გააკეთოთ?"
+msgid "Not now"
+msgstr "ახლა არა"
+
+msgid "Try again"
+msgstr "ხელახლა ცდა"
+
+msgid "Lockdown"
+msgstr "დაბლოკვა"
 
 msgid "Lock"
 msgstr "დაბლოკვა"
@@ -519,8 +687,92 @@ msgstr "გადატვირთვა"
 msgid "Shut down"
 msgstr "გამორთვა"
 
+msgid "What do you want to do?"
+msgstr "რა გსურთ გააკეთოთ?"
+
 msgid "Press Esc to cancel"
 msgstr "გასაუქმებლად დააჭირეთ Esc-ს"
+
+msgid "In use now"
+msgstr "ახლა გამოიყენება"
+
+msgid "Camera"
+msgstr "კამერა"
+
+msgid "Screen"
+msgstr "ეკრანი"
+
+msgid "{} closed"
+msgstr "{} დახურულია"
+
+msgid "In use by {}"
+msgstr "იყენებს {}"
+
+msgid "Recently used by {}"
+msgstr "ახლახან გამოყენებულია {}-ის მიერ"
+
+msgid "Close this app"
+msgstr "ამ აპის დახურვა"
+
+msgid "Privacy"
+msgstr "კონფიდენციალურობა"
+
+msgid "Recent app use"
+msgstr "აპის ბოლოდროინდელი გამოყენება"
+
+msgid "See recent access"
+msgstr "ბოლო წვდომის ნახვა"
+
+msgid "Pinch, drag, and tap selfie to adjust"
+msgstr "შეასრულეთ თითებით მასშტაბირება, ჩავლებით გადაიტანეთ და შეეხეთ სელფის კორექტირებისთვის"
+
+msgid "Close"
+msgstr "დახურვა"
+
+msgid "Screen recording settings"
+msgstr "ეკრანის ჩაწერის პარამეტრები"
+
+msgid "Stop"
+msgstr "გაჩერება"
+
+msgid "Start"
+msgstr "დაწყება"
+
+msgid "Single app"
+msgstr "ერთი აპი"
+
+msgid "Entire screen"
+msgstr "მთელი ეკრანი"
+
+msgid "App to record"
+msgstr "ჩასაწერი აპი"
+
+msgid "Record device audio"
+msgstr "მოწყობილობის აუდიოს ჩაწერა"
+
+msgid "Record microphone"
+msgstr "მიკროფონის ჩაწერა"
+
+msgid "Show selfie camera"
+msgstr "სელფის კამერის ჩვენება"
+
+msgid "Show touches"
+msgstr "შეხების ჩვენება"
+
+msgid "When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "აპის ჩაწერისას ჩაიწერება ყველაფერი, რაც ამ აპში გამოჩნდება ან დაიკვრება. ამიტომ სიფრთხილე გამოიჩინეთ ისეთ ინფორმაციასთან, როგორიცაა პაროლები, გადახდის დეტალები, შეტყობინებები, ფოტოები, აუდიო და ვიდეო."
+
+msgid "When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "მთლიანი ეკრანის ჩაწერისას ჩაიწერება ყველაფერი, რაც თქვენს ეკრანზე გამოჩნდება. ამიტომ სიფრთხილე გამოიჩინეთ ისეთ ინფორმაციასთან, როგორიცაა პაროლები, გადახდის დეტალები, შეტყობინებები, ფოტოები, აუდიო და ვიდეო."
+
+msgid "Single app (Open an app to choose)"
+msgstr "ერთი აპი (ასარჩევად გახსენით აპი)"
+
+msgid "Back"
+msgstr "უკან"
+
+msgid "Choose an app to record"
+msgstr "აპის არჩევა ჩასაწერად"
 
 msgid "No open windows"
 msgstr "ღია ფანჯრები არ არის"
@@ -528,17 +780,23 @@ msgstr "ღია ფანჯრები არ არის"
 msgid "Selection"
 msgstr "მონიშნული არე"
 
-msgid "Screen"
-msgstr "ეკრანი"
-
 msgid "Window"
 msgstr "ფანჯარა"
 
 msgid "Show pointer"
 msgstr "მაჩვენებლის ჩვენება"
 
+msgid "Copy"
+msgstr "კოპირება"
+
 msgid "Open"
 msgstr "გახსნა"
+
+msgid "Delete"
+msgstr "წაშლა"
+
+msgid "Capture more"
+msgstr "მეტის აღბეჭდვა"
 
 msgid "Run"
 msgstr "გაშვება"
@@ -585,9 +843,6 @@ msgstr "გახსნა პროგრამით"
 msgid "Cut"
 msgstr "ამოჭრა"
 
-msgid "Copy"
-msgstr "კოპირება"
-
 msgid "Duplicate"
 msgstr "დუბლირება"
 
@@ -611,6 +866,12 @@ msgstr "ურნაში გადატანა"
 
 msgid "Properties"
 msgstr "თვისებები"
+
+msgid "App info"
+msgstr "აპის შესახებ"
+
+msgid "Split the screen"
+msgstr "ეკრანის გაყოფა"
 
 msgid "Create"
 msgstr "შექმნა"
@@ -732,8 +993,11 @@ msgstr "ბრანდმაუერი"
 msgid "New window"
 msgstr "ახალი ფანჯარა"
 
-msgid "Split the screen"
-msgstr "ეკრანის გაყოფა"
+msgid "Always show the dock"
+msgstr "დოკის მუდამ ჩვენება"
+
+msgid "Dock and top bar"
+msgstr "დოკი და ზედა პანელი"
 
 msgid "Pin to dock"
 msgstr "დოკზე მიმაგრება"
@@ -777,11 +1041,38 @@ msgstr "საქაღალდის დაშლა"
 msgid "Sort alphabetically"
 msgstr "ანბანით დალაგება"
 
+msgid "Calls and notifications will ring ({})"
+msgstr "ზარებისა და შეტყობინებების მიღებისას დაირეკება ({})"
+
+msgid "Calls and notifications will be muted"
+msgstr "ზარები და შეტყობინებები დადუმებული იქნება"
+
+msgid "Calls and notifications will vibrate"
+msgstr "ზარების და შეტყობინებების მიღებისას ვიბრაცია ჩაირთვება"
+
 msgid "Restart now"
 msgstr "გადატვირთვა ახლა"
 
 msgid "Later"
 msgstr "მოგვიანებით"
+
+msgid "Playing {} on"
+msgstr "უკრავს {}:"
+
+msgid "Media will play on"
+msgstr "მედია დაუკრავს:"
+
+msgid "Other device"
+msgstr "სხვა მოწყობილობა"
+
+msgid "Media volume"
+msgstr "მედიის ხმა"
+
+msgid "Volume"
+msgstr "ხმის დონე"
+
+msgid "App is pinned"
+msgstr "აპი ჩამაგრებულია"
 
 msgid "Swipe up from the bottom edge"
 msgstr "გადაფურცლეთ ქვედა კიდიდან ზევით"
@@ -807,6 +1098,9 @@ msgstr "დააჭირეთ თითი დოკის ხატულა
 msgid "That is all"
 msgstr "სულ ეს არის"
 
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "ამით ის დარჩება ხედში ჩამაგრების მოხსნამდე. აუსვით ზემოთ და დააყოვნეთ ჩამაგრების მოსახსნელად."
+
 msgid "All programs come up after the finger. Over a program, a short swipe from the edge brings the dock."
 msgstr "ყველა პროგრამა თითს მიჰყვება ზევით. პროგრამის თავზე კიდიდან მოკლე გადაფურცვლა დოკს გამოაჩენს."
 
@@ -831,5 +1125,26 @@ msgstr "მისი მენიუ იხსნება. განაგრ�
 msgid "The mouse does the same: press the left button and drag. Settings show the gestures again."
 msgstr "მაუსიც იგივეს აკეთებს: დააჭირეთ მარცხენა ღილაკს და გადაათრიეთ. პარამეტრები ჟესტებს ხელახლა აჩვენებს."
 
+msgid "Personal data may be accessible (such as contacts and email content)."
+msgstr "შეიძლება მისაწვდომი გახდეს პერსონალური მონაცემები (მაგალითად, კონტაქტები და ელფოსტის კონტენტი)."
+
+msgid "Pinned app may open other apps."
+msgstr "ჩამაგრებულმა აპმა შეიძლება სხვა აპები გახსნას."
+
+msgid "No thanks"
+msgstr "არა, გმადლობთ"
+
+msgid "Got it"
+msgstr "გასაგებია"
+
 msgid "Skip"
 msgstr "გამოტოვება"
+
+msgid "Ring"
+msgstr "დარეკვა"
+
+msgid "Mute"
+msgstr "დადუმება"
+
+msgid "Vibrate"
+msgstr "ვიბრაცია"

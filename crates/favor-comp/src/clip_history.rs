@@ -224,9 +224,24 @@ pub fn pick_mime(mimes: &[String]) -> Option<(String, Kind)> {
     mimes.iter().any(|x| x == "image/bmp").then(|| ("image/bmp".to_string(), Kind::Image))
 }
 
+/// The text copied last, for the fields of the shell. The file is read once per entry.
+pub fn newest_text(history: Shared) -> impl Fn() -> Option<String> {
+    let known = std::cell::RefCell::new(None::<(u64, String)>);
+    move || {
+        let history = history.lock().ok()?;
+        let newest = history.entries().first().filter(|e| e.kind == Kind::Text)?;
+        let mut known = known.borrow_mut();
+        if known.as_ref().is_none_or(|(id, _)| *id != newest.id) {
+            let (_, bytes) = history.content(newest.id)?;
+            *known = Some((newest.id, String::from_utf8_lossy(&bytes).into_owned()));
+        }
+        known.as_ref().map(|(_, text)| text.clone())
+    }
+}
+
 /// Creates a pipe; the write end goes to the selection owner, the read end is drained on a
-/// thread (bounded size and time) and stored in `history`.
-pub fn capture(history: Shared, kind: Kind) -> Option<OwnedFd> {
+/// thread (bounded size and time) and stored in `history`; `done` hears of the entry there.
+pub fn capture(history: Shared, kind: Kind, done: impl FnOnce(u64, &[u8]) + Send + 'static) -> Option<OwnedFd> {
     let mut fds = [0i32; 2];
     // SAFETY: pipe2(2) fills two descriptors we immediately take ownership of.
     if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
@@ -265,8 +280,9 @@ pub fn capture(history: Shared, kind: Kind) -> Option<OwnedFd> {
                 return;
             }
         }
-        if let Ok(mut h) = history.lock() {
-            h.add(kind, &buf);
+        let id = history.lock().ok().and_then(|mut h| h.add(kind, &buf));
+        if let Some(id) = id {
+            done(id, &buf);
         }
     });
     Some(write)

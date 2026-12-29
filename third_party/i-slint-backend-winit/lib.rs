@@ -243,6 +243,16 @@ pub fn set_leave_by_back(leave: bool) {
     LEAVE_BY_BACK.set(leave);
 }
 
+/// FavorOS: text under a finger: the words of its toolbar (Cut, Copy, Paste, Select all).
+pub fn set_text_labels(labels: [i_slint_core::SharedString; 4]) {
+    i_slint_core::touch_text::set_labels(labels);
+}
+
+/// FavorOS: told when a finger on text should feel something.
+pub fn set_text_feel(feel: impl Fn(&str) + 'static) {
+    i_slint_core::touch_text::set_feel(feel);
+}
+
 thread_local! {
     static ELEMENTS_SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
     static SCALED_WINDOWS: std::cell::RefCell<Vec<Weak<WinitWindowAdapter>>> = const { std::cell::RefCell::new(Vec::new()) };

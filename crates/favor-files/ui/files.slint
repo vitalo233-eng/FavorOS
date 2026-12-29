@@ -5,7 +5,7 @@ import {
     Item, TabInfo, Breadcrumb, Place, DriveInfo, NetPlaceInfo, RecentServerInfo, NetAuthUi, TagInfo,
     HistoryEntry, PathSuggestion, ColumnData, PreviewInfo,
     JobUi, ConflictUi, BatchPreviewRow, AppItem, TemplateItem,
-    QuickLookUi, PropertiesUi, DragUi, Kinds, Swipe, GpuChoice
+    QuickLookUi, PropertiesUi, DragUi, Kinds, Swipe, GpuChoice, WinRow
 } from "types.slint";
 import { Sidebar } from "sidebar.slint";
 import { TabStrip, Toolbar } from "toolbar.slint";
@@ -21,7 +21,7 @@ export {
     Item, TabInfo, Breadcrumb, Place, DriveInfo, NetPlaceInfo, RecentServerInfo, NetAuthUi, TagInfo,
     HistoryEntry, PathSuggestion, ColumnData, PreviewInfo,
     JobUi, ConflictUi, BatchPreviewRow, AppItem, TemplateItem,
-    QuickLookUi, PropertiesUi, DragUi, GpuChoice
+    QuickLookUi, PropertiesUi, DragUi, GpuChoice, WinRow
 }
 
 component PopupSurface inherits Rectangle {
@@ -100,6 +100,8 @@ component MenuAction inherits Rectangle {
     in property <string> label;
     in property <string> shortcut;
     in property <image> icon;
+    // In its own colours, unlike the icon.
+    in property <image> picture;
     in property <bool> checked: false;
     in property <bool> danger: false;
     in property <bool> enabled: true;
@@ -122,6 +124,10 @@ component MenuAction inherits Rectangle {
                 height: Theme.icon-s;
                 colorize: ta.has-hover && root.enabled ? #FFFFFF : root.danger ? Theme.danger : Theme.text-dim;
             }
+        }
+        if root.picture.width > 0: VerticalLayout {
+            alignment: center;
+            Image { source: root.picture; width: Theme.icon-s; height: Theme.icon-s; }
         }
         Text {
             text: root.label;
@@ -153,6 +159,49 @@ component MenuAction inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
+}
+
+// One row of "Windows programs": it slides in when it appears.
+component WinMenuRow inherits Rectangle {
+    in property <WinRow> entry;
+    property <bool> shown: !Theme.animations;
+    callback clicked();
+    init => { root.shown = true; }
+    height: root.entry.kind == 2 ? 5px : Theme.tall(29px, 48px);
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
+    if root.entry.kind == 2: Rectangle { x: root.entry.depth * 14px + 8px; y: 2px; width: parent.width - self.x - 8px; height: 1px; background: Theme.border; }
+    if root.entry.kind < 2: MenuAction {
+        x: root.entry.depth * 14px + (root.shown ? 0px : 10px);
+        width: parent.width - root.entry.depth * 14px;
+        animate x { duration: Theme.animations ? 220ms : 0ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
+        label: root.entry.label;
+        picture: root.entry.picture;
+        shortcut: root.entry.kind == 1 ? (root.entry.open ? "▾" : "▸") : "";
+        enabled: root.entry.enabled;
+        checked: root.entry.checked;
+        clicked => { root.clicked(); }
+    }
+    if root.entry.kind == 3: HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 9px;
+        HorizontalLayout {
+            spacing: 3px;
+            for i in 3: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 5px;
+                    height: 5px;
+                    border-radius: 2.5px;
+                    background: Theme.accent;
+                    opacity: Theme.animations ? 0.35 + 0.65 * abs(sin(animation-tick() * 180deg / 900ms - i * 40deg)) : 1;
+                }
+            }
+        }
+        Text { text: @tr("Asking the programs…"); font-size: Theme.font-m; color: Theme.text-dim; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+    }
+    if root.entry.kind == 4: Text { x: 10px; width: parent.width - 20px; text: @tr("Nothing for these files"); font-size: Theme.font-m; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
 }
 
 export component FilesWindow inherits Window {
@@ -270,7 +319,12 @@ export component FilesWindow inherits Window {
     // Status bar, Selection & Undo state
     in property <string> status-left;
     in property <string> status-right;
+    // Copied in this window; counts only while the clipboard of the desktop cannot be asked.
     in property <bool> has-clipboard;
+    // Files on the clipboard of the desktop, from any window or program: 1 yes, 0 no, -1 unknown.
+    in-out property <int> clipboard-files: -1;
+    in property <bool> can-paste-here: true;
+    out property <bool> can-paste: root.can-paste-here && (root.clipboard-files == 1 || (root.clipboard-files < 0 && root.has-clipboard));
     in property <int> selected-count;
     in property <bool> selected-is-dir;
     in property <bool> selected-is-archive;
@@ -283,6 +337,10 @@ export component FilesWindow inherits Window {
     // Graphics cards to choose from: empty on a computer with one card.
     in property <[GpuChoice]> gpu-choices;
     in-out property <bool> gpu-sub-open;
+    // What installed Windows programs add to this menu, and whether there is any of it.
+    in property <[WinRow]> win-rows;
+    in property <bool> win-menu;
+    in-out property <bool> win-sub-open;
     // Devices an Android program can be shown; empty for others.
     in property <[GpuChoice]> device-choices;
     in-out property <bool> device-sub-open;
@@ -545,6 +603,7 @@ export component FilesWindow inherits Window {
         root.menu-open = false;
         root.templates-sub-open = false;
         root.gpu-sub-open = false;
+        root.win-sub-open = false;
         root.device-sub-open = false;
         root.cores-sub-open = false;
         root.net-help-open = false;
@@ -556,6 +615,8 @@ export component FilesWindow inherits Window {
         root.menu-y = y;
         root.menu-on-item = on-item;
         if on-item { root.prepare-gpu-menu(); }
+        root.prepare-win-menu(on-item);
+        root.ask-clipboard();
         root.menu-open = true;
     }
 
@@ -658,6 +719,7 @@ export component FilesWindow inherits Window {
     callback copy();
     callback cut();
     callback paste(bool);
+    callback ask-clipboard();
     callback make-link();
     callback set-wallpaper();
     callback format-drive(string);
@@ -733,6 +795,9 @@ export component FilesWindow inherits Window {
     callback compat-settings();
     callback prepare-gpu-menu();
     callback run-on-gpu(string);
+    callback prepare-win-menu(bool); // for the selection, else for the open folder
+    callback win-menu-opened();
+    callback win-menu-clicked(string) -> bool; // the menu closes
     callback resolve-linux-deps();
     callback script-open(bool); // in the editor
     callback install-inf-driver();
@@ -1876,7 +1941,7 @@ export component FilesWindow inherits Window {
 
                     if root.menu-on-item && !root.in-trash: Rectangle { height: 1px; background: Theme.border; }
                     if root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Copy"); shortcut: "Ctrl+C"; icon: Icons.copy; clicked => { root.menu-open = false; root.copy(); } }
-                    if root.menu-on-item && !root.in-trash && root.has-clipboard && root.selected-count == 1 && root.selected-is-dir: MenuAction { label: @tr("Paste into folder"); icon: Icons.paste; clicked => { root.menu-open = false; root.paste(true); } }
+                    if root.menu-on-item && !root.in-trash && root.can-paste && root.selected-count == 1 && root.selected-is-dir: MenuAction { label: @tr("Paste into folder"); icon: Icons.paste; clicked => { root.menu-open = false; root.paste(true); } }
                     if root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Cut"); shortcut: "Ctrl+X"; icon: Icons.cut; clicked => { root.menu-open = false; root.cut(); } }
                     if root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Copy to…"); icon: Icons.copy; clicked => { root.menu-open = false; root.dest-start(0); } }
                     if root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Move to…"); icon: Icons.forward; clicked => { root.menu-open = false; root.dest-start(1); } }
@@ -1891,6 +1956,23 @@ export component FilesWindow inherits Window {
                     if root.menu-on-item && !root.in-trash && root.selected-count == 1 && root.selected-is-image: MenuAction { label: @tr("Mount image"); icon: Icons.folder-open; clicked => { root.menu-open = false; root.mount-image-selected(); } }
                     if root.menu-on-item && !root.in-trash && root.selected-count == 1 && root.selected-is-archive: MenuAction { label: @tr("Extract here"); icon: Icons.folder-open; clicked => { root.menu-open = false; root.extract-selected(); } }
                     if root.menu-on-item && !root.in-trash && root.selected-count == 1 && root.selected-is-archive: MenuAction { label: @tr("Extract to…"); icon: Icons.folder-open; clicked => { root.menu-open = false; root.dest-start(2); } }
+                    if root.menu-on-item && !root.in-trash && root.win-menu: MenuAction {
+                        label: @tr("Windows programs");
+                        shortcut: root.win-sub-open ? "▾" : "▸";
+                        icon: Icons.window-panes;
+                        clicked => {
+                            root.win-sub-open = !root.win-sub-open;
+                            if root.win-sub-open { root.win-menu-opened(); }
+                        }
+                    }
+                    if root.menu-on-item && !root.in-trash && root.win-menu && root.win-sub-open: VerticalLayout {
+                        padding-left: 16px;
+                        spacing: 1px;
+                        for r in root.win-rows: WinMenuRow {
+                            entry: r;
+                            clicked => { if root.win-menu-clicked(r.id) { root.menu-open = false; } }
+                        }
+                    }
 
                     // Finder colored tag dots row directly in context menu
                     if root.menu-on-item && !root.in-trash: Rectangle { height: 1px; background: Theme.border; }
@@ -1929,6 +2011,13 @@ export component FilesWindow inherits Window {
                         danger: true;
                         clicked => { root.menu-open = false; root.delete(false); }
                     }
+                    if root.menu-on-item && !root.in-trash: MenuAction {
+                        label: @tr("Delete forever");
+                        shortcut: "Shift+Del";
+                        icon: Icons.trash;
+                        danger: true;
+                        clicked => { root.menu-open = false; root.delete(true); }
+                    }
                     if root.menu-on-item && !root.in-trash && root.selected-count == 1: MenuAction { label: @tr("Properties"); shortcut: "Ctrl+I"; icon: Icons.info; clicked => { root.menu-open = false; root.show-properties(); } }
 
                     // --- Empty Space Context Menu ---
@@ -1954,11 +2043,28 @@ export component FilesWindow inherits Window {
                         }
                     }
                     if !root.menu-on-item && !root.in-trash: Rectangle { height: 1px; background: Theme.border; }
-                    if !root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Paste"); shortcut: "Ctrl+V"; icon: Icons.paste; enabled: root.has-clipboard; clicked => { root.menu-open = false; root.paste(false); } }
+                    if !root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Paste"); shortcut: "Ctrl+V"; icon: Icons.paste; enabled: root.can-paste; clicked => { root.menu-open = false; root.paste(false); } }
                     if !root.menu-on-item && !root.in-trash && root.can-undo: MenuAction { label: @tr("Undo"); shortcut: "Ctrl+Z"; icon: Icons.back; clicked => { root.menu-open = false; root.undo(); } }
                     if !root.menu-on-item && !root.in-trash: Rectangle { height: 1px; background: Theme.border; }
                     if !root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Select all"); shortcut: "Ctrl+A"; icon: Icons.select-all; clicked => { root.menu-open = false; root.select-all(); } }
                     if !root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Invert selection"); shortcut: "Ctrl+Shift+I"; icon: Icons.select-invert; clicked => { root.menu-open = false; root.invert-selection(); } }
+                    if !root.menu-on-item && !root.in-trash && root.win-menu: MenuAction {
+                        label: @tr("Windows programs");
+                        shortcut: root.win-sub-open ? "▾" : "▸";
+                        icon: Icons.window-panes;
+                        clicked => {
+                            root.win-sub-open = !root.win-sub-open;
+                            if root.win-sub-open { root.win-menu-opened(); }
+                        }
+                    }
+                    if !root.menu-on-item && !root.in-trash && root.win-menu && root.win-sub-open: VerticalLayout {
+                        padding-left: 16px;
+                        spacing: 1px;
+                        for r in root.win-rows: WinMenuRow {
+                            entry: r;
+                            clicked => { if root.win-menu-clicked(r.id) { root.menu-open = false; } }
+                        }
+                    }
                     if !root.menu-on-item && !root.in-trash: Rectangle { height: 1px; background: Theme.border; }
                     if !root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Add to favorites"); icon: Icons.bookmark; clicked => { root.menu-open = false; root.bookmark-current(); } }
                     if !root.menu-on-item && !root.in-trash: MenuAction { label: @tr("Open in Terminal"); icon: Icons.terminal; clicked => { root.menu-open = false; root.open-terminal(); } }
@@ -2074,6 +2180,8 @@ export component FilesWindow inherits Window {
                             padding-left: 12px;
                             padding-right: 12px;
                             rename-in := TextInput {
+                                selection-background-color: Theme.accent;
+                                selection-foreground-color: Theme.text-on-accent;
                                 text <=> root.name-text;
                                 font-size: Theme.font-m;
                                 color: Theme.text;

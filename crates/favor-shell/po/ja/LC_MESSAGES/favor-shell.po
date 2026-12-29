@@ -45,6 +45,15 @@ msgstr "キーパッドを隠す"
 msgid "End"
 msgstr "終了"
 
+msgid "Share"
+msgstr "共有"
+
+msgid "Edit"
+msgstr "編集"
+
+msgid "Clipboard"
+msgstr "クリップボード"
+
 msgid "Write a reply"
 msgstr "返信を書く"
 
@@ -56,6 +65,15 @@ msgstr "キャンセル"
 
 msgid "Connect"
 msgstr "接続"
+
+msgid "Flashlight strength"
+msgstr "ライトの明るさ"
+
+msgid "Turn off"
+msgstr "OFF にする"
+
+msgid "Done"
+msgstr "完了"
 
 msgid "Wired"
 msgstr "有線"
@@ -116,6 +134,18 @@ msgstr "アクセスポイント"
 
 msgid "Mobile data"
 msgstr "モバイルデータ"
+
+msgid "Extra dim"
+msgstr "さらに輝度を下げる"
+
+msgid "Colour inversion"
+msgstr "色反転"
+
+msgid "Colour correction"
+msgstr "色補正"
+
+msgid "One-handed mode"
+msgstr "片手モード"
 
 msgid "VPN"
 msgstr "VPN"
@@ -201,6 +231,15 @@ msgstr "ノート PC のスピーカー"
 msgid "Concert hall"
 msgstr "コンサートホール"
 
+msgid "Connectivity"
+msgstr "接続"
+
+msgid "Utilities"
+msgstr "ユーティリティ"
+
+msgid "Display"
+msgstr "ディスプレイ"
+
 msgid "Available networks"
 msgstr "利用可能なネットワーク"
 
@@ -249,6 +288,21 @@ msgstr "メニューにない"
 msgid "Drag here what you do not need"
 msgstr "不要なものをここにドラッグ"
 
+msgid "Reset"
+msgstr "リセット"
+
+msgid "Select tiles to rearrange and resize"
+msgstr "並べ替えたりサイズを変更したりするタイルを選択します"
+
+msgid "Remove"
+msgstr "削除"
+
+msgid "Edit tiles"
+msgstr "タイルを編集"
+
+msgid "Tap to position tile"
+msgstr "タップしてタイルを配置"
+
 msgid "Output device"
 msgstr "出力デバイス"
 
@@ -288,8 +342,11 @@ msgstr "残り約{}分"
 msgid "As it was"
 msgstr "元の状態"
 
-msgid "Done"
-msgstr "完了"
+msgid "Reset all tiles?"
+msgstr "すべてのタイルをリセットしますか？"
+
+msgid "All Quick Settings tiles will reset to the device’s original settings"
+msgstr "すべてのクイック設定タイルがデバイスの元の設定にリセットされます"
 
 msgid "No notifications"
 msgstr "通知はありません"
@@ -297,11 +354,26 @@ msgstr "通知はありません"
 msgid "Show less"
 msgstr "表示を減らす"
 
+msgid "Snooze"
+msgstr "スヌーズ"
+
 msgid "Notifications"
 msgstr "通知"
 
+msgid "Notification history"
+msgstr "通知履歴"
+
+msgid "Settings"
+msgstr "設定"
+
 msgid "Clear"
 msgstr "クリア"
+
+msgid "Silent"
+msgstr "ミュート"
+
+msgid "Clear all silent notifications"
+msgstr "サイレント通知がすべて消去されます"
 
 msgid "Good morning, {}"
 msgstr "おはようございます、{} さん"
@@ -317,6 +389,42 @@ msgstr "おやすみなさい、{} さん"
 
 msgid "Delete permanently"
 msgstr "完全に削除"
+
+msgid "Digital clock"
+msgstr "デジタル時計"
+
+msgid "Analog clock"
+msgstr "アナログ時計"
+
+msgid "Calendar"
+msgstr "カレンダー"
+
+msgid "Batteries"
+msgstr "バッテリー"
+
+msgid "Notes"
+msgstr "ノート"
+
+msgid "Nothing is playing"
+msgstr "再生中の曲はありません"
+
+msgid "Widgets"
+msgstr "ウィジェット"
+
+msgid "Touch & hold to move a widget."
+msgstr "長押ししてウィジェットを移動させます。"
+
+msgid "Add"
+msgstr "追加"
+
+msgid "Uninstall"
+msgstr "アンインストール"
+
+msgid "Item removed"
+msgstr "アイテムを削除しました"
+
+msgid "Undo"
+msgstr "元に戻す"
 
 msgid "Network name"
 msgstr "ネットワーク名"
@@ -335,12 +443,6 @@ msgstr "ほかのプログラム: {}"
 
 msgid "Other users"
 msgstr "その他のユーザー"
-
-msgid "Swipe up to unlock"
-msgstr "上にスワイプしてロック解除"
-
-msgid "Click to unlock"
-msgstr "クリックしてロック解除"
 
 msgid "Checking…"
 msgstr "確認中…"
@@ -363,11 +465,29 @@ msgstr "パターンが違います。もう一度お試しください。"
 msgid "Wrong password. Try again."
 msgstr "パスワードが正しくありません。もう一度お試しください。"
 
+msgid "Touch & hold shortcut"
+msgstr "ショートカットの長押しが必要です"
+
+msgid "Swipe up to unlock"
+msgstr "上にスワイプしてロック解除"
+
+msgid "Click to unlock"
+msgstr "クリックしてロック解除"
+
 msgid "Swipe up to sign in"
 msgstr "上にスワイプしてサインイン"
 
 msgid "Click to sign in"
 msgstr "クリックしてサインイン"
+
+msgid "PIN is required after lockdown"
+msgstr "ロックダウン後は PIN の入力が必要になります"
+
+msgid "Pattern is required after lockdown"
+msgstr "ロックダウン後はパターンの入力が必要になります"
+
+msgid "Password is required after lockdown"
+msgstr "ロックダウン後はパスワードの入力が必要になります"
 
 msgid "PIN"
 msgstr "PIN"
@@ -432,8 +552,47 @@ msgstr "目を開けてください"
 msgid "After a restart, the password is needed once"
 msgstr "再起動後は一度パスワードが必要です"
 
-msgid "Settings"
-msgstr "設定"
+msgid "15 minutes"
+msgstr "15 分"
+
+msgid "30 minutes"
+msgstr "30 分"
+
+msgid "2 hours"
+msgstr "2時間"
+
+msgid "1 hour"
+msgstr "1時間"
+
+msgid "These notifications can't be modified."
+msgstr "これらの通知は変更できません。"
+
+msgid "Default"
+msgstr "デフォルト"
+
+msgid "May ring or vibrate based on device settings"
+msgstr "デバイスの設定によっては、着信音やバイブレーションで通知します"
+
+msgid "No sound or vibration"
+msgstr "着信音もバイブレーションも OFF になります"
+
+msgid "Dismiss"
+msgstr "閉じる"
+
+msgid "Apply"
+msgstr "適用"
+
+msgid "All {} notifications"
+msgstr "{} のすべての通知"
+
+msgid "Snoozed for {}"
+msgstr "スヌーズ: {}"
+
+msgid "Using one-handed mode"
+msgstr "片手モードの使用"
+
+msgid "To exit, swipe up from the bottom of the screen or tap anywhere above the app"
+msgstr "終了するには、画面を下から上にスワイプするか、アプリの上側の任意の場所をタップします"
 
 msgid "Type to search apps and files"
 msgstr "入力してアプリやファイルを検索"
@@ -452,6 +611,9 @@ msgstr "このデスクトップにウィンドウはありません"
 
 msgid "Nothing found"
 msgstr "何も見つかりませんでした"
+
+msgid "Choose another app to use split screen"
+msgstr "分割画面を使用するには別のアプリを選択してください"
 
 msgid "Close all"
 msgstr "すべて閉じる"
@@ -498,8 +660,14 @@ msgstr "保存"
 msgid "Again"
 msgstr "もう一度"
 
-msgid "What do you want to do?"
-msgstr "操作を選択してください"
+msgid "Not now"
+msgstr "後で"
+
+msgid "Try again"
+msgstr "再試行"
+
+msgid "Lockdown"
+msgstr "ロックダウン"
 
 msgid "Lock"
 msgstr "ロック"
@@ -519,8 +687,92 @@ msgstr "再起動"
 msgid "Shut down"
 msgstr "シャットダウン"
 
+msgid "What do you want to do?"
+msgstr "操作を選択してください"
+
 msgid "Press Esc to cancel"
 msgstr "Esc キーでキャンセル"
+
+msgid "In use now"
+msgstr "使用中"
+
+msgid "Camera"
+msgstr "カメラ"
+
+msgid "Screen"
+msgstr "画面"
+
+msgid "{} closed"
+msgstr "{} を閉じました"
+
+msgid "In use by {}"
+msgstr "{} が使用中"
+
+msgid "Recently used by {}"
+msgstr "{} が最近使用"
+
+msgid "Close this app"
+msgstr "このアプリを閉じる"
+
+msgid "Privacy"
+msgstr "プライバシー"
+
+msgid "Recent app use"
+msgstr "最近のアプリの使用状況"
+
+msgid "See recent access"
+msgstr "最近のアクセスを表示"
+
+msgid "Pinch, drag, and tap selfie to adjust"
+msgstr "自撮り写真をピンチ操作、ドラッグ、タップで調整します"
+
+msgid "Close"
+msgstr "閉じる"
+
+msgid "Screen recording settings"
+msgstr "画面の録画の設定"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Start"
+msgstr "開始"
+
+msgid "Single app"
+msgstr "1 つのアプリ"
+
+msgid "Entire screen"
+msgstr "画面全体"
+
+msgid "App to record"
+msgstr "録画するアプリ"
+
+msgid "Record device audio"
+msgstr "デバイスの音声を録音"
+
+msgid "Record microphone"
+msgstr "マイク録音"
+
+msgid "Show selfie camera"
+msgstr "自撮りカメラを表示"
+
+msgid "Show touches"
+msgstr "タップを表示"
+
+msgid "When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "アプリを録画すると、そのアプリで表示または実行される内容がすべて録画されます。パスワード、お支払い情報、メッセージ、写真、音声、動画などの情報にご注意ください。"
+
+msgid "When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "画面全体を録画すると、画面に表示されるものがすべて録画されます。パスワード、お支払い情報、メッセージ、写真、音声、動画などの情報にご注意ください。"
+
+msgid "Single app (Open an app to choose)"
+msgstr "1 つのアプリ（アプリを開いて選択）"
+
+msgid "Back"
+msgstr "戻る"
+
+msgid "Choose an app to record"
+msgstr "録画に使用するアプリを選択"
 
 msgid "No open windows"
 msgstr "開いているウィンドウはありません"
@@ -528,17 +780,23 @@ msgstr "開いているウィンドウはありません"
 msgid "Selection"
 msgstr "選択範囲"
 
-msgid "Screen"
-msgstr "画面"
-
 msgid "Window"
 msgstr "ウィンドウ"
 
 msgid "Show pointer"
 msgstr "ポインターを表示"
 
+msgid "Copy"
+msgstr "コピー"
+
 msgid "Open"
 msgstr "開く"
+
+msgid "Delete"
+msgstr "削除"
+
+msgid "Capture more"
+msgstr "追加で撮影する"
 
 msgid "Run"
 msgstr "実行"
@@ -585,9 +843,6 @@ msgstr "プログラムから開く"
 msgid "Cut"
 msgstr "切り取り"
 
-msgid "Copy"
-msgstr "コピー"
-
 msgid "Duplicate"
 msgstr "複製"
 
@@ -611,6 +866,12 @@ msgstr "ゴミ箱へ移動"
 
 msgid "Properties"
 msgstr "プロパティ"
+
+msgid "App info"
+msgstr "アプリ情報"
+
+msgid "Split the screen"
+msgstr "画面を分割"
 
 msgid "Create"
 msgstr "作成"
@@ -732,8 +993,11 @@ msgstr "ファイアウォール"
 msgid "New window"
 msgstr "新しいウィンドウ"
 
-msgid "Split the screen"
-msgstr "画面を分割"
+msgid "Always show the dock"
+msgstr "ドックを常に表示する"
+
+msgid "Dock and top bar"
+msgstr "ドックと上部バー"
 
 msgid "Pin to dock"
 msgstr "ドックに固定"
@@ -777,11 +1041,38 @@ msgstr "フォルダーを解除"
 msgid "Sort alphabetically"
 msgstr "名前順に並べ替え"
 
+msgid "Calls and notifications will ring ({})"
+msgstr "着信音と通知音が鳴ります（{}）"
+
+msgid "Calls and notifications will be muted"
+msgstr "着信音と通知音が鳴りません"
+
+msgid "Calls and notifications will vibrate"
+msgstr "着信や通知をバイブレーションで知らせます"
+
 msgid "Restart now"
 msgstr "今すぐ再起動"
 
 msgid "Later"
 msgstr "あとで"
+
+msgid "Playing {} on"
+msgstr "{} の再生先:"
+
+msgid "Media will play on"
+msgstr "メディアの再生先"
+
+msgid "Other device"
+msgstr "その他のデバイス"
+
+msgid "Media volume"
+msgstr "メディアの音量"
+
+msgid "Volume"
+msgstr "音量"
+
+msgid "App is pinned"
+msgstr "アプリは固定されています"
 
 msgid "Swipe up from the bottom edge"
 msgstr "下端から上にスワイプ"
@@ -807,6 +1098,9 @@ msgstr "ドックのアイコンに指を置く"
 msgid "That is all"
 msgstr "以上です"
 
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "固定を解除するまで常に表示されます。上にスワイプして長押しすると固定が解除されます。"
+
 msgid "All programs come up after the finger. Over a program, a short swipe from the edge brings the dock."
 msgstr "すべてのプログラムが指に合わせて上がってきます。プログラムの上では、端から短くスワイプするとドックが出ます。"
 
@@ -831,5 +1125,26 @@ msgstr "そのメニューが開きます。動かし続けると、アイコン
 msgid "The mouse does the same: press the left button and drag. Settings show the gestures again."
 msgstr "マウスでも同じ操作ができます。左ボタンを押したままドラッグします。設定でジェスチャーをもう一度確認できます。"
 
+msgid "Personal data may be accessible (such as contacts and email content)."
+msgstr "個人データ（連絡先やメールの内容など）にアクセスされる可能性があります。"
+
+msgid "Pinned app may open other apps."
+msgstr "固定したアプリが他のアプリを開く可能性があります。"
+
+msgid "No thanks"
+msgstr "いいえ"
+
+msgid "Got it"
+msgstr "OK"
+
 msgid "Skip"
 msgstr "スキップ"
+
+msgid "Ring"
+msgstr "着信音"
+
+msgid "Mute"
+msgstr "ミュート"
+
+msgid "Vibrate"
+msgstr "バイブレーション"

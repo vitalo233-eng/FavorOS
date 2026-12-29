@@ -1,0 +1,70 @@
+#version 450
+#if NCNN_fp16_storage
+#extension GL_EXT_shader_16bit_storage: require
+#endif
+#if NCNN_fp16_arithmetic
+#extension GL_EXT_shader_explicit_arithmetic_types_float16: require
+#endif
+// Light into dark places: the large shapes become lighter, the small ones stay as they are.
+layout (binding = 0) readonly buffer src_blob { uint src[]; };
+layout (binding = 1) readonly buffer map_blob { sfp map[]; }; // planes: how light, the same without small things
+layout (binding = 2) writeonly buffer dst_blob { uint dst[]; };
+layout (push_constant) uniform parameter { int w; int h; int mw; int mh; int step; float power; float black; float clean; float rich; float high; } p;
+vec3 at(ivec2 q) { q = clamp(q, ivec2(0), ivec2(p.w, p.h) - 1); return unpackUnorm4x8(src[q.y * p.w + q.x]).rgb; }
+float light(vec3 v) { return dot(v, vec3(0.299, 0.587, 0.114)); }
+void main()
+{
+    ivec2 d = ivec2(gl_GlobalInvocationID.xy);
+    if (d.x >= p.w || d.y >= p.h) return;
+    vec4 c = unpackUnorm4x8(src[d.y * p.w + d.x]);
+    float l = light(c.rgb);
+    vec2 u = (vec2(d) + 0.5) / vec2(p.w, p.h) * vec2(p.mw, p.mh) - 0.5;
+    ivec2 o = ivec2(floor(u));
+    float base = 0.0, sum = 0.0;
+    for (int y = -1; y <= 2; ++y)
+        for (int x = -1; x <= 2; ++x) {
+            ivec2 q = clamp(o + ivec2(x, y), ivec2(0), ivec2(p.mw, p.mh) - 1);
+            int i = q.y * p.mw + q.x;
+            vec2 away = u - vec2(o + ivec2(x, y));
+            float dl = (float(buffer_ld1(map, i)) - l) / 0.12, k = exp(-dot(away, away) / 1.6) * (exp(-dl * dl) + 0.01);
+            base += float(buffer_ld1(map, p.step + i)) * k;
+            sum += k;
+        }
+    base = clamp(base / sum, 0.004, 1.0);
+    float b = max(base - p.black, 0.0) / (1.0 - p.black);
+    float gain = pow(max(b, 0.004), p.power) / max(b, 0.004);
+    // What is light already is left alone.
+    gain = mix(gain, 1.0, smoothstep(p.high * 0.55, p.high, base));
+    vec3 v = c.rgb;
+    float dirt = p.clean * clamp((gain - 1.0) / 2.5, 0.0, 1.0);
+    if (dirt > 0.01) {
+        // Noise grows with the light: the more light, the more of it is taken away; colour spots over a wider place.
+        vec3 s = vec3(0);
+        vec2 t = vec2(0);
+        float n = 0.0, m = 0.0, sigma = 0.02 + 0.05 * dirt;
+        float cb = c.b - l, cr = c.r - l;
+        int wide = max(1, p.h / 720);
+        for (int y = -3; y <= 3; ++y)
+            for (int x = -3; x <= 3; ++x) {
+                vec3 q = at(d + ivec2(x, y) * wide);
+                float ql = light(q), e = (ql - l) / sigma, r = float(x * x + y * y), k = exp(-e * e - r / 7.0), kc = exp(-e * e * 0.3 - r / 20.0);
+                s += q * k;
+                n += k;
+                t += vec2(q.b - ql, q.r - ql) * kc;
+                m += kc;
+            }
+        float nl = light(s / n);
+        t /= m;
+        vec3 soft = vec3(nl + t.y, 0.0, nl + t.x);
+        soft.g = (nl - 0.299 * soft.r - 0.114 * soft.b) / 0.587;
+        v = mix(v, soft, min(1.0, dirt * 1.6));
+    }
+    // Light grows by the gain, colour by less: else dark red would burn.
+    float g = light(v), now = max(g - p.black, 0.0) / (1.0 - p.black) * gain;
+    now = now > 0.82 ? 1.0 - 0.18 * exp(-(now - 0.82) / 0.18) : now;
+    vec3 tone = (v - g) * min(pow(max(gain, 1.0), mix(0.35, 1.0, p.rich)), now / max(g, 0.004) * mix(0.8, 1.1, p.rich));
+    float top = max(tone.r, max(tone.g, tone.b)), low = -min(tone.r, min(tone.g, tone.b));
+    float room = min(top > 0.0 ? (1.0 - now) / top : 9.0, low > 0.0 ? now / low : 9.0);
+    v = now + tone * (room < 1.0 ? mix(1.0, room, 0.85) : 1.0);
+    dst[d.y * p.w + d.x] = packUnorm4x8(vec4(clamp(v, 0.0, 1.0), c.a));
+}

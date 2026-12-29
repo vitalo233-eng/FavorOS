@@ -95,6 +95,9 @@
 7 days	7 kun
 <not installed>	<o‘rnatilmagan>
 === PE analysis: {} ===	=== PE tahlili: {} ===
+Programs appear here once they have played something	Dasturlar biror narsa ijro etgach shu yerda paydo boʻladi
+Programs in the player	Pleyerdagi dasturlar
+Turn off those whose music and video the player should not show	Musiqa va videosini pleyer koʻrsatmasligi kerak boʻlganlarini oʻchiring
 [Preview] Checking {} selected disks and clearing old metadata...	[Oldindan ko‘rish] Tanlangan {} ta disk tekshirilmoqda va eski metama’lumotlar tozalanmoqda...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Oldindan ko‘rish] FavorOS 0.5 va C:\\Users\\{} profili joylashtirilmoqda (parol: {}, avtokirish: {})
 [Preview] mdadm {}	[Oldindan ko‘rish] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	Quvvatlagich uzildi
 Charging	Quvvatlanmoqda
 charging	quvvatlanmoqda
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	Quvvatlash ishlab chiqaruvchi belgilagan joyda erta to‘xtaydi. Batareya ko‘proq yil xizmat qiladi.
+Chat	Suhbat
 Check	Tekshirish
 Check again	Qayta tekshirish
 Check and connect missing system libraries to run natively on the host.	Asosiy tizimda ishga tushirish uchun yetishmayotgan tizim kutubxonalarini tekshirib, ulash.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	wpa_supplicant xatosi: {}
 Wrap	Qatorga sig‘dirish
 Write	Yozish
 write	yozish
+Write a message…	Xabar yozing…
 Write a message… Ctrl+Enter sends it	Xabar yozing… Ctrl+Enter yuboradi
 Write a reply	Javob yozing
 Write a tag	Tegga yozish
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	Hammasini saqlash
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	“{}” koʻchirilishi uzilib qoldi, jild esa shundan beri oʻzgardi. Hech narsa oʻchirilmadi; nusxalar bu yerda: {}. Yakunlash uchun: Sozlamalar → Xotira
 From another computer or an earlier system	Boshqa kompyuterdan yoki oldingi tizimdan
+Choose another app to use split screen	Ekranni ikkiga ajratish uchun boshqa ilovani tanlang
+App info	Ilova haqida
+Ring	Jiringlash
+Vibrate	Tebranish
+Uninstall	O‘chirib tashlash
+Item removed	Element olib tashlandi
+Touch & hold shortcut	Yorliqni bosib turing
+Left shortcut	Chap yorliq
+Right shortcut	Oʻng yorliq
+Show media on lock screen	Media ijrosini ekran qulfida chiqarish
+To quickly resume playback, media player stays open on lock screen	Ijroni tezkor davom ettirish, multimedia pleyeri ekran qulfida chiqadi
+Silent	Ovozsiz
+Calls and notifications will ring ({})	Chaqiruvlar va bildirishnomalar jiringlaydi ({})
+Calls and notifications will be muted	Chaqiruvlar va bildirishnomalar ovozsiz qilinadi
+Calls and notifications will vibrate	Chaqiruvlar va bildirishnomalar tebranadi
+Video camera	Videokamera
+Edit tiles	Kataklarni tahrirlash
+Select tiles to rearrange and resize	Tartiblash va oʻzgartirish uchun katakchalarni tanlang
+Tap to position tile	Katakni joylash uchun bosing
+Reset all tiles?	Barcha katakchalar asliga qaytarilsinmi?
+All Quick Settings tiles will reset to the device’s original settings	Barcha Tezkor sozlamalar katakchalari qurilmaning asl sozlamalariga qaytariladi
+Connectivity	Aloqa
+App permissions	Ruxsatlar
+No permissions granted	Hech qanday ruxsat berilmagan
+Show correction suggestions	Tuzatma variantlari
+Display suggested words while typing	Matn kiritishda so‘z variantlarini taklif qilish
+Auto-correction	Avtomatik tuzatish
+Spacebar and punctuation automatically correct mistyped words	Tinish belgisi kiritilganda yoki bo‘sh joy qoldirilganda, xato so‘zni avtomatik tuzatish
+Enable gesture typing	Qo‘l uzmasdan yozish
+Input a word by sliding through the letters	So‘zlarni barmog‘ingizni klaviaturadan uzmasdan yozing
+Digital clock	Raqamli soat
+Analog clock	Analog soat
+Touch & hold to move a widget.	Vidjetni bosib turgan holatda suring.
+Nothing is playing	Hech narsa ijro etilmayapti
+App is pinned	Ilova mahkamlandi
+This keeps it in view until you unpin. Swipe up & hold to unpin.	Yechilmaguncha chiqib turadi. Yechish uchun tepaga suring va qoʻlingizni kerakli holatda tutib turing.
+Personal data may be accessible (such as contacts and email content).	Shaxsiy maʼlumotlarga kira oladi (masalan, kontaktlar va email ichidagilarga)
+Pinned app may open other apps.	Mahkamlangan ilova boshqa ilovalarni ochishi mumkin.
+To unpin this app, swipe up & hold	Bu ilovani olib tashlash uchun tepaga surib, bosib turing
+Got it	OK
+No thanks	Yo‘q, kerakmas
+App pinned	Ilova mahkamlandi
+App unpinned	Ilova olib tashlandi
+Pin	Qadash
+App pinning	Ilovani mahkamlash
+Lock device when unpinning	Funksiya faolsizlantirilganda qurilmani qulflash
+Capture more	Skrinshot sohasini kengaytirish
+Clipboard Editor	Vaqtinchalik xotira muharriri
+Recent app use	Ilovadan oxirgi foydalanish
+See recent access	Oxirgi ruxsatni koʻrish
+Close this app	Bu ilovani yopish
+{} closed	Yopildi: {}
+In use by {}	{} ishlatmoqda
+Recently used by {}	Yaqinda {} ishlatgan
+Pen with a Bluetooth button	Bluetooth tugmali qalam
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	Avval qalamni ulang. Bir marta bosish — pastki tugma, ikki marta — yuqorigi. Ekrandan uzoqda slaydlar, kamera va musiqani boshqaradi
+One-handed mode	Ixcham rejim
+Swipe down to	Pastga surish
+Pull screen into reach	Ekranni pastga surish
+The top of the screen will move into reach of your thumb.	Ekranning yuqori qismi bosh barmogʻingiz yetadigan joygacha suriladi.
+Notifications and settings will appear.	Bildirishnoma va sozlamalar chiqadi.
+Swipe down near the bottom edge of the screen	Ekranning pastki qismidan pastga suring
+Using one-handed mode	Ixcham rejimdan foydalanish
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	Chiqish uchun ekran pastidan tepaga suring yoki ilovaning tepasidagi istalgan joyga bosing.
+1.5	1,5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	64 bitli Windows ham bunday dasturlarni ishga tushirmaydi. Ishlab chiquvchidan yangiroq versiyasini qidiring.
+A 16-bit program for old versions of Windows	Windowsning eski versiyalari uchun 16 bitli dastur
+A program for DOS	DOS dasturi
+Access	Ruxsat
+Allow this program to change the system?	Bu dasturga tizimni oʻzgartirishga ruxsat berilsinmi?
+Always allow	Har doim ruxsat berish
+and {0} more	va yana {0} ta
+Another installer ran at the same time, so it is not certain what belongs to which.	Ayni vaqtda boshqa oʻrnatuvchi ham ishlagan, shuning uchun nima kimga tegishli ekani aniq emas.
+Asking the programs…	Dasturlardan soʻralmoqda…
+Built for a {0} processor	{0} protsessori uchun tuzilgan
+Download it again from the developer's site.	Uni ishlab chiquvchi saytidan qayta yuklab oling.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	Oddiy kompyuterlar uchun versiyani yuklab oling: nomida koʻpincha x64, x86-64 yoki x86 boʻladi.
+Entries: {0}	Yozuvlar: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	U Windows administratori huquqlarini soʻrayapti. FavorOS administratori huquqlarini olmaydi.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	U Windows yadrosi uchun drayver olib keladi. Linux bunday drayverlarni yuklamaydi va usiz dastur ishlamasligi mumkin.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	U oʻzi ishga tushmaydi. Qurilma drayveri yonidagi .inf faylidan oʻrnatiladi.
+Nothing for these files	Bu fayllar uchun hech narsa yoʻq
+Nothing is left of it.	Undan hech narsa qolmagan.
+Nothing was changed.	Hech narsa oʻzgartirilmadi.
+Online play is not available	Onlayn oʻyin mavjud emas
+Online play is not available, and FavorOS cannot change that. Single player may work.	Onlayn oʻyin mavjud emas va FavorOS buni oʻzgartira olmaydi. Yakka oʻyin rejimi ishlashi mumkin.
+Only what the installer added and nobody changed since is removed.	Faqat oʻrnatuvchi qoʻshgan va shundan beri hech kim oʻzgartirmagan narsalar olib tashlanadi.
+Program folders on C:\\, the shared registry and Windows services	C:\\ diskidagi dastur jildlari, umumiy reyestr va Windows xizmatlari
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	Bunday dasturlar DOS emulyatorida, masalan, Favor Store doʻkonidagi DOSBox ichida ishlaydi.
+Reason	Sababi
+Registry	Reyestr
+Registry copy	Reyestr nusxasi
+Shortcuts	Yorliqlar
+Some files or entries are still in place. The files already removed are in the Trash.	Ayrim fayllar yoki yozuvlar joyida qoldi. Olib tashlangan fayllar savatda.
+Start anyway	Baribir ishga tushirish
+Start the program it belongs to.	U tegishli boʻlgan dasturni ishga tushiring.
+Start without this window	Bu oynasiz ishga tushirish
+Stays	Qoladi
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	Oʻyin ishlab chiquvchisi Easy Anti-Cheat’da Linux qoʻllovini yoqmagan
+The file is damaged or is not a Windows program	Fayl shikastlangan yoki Windows dasturi emas
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	Fayllar savatga tushadi, reyestr yozuvlari esa faylga saqlanadi, shuning uchun ikkalasini ham tiklash mumkin.
+The installation cannot be undone	Oʻrnatishni bekor qilib boʻlmaydi
+The installation is not fully undone	Oʻrnatish toʻliq bekor qilinmadi
+The installation is undone	Oʻrnatish bekor qilindi
+The program closed with an error	Dastur xato bilan yopildi
+The program is running. Close it and try again.	Dastur ishlayapti. Uni yoping va qayta urinib koʻring.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	Linux uchun u yoʻq, shuning uchun oʻyin katta ehtimol bilan ishga tushmaydi yoki tarmoqqa ulanmaydi. FavorOS buni oʻzgartira olmaydi.
+This is a library, not a program	Bu dastur emas, kutubxona
+This is a Windows driver, not a program	Bu dastur emas, Windows drayveri
+This program cannot run	Bu dasturni ishga tushirib boʻlmaydi
+Undo installation	Oʻrnatishni bekor qilish
+Undo the installation of this program?	Bu dasturning oʻrnatilishi bekor qilinsinmi?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	Dastur fayllarini Windows Installer oʻchiradi, ularni savatdan tiklab boʻlmaydi.
+{0} uses its folder too.	Uning jildidan {0} ham foydalanadi.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} tizimni oʻzgartirmoqchi va bunga ruxsat berish kerak. Uni ish stolida oching.
+{0} works only in the kernel of Windows	{0} faqat Windows yadrosida ishlaydi
+The {0} module for Linux is not on this computer	Bu kompyuterda {0} himoyasining Linux moduli yo‘q
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	U bepul: Steam kutubxonasida vositalarni ko‘rsatishni yoqing va “{0}” ni o‘rnating. Onlayn o‘yin faqat o‘yin ishlab chiquvchisi Linuxga ruxsat bergan bo‘lsa ishlaydi.
+Dismiss	Yopish
+Turn off	Faolsizlantirish
+May ring or vibrate based on device settings	Qurilma sozlamalari asosida jiringlashi yoki tebranishi mumkin
+No sound or vibration	Tovush yoki tebranishsiz
+These notifications can't be modified.	Bu bildirishnomalarni tahrirlash imkonsiz.
+All {} notifications	Barcha {} bildirishnomalari
+Snoozed for {}	{} muddatga kechiktirildi
+Allow notification snoozing	Bildirishnomalarni keyinga qoldirish
+Snooze	Kechiktirish
+15 minutes	15 daqiqa
+30 minutes	30 daqiqa
+Quickly open camera	Kamerani tezkor ochish
+To quickly open camera, press the power button twice. Works from any screen.	Kamerani tezda ochish uchun quvvat tugmasini ikki marta bosing. Har qanday ekranda ishlaydi.
+Clear all silent notifications	Barcha sokin bildirishnomalarni tozalash
+Double tap to turn off screen	Ekranni ikki marta bosib oʻchirish
+Double tap an empty space on the home or lock screen to turn off the screen.	Ekranni oʻchirish uchun bosh ekran yoki ekran qulfidagi boʻshliqqa ikki marta bosing.
+Prevent ringing	Jiringlagichni ovozsiz qilish
+Press Power & Volume Up together to	Quvvat va tovushni balandlatish tugmalari (bir vaqtda)
+Extra dim	Juda xira
+Dim screen beyond the minimum brightness	Ekranni minimal yorqinlikdan ham xiralashtirish
+Colour inversion	Ranglarni akslantirish
+Color inversion turns light screens dark. It also turns dark screens light.	Ranglarni akslantirish yorqin ranglarni qora ranglarga almashtiradi. Shuningdek, qora ekranni yorqinlashtiradi.
+Colour correction	Ranglarni tuzatish
+Red-green, green weak	Qizil-yashil, yashilni yaxshi koʻrmaslik
+Red-green, red weak	Qizil-yashil, qizilni yaxshi koʻrmaslik
+Blue-yellow	Koʻk/sariq
+Grayscale	Kulrang tus
+Intensity	Intensivlik
+Notification history	Bildirishnomalar tarixi
+Show recent and snoozed notifications	Oxirgi va keyinga qoldirilgan bildirishnomalar
+Use notification history	Bildirishnomalar tarixidan foydalanish
+Notification history turned off	Bildirishnomalar tarixi yoqilmagan
+Turn on notification history to see recent notifications and snoozed notifications	Oxirgi va keyinga qoldirilgan bildirishnomalarni kuzatib borish uchun bildirishnomalar tarixini yoqing
+No recent notifications	Hech qanday bildirishnoma topilmadi
+Your recent and snoozed notifications will appear here	Oxirgi va keyinga qoldirilgan bildirishnomalar shu yerda chiqadi
+Snoozed	Keyinga qoldirilgan
+Recently dismissed	Yaqinda yopilgan
+Last 24 hours	Oxirgi 24 soat
+Lockdown	Qulflash
+PIN is required after lockdown	Bloklangandan keyin PIN kodni kiritish kerak
+Password is required after lockdown	Bloklangandan keyin parolni kiritish kerak
+Pattern is required after lockdown	Bloklangandan keyin grafik kalitni chizish kerak
+Entire screen	Butun ekran
+Single app	Yagona ilova
+App to record	Yozib olinadigan ilova
+Single app (Open an app to choose)	Yagona ilova (Tanlash uchun ilovani oching)
+Record device audio	Qurilmadagi audioni yozib olish
+Record microphone	Mikrofon bilan yozib olish
+Can't change audio settings while recording	Yozib olish paytida audio sozlamalarini oʻzgartirish imkonsiz
+Show touches	Bosilgan joylarni koʻrsatish
+Choose an app to record	Yozib olish uchun ilovani tanlang
+Screen recording settings	Ekranni yozib olish sozlamalari
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Butun ekranni yozib olishda ekranda koʻrsatilgan barcha axborotlar yozib olinadi. Shu sababli parollar, toʻlov tafsilotlari, xabarlar, suratlar, audio va video chiqmasligi uchun ehtiyot boʻling.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Ilovani yozib olishda ilovada koʻrsatilgan yoki ijro etilgan barcha axborotlar yozib olinadi. Shu sababli parollar, toʻlov tafsilotlari, xabarlar, suratlar, audio va video chiqmasligi uchun ehtiyot boʻling.
+Turn on Battery Saver?	Quvvat tejash yoqilsinmi?
+Pause	Pauza
+Video saved	Video saqlandi
+Video deleted	Video oʻchirildi
+Delete this recording?	Bu yozuvlar olib tashlansinmi?
+Playing {} on	{}da ijro etilmoqda
+Media will play on	Media ijro etiladi
+Other device	Boshqa qurilma
+Media volume	Multimedia tovushi
+Flashlight strength	Fonar quvvati
+Open app as a bubble	Ilovani qalqib chiquvchi oynada ochish
+Move to fullscreen	Butun ekranga olish
+Always show the dock	Dok doim ko‘rsatilsin
+Show selfie camera	Selfi kamerani chiqarish
+Pinch, drag, and tap selfie to adjust	Sozlash uchun selfini chimdib torting va bosing

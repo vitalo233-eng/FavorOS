@@ -45,6 +45,15 @@ msgstr "Ocultar o teclado"
 msgid "End"
 msgstr "Terminar"
 
+msgid "Share"
+msgstr "Partilhar"
+
+msgid "Edit"
+msgstr "Editar"
+
+msgid "Clipboard"
+msgstr "Área de transferência"
+
 msgid "Write a reply"
 msgstr "Escrever uma resposta"
 
@@ -56,6 +65,15 @@ msgstr "Cancelar"
 
 msgid "Connect"
 msgstr "Ligar"
+
+msgid "Flashlight strength"
+msgstr "Intensidade da lanterna"
+
+msgid "Turn off"
+msgstr "Desativar"
+
+msgid "Done"
+msgstr "Concluído"
 
 msgid "Wired"
 msgstr "Com fios"
@@ -116,6 +134,18 @@ msgstr "Ponto de acesso"
 
 msgid "Mobile data"
 msgstr "Dados móveis"
+
+msgid "Extra dim"
+msgstr "Escurecimento extra"
+
+msgid "Colour inversion"
+msgstr "Inversão de cores"
+
+msgid "Colour correction"
+msgstr "Correção da cor"
+
+msgid "One-handed mode"
+msgstr "Modo para uma mão"
 
 msgid "VPN"
 msgstr "VPN"
@@ -201,6 +231,15 @@ msgstr "Colunas do portátil"
 msgid "Concert hall"
 msgstr "Sala de concertos"
 
+msgid "Connectivity"
+msgstr "Conetividade"
+
+msgid "Utilities"
+msgstr "Utilitários"
+
+msgid "Display"
+msgstr "Ecrã"
+
 msgid "Available networks"
 msgstr "Redes disponíveis"
 
@@ -249,6 +288,21 @@ msgstr "Fora do menu"
 msgid "Drag here what you do not need"
 msgstr "Arraste para aqui o que não precisa"
 
+msgid "Reset"
+msgstr "Repor"
+
+msgid "Select tiles to rearrange and resize"
+msgstr "Selecione mosaicos para os reorganizar e redimensionar"
+
+msgid "Remove"
+msgstr "Remover"
+
+msgid "Edit tiles"
+msgstr "Edite os mosaicos"
+
+msgid "Tap to position tile"
+msgstr "Tocar para posicionar o mosaico"
+
 msgid "Output device"
 msgstr "Dispositivo de saída"
 
@@ -288,8 +342,11 @@ msgstr "aprox. {} min restantes"
 msgid "As it was"
 msgstr "Como estava"
 
-msgid "Done"
-msgstr "Concluído"
+msgid "Reset all tiles?"
+msgstr "Repor todos os mosaicos?"
+
+msgid "All Quick Settings tiles will reset to the device’s original settings"
+msgstr "Todos os mosaicos de Definições rápidas vão ser repostos para as definições originais do dispositivo"
 
 msgid "No notifications"
 msgstr "Sem notificações"
@@ -297,11 +354,26 @@ msgstr "Sem notificações"
 msgid "Show less"
 msgstr "Mostrar menos"
 
+msgid "Snooze"
+msgstr "Suspender"
+
 msgid "Notifications"
 msgstr "Notificações"
 
+msgid "Notification history"
+msgstr "Histórico de notificações"
+
+msgid "Settings"
+msgstr "Definições"
+
 msgid "Clear"
 msgstr "Limpar"
+
+msgid "Silent"
+msgstr "Desativar som"
+
+msgid "Clear all silent notifications"
+msgstr "Limpar todas as notificações silenciosas"
 
 msgid "Good morning, {}"
 msgstr "Bom dia, {}"
@@ -317,6 +389,42 @@ msgstr "Boa noite, {}"
 
 msgid "Delete permanently"
 msgstr "Eliminar permanentemente"
+
+msgid "Digital clock"
+msgstr "Relógio digital"
+
+msgid "Analog clock"
+msgstr "Relógio analógico"
+
+msgid "Calendar"
+msgstr "Calendário"
+
+msgid "Batteries"
+msgstr "Baterias"
+
+msgid "Notes"
+msgstr "Notas"
+
+msgid "Nothing is playing"
+msgstr "Nada em reprodução"
+
+msgid "Widgets"
+msgstr "Widgets"
+
+msgid "Touch & hold to move a widget."
+msgstr "Toque sem soltar para mover um widget."
+
+msgid "Add"
+msgstr "Adicionar"
+
+msgid "Uninstall"
+msgstr "Desinstalar"
+
+msgid "Item removed"
+msgstr "Item removido"
+
+msgid "Undo"
+msgstr "Desfazer"
 
 msgid "Network name"
 msgstr "Nome da rede"
@@ -335,12 +443,6 @@ msgstr "Mais programas: {}"
 
 msgid "Other users"
 msgstr "Outros utilizadores"
-
-msgid "Swipe up to unlock"
-msgstr "Deslize para cima para desbloquear"
-
-msgid "Click to unlock"
-msgstr "Clique para desbloquear"
 
 msgid "Checking…"
 msgstr "A verificar…"
@@ -363,11 +465,29 @@ msgstr "Padrão incorreto. Tente novamente."
 msgid "Wrong password. Try again."
 msgstr "Palavra-passe incorreta. Tente novamente."
 
+msgid "Touch & hold shortcut"
+msgstr "Toque sem soltar no atalho"
+
+msgid "Swipe up to unlock"
+msgstr "Deslize para cima para desbloquear"
+
+msgid "Click to unlock"
+msgstr "Clique para desbloquear"
+
 msgid "Swipe up to sign in"
 msgstr "Deslize para cima para iniciar sessão"
 
 msgid "Click to sign in"
 msgstr "Clique para iniciar sessão"
+
+msgid "PIN is required after lockdown"
+msgstr "O PIN é necessário após o bloqueio"
+
+msgid "Pattern is required after lockdown"
+msgstr "O padrão é necessário após o bloqueio"
+
+msgid "Password is required after lockdown"
+msgstr "A palavra-passe é necessária após o bloqueio"
 
 msgid "PIN"
 msgstr "PIN"
@@ -432,8 +552,47 @@ msgstr "Abra os olhos"
 msgid "After a restart, the password is needed once"
 msgstr "Após um reinício, a palavra-passe é necessária uma vez"
 
-msgid "Settings"
-msgstr "Definições"
+msgid "15 minutes"
+msgstr "15 minutos"
+
+msgid "30 minutes"
+msgstr "30 minutos"
+
+msgid "2 hours"
+msgstr "2 horas"
+
+msgid "1 hour"
+msgstr "1 hora"
+
+msgid "These notifications can't be modified."
+msgstr "Não é possível modificar estas notificações."
+
+msgid "Default"
+msgstr "Predefinido"
+
+msgid "May ring or vibrate based on device settings"
+msgstr "Pode tocar ou vibrar com base nas definições do dispositivo"
+
+msgid "No sound or vibration"
+msgstr "Sem som ou vibração"
+
+msgid "Dismiss"
+msgstr "Ignorar"
+
+msgid "Apply"
+msgstr "Aplicar"
+
+msgid "All {} notifications"
+msgstr "Todas as notificações da app {}"
+
+msgid "Snoozed for {}"
+msgstr "Suspensa por {}"
+
+msgid "Using one-handed mode"
+msgstr "Utilize o modo para uma mão"
+
+msgid "To exit, swipe up from the bottom of the screen or tap anywhere above the app"
+msgstr "Para sair, deslize rapidamente para cima a partir da parte inferior do ecrã ou toque em qualquer ponto acima da app."
 
 msgid "Type to search apps and files"
 msgstr "Escreva para pesquisar aplicações e ficheiros"
@@ -452,6 +611,9 @@ msgstr "Sem janelas nesta área de trabalho"
 
 msgid "Nothing found"
 msgstr "Nada encontrado"
+
+msgid "Choose another app to use split screen"
+msgstr "Escolha outra app para usar o ecrã dividido"
 
 msgid "Close all"
 msgstr "Fechar tudo"
@@ -498,8 +660,14 @@ msgstr "Guardar"
 msgid "Again"
 msgstr "Outra vez"
 
-msgid "What do you want to do?"
-msgstr "O que pretende fazer?"
+msgid "Not now"
+msgstr "Agora não"
+
+msgid "Try again"
+msgstr "Tentar novamente"
+
+msgid "Lockdown"
+msgstr "Bloquear"
 
 msgid "Lock"
 msgstr "Bloquear"
@@ -519,8 +687,92 @@ msgstr "Reiniciar"
 msgid "Shut down"
 msgstr "Desligar"
 
+msgid "What do you want to do?"
+msgstr "O que pretende fazer?"
+
 msgid "Press Esc to cancel"
 msgstr "Prima Esc para cancelar"
+
+msgid "In use now"
+msgstr "Em uso agora"
+
+msgid "Camera"
+msgstr "Câmara"
+
+msgid "Screen"
+msgstr "Ecrã"
+
+msgid "{} closed"
+msgstr "App {} fechada"
+
+msgid "In use by {}"
+msgstr "Em utilização pela app {}"
+
+msgid "Recently used by {}"
+msgstr "Utilização recente pela app {}"
+
+msgid "Close this app"
+msgstr "Fechar esta app"
+
+msgid "Privacy"
+msgstr "Privacidade"
+
+msgid "Recent app use"
+msgstr "Utilização recente da app"
+
+msgid "See recent access"
+msgstr "Ver acesso recente"
+
+msgid "Pinch, drag, and tap selfie to adjust"
+msgstr "Junte/afaste os dedos, arraste e toque na selfie para ajustar"
+
+msgid "Close"
+msgstr "Fechar"
+
+msgid "Screen recording settings"
+msgstr "Definições de gravação de ecrã"
+
+msgid "Stop"
+msgstr "Parar"
+
+msgid "Start"
+msgstr "Iniciar"
+
+msgid "Single app"
+msgstr "Uma app"
+
+msgid "Entire screen"
+msgstr "Ecrã inteiro"
+
+msgid "App to record"
+msgstr "App a gravar"
+
+msgid "Record device audio"
+msgstr "Gravar áudio do dispositivo"
+
+msgid "Record microphone"
+msgstr "Gravar microfone"
+
+msgid "Show selfie camera"
+msgstr "Mostrar câmara para selfies"
+
+msgid "Show touches"
+msgstr "Mostrar toques"
+
+msgid "When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "Quando está a gravar uma app, tudo o que é apresentado ou reproduzido nessa app é gravado. Por isso, tenha cuidado com, por exemplo, palavras-passe, detalhes de pagamento, mensagens, fotos, áudio e vídeo."
+
+msgid "When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "Quando está a gravar o ecrã inteiro, tudo o que é apresentado no ecrã é gravado. Por isso, tenha cuidado com, por exemplo, palavras-passe, detalhes de pagamento, mensagens, fotos, áudio e vídeo."
+
+msgid "Single app (Open an app to choose)"
+msgstr "Uma app (abra uma para escolher)"
+
+msgid "Back"
+msgstr "Voltar"
+
+msgid "Choose an app to record"
+msgstr "Escolha uma app para gravar"
 
 msgid "No open windows"
 msgstr "Sem janelas abertas"
@@ -528,17 +780,23 @@ msgstr "Sem janelas abertas"
 msgid "Selection"
 msgstr "Seleção"
 
-msgid "Screen"
-msgstr "Ecrã"
-
 msgid "Window"
 msgstr "Janela"
 
 msgid "Show pointer"
 msgstr "Mostrar ponteiro"
 
+msgid "Copy"
+msgstr "Copiar"
+
 msgid "Open"
 msgstr "Abrir"
+
+msgid "Delete"
+msgstr "Eliminar"
+
+msgid "Capture more"
+msgstr "Capturar mais"
 
 msgid "Run"
 msgstr "Executar"
@@ -585,9 +843,6 @@ msgstr "Abrir com"
 msgid "Cut"
 msgstr "Cortar"
 
-msgid "Copy"
-msgstr "Copiar"
-
 msgid "Duplicate"
 msgstr "Duplicar"
 
@@ -611,6 +866,12 @@ msgstr "Mover para o lixo"
 
 msgid "Properties"
 msgstr "Propriedades"
+
+msgid "App info"
+msgstr "Info. da app"
+
+msgid "Split the screen"
+msgstr "Dividir o ecrã"
 
 msgid "Create"
 msgstr "Criar"
@@ -732,8 +993,11 @@ msgstr "Firewall"
 msgid "New window"
 msgstr "Nova janela"
 
-msgid "Split the screen"
-msgstr "Dividir o ecrã"
+msgid "Always show the dock"
+msgstr "Mostrar sempre a doca"
+
+msgid "Dock and top bar"
+msgstr "Doca e barra superior"
 
 msgid "Pin to dock"
 msgstr "Afixar na doca"
@@ -777,11 +1041,38 @@ msgstr "Desagrupar pasta"
 msgid "Sort alphabetically"
 msgstr "Ordenar alfabeticamente"
 
+msgid "Calls and notifications will ring ({})"
+msgstr "As chamadas e as notificações tocam ({})"
+
+msgid "Calls and notifications will be muted"
+msgstr "É desativado o som das chamadas e das notificações"
+
+msgid "Calls and notifications will vibrate"
+msgstr "As chamadas e as notificações vibram"
+
 msgid "Restart now"
 msgstr "Reiniciar agora"
 
 msgid "Later"
 msgstr "Mais tarde"
+
+msgid "Playing {} on"
+msgstr "A ouvir {} em:"
+
+msgid "Media will play on"
+msgstr "Multim. reproduz. em"
+
+msgid "Other device"
+msgstr "Outro dispositivo"
+
+msgid "Media volume"
+msgstr "Volume de multimédia"
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "App is pinned"
+msgstr "A app está fixada"
 
 msgid "Swipe up from the bottom edge"
 msgstr "Deslize para cima a partir da margem inferior"
@@ -807,6 +1098,9 @@ msgstr "Apoie um dedo num ícone da doca"
 msgid "That is all"
 msgstr "É tudo"
 
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Esta opção mantém o item visível até o soltar. Deslize rapidamente para cima e mantenha pressionado para soltar."
+
 msgid "All programs come up after the finger. Over a program, a short swipe from the edge brings the dock."
 msgstr "Todos os programas sobem atrás do dedo. Sobre um programa, um deslize curto a partir da margem traz a doca."
 
@@ -831,5 +1125,26 @@ msgstr "O respetivo menu abre. Continue a mover, e o ícone acompanha."
 msgid "The mouse does the same: press the left button and drag. Settings show the gestures again."
 msgstr "O rato faz o mesmo: prima o botão esquerdo e arraste. As Definições mostram os gestos de novo."
 
+msgid "Personal data may be accessible (such as contacts and email content)."
+msgstr "Os dados pessoais, tais como contactos e conteúdo do email, podem ficar acessíveis."
+
+msgid "Pinned app may open other apps."
+msgstr "Uma app fixada pode abrir outras apps."
+
+msgid "No thanks"
+msgstr "Não"
+
+msgid "Got it"
+msgstr "OK"
+
 msgid "Skip"
 msgstr "Ignorar"
+
+msgid "Ring"
+msgstr "Toque"
+
+msgid "Mute"
+msgstr "Silenciar"
+
+msgid "Vibrate"
+msgstr "Vibrar"

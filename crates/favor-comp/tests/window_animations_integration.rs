@@ -909,6 +909,7 @@ struct HandEvent {
     y: f64,
     pressed: bool,
     ms: u64,
+    finger: u32,
 }
 
 impl Event<Hands> for HandEvent {
@@ -944,7 +945,7 @@ impl PointerButtonEvent<Hands> for HandEvent {
 }
 impl TouchEvent<Hands> for HandEvent {
     fn slot(&self) -> TouchSlot {
-        Some(0).into()
+        Some(self.finger).into()
     }
 }
 impl TouchDownEvent<Hands> for HandEvent {}
@@ -987,7 +988,11 @@ struct Hand {
 
 impl Hand {
     fn send(&self, h: &mut TestHarness, x: f64, y: f64, what: u8) {
-        let e = HandEvent { x, y, pressed: what == 0, ms: self.t.as_millis() as u64 };
+        self.send_as(h, 0, x, y, what);
+    }
+
+    fn send_as(&self, h: &mut TestHarness, finger: u32, x: f64, y: f64, what: u8) {
+        let e = HandEvent { x, y, pressed: what == 0, ms: self.t.as_millis() as u64, finger };
         h.state.process_input_event_windowed::<Hands>(match (self.mouse, what) {
             (true, 1) => InputEvent::PointerMotionAbsolute { event: e },
             (true, _) => InputEvent::PointerButton { event: e },
@@ -1081,6 +1086,168 @@ impl TestHarness {
     }
 }
 
+/// A program put into a circle at the edge opens as a card, goes back when another window is used,
+/// and returns to the whole screen.
+#[test]
+fn a_program_lives_in_a_circle() {
+    let (mut h, mut clients, ids) = tablet_with_three_windows();
+    let work = h.state.work_area_for_output(&h.output);
+    let full = h.state.wm.window_by_id(ids[2]).unwrap().frame_rect();
+    assert_eq!(full.size, work.size);
+    let turn = |h: &mut TestHarness| {
+        for _ in 0..10 {
+            h.event_loop.dispatch(Some(Duration::from_millis(2)), &mut h.state).expect("dispatch");
+            h.state.display_handle.flush_clients().expect("flush");
+        }
+    };
+    h.state.wm_make_bubble(ids[2]);
+    turn(&mut h);
+    let w = h.state.wm.window_by_id(ids[2]).unwrap();
+    assert!(w.minimized && !h.state.tablet_mode.holds(ids[2]));
+    assert_eq!(h.state.wm.active_window_id, Some(ids[1]));
+    // The row of programs does not have it.
+    assert_eq!(h.state.wm.bubbles.list.len(), 1);
+
+    h.state.wm_bubble_open(ids[2]);
+    clients[2].commit_buffer(540, 600, &mut h.event_loop, &mut h.state);
+    turn(&mut h);
+    let w = h.state.wm.window_by_id(ids[2]).unwrap();
+    assert!(!w.minimized && w.frame_rect().size.w < work.size.w, "{:?}", w.frame_rect());
+    assert!(work.contains_rect(w.frame_rect()), "{:?} in {work:?}", w.frame_rect());
+    assert_eq!(h.state.wm.active_window_id, Some(ids[2]));
+
+    // Another program is used: the card goes back into the circle.
+    let _ = h.state.wm_focus_window(ids[0]);
+    turn(&mut h);
+    assert_eq!(h.state.wm.bubbles.open, None);
+    assert!(h.state.wm.window_by_id(ids[2]).unwrap().minimized);
+    assert_eq!(h.state.wm.active_window_id, Some(ids[0]));
+
+    // Two circles: the other one opens instead of the first.
+    h.state.wm_make_bubble(ids[1]);
+    turn(&mut h);
+    let _ = h.state.wm_focus_window(ids[2]);
+    turn(&mut h);
+    assert_eq!(h.state.wm.bubbles.open, Some(ids[2]));
+    h.state.wm_bubble_open(ids[1]);
+    turn(&mut h);
+    assert_eq!((h.state.wm.bubbles.open, h.state.wm.window_by_id(ids[2]).unwrap().minimized), (Some(ids[1]), true));
+
+    // To the whole screen again.
+    h.state.wm_bubble_return(ids[1]);
+    turn(&mut h);
+    assert!(h.state.tablet_mode.holds(ids[1]) && !h.state.wm.bubbles.has(ids[1]));
+    assert_eq!(h.state.wm.active_window_id, Some(ids[1]));
+    assert!(!h.state.wm.window_by_id(ids[1]).unwrap().sticky);
+
+    // Its window is gone, so is the circle.
+    drop(clients.remove(2));
+    h.dispatch_until_gone(ids[2]);
+    assert!(h.state.wm.bubbles.list.is_empty());
+}
+
+/// The circle under a finger: it is carried to the other edge, a touch opens it, one beside it
+/// closes it, and in the circle at the bottom its program goes.
+#[test]
+fn a_circle_is_carried_opened_and_put_away() {
+    for mouse in [false, true] {
+        let (mut h, _clients, ids) = tablet_with_three_windows();
+        h.state.seat.add_touch();
+        h.state.wm.settings.appearance.animations = false;
+        let work = h.state.work_area_for_output(&h.output).to_f64();
+        h.state.wm_make_bubble(ids[2]);
+        let middle = |h: &TestHarness| {
+            let b = &h.state.wm.bubbles.list[0];
+            (b.x.target() + 30.0, b.y.target() + 30.0)
+        };
+        let mut hand = Hand { mouse, t: h.state.clock.now().into() };
+        let from = middle(&h);
+        assert!(from.0 < 40.0);
+        // Slowly over the middle: it stays on that side.
+        let to = (work.loc.x + work.size.w - 80.0, 300.0);
+        hand.swipe(&mut h, from, &[(to.0, to.1, 400), (to.0, to.1, 200)], true, |_| {});
+        let there = middle(&h);
+        assert!(there.0 > work.loc.x + work.size.w - 40.0, "{there:?}");
+        assert_eq!(h.state.wm.bubbles.open, None);
+
+        hand.swipe(&mut h, there, &[], true, |_| {});
+        assert_eq!(h.state.wm.bubbles.open, Some(ids[2]));
+        // Beside the card.
+        let card = h.state.wm.window_by_id(ids[2]).unwrap().frame_rect().to_f64();
+        let beside = (card.loc.x - 20.0, 560.0);
+        assert!(card.loc.x > 60.0, "{card:?}");
+        hand.swipe(&mut h, beside, &[], true, |_| {});
+        h.event_loop.dispatch(Some(Duration::from_millis(2)), &mut h.state).expect("dispatch");
+        assert!(!mouse || h.state.wm.active_window_id != Some(ids[2]), "the one behind was clicked");
+        assert_eq!(h.state.wm.bubbles.open, None);
+        assert!(h.state.wm.window_by_id(ids[2]).unwrap().minimized);
+
+        let c = favor_comp::wm::pip::touch::circle_center(work.to_i32_round());
+        let from = middle(&h);
+        hand.swipe(&mut h, from, &[(c.x, c.y, 400), (c.x, c.y, 200)], true, |_| {});
+        assert!(h.state.wm.bubbles.list.is_empty());
+    }
+}
+
+/// A program started for it opens in a circle, also when it is slow; carried over a lower corner an
+/// icon of the dock shows where the circle would stand.
+#[test]
+fn a_program_is_started_into_a_circle() {
+    for tablet in [true, false] {
+        let mut h = TestHarness::new(true, DockPosition::Bottom, true);
+        h.state.wm.settings.desktop.tablet_mode = tablet;
+        h.state.wm.settings.appearance.animations = false;
+        h.state.on_shell_settings_changed();
+        let mut c = TestClient::connect(&mut h.event_loop, &mut h.state);
+        c.create_and_map("first", "first", 700, 420, &mut h.event_loop, &mut h.state);
+        let first = h.state.wm.windows[0].id;
+        h.state.wm_bubble_wait();
+        let mut d = TestClient::connect(&mut h.event_loop, &mut h.state);
+        d.create_and_map("second", "second", 700, 420, &mut h.event_loop, &mut h.state);
+        let from = std::time::Instant::now();
+        while h.state.wm.bubbles.open.is_none() {
+            assert!(from.elapsed() < Duration::from_secs(3), "tablet {tablet}: never in a circle");
+            h.pump();
+        }
+        let id = h.state.wm.bubbles.open.unwrap();
+        assert_ne!(id, first, "the one that was there stays");
+        assert_eq!(h.state.wm.bubbles.list.len(), 1);
+
+        // The next one opens as usual.
+        let mut e = TestClient::connect(&mut h.event_loop, &mut h.state);
+        e.create_and_map("third", "third", 700, 420, &mut h.event_loop, &mut h.state);
+        for _ in 0..5 {
+            h.pump();
+        }
+        assert_eq!(h.state.wm.bubbles.list.len(), 1, "tablet {tablet}");
+
+        // New notes of the program are seen on the closed circle, until it is opened.
+        h.state.wm_bubble_close();
+        let notes = |h: &mut TestHarness, n: u32| {
+            h.state.builtin_shell.dock_mut().expect("the dock").set_badges([("second".to_string(), n)].into());
+            h.state.bubble_heed_notes();
+            h.state.wm.bubbles.list[0].note
+        };
+        assert!(notes(&mut h, 2), "tablet {tablet}");
+        h.state.bubble_hint_at("third", OUTPUT_W as f32 - 40.0, OUTPUT_H as f32 - 150.0);
+        look(&mut h, &format!("dot-{tablet}"));
+        h.state.wm_bubble_open(id);
+        assert!(!notes(&mut h, 2), "seen");
+        h.state.wm_bubble_close();
+        assert!(!notes(&mut h, 2), "still seen");
+        assert!(notes(&mut h, 3), "one more came");
+        h.state.wm_bubble_dismiss(id);
+        assert!(h.state.wm.bubbles.list.is_empty());
+
+        let (w, b) = (OUTPUT_W as f32, OUTPUT_H as f32);
+        for (x, y, corner) in [(40.0, b - 150.0, Some(true)), (w - 40.0, b - 150.0, Some(false)), (w / 2.0, b - 150.0, None), (40.0, 60.0, None)] {
+            h.state.bubble_hint_at("third", x, y);
+            assert_eq!(h.state.wm.bubble_hint, corner, "tablet {tablet}: {x} {y}");
+            assert_eq!(h.state.wm.bubble_hint_at.is_some(), corner.is_some());
+        }
+    }
+}
+
 /// A program that never draws in the size it is asked for is shown as it is, and soon; one that
 /// answers is not seen before.
 #[test]
@@ -1118,7 +1285,13 @@ fn a_window_that_does_not_answer_is_shown_all_the_same() {
 
 /// Nothing moves. Taking pictures wakes parts that run by the clock of the machine.
 fn calm(h: &TestHarness) -> bool {
-    std::env::var_os("FAVOR_PREVIEW_DIR").is_some() || !h.state.has_active_animations()
+    let moving: Vec<_> = h.state.moving().filter(|(_, moves)| *moves).map(|(who, _)| who).collect();
+    if !moving.is_empty() {
+        let desk = h.state.builtin_shell.desktop().is_some_and(|d| d.has_active_animations());
+        let dock = h.state.builtin_shell.dock().is_some_and(|d| d.has_active_animations());
+        eprintln!("still moving: {moving:?}, desktop {desk}, dock {dock}");
+    }
+    std::env::var_os("FAVOR_PREVIEW_DIR").is_some() || moving.is_empty()
 }
 
 /// The same once the markup, which counts real time, has come to rest: it does so by itself.
@@ -1482,6 +1655,21 @@ fn a_program_is_carried_from_the_sheet_to_the_dock() {
         hand.swipe(&mut h, (600.0, 200.0), &[(600.0, 700.0, 120)], true, |_| {});
         hand.rest(&mut h, 200, |_| {});
         assert!(h.state.builtin_shell.is_overview_open() && scroll(&h.state) == 0.0, "{}", scroll(&h.state));
+        // The thumb at the edge: down to the last programs at once, and it is not "back".
+        let end = h.state.builtin_shell.overview().unwrap().grid_scroll_end();
+        let (r, top) = h.state.builtin_shell.overview().map(|o| (o.sheet_rect(), f64::from(o.sheet_head()))).unwrap();
+        let edge = f64::from(r.x + r.w) - 8.0;
+        hand.swipe(&mut h, (edge, top + 40.0), &[(edge - 6.0, 420.0, 200)], false, |_| {});
+        let half = scroll(&h.state);
+        assert!(half > end * 0.3 && half < end * 0.8, "{half} of {end}, mouse {mouse}");
+        look(&mut h, "fast");
+        hand.send(&mut h, edge - 60.0, 799.0, 1);
+        hand.rest(&mut h, 1, |_| {});
+        assert_eq!(scroll(&h.state), end);
+        hand.send(&mut h, edge - 60.0, 799.0, 2);
+        hand.rest(&mut h, 60, |_| {});
+        assert!(scroll(&h.state) == end && h.state.builtin_shell.is_overview_open());
+        h.state.builtin_shell.overview_mut().unwrap().set_grid_scroll(0.0);
         hand.swipe(&mut h, (600.0, 300.0), &[(600.0, 600.0, 150)], true, |_| {});
         hand.rest(&mut h, 80, |_| {});
         assert!(!h.state.builtin_shell.is_overview_visible(), "mouse {mouse}");
@@ -1750,6 +1938,150 @@ fn a_finger_that_rests_opens_the_menu() {
     assert!(!h.state.finger.active);
 }
 
+/// Tablet mode: an icon of the desktop is carried by a finger that rested on it first; a passing
+/// one takes nothing along. A folder of programs opens in its place, "back" closes it.
+#[test]
+fn a_finger_carries_an_icon_after_resting_on_it() {
+    for mouse in [false, true] {
+        let mut h = TestHarness::new(true, DockPosition::Bottom, true);
+        // A desktop of its own: the other tests see the common one.
+        h.state.wm.settings.session.user_name = format!("carries-{mouse}");
+        h.state.wm.settings.desktop.tablet_mode = true;
+        h.state.on_shell_settings_changed();
+        h.state.seat.add_touch();
+        let mut hand = Hand { mouse, t: h.state.clock.now().into() };
+        hand.rest(&mut h, 30, |_| {});
+        let desk = h.state.builtin_shell.desktop_mut().unwrap();
+        let dir = desk.desktop_path().to_path_buf();
+        assert!(!dir.starts_with("/home/Sotiomake") && dir.to_string_lossy().contains("carries"), "{dir:?}");
+        std::fs::create_dir_all(dir.join("Games")).unwrap();
+        std::fs::write(dir.join("Games/one.desktop"), "[Desktop Entry]\nType=Application\nName=One\nExec=one\n").unwrap();
+        std::fs::write(dir.join("a.txt"), "a").unwrap();
+        desk.refresh_icons();
+        let place = |h: &TestHarness, n: &str| {
+            let p = h.state.builtin_shell.desktop().unwrap().placed().iter().find(|p| p.name == n).cloned().unwrap();
+            (p.cell, (f64::from(p.x) + 45.0, f64::from(p.y) + 35.0))
+        };
+        hand.rest(&mut h, 30, |_| {});
+        let (cell, at) = place(&h, "a.txt");
+        let there = (at.0 + 400.0, at.1 + 6.0);
+
+        // It passes.
+        hand.swipe(&mut h, at, &[(there.0, there.1, 200)], true, |_| {});
+        hand.rest(&mut h, 30, |_| {});
+        assert_eq!(place(&h, "a.txt").0, cell, "mouse {mouse}");
+        // Askew and short, and with a menu open: nothing stays pressed.
+        hand.swipe(&mut h, at, &[(at.0 + 11.0, at.1 + 11.0, 60)], true, |_| {});
+        hand.swipe(&mut h, (60.0, 500.0), &[(60.0, 500.0, 560)], true, |_| {});
+        assert!(h.state.builtin_shell.is_context_menu_open(), "mouse {mouse}");
+        hand.swipe(&mut h, (900.0, 500.0), &[(1000.0, 506.0, 150)], true, |_| {});
+        hand.rest(&mut h, 30, |_| {});
+        assert!(!h.state.builtin_shell.is_context_menu_open(), "mouse {mouse}");
+        assert!(!h.state.pointer.is_grabbed() && !h.state.builtin_shell.is_desktop_dragging(), "mouse {mouse}");
+        h.state.builtin_shell.desktop_mut().unwrap().set_shrinks(true);
+        // It rests, then carries.
+        hand.swipe(&mut h, at, &[(at.0, at.1, 560), (there.0, there.1, 300)], false, |_| {});
+        assert!(h.state.builtin_shell.desktop().unwrap().is_dragging_icons(), "mouse {mouse}");
+        // The page is smaller meanwhile, and as always when the icon lies down.
+        let mid = f64::from(OUTPUT_W) / 2.0;
+        std::thread::sleep(Duration::from_millis(160));
+        hand.rest(&mut h, 3, |_| {});
+        let under = |h: &TestHarness, x: f64| f64::from(h.state.builtin_shell.desktop().unwrap().under(x as f32, 300.0).0);
+        assert!(under(&h, 48.0) < 1.0 && (under(&h, mid) - mid).abs() < 1.0, "mouse {mouse}");
+        hand.send(&mut h, there.0, there.1, 2);
+        hand.rest(&mut h, 2, |_| {});
+        std::thread::sleep(Duration::from_millis(160));
+        hand.rest(&mut h, 3, |_| {});
+        assert_eq!(under(&h, 48.0), 48.0, "mouse {mouse}");
+        hand.rest(&mut h, 60, |_| {});
+        assert_ne!(place(&h, "a.txt").0, cell, "mouse {mouse}");
+        assert!(!h.state.builtin_shell.is_context_menu_open());
+
+        // Over the desktop it is removed; one tap brings it back.
+        let from = place(&h, "a.txt").1;
+        let was = place(&h, "a.txt").0;
+        hand.swipe(&mut h, from, &[(from.0, from.1, 560), (from.0 + 60.0, from.1 + 40.0, 100)], false, |_| {});
+        let r = h.state.builtin_shell.desktop().unwrap().target_rect(favor_shell::desktop::DropPlace::Remove).unwrap();
+        let to = (f64::from(r.center().0), f64::from(r.center().1));
+        hand.send(&mut h, to.0, to.1, 1);
+        hand.send(&mut h, to.0, to.1, 2);
+        h.state.builtin_shell.desktop_mut().unwrap().flush_background_ops();
+        hand.rest(&mut h, 30, |_| {});
+        assert!(!h.state.builtin_shell.desktop().unwrap().placed().iter().any(|p| p.name == "a.txt"), "mouse {mouse}");
+        let undo = h.state.builtin_shell.desktop().unwrap().snack_rects().unwrap().1.center();
+        let undo = (f64::from(undo.0), f64::from(undo.1));
+        hand.swipe(&mut h, undo, &[(undo.0, undo.1, 40)], true, |_| {});
+        h.state.builtin_shell.desktop_mut().unwrap().flush_background_ops();
+        hand.rest(&mut h, 30, |_| {});
+        assert_eq!(place(&h, "a.txt").0, was, "mouse {mouse}");
+
+        // At the side a new page comes; a finger pulls the pages, home leads to the first one.
+        let from = place(&h, "a.txt").1;
+        hand.swipe(&mut h, from, &[(from.0, from.1, 560), (f64::from(OUTPUT_W) - 6.0, from.1, 300)], false, |_| {});
+        hand.rest(&mut h, 40, |_| {});
+        std::thread::sleep(Duration::from_millis(520));
+        hand.rest(&mut h, 4, |_| {});
+        std::thread::sleep(Duration::from_millis(800));
+        hand.rest(&mut h, 4, |_| {});
+        hand.send(&mut h, 640.0, 300.0, 1);
+        hand.send(&mut h, 640.0, 300.0, 2);
+        hand.rest(&mut h, 60, |_| {});
+        assert_eq!(place(&h, "a.txt").0.col / 100, 1, "mouse {mouse}");
+        let seen = |h: &TestHarness| (0.0..f64::from(OUTPUT_W)).contains(&place(h, "a.txt").1 .0);
+        assert!(seen(&h), "mouse {mouse}");
+        hand.swipe(&mut h, (400.0, 420.0), &[(700.0, 424.0, 120)], true, |_| {});
+        assert!(!seen(&h), "mouse {mouse}");
+        hand.swipe(&mut h, (700.0, 420.0), &[(400.0, 424.0, 120)], true, |_| {});
+        assert!(seen(&h), "mouse {mouse}");
+        assert!(!h.state.pointer.is_grabbed() && !h.state.builtin_shell.is_desktop_dragging());
+        let low = f64::from(OUTPUT_H) - 3.0;
+        hand.swipe(&mut h, (640.0, low), &[(640.0, low - 260.0, 120)], true, |_| {});
+        hand.rest(&mut h, 60, |_| {});
+        assert!(!seen(&h), "mouse {mouse}");
+        assert!(!h.state.builtin_shell.is_overview_visible(), "mouse {mouse}");
+        std::thread::sleep(Duration::from_millis(800));
+        hand.rest(&mut h, 10, |_| {});
+
+        let folder = place(&h, "Games").1;
+        hand.swipe(&mut h, folder, &[(folder.0, folder.1, 40)], true, |_| {});
+        hand.rest(&mut h, 30, |_| {});
+        assert!(h.state.builtin_shell.desktop().unwrap().is_folder_open(), "mouse {mouse}");
+        // Held, a program in it has its menu; a tap beside closes the menu and leaves the folder.
+        std::thread::sleep(Duration::from_millis(320));
+        hand.swipe(&mut h, folder, &[(folder.0, folder.1, 560)], true, |_| {});
+        assert!(h.state.builtin_shell.is_context_menu_open(), "mouse {mouse}");
+        hand.swipe(&mut h, (1000.0, 600.0), &[(1000.0, 600.0, 40)], true, |_| {});
+        hand.rest(&mut h, 30, |_| {});
+        assert!(!h.state.builtin_shell.is_context_menu_open(), "mouse {mouse}");
+        assert!(h.state.builtin_shell.desktop().unwrap().is_folder_open(), "mouse {mouse}");
+        h.state.nav_back_for_tests();
+        assert!(!h.state.builtin_shell.desktop().unwrap().is_folder_open());
+        // A full one has pages: a swipe over a program turns them, the desktop stays.
+        hand.rest(&mut h, 30, |_| {});
+        std::thread::sleep(Duration::from_millis(220));
+        hand.rest(&mut h, 3, |_| {});
+        for i in 0..30 {
+            std::fs::write(dir.join(format!("Games/g{i:02}.desktop")), format!("[Desktop Entry]\nType=Application\nName=g{i:02}\nExec=g\n")).unwrap();
+        }
+        h.state.builtin_shell.desktop_mut().unwrap().refresh_icons();
+        let folder = place(&h, "Games").1;
+        hand.swipe(&mut h, folder, &[(folder.0, folder.1, 40)], true, |_| {});
+        std::thread::sleep(Duration::from_millis(320));
+        hand.rest(&mut h, 3, |_| {});
+        let page = |h: &TestHarness| h.state.builtin_shell.desktop().unwrap().folder_page();
+        assert_eq!(page(&h), Some(0), "mouse {mouse}");
+        for to in [1, 0] {
+            let way = if to == 1 { -160.0 } else { 160.0 };
+            let from = (folder.0 + 90.0 - way / 2.0, folder.1 + 8.0);
+            hand.swipe(&mut h, from, &[(from.0 + way, from.1 + 4.0, 120)], true, |_| {});
+            hand.rest(&mut h, 60, |_| {});
+            assert_eq!(page(&h), Some(to), "mouse {mouse}");
+        }
+        assert_eq!(h.state.builtin_shell.desktop().unwrap().page(), 0);
+        h.state.builtin_shell.desktop_mut().unwrap().close_folder();
+    }
+}
+
 /// An answer is typed right into the banner: the keys go there and come back to the window.
 #[test]
 fn an_answer_in_the_banner_takes_the_keys_and_gives_them_back() {
@@ -1884,6 +2216,145 @@ fn an_answer_is_typed_in_the_list() {
     assert!(matches!(keys(&h), Some(KeyboardFocusTarget::Window(_))));
 }
 
+/// A held notification opens to what may be done with its program; one put to sleep goes when its
+/// card closes and comes back in time as a new one (`NotificationGuts`, `NotificationSnooze`).
+#[test]
+fn a_held_notification_opens_and_one_put_to_sleep_comes_back() {
+    use favor_comp::sys_monitor::NotifyClientEvent;
+    use std::time::SystemTime;
+    let (mut h, _clients, _ids) = tablet_with_three_windows();
+    h.state.wm.settings.notifications.snooze = true;
+    h.state.seat.add_touch();
+    let mut hand = Hand { mouse: false, t: h.state.clock.now().into() };
+    let note = |id: u32, app: &str, text: &str| favor_shell::notify::NotifyNote { id, app: app.into(), summary: text.into(), body: "Lunch?".into(), time: 1_765_090_800, ..Default::default() };
+    let come = |h: &mut TestHarness, n| h.state.handle_notify_client_event(NotifyClientEvent::Show(n));
+    for (id, app) in [(1, "Shop"), (2, "Mail"), (3, "Chat")] {
+        come(&mut h, note(id, app, app));
+    }
+    let draw = |h: &mut TestHarness, hand: &mut Hand, frames: u32| {
+        for _ in 0..frames {
+            h.event_loop.dispatch(Some(Duration::from_millis(1)), &mut h.state).unwrap();
+            hand.rest(h, 1, |_| {});
+            h.state.shell_tick_animations_at(h.state.clock.now().into());
+            h.state.prepare_shell_render(&h.output, &mut h.renderer);
+            std::thread::sleep(Duration::from_millis(15));
+        }
+    };
+    let shown = |h: &TestHarness| h.state.builtin_shell.listed_notes();
+    h.state.open_calendar_popover();
+    draw(&mut h, &mut hand, 40);
+    let r = h.state.builtin_shell.calendar().unwrap().panel_rect();
+    let (x, y) = (f64::from(r.x), f64::from(r.y) + 54.0);
+    let press = |h: &mut TestHarness, hand: &mut Hand, x: f64, y: f64| {
+        hand.swipe(h, (x, y), &[(x, y, 40)], true, |_| {});
+        draw(h, hand, 40);
+    };
+    let hold = |h: &mut TestHarness, hand: &mut Hand, x: f64, y: f64| {
+        hand.send(h, x, y, 0);
+        draw(h, hand, 50);
+        hand.send(h, x, y, 2);
+        draw(h, hand, 30);
+    };
+    // Held: «Silent», «Apply». The note itself was not opened.
+    hold(&mut h, &mut hand, x + 120.0, y + 40.0);
+    look(&mut h, "note-held");
+    assert_eq!(shown(&h), [3, 2, 1]);
+    press(&mut h, &mut hand, x + 120.0, y + 170.0);
+    look(&mut h, "note-silent");
+    let loud = |h: &TestHarness, app: &str| h.state.wm.settings.notifications.rule(app).sound;
+    assert!(loud(&h, "Chat"), "not before it is applied");
+    let h0 = h.state.builtin_shell.calendar().unwrap().panel_rect().h;
+    press(&mut h, &mut hand, x + 316.0, y + 215.0);
+    look(&mut h, "note-applied");
+    assert!(!loud(&h, "Chat") && loud(&h, "Mail"), "{h0}");
+    assert_eq!(shown(&h), [3, 2, 1]);
+    // A tap elsewhere closes the card and changes nothing.
+    hold(&mut h, &mut hand, x + 120.0, y + 40.0);
+    press(&mut h, &mut hand, x + 120.0, y + 100.0);
+    h.state.close_calendar_popover();
+    draw(&mut h, &mut hand, 40);
+    assert!(!loud(&h, "Chat"));
+    // It stands last now, among those without a sound; with one again, first.
+    let quiet = &mut h.state.wm.settings.notifications;
+    (quiet.silent_apps, quiet.muted_apps) = (Vec::new(), Vec::new());
+
+    // To sleep, and the list closes: it goes. A new text of it waits as well.
+    h.state.open_calendar_popover();
+    draw(&mut h, &mut hand, 40);
+    press(&mut h, &mut hand, x + 344.0, y + 95.0);
+    look(&mut h, "note-sleeps");
+    assert_eq!(shown(&h), [3, 2, 1], "until the card closes it can be undone");
+    h.state.close_calendar_popover();
+    draw(&mut h, &mut hand, 40);
+    assert_eq!(shown(&h), [2, 1]);
+    come(&mut h, note(3, "Chat", "Changed"));
+    h.state.handle_notify_client_event(NotifyClientEvent::History(vec![note(3, "Chat", "Changed"), note(2, "Mail", "Mail")]));
+    assert_eq!(shown(&h), [2]);
+    // A desktop that starts anew finds it asleep.
+    let mut again = TestHarness::new(true, DockPosition::Bottom, true);
+    let all = vec![note(3, "Chat", "Changed"), note(2, "Mail", "Mail")];
+    again.state.handle_notify_client_event(NotifyClientEvent::History(all));
+    assert_eq!(shown(&again), [2]);
+    again.state.wake_snoozed(SystemTime::now() + Duration::from_secs(59 * 60));
+    assert_eq!(shown(&again), [2]);
+    drop(again);
+    h.state.wake_snoozed(SystemTime::now() + Duration::from_secs(59 * 60));
+    assert_eq!(shown(&h), [2]);
+    h.state.wake_snoozed(SystemTime::now() + Duration::from_secs(61 * 60));
+    assert_eq!(shown(&h), [3, 2]);
+    // «Undo»: it stays. The banner has left: it would lie over the open list.
+    assert!(!h.state.builtin_shell.banner_queue().visible().is_empty());
+    h.state.open_calendar_popover();
+    assert!(h.state.builtin_shell.banner_queue().visible().is_empty());
+    draw(&mut h, &mut hand, 40);
+    press(&mut h, &mut hand, x + 344.0, y + 95.0);
+    press(&mut h, &mut hand, x + 340.0, y + 30.0);
+    h.state.close_calendar_popover();
+    draw(&mut h, &mut hand, 40);
+    assert_eq!(shown(&h), [3, 2]);
+    // The corner where a mouse finds the cross belongs to the note: a tap opens it, a resting
+    // finger opens its card.
+    h.state.open_calendar_popover();
+    draw(&mut h, &mut hand, 40);
+    hold(&mut h, &mut hand, x + 352.0, y + 24.0);
+    assert_eq!(shown(&h), [3, 2]);
+    h.state.close_calendar_popover();
+    draw(&mut h, &mut hand, 40);
+    // A banner opens the same way, stays while its card is open, and closes with a press beside it.
+    let bar = |h: &TestHarness| h.state.builtin_shell.banner().unwrap().hit_rect();
+    let up = |h: &TestHarness| h.state.builtin_shell.banner_queue().visible().iter().map(|b| b.note.id).collect::<Vec<_>>();
+    come(&mut h, note(5, "News", "Paper"));
+    draw(&mut h, &mut hand, 40);
+    let b = bar(&h);
+    hold(&mut h, &mut hand, f64::from(b.x) + 200.0, f64::from(b.y) + 30.0);
+    look(&mut h, "banner-held");
+    assert!(h.state.builtin_shell.banner_guts_open());
+    let open = bar(&h);
+    assert!(open.h > b.h + 100.0, "{} {}", open.h, b.h);
+    assert_eq!(up(&h), [5]);
+    press(&mut h, &mut hand, f64::from(b.x) + 200.0, f64::from(open.y + open.h) + 60.0);
+    draw(&mut h, &mut hand, 20);
+    look(&mut h, "banner-closed");
+    assert!(!h.state.builtin_shell.banner_guts_open());
+    assert!((bar(&h).h - b.h).abs() < 2.0, "{} {}", bar(&h).h, b.h);
+    assert_eq!(up(&h), [5]);
+    // «Turn off» and «Apply»: it goes, and so does what the program tells later.
+    hold(&mut h, &mut hand, f64::from(b.x) + 200.0, f64::from(b.y) + 30.0);
+    press(&mut h, &mut hand, f64::from(b.x) + 150.0, f64::from(b.y) + 233.0);
+    look(&mut h, "banner-off");
+    press(&mut h, &mut hand, f64::from(b.x + b.w) - 40.0, f64::from(b.y) + 36.0);
+    press(&mut h, &mut hand, f64::from(b.x + b.w) - 50.0, f64::from(b.y) + 90.0);
+    look(&mut h, "banner-gone");
+    assert!(h.state.wm.settings.notifications.rule("News").off);
+    assert!(up(&h).is_empty() && !h.state.builtin_shell.banner_guts_open());
+    assert_eq!(shown(&h), [3, 2]);
+    // Nothing more of a program.
+    let rule = h.state.wm.settings.notifications.rule("Mail");
+    h.state.wm.settings.notifications.set_rule("Mail", favor_config::NotifyRule { off: true, ..rule });
+    come(&mut h, note(8, "Mail", "Letter"));
+    assert_eq!(shown(&h), [3, 2]);
+}
+
 /// Programs may be quiet, important or kept off the lock screen, which shows what came meanwhile.
 #[test]
 fn notifications_follow_the_rules_of_their_programs() {
@@ -1965,9 +2436,10 @@ fn messages_and_missed_calls_keep_the_rules_of_the_lock_screen() {
     let rows = |h: &TestHarness| h.state.builtin_shell.lock_screen().unwrap().shown_notes();
     let shown = |l: &[(&str, &str)]| l.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>();
     h.state.wm.settings.always_on.notifications = true;
-    // With the desktop open they are banners, and none of them waits on the next lock screen.
+    // With the desktop open they are banners, one at a time under a finger, and none of them waits
+    // on the next lock screen.
     come(&mut h);
-    assert_eq!(h.state.builtin_shell.banner_queue().visible().len(), 2);
+    assert_eq!(h.state.builtin_shell.banner_queue().visible().len(), 1);
     for (mode, expected) in [
         (LockNotes::Off, shown(&[])),
         (LockNotes::Names, shown(&[("Phone", "New notifications: 1"), ("Messages", "New notifications: 1")])),
@@ -1990,6 +2462,203 @@ fn messages_and_missed_calls_keep_the_rules_of_the_lock_screen() {
     h.state.lock_builtin_session();
     come(&mut h);
     assert_eq!(rows(&h), shown(&[("Missed call", "Anna")]));
+}
+
+/// What is copied waits in the corner: a touch on it stays there, one beside it sends it away and
+/// still reaches what is below. With a mouse there is no card.
+#[test]
+fn a_copy_waits_in_the_corner() {
+    let (mut h, _clients, _ids) = tablet_with_three_windows();
+    h.state.seat.add_touch();
+    let mut hand = Hand { mouse: false, t: h.state.clock.now().into() };
+    // The cards go by the clock of the machine.
+    let draw = |h: &mut TestHarness, frames: u32| {
+        for _ in 0..frames {
+            h.state.shell_tick_animations_at(h.state.clock.now().into());
+            h.state.prepare_shell_render(&h.output, &mut h.renderer);
+            std::thread::sleep(Duration::from_millis(16));
+        }
+    };
+    let copy = |h: &mut TestHarness, name: &str| {
+        h.state.copy_files_to_clipboard(false, vec![format!("file:///home/a/{name}")]);
+        h.pump();
+        draw(h, 4);
+    };
+    copy(&mut h, "one.txt");
+    assert!(h.state.builtin_shell.is_clip_card_shown() && !h.state.builtin_shell.is_clip_card_small());
+    hand.swipe(&mut h, (64.0, 720.0), &[], true, |_| ());
+    assert!(h.state.builtin_shell.is_clip_card_shown(), "files are not edited, and the card stays");
+    hand.swipe(&mut h, (700.0, 300.0), &[], true, |_| ());
+    assert!(!h.state.builtin_shell.is_clip_card_shown());
+    // A new copy takes the place of the one that is going.
+    copy(&mut h, "two.txt");
+    assert!(h.state.builtin_shell.is_clip_card_shown());
+    // A screenshot takes the corner.
+    h.state.show_shot_card("/nowhere.png".into(), favor_comp::screenshot::Picture { width: 4, height: 4, rgba: vec![255; 64] }, OUTPUT_NAME, None);
+    assert!(!h.state.builtin_shell.is_clip_card_shown());
+
+    h.state.wm.settings.desktop.tablet_mode = false;
+    draw(&mut h, 40);
+    copy(&mut h, "three.txt");
+    assert!(!h.state.builtin_shell.is_clip_card_shown());
+}
+
+/// "Capture more" scrolls the program, joins what it saw and leaves the program where it was.
+#[test]
+fn a_program_is_scrolled_for_a_long_picture() {
+    use favor_comp::screenshot::Shot;
+    let (mut h, _clients, ids) = tablet_with_three_windows();
+    let size = h.state.wm.window_by_id(ids[2]).unwrap().frame_rect().size;
+    let (w, high) = (size.w as usize, size.h as usize);
+    // A head of 50 rows and below it lines of a text; the wheel goes two pixels for one.
+    let line = |y: i32, x: usize| -> u8 {
+        let n = y.div_euclid(24) as u32;
+        let ink = (x as u32 / 11).wrapping_mul(2_654_435_761).wrapping_add(n.wrapping_mul(40_503)).wrapping_mul(n | 1) >> 9;
+        if y.rem_euclid(24) > 6 && x > 60 && x < w - 60 && ink % 3 == 0 { 30 } else { 240 }
+    };
+    let head = |y: usize, x: usize| if (y / 9 + x / 21) % 3 == 0 { 90 } else { 170 };
+    // At the start: in the middle, at the upper end, and a text that ends soon on both sides.
+    for (up, down, slow) in [(9000.0f32, 9000.0f32, false), (0.0, 9000.0, true), (130.0, 170.0, false)] {
+        h.state.builtin_shell.long_shot_made = None;
+        let before = h.state.pointer.current_location();
+        h.state.begin_long_shot(ids[2], OUTPUT_NAME, "/nowhere/shot.png".into());
+        let (mut at, mut wheel, mut shown, mut seen) = (0.0f32, 0.0f32, 0.0f32, 0);
+        let t = std::time::Instant::now();
+        while h.state.long_shot_wheel().is_some() {
+            assert!(t.elapsed().as_secs() < 11, "it does not end");
+            h.pump();
+            let now = h.state.long_shot_wheel().unwrap_or(wheel);
+            at = (at + (now - wheel) * 2.0).round().clamp(-up, down);
+            wheel = now;
+            if h.state.screenshots.has_pending_for_output(OUTPUT_NAME) {
+                // One that glides there.
+                shown = if slow && (at - shown).abs() > 3.0 { (shown + (at - shown) * 0.6).round() } else { at };
+                let rgba = (0..high).flat_map(|y| (0..w).flat_map(move |x| {
+                    let v = if y < 50 { head(y, x) } else { line(y as i32 - 50 + shown as i32, x) };
+                    [v, v, v, 255]
+                })).collect();
+                seen += 1;
+                h.state.complete_screenshot_output(OUTPUT_NAME, &[("favor-long-shot".into(), Ok(Shot::new(w as u32, high as u32, rgba)))]);
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        eprintln!("DEBUG {seen} looks in {:?}", t.elapsed());
+        assert_eq!(at, 0.0, "the program is where it was");
+        assert_eq!(h.state.pointer.current_location(), before);
+        while h.state.builtin_shell.long_shot_made.is_none() {
+            assert!(t.elapsed().as_secs() < 14, "no picture");
+            h.pump();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let path = h.state.builtin_shell.long_shot_made.clone().unwrap();
+        let img = image::open(&path).unwrap().to_rgba8();
+        let _ = std::fs::remove_file(&path);
+        let page = high as f32 - 50.0;
+        let want = (up + down + page).min(page * 3.0);
+        assert!((img.height() as f32 - want).abs() < 30.0, "{} of {want}", img.height());
+        assert_eq!(img.width() as usize, w);
+        // Every row follows the one before it.
+        let first = (-9000..9000).find(|n| (0..80).all(|y| (0..w).step_by(7).all(|x| img.get_pixel(x as u32, y as u32).0[0] == line(n + y, x)))).expect("a part of the text");
+        assert!((0..img.height() as i32).all(|y| (0..w).step_by(7).all(|x| img.get_pixel(x as u32, y as u32).0[0] == line(first + y, x))));
+        for _ in 0..40 {
+            h.pump();
+            std::thread::sleep(Duration::from_millis(8));
+        }
+    }
+}
+
+/// A pinned program stays in view until the finger goes up from the edge and is held.
+#[test]
+fn a_pinned_program_stays_until_it_is_let_go() {
+    use favor_comp::window_menu::WindowCommand;
+    for mouse in [false, true] {
+        let (mut h, mut clients, ids) = tablet_with_three_windows();
+        h.state.seat.add_touch();
+        let mut hand = Hand { mouse, t: h.state.clock.now().into() };
+        hand.rest(&mut h, 120, |_| {});
+        let up = |hand: &mut Hand, h: &mut TestHarness, held: bool| {
+            let end = if held { vec![(640.0, 560.0, 250), (640.0, 560.0, 620)] } else { vec![(640.0, 500.0, 140)] };
+            hand.swipe(h, (640.0, 795.0), &end, true, |_| {});
+            hand.rest(h, 60, |_| {});
+        };
+        // The card comes and goes by the clock of the machine.
+        let wait = |h: &mut TestHarness| {
+            for _ in 0..30 {
+                h.pump();
+                h.state.prepare_shell_render(&h.output, &mut h.renderer);
+                std::thread::sleep(Duration::from_millis(12));
+            }
+        };
+        let answer = |hand: &mut Hand, h: &mut TestHarness, x: i32| {
+            wait(h);
+            hand.rest(h, 40, |_| {});
+            let card = h.state.builtin_shell.tour_rect().expect("the card asks");
+            let at = (f64::from(card.loc.x + x), f64::from(card.loc.y + 222));
+            hand.swipe(h, at, &[(at.0, at.1, 60)], true, |_| {});
+            hand.rest(h, 60, |_| {});
+            wait(h);
+        };
+
+        // It is off until it is turned on.
+        h.state.run_window_command(ids[1], &WindowCommand::Pin);
+        assert_eq!(h.state.pinned.asks(), None);
+        h.state.wm.settings.desktop.app_pinning = true;
+        h.state.wm.settings.desktop.pin_locks = false;
+        h.state.run_window_command(ids[1], &WindowCommand::Pin);
+        assert_eq!((h.state.pinned.asks(), h.state.wm.active_window_id), (Some(ids[1]), Some(ids[1])));
+        look(&mut h, "pin-asks");
+        answer(&mut hand, &mut h, 310);
+        assert!(!h.state.pinned.is_on() && h.state.builtin_shell.tour_rect().is_none(), "no thanks");
+        h.state.run_window_command(ids[1], &WindowCommand::Pin);
+        answer(&mut hand, &mut h, 440);
+        assert_eq!(h.state.pinned.window(), Some(ids[1]));
+
+        // Nothing leads away.
+        let work = h.state.work_area_for_output(&h.output);
+        up(&mut hand, &mut h, false);
+        hand.swipe(&mut h, (500.0, 795.0), &[(800.0, 792.0, 120)], true, |_| {});
+        hand.swipe(&mut h, (1000.0, 4.0), &[(1000.0, 300.0, 160)], true, |_| {});
+        hand.rest(&mut h, 60, |_| {});
+        h.state.open_control_center();
+        h.state.open_calendar_popover();
+        h.state.toggle_overview(1);
+        h.state.wm_toggle_show_desktop();
+        let _ = h.state.wm_switch_workspace(2);
+        let _ = h.state.wm_minimize_window(ids[1]);
+        let _ = h.state.wm_focus_window(ids[0]);
+        let mut other = TestClient::connect(&mut h.event_loop, &mut h.state);
+        other.create_and_map("other", "other", 700, 420, &mut h.event_loop, &mut h.state);
+        other.commit_buffer(work.size.w, work.size.h, &mut h.event_loop, &mut h.state);
+        hand.rest(&mut h, 60, |_| {});
+        let shell = &h.state.builtin_shell;
+        assert!(!shell.is_control_center_open() && !shell.is_calendar_open() && !shell.is_overview_open());
+        assert_eq!((h.state.wm.active_window_id, h.state.wm.workspaces.active()), (Some(ids[1]), 1));
+        assert!(!h.state.wm.window_by_id(ids[1]).unwrap().minimized);
+        assert_eq!(h.state.wm.top_window_on_workspace(1), Some(ids[1]), "the new one waits below");
+        look(&mut h, "pin-says");
+
+        // Another window of the same program may come.
+        let mut again = TestClient::connect(&mut h.event_loop, &mut h.state);
+        again.create_and_map("two", "two again", 700, 420, &mut h.event_loop, &mut h.state);
+        again.commit_buffer(work.size.w, work.size.h, &mut h.event_loop, &mut h.state);
+        assert_ne!(h.state.wm.active_window_id, Some(ids[1]));
+        let _ = h.state.wm_focus_window(ids[1]);
+
+        up(&mut hand, &mut h, true);
+        assert!(!h.state.pinned.is_on());
+        assert!(!h.state.is_session_locked() && !h.state.builtin_shell.is_overview_open(), "the same swipe does no more");
+        assert_eq!(h.state.wm.active_window_id, Some(ids[1]));
+
+        // With the lock, and when the program goes away by itself.
+        h.state.wm.settings.desktop.pin_locks = true;
+        h.state.run_window_command(ids[0], &WindowCommand::Pin);
+        answer(&mut hand, &mut h, 440);
+        assert_eq!(h.state.pinned.window(), Some(ids[0]));
+        drop(clients.remove(0));
+        h.dispatch_until_gone(ids[0]);
+        hand.rest(&mut h, 20, |_| {});
+        assert!(!h.state.pinned.is_on() && h.state.is_session_locked());
+    }
 }
 
 /// The gestures are taught once: each is made on the real screen and the next one comes.
@@ -2169,6 +2838,22 @@ fn two_programs_share_the_screen_of_tablet_mode() {
         let a = place(&h.state, ids[2]);
         assert_eq!(a.size.w, ((1280.0 - 14.0) * 2.0 / 3.0f64).round() as i32);
         assert!(calm(&h));
+        // Two taps on it: they change places and keep their sizes. One tap does nothing.
+        let tap = |h: &mut TestHarness, hand: &mut Hand, x: i32| hand.swipe(h, (f64::from(x) + 7.0, 400.0), &[(f64::from(x) + 7.0, 400.0, 50)], true, |_| {});
+        let b = place(&h.state, ids[1]);
+        tap(&mut h, &mut hand, a.size.w);
+        hand.rest(&mut h, 60, |_| {});
+        assert_eq!((place(&h.state, ids[2]), place(&h.state, ids[1])), (a, b));
+        for (left, right, at) in [(ids[1], ids[2], a.size.w), (ids[2], ids[1], b.size.w)] {
+            tap(&mut h, &mut hand, at);
+            tap(&mut h, &mut hand, at);
+            answer(&mut h, &mut clients);
+            hand.rest(&mut h, 90, |_| {});
+            let (l, r) = (place(&h.state, left), place(&h.state, right));
+            assert_eq!((l.loc, r.loc.x + r.size.w), (full.loc, full.loc.x + full.size.w));
+            assert!((place(&h.state, ids[2]).size.w - a.size.w).abs() <= 1 && r.loc.x - l.size.w == 14, "{l:?} {r:?}");
+            assert!(calm(&h));
+        }
 
         // Home and back: together.
         let shown = |s: &FavorState<HeadlessBackend>| ids.iter().map(|id| !s.wm.window_by_id(*id).unwrap().minimized).collect::<Vec<_>>();
@@ -2283,6 +2968,34 @@ fn a_dock_icon_carried_to_a_side_shares_the_screen() {
         assert!(place(&h.state, four).loc.x > 600 && place(&h.state, ids[0]).size.w < 640);
         assert!(h.state.wm.divider.is_some());
         assert!(calm(&h));
+
+        // The programs take the size of their halves, as live ones do.
+        let half = place(&h.state, four).size;
+        clients[0].commit_buffer(half.w, half.h, &mut h.event_loop, &mut h.state);
+        c.commit_buffer(half.w, half.h, &mut h.event_loop, &mut h.state);
+        hand.rest(&mut h, 60, |_| {});
+        // Between the halves is nothing, not the program that lies behind the pair.
+        let gap = h.state.wm_window_under((640.0, 400.0).into()).map(|(id, _)| id);
+        assert!(gap.is_none(), "{gap:?}");
+        assert_eq!(h.state.wm_window_under((300.0, 400.0).into()).map(|(id, _)| id), Some(ids[0]));
+        // Home: both to one place in the middle over the dock, gone before they are there.
+        hand.swipe(&mut h, (640.0, 795.0), &[(640.0, 500.0, 140)], true, |_| {});
+        let of = |s: &FavorState<HeadlessBackend>, id: u64| s.wm.window_by_id(id).unwrap().visual_transform();
+        let apart = |s: &FavorState<HeadlessBackend>| {
+            let (a, b) = (of(s, ids[0]).rect, of(s, four).rect);
+            ((a.loc.x + a.size.w / 2.0) - (b.loc.x + b.size.w / 2.0)).abs()
+        };
+        let (mut before, mut faint) = (apart(&h.state), 1.0f32);
+        hand.rest(&mut h, 60, |s| {
+            if !s.wm.window_by_id(four).unwrap().minimized {
+                assert!(apart(s) <= before + 1.0, "mouse {mouse}: they come together");
+                before = apart(s);
+                faint = of(s, four).alpha;
+            }
+        });
+        assert!(before < 60.0 && faint < 0.05, "mouse {mouse}: {before} {faint}");
+        hand.rest(&mut h, 60, |_| {});
+        assert!([ids[0], four].iter().all(|id| h.state.wm.window_by_id(*id).unwrap().minimized) && calm(&h));
         clients.push(c);
     }
 }
@@ -3093,6 +3806,141 @@ fn a_window_becomes_a_picture_in_a_corner() {
     assert_eq!(h.state.active_fullscreen_on_output(&out), Some(full));
 }
 
+/// The same picture in touch mode, as on Android: at an edge at any height, its size by two taps
+/// and two fingers, behind the edge and back, and closed over the circle at the bottom.
+#[test]
+fn a_finger_leads_the_picture() {
+    let (mut h, _clients, ids) = tablet_with_three_windows();
+    h.state.seat.add_touch();
+    let film = ids[2];
+    let mut hand = Hand { mouse: false, t: h.state.clock.now().into() };
+    hand.rest(&mut h, 60, |_| {});
+    let area = h.state.work_area_for_output(&h.output);
+    h.state.wm_make_pip(film);
+    hand.rest(&mut h, 90, |_| {});
+    let rect = |h: &TestHarness| h.state.wm.window_by_id(film).unwrap().frame_rect();
+    let shown = |h: &TestHarness| h.state.wm.window_by_id(film).unwrap().pip.as_ref().unwrap().shown.target() > 0.5;
+    let middle = |r: Rectangle<i32, Logical>| (f64::from(r.loc.x + r.size.w / 2), f64::from(r.loc.y + r.size.h / 2));
+    let first = rect(&h);
+    let short = area.size.w.min(area.size.h) - 32;
+    assert!((area.loc.x + area.size.w - first.loc.x - first.size.w, area.loc.y + area.size.h - first.loc.y - first.size.h) == (16, 16), "{first:?}");
+    assert!(first.size.w > short * 4 / 10 && first.size.w < short * 7 / 10, "{first:?} of {short}");
+    let tap = |h: &mut TestHarness, hand: &mut Hand, (x, y): (f64, f64)| {
+        hand.send(h, x, y, 0);
+        h.pump();
+        hand.t += Duration::from_millis(40);
+        hand.send(h, x, y, 2);
+        h.pump();
+    };
+    // A tap shows the buttons once no second one follows.
+    let at = middle(first);
+    tap(&mut h, &mut hand, at);
+    assert!(!shown(&h));
+    std::thread::sleep(Duration::from_millis(330));
+    h.pump();
+    assert!(shown(&h));
+    hand.rest(&mut h, 40, |_| {});
+    look(&mut h, "pip-finger-buttons");
+    // Beside the buttons: they go. Then two taps make it as large as it gets, and small again.
+    hand.t += Duration::from_secs(1);
+    let beside = (at.0 - f64::from(first.size.w) * 0.35, at.1);
+    tap(&mut h, &mut hand, beside);
+    assert!(!shown(&h));
+    hand.rest(&mut h, 40, |_| {});
+    for large in [true, false] {
+        hand.t += Duration::from_secs(1);
+        for _ in 0..2 {
+            tap(&mut h, &mut hand, at);
+            hand.t += Duration::from_millis(80);
+        }
+        hand.rest(&mut h, 90, |_| {});
+        let now = rect(&h);
+        assert_eq!((now.size.w > first.size.w + 40, now == first), (large, !large), "{now:?}");
+        assert!(area.contains_rect(now) && !shown(&h));
+    }
+    std::thread::sleep(Duration::from_millis(330));
+    h.pump();
+    assert!(!shown(&h), "two taps are not one");
+
+    // Carried to the left it stays at the height where it was let go; the circle came and went.
+    let carry = |h: &mut TestHarness, hand: &mut Hand, from: (f64, f64), to: (f64, f64), hold: bool| {
+        hand.send(h, from.0, from.1, 0);
+        h.pump();
+        for i in 1..=20 {
+            let k = f64::from(i) / 20.0;
+            hand.send(h, from.0 + (to.0 - from.0) * k, from.1 + (to.1 - from.1) * k, 1);
+            hand.rest(h, 1, |_| {});
+        }
+        if hold {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    };
+    let up = (260.0, 240.0);
+    carry(&mut h, &mut hand, at, up, true);
+    hand.rest(&mut h, 40, |_| {});
+    assert_eq!(h.state.wm.window_by_id(film).unwrap().pip.as_ref().unwrap().circle.value(), 1.0);
+    look(&mut h, "pip-finger-drag");
+    hand.send(&mut h, up.0, up.1, 2);
+    h.pump();
+    hand.rest(&mut h, 90, |_| {});
+    let left = rect(&h);
+    assert_eq!(left.loc.x, area.loc.x + 16);
+    assert!((middle(left).1 - middle(first).1 - (up.1 - at.1)).abs() < 3.0, "{left:?}");
+    assert!(calm(&h));
+
+    // More than half over the edge: a strip is left; a tap brings it back.
+    let from = (f64::from(left.loc.x + left.size.w - 30), middle(left).1);
+    let out = (from.0 - f64::from(left.size.w) * 0.8, from.1);
+    carry(&mut h, &mut hand, from, (out.0, out.1), true);
+    hand.send(&mut h, out.0, out.1, 2);
+    h.pump();
+    hand.rest(&mut h, 90, |_| {});
+    let hidden = rect(&h);
+    assert_eq!(hidden.loc.x + hidden.size.w, 32, "{hidden:?}");
+    look(&mut h, "pip-finger-hidden");
+    hand.t += Duration::from_secs(1);
+    tap(&mut h, &mut hand, (28.0, from.1));
+    hand.rest(&mut h, 90, |_| {});
+    assert_eq!(rect(&h), left);
+
+    // Two fingers make it larger, and it goes on standing at its edge.
+    hand.t += Duration::from_secs(1);
+    let (x, y) = middle(left);
+    hand.send_as(&mut h, 0, x - 40.0, y, 0);
+    h.pump();
+    hand.send_as(&mut h, 1, x + 40.0, y, 0);
+    h.pump();
+    for i in 1..=10 {
+        hand.send_as(&mut h, 1, x + 40.0 + f64::from(i) * 2.0, y, 1);
+        hand.rest(&mut h, 1, |_| {});
+    }
+    hand.send_as(&mut h, 1, x + 60.0, y, 2);
+    hand.send_as(&mut h, 0, x - 40.0, y, 2);
+    h.pump();
+    hand.rest(&mut h, 90, |_| {});
+    let larger = rect(&h);
+    assert!((f64::from(larger.size.w) / f64::from(left.size.w) - 1.25).abs() < 0.03 && larger.loc.x == left.loc.x, "{larger:?}");
+
+    // Into the circle: small in it, and let go it closes; this program does not, so it returns.
+    let c = favor_comp::wm::pip::touch::circle_center(area);
+    carry(&mut h, &mut hand, middle(larger), (c.x + 60.0, c.y - 30.0), true);
+    hand.rest(&mut h, 60, |_| {});
+    let caught = rect(&h);
+    assert!(caught.size.w <= 82 && (middle(caught).0 - c.x).abs() < 2.0 && (middle(caught).1 - c.y).abs() < 2.0, "{caught:?}");
+    look(&mut h, "pip-finger-circle");
+    hand.send(&mut h, c.x + 60.0, c.y - 30.0, 2);
+    h.pump();
+    assert!(h.state.wm.window_by_id(film).is_none_or(|w| w.pending_close_snapshot), "it is asked to close");
+    hand.rest(&mut h, 60, |_| {});
+    std::thread::sleep(Duration::from_millis(1050));
+    h.pump();
+    hand.rest(&mut h, 90, |_| {});
+    if h.state.wm.window_by_id(film).is_some() {
+        assert_eq!(rect(&h).size, larger.size);
+        assert!(calm(&h));
+    }
+}
+
 /// The keyboard lies over the sheet of programs: a finger on its keys types, the sheet under them
 /// is neither pulled nor pressed.
 #[test]
@@ -3290,6 +4138,79 @@ fn the_keyboard_comes_to_programs_that_say_nothing() {
     h.state.inject_chord(48, &[]);
     h.state.type_text("é");
     assert_eq!(h.state.builtin_shell.overview().unwrap().query(), "abé");
+    // A word gives way to another, and only the letters that differ.
+    h.state.osk_replace("abé", "abc", false);
+    assert_eq!(h.state.builtin_shell.overview().unwrap().query(), "abc");
+}
+
+/// The search of the programs under a finger: a rest selects a word instead of opening a menu, the
+/// handles and the toolbar lie over the programs, and what is copied is in the clipboard.
+#[test]
+fn a_finger_selects_text_in_the_search_of_programs() {
+    let mut h = TestHarness::new(true, DockPosition::Bottom, true);
+    h.state.wm.settings.desktop.tablet_mode = true;
+    h.state.on_shell_settings_changed();
+    h.state.seat.add_touch();
+    let mut hand = Hand { mouse: false, t: h.state.clock.now().into() };
+    h.state.toggle_overview(1);
+    hand.rest(&mut h, 90, |_| {});
+    // The caret tells where the field is.
+    h.state.type_text("a");
+    hand.rest(&mut h, 10, |_| {});
+    let caret = || favor_shell::platform::text_field().expect("the search has the keys").map(f64::from);
+    let pass = |hand: &mut Hand, h: &mut TestHarness, ms: u64| {
+        for _ in 0..ms / 25 {
+            std::thread::sleep(Duration::from_millis(25));
+            favor_shell::platform::update_timers_and_animations();
+            hand.rest(h, 3, |_| {});
+        }
+    };
+    let hold = |hand: &mut Hand, h: &mut TestHarness| {
+        let [x, y, line] = caret();
+        let at = (x - 6.0, y + line / 2.0);
+        hand.send(h, at.0, at.1, 0);
+        pass(hand, h, 550);
+        hand.send(h, at.0, at.1, 2);
+        pass(hand, h, 250);
+        assert!(!h.state.builtin_shell.is_context_menu_open());
+        at
+    };
+    let query = |h: &TestHarness| h.state.builtin_shell.overview().unwrap().query().to_string();
+    h.state.type_text(" mail");
+    hand.rest(&mut h, 10, |_| {});
+    hold(&mut hand, &mut h);
+    h.state.type_text("z");
+    assert_eq!(query(&h), "a z", "the word was selected, and typing puts something in its place");
+
+    // One word alone: Cut and Copy, side by side over it.
+    for _ in 0..3 {
+        h.state.inject_chord(14, &[]);
+    }
+    h.state.type_text("mail");
+    pass(&mut hand, &mut h, 100);
+    assert_eq!(query(&h), "mail");
+    let [x, y, _] = caret();
+    hold(&mut hand, &mut h);
+    let bar = (x - 10.0, y - 8.0 - 24.0);
+    hand.send(&mut h, bar.0, bar.1, 0);
+    hand.send(&mut h, bar.0, bar.1, 2);
+    pass(&mut hand, &mut h, 100);
+    let copied = || h.state.clip_history.lock().unwrap().entries().first().map(|e| e.id);
+    let copied = copied().and_then(|id| h.state.clip_history.lock().unwrap().content(id)).map(|(_, text)| text);
+    assert_eq!(copied.as_deref(), Some(b"mail".as_slice()));
+
+    // A finger that goes on from the search pulls the sheet, and the text stays as it was.
+    let [x, y, line] = caret();
+    hand.send(&mut h, x - 6.0, y + line / 2.0, 0);
+    for i in 1..=30 {
+        hand.t += Duration::from_millis(8);
+        hand.send(&mut h, x - 6.0, y + line / 2.0 + f64::from(i) * 14.0, 1);
+        hand.rest(&mut h, 1, |_| {});
+    }
+    hand.send(&mut h, x - 6.0, y + line / 2.0 + 420.0, 2);
+    pass(&mut hand, &mut h, 500);
+    assert!(!h.state.builtin_shell.is_overview_open(), "the sheet is pulled away");
+    assert!(!favor_shell::platform::finger_is_on_text());
 }
 
 /// The on-screen keyboard itself: a layer surface at the bottom, 300 high.
@@ -3436,6 +4357,28 @@ fn a_detached_keyboard_asks_for_tablet_mode() {
     h.state.posture_settled(true);
     h.state.posture_settled(false);
     assert!(h.state.wm.settings.desktop.tablet_mode);
+}
+
+/// Touch mode at 20 percent: saving power is offered, once, and the charger takes the question away.
+#[test]
+fn saving_power_is_offered_when_little_charge_is_left() {
+    let mut h = TestHarness::new(true, DockPosition::Bottom, true);
+    h.state.wm.settings.desktop.tablet_mode = true;
+    h.state.on_shell_settings_changed();
+    let root = h.state.wm.config_root().to_path_buf();
+    let mut hand = Hand { mouse: true, t: h.state.clock.now().into() };
+    let mut go = |h: &mut TestHarness, plugged: bool, left: u8| {
+        h.state.battery_for_tests(plugged, left);
+        hand.rest(h, 60, |_| {});
+        h.state.builtin_shell.has_visible_banners()
+    };
+    // It begins by itself: no question (`isScheduledByPercentage`).
+    assert!(!go(&mut h, false, 21) && !go(&mut h, false, 20));
+    let c = favor_config::power_tuning::PowerTuningConfig { low_battery_saver: false, ..Default::default() };
+    c.save(&root).unwrap();
+    assert!(!go(&mut h, false, 21) && go(&mut h, false, 20));
+    look(&mut h, "saver");
+    assert!(!go(&mut h, true, 20));
 }
 
 /// A television is switched off and on: its windows return to it, a moved one stays.
@@ -3688,6 +4631,38 @@ fn a_window_of_one_size_keeps_it() {
     assert!(h.state.wm_resize_edge_under(edge).is_some());
     h.state.wm_toggle_maximize(id).unwrap();
     assert_eq!(h.state.wm.window_by_id(id).unwrap().snap_state, WindowSnapState::Maximized);
+}
+
+/// The bottom edge of a window that lies under the dock is not pulled through the dock: the press
+/// is the dock's. Beside the dock and above it the edges are where they were.
+#[test]
+fn an_edge_under_the_dock_is_not_pulled_through_it() {
+    let mut h = TestHarness::new(false, DockPosition::Bottom, false);
+    let mut c = TestClient::connect(&mut h.event_loop, &mut h.state);
+    c.create_and_map("under", "Under", 900, 500, &mut h.event_loop, &mut h.state);
+    let id = h.state.wm.active_window_id.unwrap();
+    let panel = h.state.builtin_shell.dock().unwrap().glass_rect();
+    let (mx, my) = (f64::from(panel.x + panel.w * 0.5), f64::from(panel.y + panel.h * 0.5));
+    // Its bottom edge along the middle of the dock.
+    let mut rect = h.state.wm.window_by_id(id).unwrap().frame_rect();
+    rect.loc = Point::from((mx as i32 - rect.size.w / 2, my as i32 - rect.size.h));
+    h.state.wm.window_by_id_mut(id).unwrap().location = rect.loc;
+    let window = h.state.wm.window_by_id(id).unwrap().window.clone();
+    h.state.space.map_element(window, rect.loc, false);
+    let rect = h.state.wm.window_by_id(id).unwrap().frame_rect();
+    assert_eq!(rect.loc.y + rect.size.h, my as i32);
+    assert!(h.state.wm_resize_edge_under(Point::from((mx, my))).is_none(), "the dock lies there");
+    assert!(h.state.wm_resize_edge_near(Point::from((mx, my)), 12).is_none(), "for a finger too");
+    let side = Point::from((f64::from(rect.loc.x) - 2.0, f64::from(rect.loc.y + 60)));
+    assert!(h.state.wm_resize_edge_under(side).is_some(), "its side is free");
+
+    let mut hand = Hand { mouse: true, t: Duration::from_millis(1000) };
+    for (x, y, what) in [(mx, my, 1), (mx, my, 0), (mx, my - 40.0, 1), (mx, my - 90.0, 1), (mx, my - 90.0, 2)] {
+        hand.t += Duration::from_millis(30);
+        hand.send(&mut h, x, y, what);
+        h.pump();
+    }
+    assert_eq!(h.state.wm.window_by_id(id).unwrap().frame_rect(), rect, "the window was not pulled");
 }
 
 /// A game of X11 (SDL, Wine) on a real X server: a window that goes fullscreen, is carried to
@@ -4273,4 +5248,934 @@ fn an_x11_game_goes_to_another_monitor() {
         assert!(there.contains_rect(r), "a window on the second monitor: {r:?}");
         close(&mut h, win);
     }
+}
+
+/// Notifications under a finger do what they do on Android: thrown to either side they go, moved a
+/// little they catch again, a banner goes up and away or down into the list.
+#[test]
+fn a_finger_throws_notifications_away_to_either_side() {
+    use favor_comp::sys_monitor::NotifyClientEvent;
+    let (mut h, _clients, _ids) = tablet_with_three_windows();
+    h.state.seat.add_touch();
+    let mut hand = Hand { mouse: false, t: Duration::from_secs(50) };
+    let mut next = 0;
+    let mut show = |h: &mut TestHarness, app: &str| {
+        next += 1;
+        let note = favor_shell::notify::NotifyNote {
+            id: next,
+            app: app.into(),
+            summary: format!("Note {next}"),
+            body: "Lunch at one?".into(),
+            time: 1_765_090_800,
+            urgency: 1,
+            timeout_ms: -1,
+            ..Default::default()
+        };
+        h.state.handle_notify_client_event(NotifyClientEvent::Show(note));
+        next
+    };
+    // The panels run by the clock of the machine: so does this finger.
+    let live = |h: &mut TestHarness, hand: &mut Hand, ms: u64| {
+        for _ in 0..ms / 8 {
+            std::thread::sleep(Duration::from_millis(8));
+            hand.t += Duration::from_millis(8);
+            h.state.shell_tick_animations_at(h.state.clock.now().into());
+            h.state.advance_animations_for_output(hand.t, &h.output);
+            h.state.prepare_shell_render(&h.output, &mut h.renderer);
+            h.event_loop.dispatch(Some(Duration::ZERO), &mut h.state).expect("dispatch");
+        }
+    };
+    let drag = |h: &mut TestHarness, hand: &mut Hand, from: (f64, f64), by: (f64, f64), ms: u64| {
+        hand.send(h, from.0, from.1, 0);
+        let n = ms / 8;
+        for i in 1..=n {
+            live(h, hand, 8);
+            let k = i as f64 / n as f64;
+            hand.send(h, from.0 + by.0 * k, from.1 + by.1 * k, 1);
+        }
+        hand.send(h, from.0 + by.0, from.1 + by.1, 2);
+    };
+    let banners = |h: &TestHarness| h.state.builtin_shell.banner_queue().visible().iter().map(|b| b.note.id).collect::<Vec<_>>();
+    let listed = |h: &TestHarness, id: u32| h.state.builtin_shell.is_note_listed(id);
+    let middle = |h: &TestHarness| {
+        let r = h.state.builtin_shell.banner().unwrap().hit_rect();
+        (f64::from(r.x + r.w / 2.0), f64::from(r.y + r.h.min(70.0) / 2.0))
+    };
+
+    // One banner at a time. A little aside: it comes back. A throw to the left: gone, and off the list.
+    show(&mut h, "Mail");
+    let id = show(&mut h, "Chat");
+    assert_eq!(banners(&h), [id]);
+    live(&mut h, &mut hand, 450);
+    let at = middle(&h);
+    drag(&mut h, &mut hand, at, (-50.0, 0.0), 400);
+    live(&mut h, &mut hand, 300);
+    assert_eq!(banners(&h), [id]);
+    drag(&mut h, &mut hand, at, (-160.0, 4.0), 96);
+    live(&mut h, &mut hand, 40);
+    assert!(banners(&h).is_empty() && !listed(&h, id), "{:?} {}", banners(&h), listed(&h, id));
+    live(&mut h, &mut hand, 600);
+
+    // Up: away, but in the list, and its program is quiet for a while.
+    let id = show(&mut h, "Chat");
+    live(&mut h, &mut hand, 450);
+    let at = middle(&h);
+    drag(&mut h, &mut hand, at, (3.0, -50.0), 96);
+    live(&mut h, &mut hand, 40);
+    assert!(banners(&h).is_empty() && listed(&h, id));
+    live(&mut h, &mut hand, 600);
+    let quiet = show(&mut h, "Chat");
+    assert!(banners(&h).is_empty() && listed(&h, quiet));
+
+    // Down: the list comes after the finger.
+    let id = show(&mut h, "Mail");
+    live(&mut h, &mut hand, 450);
+    let at = middle(&h);
+    drag(&mut h, &mut hand, at, (3.0, 260.0), 240);
+    live(&mut h, &mut hand, 700);
+    assert!(h.state.builtin_shell.is_calendar_open() && banners(&h).is_empty() && listed(&h, id));
+
+    // In the list: a slow short pull comes back, a throw to either side takes the card out.
+    let r = h.state.builtin_shell.calendar().unwrap().panel_rect();
+    let first = (f64::from(r.x) + 160.0, f64::from(r.y) + 110.0);
+    look(&mut h, "notes-list");
+    drag(&mut h, &mut hand, first, (60.0, 0.0), 480);
+    live(&mut h, &mut hand, 400);
+    assert!(listed(&h, id), "it caught again");
+    drag(&mut h, &mut hand, first, (-150.0, 3.0), 96);
+    live(&mut h, &mut hand, 40);
+    look(&mut h, "notes-thrown");
+    assert!(!listed(&h, id), "thrown to the left");
+    live(&mut h, &mut hand, 700);
+    // Pulled off slowly and let go of: it goes as well. Brought back to its place: it stays.
+    drag(&mut h, &mut hand, first, (140.0, 0.0), 480);
+    live(&mut h, &mut hand, 40);
+    assert!(!listed(&h, quiet), "pulled off");
+}
+
+/// The volume of a touch device: an upright slider at the right edge that a finger moves. With a
+/// mouse the indicator stays what it was.
+#[test]
+fn a_finger_moves_the_volume_at_the_edge() {
+    use favor_shell::control::OsdKind;
+    let (mut h, _clients, _ids) = tablet_with_three_windows();
+    h.state.seat.add_touch();
+    let mut hand = Hand { mouse: false, t: Duration::from_secs(50) };
+    let mut live = |h: &mut TestHarness, ms: u64| {
+        for _ in 0..ms / 8 {
+            std::thread::sleep(Duration::from_millis(8));
+            hand.t += Duration::from_millis(8);
+            h.state.shell_tick_animations_at(h.state.clock.now().into());
+            h.state.advance_animations_for_output(hand.t, &h.output);
+            h.state.prepare_shell_render(&h.output, &mut h.renderer);
+            h.event_loop.dispatch(Some(Duration::ZERO), &mut h.state).expect("dispatch");
+        }
+        hand.t
+    };
+    h.state.feeler.shakes = true;
+    let osd = |h: &TestHarness| h.state.builtin_shell.osd().map(|o| (o.is_panel(), o.panel_rect())).unwrap();
+    h.state.show_osd(OsdKind::Volume, 40.0, false);
+    let t = live(&mut h, 400);
+    let (panel, r) = osd(&h);
+    assert!(panel && (r.x + r.w - 1268.0).abs() < 1.0 && (r.y + r.h / 2.0 - 400.0).abs() < 2.0, "{r:?}");
+    look(&mut h, "volume-panel");
+
+    // From the middle of the slider up to its end.
+    let x = f64::from(r.x) + 20.0;
+    let (middle, top) = (f64::from(r.y) + 58.0 + 127.0, f64::from(r.y) + 60.0);
+    let finger = |t: Duration| Hand { mouse: false, t };
+    finger(t).send(&mut h, x, middle, 0);
+    let mut t = live(&mut h, 24);
+    for i in 1..=20 {
+        finger(t).send(&mut h, x, middle + (top - middle) * f64::from(i) / 20.0, 1);
+        t = live(&mut h, 8);
+        if i == 10 {
+            let v = h.state.builtin_shell.system_status().volume;
+            assert!((v - 75.0).abs() < 4.0, "{v}");
+            look(&mut h, "volume-panel-held");
+        }
+    }
+    finger(t).send(&mut h, x, top, 2);
+    let t = live(&mut h, 40);
+    assert!(h.state.builtin_shell.system_status().volume > 98.0);
+
+    // The upper button opens the ring modes above it; the one picked is in use and they close.
+    let button = (f64::from(r.x) + 30.0, f64::from(r.y) + 30.0);
+    let mut tap = |h: &mut TestHarness, t: Duration, (x, y): (f64, f64)| {
+        finger(t).send(h, x, y, 0);
+        let t = live(h, 24);
+        finger(t).send(h, x, y, 2);
+        live(h, 700)
+    };
+    let t = tap(&mut h, t, button);
+    look(&mut h, "volume-panel-rings");
+    assert!((osd(&h).1.h - r.h - 104.0).abs() < 1.0, "room for two more: {:?}", osd(&h).1);
+    let t = tap(&mut h, t, (button.0, button.1 - 52.0));
+    assert_eq!(h.state.wm.settings.ring(), favor_config::Ring::Silent);
+    assert_eq!(h.state.builtin_shell.system_status().ring, favor_config::Ring::Silent);
+    assert!((osd(&h).1.h - r.h).abs() < 1.0, "closed again");
+    look(&mut h, "volume-panel-silent");
+    let t = tap(&mut h, t, button);
+    let t = tap(&mut h, t, (button.0, button.1 - 52.0));
+    assert_eq!(h.state.wm.settings.ring(), favor_config::Ring::Silent, "the one in use only closes it");
+    // The lowest button opens the sheet with the output and the volumes; "back" closes it, and so
+    // does a touch beside it.
+    let t = tap(&mut h, t, (button.0, f64::from(r.y + r.h) - 30.0));
+    assert!(h.state.builtin_shell.is_sound_sheet_open() && !h.state.builtin_shell.is_osd_visible());
+    look(&mut h, "sound-sheet");
+    h.state.nav_back_for_tests();
+    assert!(!h.state.builtin_shell.is_sound_sheet_open());
+    let t = tap(&mut h, t, (640.0, 600.0));
+    h.state.open_sound_sheet();
+    let t = tap(&mut h, t, (640.0, 780.0));
+    assert!(h.state.builtin_shell.is_sound_sheet_open(), "on the sheet it stays");
+    let t = tap(&mut h, t, (100.0, 200.0));
+    assert!(!h.state.builtin_shell.is_sound_sheet_open());
+    h.state.show_osd(OsdKind::Volume, 40.0, false);
+    let _ = t;
+    // Without tablet mode there is no button, and nothing is silent.
+    h.state.wm.settings.desktop.tablet_mode = false;
+    assert_eq!(h.state.wm.settings.ring(), favor_config::Ring::Sound);
+    h.state.wm.settings.desktop.tablet_mode = true;
+    // Three seconds after the last touch it goes.
+    live(&mut h, 3300);
+    assert!(!h.state.builtin_shell.is_osd_visible());
+
+    // Brightness has no panel, and neither has the volume without tablet mode.
+    h.state.show_osd(OsdKind::Brightness, 40.0, false);
+    assert!(!osd(&h).0 && h.state.builtin_shell.is_osd_visible());
+    h.state.wm.settings.desktop.tablet_mode = false;
+    h.state.on_shell_settings_changed();
+    live(&mut h, 600);
+    h.state.show_osd(OsdKind::Volume, 40.0, false);
+    assert!(!osd(&h).0 && h.state.builtin_shell.is_osd_visible());
+}
+
+/// The device is held another way and does not turn by itself: a button in the corner turns it.
+#[test]
+fn a_button_offers_to_turn_the_screen() {
+    let (mut h, _clients, _ids) = tablet_with_three_windows();
+    h.state.seat.add_touch();
+    let mut built_in = h.state.display_state.outputs[0].clone();
+    built_in.name = "eDP-1".into();
+    built_in.transform = "normal".into();
+    built_in.enabled = true;
+    h.state.display_state.outputs.push(built_in);
+    let mut clock = Duration::from_secs(50);
+    let mut live = |h: &mut TestHarness, ms: u64| {
+        for _ in 0..ms / 8 {
+            std::thread::sleep(Duration::from_millis(8));
+            clock += Duration::from_millis(8);
+            h.state.shell_tick_animations_at(h.state.clock.now().into());
+            h.state.advance_animations_for_output(clock, &h.output);
+            h.state.prepare_shell_render(&h.output, &mut h.renderer);
+            h.event_loop.dispatch(Some(Duration::ZERO), &mut h.state).expect("dispatch");
+        }
+        clock
+    };
+    let offered = |h: &TestHarness| h.state.builtin_shell.osd().is_some_and(|o| o.is_turn());
+    let held = |h: &mut TestHarness, edge: &str| {
+        h.state.last_orientation = Some(edge.into());
+        h.state.follow_orientation();
+    };
+    h.state.wm.settings.display.auto_rotate = Some(false);
+    held(&mut h, "normal");
+    assert!(!offered(&h));
+    held(&mut h, "90");
+    assert!(offered(&h));
+    live(&mut h, 900);
+    look(&mut h, "turn-button");
+    // Back as it was: no need for it.
+    held(&mut h, "normal");
+    live(&mut h, 320);
+    assert!(!offered(&h) && !h.state.builtin_shell.is_osd_visible());
+
+    held(&mut h, "270");
+    let t = live(&mut h, 400);
+    let r = h.state.builtin_shell.osd().unwrap().panel_rect();
+    let at = (f64::from(r.x + r.w / 2.0), f64::from(r.y + r.h / 2.0));
+    assert!(at.0 < 100.0 && at.1 > 600.0, "the lower left corner: {r:?}");
+    Hand { mouse: false, t }.send(&mut h, at.0, at.1, 0);
+    let t = live(&mut h, 24);
+    Hand { mouse: false, t }.send(&mut h, at.0, at.1, 2);
+    live(&mut h, 64);
+    let asked = h.state.rotation_transition.target_transform_for("eDP-1").map(str::to_string);
+    let now = h.state.display_state.get("eDP-1").unwrap().transform.clone();
+    assert!(asked.as_deref() == Some("270") || now == "270", "{asked:?} {now}");
+    assert!(!offered(&h));
+}
+
+/// The chip above a card opens its menu; «Split the screen» lets the second program be chosen.
+#[test]
+fn the_chip_of_a_card_opens_its_menu() {
+    use favor_comp::window_menu::WindowCommand;
+    for mouse in [false, true] {
+        let (mut h, _clients, ids) = tablet_with_three_windows();
+        h.state.seat.add_touch();
+        let mut hand = Hand { mouse, t: h.state.clock.now().into() };
+        hand.rest(&mut h, 120, |_| {});
+        h.state.open_overview(0);
+        hand.rest(&mut h, 80, |_| {});
+        let card = h.state.builtin_shell.overview_window_rect(ids[2]).unwrap();
+        let chip = (f64::from(card.x + card.w / 2.0), f64::from(card.y) - 26.0);
+        hand.swipe(&mut h, chip, &[(chip.0, chip.1, 60)], true, |_| {});
+        hand.rest(&mut h, 60, |_| {});
+        assert!(h.state.builtin_shell.is_context_menu_open(), "mouse {mouse}");
+        assert!(h.state.builtin_shell.is_overview_visible());
+        look(&mut h, "card-menu");
+        h.state.close_context_menu();
+        h.state.run_window_command(ids[1], &WindowCommand::Split);
+        live_with(&mut h, &mut hand, 640);
+        look(&mut h, "split-choose");
+        // It waits at the right edge; the others are still to be chosen from.
+        let rect = |h: &TestHarness, id| h.state.builtin_shell.overview_window_rect(id).unwrap();
+        assert!(h.state.builtin_shell.is_overview_visible() && rect(&h, ids[1]).x > 1200.0, "{:?}", rect(&h, ids[1]));
+        assert!(h.state.builtin_shell.overview_card_alpha(ids[1]) < 0.01);
+        // "Back" puts it into the row again.
+        h.state.nav_back_for_tests();
+        live_with(&mut h, &mut hand, 900);
+        assert!(h.state.builtin_shell.is_overview_visible() && rect(&h, ids[1]).x < 640.0);
+        assert!(h.state.builtin_shell.overview_card_alpha(ids[1]) > 0.99);
+        h.state.run_window_command(ids[1], &WindowCommand::Split);
+        live_with(&mut h, &mut hand, 900);
+        let other = rect(&h, ids[2]);
+        let at = (f64::from(other.x + other.w / 2.0), f64::from(other.y + other.h / 2.0));
+        hand.swipe(&mut h, at, &[(at.0, at.1, 40)], true, |_| {});
+        live_with(&mut h, &mut hand, 900);
+        hand.rest(&mut h, 120, |_| {});
+        let half = |id: u64| h.state.wm_layout_rect(&h.state.wm.window_by_id(id).unwrap().window.clone()).unwrap();
+        assert!(!h.state.builtin_shell.is_overview_visible());
+        assert!(half(ids[1]).size.w < 640 && half(ids[1]).loc.x > 600 && half(ids[2]).loc.x == 0, "mouse {mouse}");
+        assert!(calm(&h));
+    }
+}
+
+/// Swiped home, a window turns into its icon on the way, and the icon lands on the one of the dock.
+#[test]
+fn the_icon_flies_home_with_its_window() {
+    let (mut h, _clients, ids) = tablet_with_three_windows();
+    h.state.seat.add_touch();
+    let mut hand = Hand { mouse: false, t: h.state.clock.now().into() };
+    hand.rest(&mut h, 120, |_| {});
+    h.state.sync_shell_wm_state();
+    h.state.prepare_shell_render(&h.output, &mut h.renderer);
+    hand.swipe(&mut h, (640.0, 797.0), &[(640.0, 500.0, 120)], true, |_| {});
+    let mut seen = Vec::new();
+    for i in 0..90 {
+        hand.rest(&mut h, 1, |_| {});
+        let Some((_, place, alpha)) = h.state.wm.nav_draw.icon.clone() else { break };
+        seen.push((place, alpha, h.state.wm.window_by_id(ids[2]).unwrap().visual_transform().alpha));
+        if i == 7 {
+            look(&mut h, "fly-home");
+            // Its place in the dock is empty meanwhile.
+            assert_ne!(h.state.builtin_shell.dock().unwrap().flying(), "");
+        }
+    }
+    assert!(seen.len() > 10, "{}", seen.len());
+    assert!(seen[0].1 < 0.4 && seen[0].2 > 0.9, "{:?}", seen[0]);
+    let (place, alpha, window) = *seen.last().unwrap();
+    assert!(alpha > 0.95 && window < 0.05);
+    hand.rest(&mut h, 120, |_| {});
+    let screen = Rectangle::from_size((OUTPUT_W, OUTPUT_H).into());
+    let icon = h.state.dock_icon_rect_for_window(ids[2], "three", screen).0;
+    assert!((place.loc.x - icon.loc.x).abs() < 14.0 && (place.size.w - icon.size.w).abs() < 14.0, "{place:?} {icon:?}");
+    assert_eq!(h.state.builtin_shell.dock().unwrap().flying(), "");
+    assert!(h.state.wm.nav_draw.icon.is_none() && h.state.wm.window_by_id(ids[2]).unwrap().minimized);
+    assert!(calm(&h));
+}
+
+/// A program that lies on the desktop goes home into its icon there, and a tap on it brings the
+/// same window back out of it.
+#[test]
+fn a_program_goes_home_to_its_icon_on_the_desktop() {
+    for mouse in [false, true] {
+        let (mut h, _clients, ids) = tablet_with_three_windows();
+        h.state.wm.settings.session.user_name = format!("goes-home-{mouse}");
+        h.state.on_shell_settings_changed();
+        h.state.seat.add_touch();
+        let mut hand = Hand { mouse, t: h.state.clock.now().into() };
+        hand.rest(&mut h, 60, |_| {});
+        let desk = h.state.builtin_shell.desktop_mut().unwrap();
+        let dir = desk.desktop_path().to_path_buf();
+        assert!(!dir.starts_with("/home/Sotiomake") && dir.to_string_lossy().contains("goes-home"), "{dir:?}");
+        std::fs::create_dir_all(dir.join("Games")).unwrap();
+        for (at, id) in [("three", "three"), ("Games/one", "one")] {
+            std::fs::write(dir.join(format!("{at}.desktop")), format!("[Desktop Entry]\nType=Application\nName={id}\nExec={id}\n")).unwrap();
+        }
+        desk.refresh_icons();
+        // The icons appear by the real clock.
+        std::thread::sleep(Duration::from_millis(500));
+        hand.rest(&mut h, 60, |_| {});
+        h.state.sync_shell_wm_state();
+        h.state.prepare_shell_render(&h.output, &mut h.renderer);
+        let desk = h.state.builtin_shell.desktop().unwrap();
+        let (icon, path) = desk.icon_of_program("three").unwrap();
+        assert_eq!(path, Some(dir.join("three.desktop")));
+        // One in a folder goes to the folder, which stays seen.
+        let (folder, path) = desk.icon_of_program("one").unwrap();
+        assert!(path.is_none() && folder != icon);
+        assert!(desk.icon_of_program("two").is_none());
+
+        hand.swipe(&mut h, (640.0, 797.0), &[(640.0, 500.0, 120)], true, |_| {});
+        let mut last = None;
+        for i in 0..90 {
+            hand.rest(&mut h, 1, |_| {});
+            let Some((_, place, _)) = h.state.wm.nav_draw.icon.clone() else { break };
+            last = Some(place);
+            if i == 12 {
+                look(&mut h, "home-to-desktop");
+                assert_eq!(h.state.builtin_shell.desktop().unwrap().flying(), Some(dir.join("three.desktop").as_path()));
+                assert_eq!(h.state.builtin_shell.dock().unwrap().flying(), "");
+            }
+        }
+        let place = last.expect("it flew");
+        let near = |a: f64, b: f32| (a - f64::from(b)).abs() < 14.0;
+        assert!(near(place.loc.x, icon.x) && near(place.loc.y, icon.y) && near(place.size.w, icon.w), "{place:?} {icon:?}");
+        hand.rest(&mut h, 120, |_| {});
+        assert!(h.state.builtin_shell.desktop().unwrap().flying().is_none());
+        assert!(h.state.wm.window_by_id(ids[2]).unwrap().minimized);
+
+        let (x, y) = icon.center();
+        hand.swipe(&mut h, (f64::from(x), f64::from(y)), &[(f64::from(x), f64::from(y), 40)], true, |_| {});
+        h.state.run_queued_shell_actions();
+        // It starts as small as the icon and where that lies.
+        let w = h.state.wm.window_by_id(ids[2]).unwrap();
+        let at = w.visual_transform().rect;
+        assert!(!w.minimized && at.size.w < 240.0, "mouse {mouse}: {at:?} {:?}", w.anim);
+        assert!((at.loc.x + at.size.w / 2.0 - f64::from(x)).abs() < 30.0 && (at.loc.y + at.size.h / 2.0 - f64::from(y)).abs() < 30.0, "mouse {mouse}: {at:?} {icon:?}");
+        hand.rest(&mut h, 120, |_| {});
+        assert_eq!(h.state.wm.active_window_id, Some(ids[2]));
+        assert!(h.state.wm.opens_from.is_none() && calm(&h));
+
+        // The same from the list of all programs; one that does not run starts out of its icon.
+        let data = h.state.wm.config_root().join(format!("goes-home-{mouse}"));
+        std::fs::create_dir_all(data.join("applications")).unwrap();
+        for id in ["three", "four"] {
+            std::fs::write(data.join(format!("applications/{id}.desktop")), format!("[Desktop Entry]\nType=Application\nName={id}\nExec={id}\n")).unwrap();
+        }
+        let started = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let noted = started.clone();
+        h.state.builtin_shell.set_command_launcher(move |argv| noted.borrow_mut().push(argv.join(" ")));
+        for (id, running) in [("three", true), ("four", false)] {
+            hand.swipe(&mut h, (640.0, 797.0), &[(640.0, 500.0, 120)], true, |_| {});
+            hand.rest(&mut h, 120, |_| {});
+            assert!(h.state.wm.window_by_id(ids[2]).unwrap().minimized);
+            h.state.open_overview(1);
+            h.state.builtin_shell.overview_mut().unwrap().set_data_dirs(vec![data.clone()]);
+            hand.rest(&mut h, 120, |_| {});
+            h.state.prepare_shell_render(&h.output, &mut h.renderer);
+            let icon = h.state.builtin_shell.overview().unwrap().app_icon(id).expect(id);
+            let (x, y) = icon.center();
+            let (x, y) = (f64::from(x), f64::from(y));
+            hand.swipe(&mut h, (x, y), &[(x, y, 40)], true, |_| {});
+            h.state.run_queued_shell_actions();
+            assert!(!h.state.builtin_shell.is_overview_open(), "{id}, mouse {mouse}");
+            let w = h.state.wm.window_by_id(ids[2]).unwrap();
+            assert_eq!(!w.minimized, running, "{id}, mouse {mouse}");
+            let near = |a: f64, b: f64| (a - b).abs() < 30.0;
+            if running {
+                let at = w.visual_transform().rect;
+                assert!(near(at.loc.x + at.size.w / 2.0, x) && near(at.loc.y + at.size.h / 2.0, y), "mouse {mouse}: {at:?} {icon:?}");
+                assert!(started.borrow().is_empty(), "not once more");
+            } else {
+                assert_eq!(*started.borrow(), ["four"]);
+                let from = h.state.wm.pending_dock_launches.last().expect("noted").origin;
+                assert!(near(from.x, x) && near(from.y, y), "mouse {mouse}: {from:?} {icon:?}");
+            }
+            hand.rest(&mut h, 120, |_| {});
+        }
+    }
+}
+
+/// Swiped home, a film that plays over the whole screen goes on as a small picture, and stays when
+/// another program goes home; one that is paused goes home itself.
+#[test]
+fn a_film_goes_on_in_a_corner() {
+    for plays in [true, false] {
+        let (mut h, mut clients, ids) = tablet_with_three_windows();
+        h.state.seat.add_touch();
+        let mut hand = Hand { mouse: false, t: h.state.clock.now().into() };
+        hand.rest(&mut h, 120, |_| {});
+        let film = h.state.wm.window_by_id(ids[2]).unwrap().window.clone();
+        let out = h.output.clone();
+        h.state.wm_place_fullscreen(&film, &out);
+        clients[2].commit_buffer(OUTPUT_W, OUTPUT_H, &mut h.event_loop, &mut h.state);
+        hand.rest(&mut h, 90, |_| {});
+        assert_eq!(h.state.active_fullscreen_on_output(&out), Some(film));
+        h.state.show_player(Some(favor_shell::tray::Player { name: "org.mpris.MediaPlayer2.three".into(), playing: plays, ..Default::default() }));
+        let vis = |s: &FavorState<HeadlessBackend>| s.wm_window_transform(s.wm.window_by_id(ids[2]).unwrap()).rect;
+        // Over a fullscreen program the first swipe may only wake the edges.
+        for _ in 0..2 {
+            if h.state.wm.window_by_id(ids[2]).is_some_and(|w| w.pip.is_none() && !w.minimized) {
+                hand.swipe(&mut h, (640.0, 797.0), &[(640.0, 500.0, 120)], true, |_| {});
+                let before = vis(&h.state);
+                hand.rest(&mut h, 1, |_| {});
+                let after = vis(&h.state);
+                assert!((before.size.w - after.size.w).abs() < 200.0, "a jump: {before:?} {after:?}");
+                hand.rest(&mut h, 120, |_| {});
+            }
+        }
+        let w = h.state.wm.window_by_id(ids[2]).unwrap();
+        assert_eq!((w.pip.is_some(), w.minimized), (plays, !plays));
+        assert!(ids[..2].iter().all(|id| h.state.wm.window_by_id(*id).unwrap().minimized), "the desktop is there");
+        assert!(calm(&h));
+        if !plays {
+            continue;
+        }
+        look(&mut h, "film-home");
+        let small = h.state.wm.window_by_id(ids[2]).unwrap().frame_rect();
+        assert!(small.size.w < 700 && h.state.work_area_for_output(&out).contains_rect(small), "{small:?}");
+        let dock = h.state.builtin_shell.dock().unwrap().resting_rect();
+        assert!(small.loc.y + small.size.h <= dock.y as i32, "over the dock: {small:?} {dock:?}");
+        // Another program comes and goes home: the picture stays.
+        let _ = h.state.wm_focus_window(ids[0]);
+        hand.rest(&mut h, 120, |_| {});
+        assert!(h.state.wm.window_by_id(ids[2]).unwrap().frame_rect().loc.y > small.loc.y, "down to the edge over a program");
+        hand.swipe(&mut h, (640.0, 797.0), &[(640.0, 500.0, 120)], true, |_| {});
+        hand.rest(&mut h, 120, |_| {});
+        assert!(h.state.wm.window_by_id(ids[0]).unwrap().minimized);
+        assert_eq!(h.state.wm.window_by_id(ids[2]).unwrap().frame_rect(), small);
+        let w = h.state.wm.window_by_id(ids[2]).unwrap();
+        assert!(w.pip.is_some() && !w.minimized);
+        // And it fills the screen again when asked for.
+        let _ = h.state.wm_focus_window(ids[2]);
+        hand.rest(&mut h, 120, |_| {});
+        assert!(h.state.active_fullscreen_on_output(&out).is_some_and(|w| w.id() == ids[2]));
+    }
+}
+
+/// Lets the time on the wall go by, with the desktop and `hand`.
+fn live_with(h: &mut TestHarness, hand: &mut Hand, ms: u64) {
+    for _ in 0..ms / 8 {
+        std::thread::sleep(Duration::from_millis(8));
+        hand.t += Duration::from_millis(8);
+        h.state.shell_tick_animations_at(h.state.clock.now().into());
+        h.state.advance_animations_for_output(hand.t, &h.output);
+        h.state.prepare_shell_render(&h.output, &mut h.renderer);
+    }
+}
+
+/// A card pulled down grows until it fills the screen; let go beyond the half it opens, before it
+/// falls back into the row.
+#[test]
+fn a_card_pulled_down_opens_its_window() {
+    let (mut h, _clients, ids) = tablet_with_three_windows();
+    h.state.seat.add_touch();
+    let mut hand = Hand { mouse: false, t: h.state.clock.now().into() };
+    hand.rest(&mut h, 120, |_| {});
+    h.state.open_overview(0);
+    hand.rest(&mut h, 80, |_| {});
+    // The neighbour comes to the middle and is pulled; first not far enough.
+    let whole = h.state.wm.window_by_id(ids[2]).unwrap().frame_rect();
+    let card = |h: &TestHarness| h.state.builtin_shell.overview_window_rect(ids[2]).unwrap();
+    let was = card(&h);
+    let at = (f64::from(was.x + was.w / 2.0), f64::from(was.y + was.h / 2.0));
+    let way = f64::from(OUTPUT_H) - f64::from(was.y + was.h);
+    hand.swipe(&mut h, at, &[(at.0, at.1 + way * 0.35, 200), (at.0, at.1 + way * 0.35, 200)], false, |_| {});
+    let grown = card(&h);
+    assert!(grown.w > was.w + 10.0, "{was:?} {grown:?}");
+    look(&mut h, "card-pulled");
+    // The cards go by the clock on the wall.
+    live_with(&mut h, &mut hand, 100);
+    hand.send(&mut h, at.0, at.1 + way * 0.35, 2);
+    live_with(&mut h, &mut hand, 900);
+    let back = card(&h);
+    assert!((back.w - was.w).abs() < 0.5 && (back.y - was.y).abs() < 0.5, "{was:?} {back:?}");
+    assert!(h.state.builtin_shell.is_overview_open());
+
+    let mut last = was;
+    hand.swipe(&mut h, at, &[(at.0, at.1 + way, 300), (at.0, at.1 + way, 200)], false, |s| {
+        let now = s.builtin_shell.overview_window_rect(ids[2]).unwrap();
+        assert!(now.w >= last.w - 0.5, "{last:?} {now:?}");
+        last = now;
+    });
+    assert!((last.w - whole.size.w as f32).abs() < 2.0 && (last.y - whole.loc.y as f32).abs() < 2.0, "{last:?} {whole:?}");
+    live_with(&mut h, &mut hand, 100);
+    hand.send(&mut h, at.0, at.1 + way, 2);
+    live_with(&mut h, &mut hand, 900);
+    assert!(!h.state.builtin_shell.is_overview_visible());
+    assert_eq!(h.state.wm.window_by_id(ids[2]).unwrap().visual_transform().rect, whole.to_f64());
+    assert!(calm(&h));
+}
+
+/// Two fingers from the upper edge open the quick settings also on the side of the notifications.
+#[test]
+fn two_fingers_from_the_top_open_the_quick_settings() {
+    let (mut h, _clients, _) = tablet_with_three_windows();
+    h.state.seat.add_touch();
+    let mut hand = Hand { mouse: false, t: h.state.clock.now().into() };
+    hand.rest(&mut h, 120, |_| {});
+    for two in [false, true] {
+        hand.send(&mut h, 200.0, 2.0, 0);
+        if two {
+            hand.send_as(&mut h, 1, 300.0, 8.0, 0);
+        }
+        for i in 1..=20 {
+            hand.t += Duration::from_millis(12);
+            let y = 2.0 + f64::from(i) * 16.0;
+            hand.send(&mut h, 200.0, y, 1);
+            if two {
+                hand.send_as(&mut h, 1, 300.0, y + 6.0, 1);
+            }
+        }
+        if two {
+            hand.send_as(&mut h, 1, 300.0, 328.0, 2);
+        }
+        hand.send(&mut h, 200.0, 322.0, 2);
+        hand.rest(&mut h, 80, |_| {});
+        let shell = &h.state.builtin_shell;
+        assert_eq!((shell.is_control_center_open(), shell.is_calendar_open()), (two, !two));
+        // Up again from below: it closes.
+        hand.swipe(&mut h, (640.0, 797.0), &[(640.0, 500.0, 160)], true, |_| {});
+        hand.rest(&mut h, 80, |_| {});
+        let shell = &h.state.builtin_shell;
+        assert!(!shell.is_control_center_open() && !shell.is_calendar_open() && calm(&h));
+    }
+}
+
+/// Down over the free desktop comes the shade: notifications on the left, quick settings on the
+/// right. A short way or a flick back leaves the desktop as it was.
+#[test]
+fn a_swipe_down_on_the_desktop_opens_the_shade() {
+    for mouse in [false, true] {
+        let mut h = TestHarness::new(true, DockPosition::Bottom, true);
+        h.state.wm.settings.session.user_name = format!("shade-{mouse}");
+        h.state.wm.settings.desktop.tablet_mode = true;
+        h.state.on_shell_settings_changed();
+        h.state.seat.add_touch();
+        let mut hand = Hand { mouse, t: h.state.clock.now().into() };
+        hand.rest(&mut h, 60, |_| {});
+        let open = |h: &TestHarness| (h.state.builtin_shell.is_calendar_open(), h.state.builtin_shell.is_control_center_open());
+        for (x, want) in [(300.0, (true, false)), (1000.0, (false, true))] {
+            hand.swipe(&mut h, (x, 300.0), &[(x + 8.0, 560.0, 200)], true, |_| {});
+            hand.rest(&mut h, 80, |_| {});
+            assert_eq!(open(&h), want, "mouse {mouse}");
+            hand.swipe(&mut h, (640.0, 797.0), &[(640.0, 500.0, 160)], true, |_| {});
+            hand.rest(&mut h, 80, |_| {});
+            assert_eq!(open(&h), (false, false), "mouse {mouse}");
+            hand.swipe(&mut h, (x, 300.0), &[(x, 420.0, 120), (x, 310.0, 60)], true, |_| {});
+            hand.rest(&mut h, 80, |_| {});
+            assert_eq!(open(&h), (false, false), "back, mouse {mouse}");
+        }
+        assert!(!h.state.builtin_shell.is_context_menu_open() && !h.state.pointer.is_grabbed());
+        // A menu is open: the swipe only closes it.
+        hand.swipe(&mut h, (300.0, 500.0), &[(300.0, 500.0, 560)], true, |_| {});
+        assert!(h.state.builtin_shell.is_context_menu_open(), "mouse {mouse}");
+        hand.swipe(&mut h, (900.0, 300.0), &[(900.0, 520.0, 160)], true, |_| {});
+        hand.rest(&mut h, 60, |_| {});
+        assert!(!h.state.builtin_shell.is_context_menu_open() && open(&h) == (false, false), "mouse {mouse}");
+    }
+}
+
+/// A screenshot under a finger flies to the corner; it goes by a swipe, by "back" and by itself.
+#[test]
+fn a_screenshot_waits_in_the_corner_until_it_is_sent_away() {
+    let (mut h, _clients, _ids) = tablet_with_three_windows();
+    h.state.seat.add_touch();
+    let mut hand = Hand { mouse: false, t: Duration::from_secs(1) };
+    let geo = h.state.space.output_geometry(&h.output).unwrap();
+    let (w, hh) = (geo.size.w as f64, geo.size.h as f64);
+    let show = |h: &mut TestHarness| {
+        let p = favor_comp::screenshot::Picture { width: 320, height: 200, rgba: vec![180; 320 * 200 * 4] };
+        let name = h.output.name();
+        h.state.show_shot_card("/nowhere.png".into(), p, &name, None);
+    };
+    show(&mut h);
+    live_with(&mut h, &mut hand, 300);
+    assert!(h.state.builtin_shell.is_shot_card_shown(), "it is on its way");
+    live_with(&mut h, &mut hand, 700);
+    look(&mut h, "shot-card");
+    // By the side of the picture the windows get the finger as ever; on it, the card.
+    let on = (90.0, hh - 150.0);
+    assert!(h.state.surface_under((on.0, on.1).into()).is_some_and(|(t, _)| format!("{t:?}").contains("ShotCard")));
+    assert!(!h.state.surface_under((w * 0.7, hh * 0.4).into()).is_some_and(|(t, _)| format!("{t:?}").contains("ShotCard")));
+    hand.send(&mut h, on.0, on.1, 0);
+    for i in 1..=10 {
+        live_with(&mut h, &mut hand, 14);
+        hand.send(&mut h, on.0 + 20.0 * i as f64, on.1, 1);
+    }
+    look(&mut h, "shot-card-pulled");
+    hand.send(&mut h, on.0 + 200.0, on.1, 2);
+    live_with(&mut h, &mut hand, 40);
+    assert!(!h.state.builtin_shell.is_shot_card_shown(), "swiped away");
+    live_with(&mut h, &mut hand, 700);
+
+    let active = h.state.wm.active_window_id;
+    show(&mut h);
+    live_with(&mut h, &mut hand, 800);
+    h.state.nav_back_for_tests();
+    assert!(!h.state.builtin_shell.is_shot_card_shown(), "back sends it away");
+    assert_eq!(h.state.wm.active_window_id, active);
+    live_with(&mut h, &mut hand, 600);
+
+    show(&mut h);
+    live_with(&mut h, &mut hand, 5000);
+    assert!(h.state.builtin_shell.is_shot_card_shown());
+    live_with(&mut h, &mut hand, 1200);
+    h.event_loop.dispatch(Some(Duration::from_millis(2)), &mut h.state).expect("dispatch");
+    assert!(!h.state.builtin_shell.is_shot_card_shown(), "nobody touched it");
+}
+
+/// The second program of a pair may be touched in the dock; "Cancel" gives the first one back.
+#[test]
+fn the_second_program_comes_from_the_dock() {
+    let (mut h, _clients, ids) = tablet_with_three_windows();
+    h.state.seat.add_touch();
+    let mut hand = Hand { mouse: false, t: h.state.clock.now().into() };
+    hand.rest(&mut h, 120, |_| {});
+    h.state.open_overview(0);
+    live_with(&mut h, &mut hand, 700);
+    h.state.tablet_stage(ids[2]);
+    live_with(&mut h, &mut hand, 700);
+    assert!(h.state.tablet_unstage(), "it was waiting");
+    live_with(&mut h, &mut hand, 700);
+    assert!(!h.state.tablet_unstage() && h.state.builtin_shell.is_overview_visible());
+    h.state.tablet_stage(ids[2]);
+    live_with(&mut h, &mut hand, 700);
+    h.state.sync_shell_wm_state();
+    let geo = h.state.space.output_geometry(&h.output).unwrap();
+    let (icon, _) = h.state.builtin_shell.dock_icon_rect_for_window(ids[0], "one", geo, &h.state.wm.settings);
+    let at = (icon.loc.x + icon.size.w / 2.0, icon.loc.y + icon.size.h / 2.0);
+    hand.swipe(&mut h, at, &[(at.0, at.1, 40)], true, |_| {});
+    live_with(&mut h, &mut hand, 900);
+    hand.rest(&mut h, 120, |_| {});
+    let half = |id: u64| h.state.wm_layout_rect(&h.state.wm.window_by_id(id).unwrap().window.clone()).unwrap();
+    assert!(!h.state.builtin_shell.is_overview_visible());
+    assert!(half(ids[2]).loc.x > 600 && half(ids[2]).size.w < 640, "{:?}", half(ids[2]));
+    assert!(half(ids[0]).loc.x == 0 && half(ids[0]).size.w < 640, "{:?}", half(ids[0]));
+}
+
+/// A program takes sound: told about for a while, still seen after a short use; with a mouse the
+/// panel shows exactly what is used now.
+#[test]
+fn the_microphone_is_told_about() {
+    use favor_config::privacy::{Sensors, Usage};
+    let (mut h, _clients, _ids) = tablet_with_three_windows();
+    let on = Sensors { microphone: true, ..Default::default() };
+    let uses = || vec![Usage { sensor: "microphone".into(), app: "Recorder".into(), program: "recorder".into() }];
+    let shown = |h: &mut TestHarness| h.state.builtin_shell.top_bar_mut().unwrap().privacy_shown();
+    h.state.privacy_for_tests(on, uses());
+    assert_eq!(shown(&mut h), (on, 1));
+    h.state.privacy_for_tests(Sensors::default(), Vec::new());
+    assert_eq!(shown(&mut h), (on, 1), "held for five seconds");
+    h.state.privacy_list_for_tests();
+    assert!(h.state.builtin_shell.is_control_center_open());
+
+    h.state.wm.settings.desktop.tablet_mode = false;
+    h.state.sync_tablet_mode();
+    h.state.privacy_for_tests(Sensors::default(), Vec::new());
+    assert_eq!(shown(&mut h), (Sensors::default(), 1));
+}
+
+/// What touch mode learnt of a notification works with a mouse as well: the right button opens what
+/// may be done with its program.
+#[test]
+fn the_right_button_opens_what_may_be_done_with_a_notification() {
+    use favor_comp::sys_monitor::NotifyClientEvent;
+    let (mut h, _clients, _ids) = tablet_with_three_windows();
+    h.state.wm.settings.desktop.tablet_mode = false;
+    h.state.wm.settings.notifications.snooze = true;
+    h.state.sync_tablet_mode();
+    h.state.on_shell_settings_changed();
+    let note = favor_shell::notify::NotifyNote { id: 1, app: "Mail".into(), summary: "Anna".into(), body: "Lunch?".into(), time: 1_765_090_800, ..Default::default() };
+    h.state.handle_notify_client_event(NotifyClientEvent::Show(note));
+    let mut hand = Hand { mouse: true, t: h.state.clock.now().into() };
+    h.state.open_calendar_popover();
+    let mut draw = |h: &mut TestHarness| {
+        for _ in 0..40 {
+            h.event_loop.dispatch(Some(Duration::from_millis(1)), &mut h.state).unwrap();
+            hand.rest(h, 1, |_| {});
+            h.state.shell_tick_animations_at(h.state.clock.now().into());
+            h.state.prepare_shell_render(&h.output, &mut h.renderer);
+            std::thread::sleep(Duration::from_millis(15));
+        }
+    };
+    draw(&mut h);
+    let open = |h: &TestHarness| h.state.builtin_shell.calendar().unwrap().note_opened() > 0;
+    assert!(!open(&h));
+    let r = h.state.builtin_shell.calendar().unwrap().panel_rect();
+    {
+        let cal = h.state.builtin_shell.calendar_mut().unwrap();
+        cal.on_pointer_motion(120.0, 94.0);
+        cal.on_pointer_button(0x111, true);
+        cal.on_pointer_button(0x111, false);
+    }
+    draw(&mut h);
+    look(&mut h, "note-right-button");
+    assert!(open(&h), "{r:?}");
+    assert_eq!(h.state.builtin_shell.listed_notes(), [1], "it was not opened");
+}
+
+/// "Close this app" of the list closes the windows of the program that listens, and no others.
+#[test]
+fn a_program_that_listens_is_closed() {
+    let (mut h, _clients, ids) = tablet_with_three_windows();
+    let me = std::env::current_exe().unwrap().file_name().unwrap().to_string_lossy().into_owned();
+    let asked = |h: &TestHarness| ids.iter().filter(|id| h.state.wm.window_by_id(**id).is_none_or(|w| w.pending_close_snapshot || w.close_after_snapshot)).count();
+    h.state.close_privacy_app("somebody-else");
+    assert_eq!(asked(&h), 0);
+    h.state.close_privacy_app(&me);
+    assert_eq!(asked(&h), 3, "all three belong to this test");
+}
+
+/// One-handed mode: down at the bottom edge the screen comes lower, fingers are counted back to the
+/// picture, and it goes back by a swipe up, a tap above it, another program or by itself.
+#[test]
+fn the_screen_comes_down_to_the_thumb() {
+    let mut h = TestHarness::new(true, DockPosition::Bottom, true);
+    let mode = OutputMode { size: (480, 1000).into(), refresh: 60_000 };
+    h.output.change_current_state(Some(mode), None, None, None);
+    h.state.space.map_output(&h.output, (0, 0));
+    h.state.wm.settings.desktop.tablet_mode = true;
+    h.state.on_shell_settings_changed();
+    let work = h.state.work_area_for_output(&h.output);
+    let mut clients = Vec::new();
+    for app in ["one", "two"] {
+        let mut c = TestClient::connect(&mut h.event_loop, &mut h.state);
+        c.create_and_map(app, app, 300, 420, &mut h.event_loop, &mut h.state);
+        c.commit_buffer(work.size.w, work.size.h, &mut h.event_loop, &mut h.state);
+        clients.push((c, h.state.wm.active_window_id.expect("focused")));
+    }
+    h.state.seat.add_touch();
+    let mut hand = Hand { mouse: false, t: h.state.clock.now().into() };
+    hand.rest(&mut h, 120, |_| {});
+    let pull = |hand: &mut Hand, h: &mut TestHarness| hand.swipe(h, (240.0, 970.0), &[(242.0, 996.0, 80)], true, |_| {});
+
+    // Off until it is turned on.
+    pull(&mut hand, &mut h);
+    assert!(!h.state.one_hand.is_on());
+    h.state.wm.settings.desktop.one_hand = true;
+    pull(&mut hand, &mut h);
+    assert!(h.state.one_hand.is_on() && h.state.one_hand.down() == 0.0);
+    hand.rest(&mut h, 8, |_| {});
+    let part = h.state.one_hand.down();
+    assert!(part > 200.0 && part < 400.0, "{part}");
+    hand.rest(&mut h, 40, |_| {});
+    assert_eq!(h.state.one_hand.down(), 400.0);
+    assert!(!h.state.one_hand.is_active(), "it stands and asks for no frames");
+
+    // A finger at 500 touches what is at 100 of the picture.
+    hand.send(&mut h, 200.0, 500.0, 0);
+    let touch = h.state.seat.get_touch().unwrap();
+    let at = touch.grab_start_data().map(|d| d.location);
+    assert_eq!(at, Some((200.0, 100.0).into()));
+    hand.send(&mut h, 200.0, 500.0, 2);
+    assert!(h.state.one_hand.is_on());
+
+    // So does a pen, which is told about by the pointer; above the picture it is a tap beside.
+    let (at, _) = h.state.map_tablet_coords("pen", 0.5, 0.5, 0.0, 0.0).unwrap();
+    assert_eq!(at, (240.0, 100.0).into());
+    assert_eq!(h.state.one_hand.pen_on_glass(at), (240.0, 500.0).into());
+    assert!(!h.state.one_hand_pen_beside() && h.state.one_hand.is_on());
+
+    // Up from the bottom: back, and the program stays in front.
+    hand.swipe(&mut h, (240.0, 990.0), &[(240.0, 900.0, 90)], true, |_| {});
+    assert!(!h.state.one_hand.is_on());
+    hand.rest(&mut h, 60, |_| {});
+    assert_eq!((h.state.one_hand.down(), h.state.wm.active_window_id), (0.0, Some(clients[1].1)));
+
+    // A tap above the picture.
+    pull(&mut hand, &mut h);
+    hand.rest(&mut h, 60, |_| {});
+    hand.swipe(&mut h, (240.0, 200.0), &[(240.0, 200.0, 40)], true, |_| {});
+    assert!(!h.state.one_hand.is_on());
+    hand.rest(&mut h, 60, |_| {});
+    assert_eq!(h.state.map_tablet_coords("pen", 0.5, 0.2, 0.0, 0.0).unwrap().0, (240.0, 200.0).into());
+    pull(&mut hand, &mut h);
+    hand.rest(&mut h, 60, |_| {});
+    h.state.map_tablet_coords("pen", 0.5, 0.2, 0.0, 0.0).unwrap();
+    assert!(h.state.one_hand_pen_beside() && !h.state.one_hand.is_on());
+    hand.rest(&mut h, 60, |_| {});
+
+    // Another program comes to the front.
+    pull(&mut hand, &mut h);
+    hand.rest(&mut h, 60, |_| {});
+    let _ = h.state.wm_focus_window(clients[0].1);
+    hand.rest(&mut h, 60, |_| {});
+    assert_eq!((h.state.one_hand.is_on(), h.state.one_hand.down()), (false, 0.0));
+
+    // The other choice: the notifications.
+    h.state.wm.settings.desktop.one_hand_shade = true;
+    pull(&mut hand, &mut h);
+    assert!(!h.state.one_hand.is_on() && h.state.builtin_shell.is_calendar_open());
+    h.state.close_calendar_popover();
+    hand.rest(&mut h, 60, |_| {});
+    h.state.wm.settings.desktop.one_hand_shade = false;
+
+    // It is locked meanwhile.
+    pull(&mut hand, &mut h);
+    hand.rest(&mut h, 60, |_| {});
+    assert!(h.state.one_hand.is_on());
+    h.state.lock_builtin_session();
+    hand.rest(&mut h, 60, |_| {});
+    assert_eq!((h.state.one_hand.is_on(), h.state.one_hand.down()), (false, 0.0));
+    pull(&mut hand, &mut h);
+    assert!(!h.state.one_hand.is_on());
+}
+
+/// The face over a screen recording: it stands where a finger leaves it, a tap changes its shape,
+/// two fingers its size, and it is no window among the others.
+#[test]
+fn the_face_over_a_recording_stands_where_it_is_put() {
+    let (mut h, _clients, _ids) = tablet_with_three_windows();
+    h.state.seat.add_touch();
+    let active = h.state.wm.active_window_id;
+    let mut c = TestClient::connect(&mut h.event_loop, &mut h.state);
+    c.create_and_map("favor-selfie", "Camera", 480, 480, &mut h.event_loop, &mut h.state);
+    let mut hand = Hand { mouse: false, t: h.state.clock.now().into() };
+    hand.rest(&mut h, 90, |_| {});
+    let face = h.state.wm.windows.iter().find(|w| w.window.app_id_and_title().0 == "favor-selfie").map(|w| w.id).expect("the face");
+    let area = h.state.work_area_for_output(&h.output);
+    let rect = |h: &TestHarness| h.state.wm.window_by_id(face).unwrap().frame_rect();
+    let round = |h: &TestHarness| h.state.wm.window_by_id(face).unwrap().pip.as_ref().unwrap().selfie.as_ref().unwrap().corner();
+    let middle = |r: Rectangle<i32, Logical>| (f64::from(r.loc.x) + f64::from(r.size.w) / 2.0, f64::from(r.loc.y) + f64::from(r.size.h) / 2.0);
+    let first = rect(&h);
+    assert!(area.contains_rect(first) && first.size.w == first.size.h && first.size.w < 480, "{first:?}");
+    assert_eq!((h.state.wm.active_window_id, round(&h)), (active, 0.5));
+    assert!(h.state.shell_window_summaries().iter().all(|w| w.id != face), "it is not in the dock");
+    look(&mut h, "selfie-circle");
+
+    let from = middle(first);
+    let to = (from.0 - 230.0, from.1 - 170.0);
+    hand.send(&mut h, from.0, from.1, 0);
+    h.pump();
+    for i in 1..=20 {
+        let k = f64::from(i) / 20.0;
+        hand.send(&mut h, from.0 + (to.0 - from.0) * k, from.1 + (to.1 - from.1) * k, 1);
+        hand.rest(&mut h, 1, |_| {});
+    }
+    hand.send(&mut h, to.0, to.1, 2);
+    h.pump();
+    hand.rest(&mut h, 60, |_| {});
+    let now = middle(rect(&h));
+    assert!((now.0 - to.0).abs() < 30.0 && (now.1 - to.1).abs() < 30.0, "{now:?} {to:?}");
+    let stands = rect(&h);
+
+    hand.t += Duration::from_secs(1);
+    hand.send(&mut h, now.0, now.1, 0);
+    h.pump();
+    hand.t += Duration::from_millis(40);
+    hand.send(&mut h, now.0, now.1, 2);
+    h.pump();
+    hand.rest(&mut h, 60, |_| {});
+    assert!((round(&h) - 0.22).abs() < 0.01 && rect(&h) == stands);
+    look(&mut h, "selfie-square");
+
+    hand.send_as(&mut h, 0, now.0 - 40.0, now.1, 0);
+    h.pump();
+    hand.send_as(&mut h, 1, now.0 + 40.0, now.1, 0);
+    h.pump();
+    for i in 1..=10 {
+        hand.send_as(&mut h, 1, now.0 + 40.0 + f64::from(i) * 2.0, now.1, 1);
+        hand.rest(&mut h, 1, |_| {});
+    }
+    hand.send_as(&mut h, 1, now.0 + 60.0, now.1, 2);
+    hand.send_as(&mut h, 0, now.0 - 40.0, now.1, 2);
+    h.pump();
+    hand.rest(&mut h, 60, |_| {});
+    let larger = rect(&h);
+    assert!(larger.size.w > stands.size.w + 20 && (middle(larger).1 - now.1).abs() < 3.0, "{larger:?}");
+    // Nothing turns it into an ordinary window.
+    h.state.wm_pip_return(face);
+    assert!(h.state.wm_is_pip(face));
 }

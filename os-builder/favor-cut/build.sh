@@ -62,16 +62,25 @@ fetch() {
     done < "${HERE}/MODELS"
 }
 
-# The networks in the form the engine reads. They stay out of the repository: only our own small one is in it.
+# The networks in the form the engine reads. Large ones stay out of the repository: a recipe puts them together from the
+# weights of their authors.
 models() {
     local to="${W}/engine/models" n tmp
-    [[ -f "${to}/motion.bin" && -f "${to}/upscale-fine-clean.bin" && -f "${to}/upscale-fast.bin" ]] && return
-    tmp="$(mktemp -d)"
+    [[ -f "${to}/motion.bin" && -f "${to}/upscale-fine-clean.bin" && -f "${to}/upscale-fast.bin" && -f "${to}/depth.bin" && -f "${to}/person.bin" && -f "${to}/voice.bin" && -f "${to}/colour.bin" ]] && return
+    tmp="${W}/weights/made"; mkdir -p "$tmp" # seen in the build root, which has numpy
     for n in realesr-animevideov3:upscale-fast realesr-general-wdn-x4v3:upscale-fine realesr-general-x4v3:upscale-fine-clean; do
-        python3 -I "${HERE}/engine/tools/pth.py" "${W}/weights/${n%%:*}.pth" "${tmp}/w.npz" >/dev/null
-        python3 -I "${HERE}/engine/tools/srvgg2ncnn.py" "${tmp}/w.npz" "${to}/${n##*:}"
+        inside python3 -I "${HERE}/engine/tools/pth.py" "${W}/weights/${n%%:*}.pth" "${tmp}/w.npz" >/dev/null
+        inside python3 -I "${HERE}/engine/tools/srvgg2ncnn.py" "${tmp}/w.npz" "${to}/${n##*:}"
     done
     rm -f "${to}/upscale-fine-clean.param" # the shape of upscale-fine
+    for n in depth person; do
+        inside python3 -I "${HERE}/engine/tools/pth.py" "${W}/weights/${n}.pth" "${tmp}/w.npz" >/dev/null
+        inside python3 -I "${HERE}/engine/tools/recipe.py" make "${tmp}/w.npz" "${to}/${n}.recipe" "${to}/${n}.bin"
+    done
+    inside python3 -I "${HERE}/engine/tools/pth.py" "${W}/weights/colour.pth" "${tmp}/w.npz" >/dev/null
+    inside python3 -I "${HERE}/engine/tools/colour.py" "${tmp}/w.npz" "${tmp}/n.npz"
+    inside python3 -I "${HERE}/engine/tools/recipe.py" make "${tmp}/n.npz" "${to}/colour.recipe" "${to}/colour.bin"
+    inside python3 -I "${HERE}/engine/tools/voice.py" "${W}/weights/voice.tar.gz" "${to}/voice.bin"
     cp "${W}/weights/motion.param" "${W}/weights/motion.bin" "$to/"
     rm -rf "$tmp"
 }
@@ -148,7 +157,7 @@ export_() {
     "${G[@]}" diff --cached --quiet || "${G[@]}" commit -qm "Favor Cut"
     rm -rf "${HERE}/overlay" "${HERE}/patches" "${HERE}/engine"; mkdir -p "${HERE}/overlay/src" "${HERE}/patches/"{mlt,fastrpc}
     cp -r "${W}/engine" "${HERE}/"
-    find "${HERE}/engine/models" -type f ! -name 'upscale-live.*' -delete
+    find "${HERE}/engine/models" -type f \( -name 'motion.*' -o -name 'upscale-f*' -o -name 'depth.bin' -o -name 'person.bin' -o -name 'voice.bin' -o -name 'colour.bin' \) -delete
     cp -r "${W}/src/src/favor" "${HERE}/overlay/src/"
     "${G[@]}" diff --binary "$(field kdenlive 3)" -- . ':!src/favor' ':!po' > "${HERE}/patches/0001-favoros.patch"
     local n

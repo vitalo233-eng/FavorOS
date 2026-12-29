@@ -129,6 +129,45 @@ msgstr "Празно: градът на часовия ви пояс. Място
 msgid "Temperature"
 msgstr "Температура"
 
+msgid "Back"
+msgstr "Назад"
+
+msgid "Open"
+msgstr "Отвори"
+
+msgid "Remove"
+msgstr "Премахни"
+
+msgid "Close"
+msgstr "Затвори"
+
+msgid "Cancel"
+msgstr "Отказ"
+
+msgid "Could not remove {}"
+msgstr "{} не можа да бъде премахнато"
+
+msgid "App permissions"
+msgstr "Разрешения"
+
+msgid "No permissions granted"
+msgstr "Няма предоставени разрешения"
+
+msgid "Compatibility"
+msgstr "Съвместимост"
+
+msgid "Move"
+msgstr "Премести"
+
+msgid "Storage"
+msgstr "Хранилище"
+
+msgid "Calculating…"
+msgstr "Изчисляване…"
+
+msgid "Version {}"
+msgstr "Версия {}"
+
 msgid "Goes in now"
 msgstr "Зарежда се сега"
 
@@ -194,9 +233,6 @@ msgstr "Гледам две секунди…"
 
 msgid "The computer is resting"
 msgstr "Компютърът почива"
-
-msgid "Back"
-msgstr "Назад"
 
 msgid "Live captions"
 msgstr "Живи субтитри"
@@ -335,9 +371,6 @@ msgstr "Свържете поне 4 точки"
 
 msgid "From 4 to 16 digits"
 msgstr "От 4 до 16 цифри"
-
-msgid "Cancel"
-msgstr "Отказ"
 
 msgid "Next"
 msgstr "Напред"
@@ -545,6 +578,15 @@ msgstr "Какво показват доковете на другите мон�
 
 msgid "Drag to change the order, turn off what you do not need"
 msgstr "Плъзнете, за да промените реда, изключете ненужното"
+
+msgid "Programs in the player"
+msgstr "Програми в плейъра"
+
+msgid "Turn off those whose music and video the player should not show"
+msgstr "Изключете тези, чиято музика и видео плейърът не трябва да показва"
+
+msgid "Programs appear here once they have played something"
+msgstr "Програмите се появяват тук, след като пуснат нещо"
 
 msgid "Face"
 msgstr "Лице"
@@ -1011,15 +1053,6 @@ msgstr "Временни файлове"
 msgid "Free"
 msgstr "Свободно"
 
-msgid "Close"
-msgstr "Затвори"
-
-msgid "Move"
-msgstr "Премести"
-
-msgid "Storage"
-msgstr "Хранилище"
-
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Какво заема мястото, какво може да се махне и къде се пазят новите неща"
 
@@ -1040,9 +1073,6 @@ msgstr "Какво може да се махне"
 
 msgid "Nothing is removed until you look through the list and agree."
 msgstr "Нищо не се премахва, докато не прегледате списъка и не се съгласите."
-
-msgid "Calculating…"
-msgstr "Изчисляване…"
 
 msgid "Nothing here yet"
 msgstr "Тук все още няма нищо"
@@ -1155,6 +1185,36 @@ msgstr "Етикети и история"
 msgid "Write a tag, look at what was read"
 msgstr "Записване на етикет, преглед на прочетеното"
 
+msgid "Notification history"
+msgstr "История на известията"
+
+msgid "Show recent and snoozed notifications"
+msgstr "Показване на скорошните и отложените известия"
+
+msgid "Use notification history"
+msgstr "Използване на историята на известията"
+
+msgid "No recent notifications"
+msgstr "Няма скорошни известия"
+
+msgid "Notification history turned off"
+msgstr "Историята на известията е изключена"
+
+msgid "Your recent and snoozed notifications will appear here"
+msgstr "Скорошните и отложените известия ще се показват тук"
+
+msgid "Turn on notification history to see recent notifications and snoozed notifications"
+msgstr "Включете историята на известията, за да видите скорошните и отложените известия"
+
+msgid "Snoozed"
+msgstr "Отложено"
+
+msgid "Recently dismissed"
+msgstr "Наскоро отхвърлено"
+
+msgid "Last 24 hours"
+msgstr "Последните 24 часа"
+
 msgid "Privacy"
 msgstr "Поверителност"
 
@@ -1196,9 +1256,6 @@ msgstr "Пароли"
 
 msgid "Passwords, one-time codes, keys and notes under one master password"
 msgstr "Пароли, еднократни кодове, ключове и бележки под една главна парола"
-
-msgid "Open"
-msgstr "Отвори"
 
 msgid "Time Capsule"
 msgstr "Времева капсула"
@@ -2154,15 +2211,6 @@ msgstr "Тук се премахват приложения от Flathub, Linux 
 msgid "Search apps"
 msgstr "Търсене на приложения"
 
-msgid "Could not remove {}"
-msgstr "{} не можа да бъде премахнато"
-
-msgid "Remove"
-msgstr "Премахни"
-
-msgid "Compatibility"
-msgstr "Съвместимост"
-
 msgid "Default apps"
 msgstr "Приложения по подразбиране"
 
@@ -2424,6 +2472,9 @@ msgstr "Само програмата и броят"
 msgid "Everything with its text"
 msgstr "Всичко заедно с текста"
 
+msgid "Allow notification snoozing"
+msgstr "Разрешаване на отлагането на известията"
+
 msgid "App notifications"
 msgstr "Известия от приложения"
 
@@ -2546,6 +2597,24 @@ msgstr "Показване на клавиатурата при докосван
 
 msgid "Comes up under the finger and leaves by itself; the window rises so that the text stays in sight"
 msgstr "Появява се под пръста и изчезва сама; прозорецът се повдига, за да остане текстът на показ"
+
+msgid "Show correction suggestions"
+msgstr "Показване на предложения"
+
+msgid "Display suggested words while typing"
+msgstr "Показване на предложения, докато пишете"
+
+msgid "Auto-correction"
+msgstr "Автоматична поправка"
+
+msgid "Spacebar and punctuation automatically correct mistyped words"
+msgstr "Клавишът за интервал и пунктуация авт. поправя сгрешени думи"
+
+msgid "Enable gesture typing"
+msgstr "Актив. на въвеждане чрез жест"
+
+msgid "Input a word by sliding through the letters"
+msgstr "Въвеждане на дума чрез плъзгане на пръст през буквите"
 
 msgid "Screen reader"
 msgstr "Екранен четец"
@@ -2955,11 +3024,74 @@ msgstr "Линия по долния ръб"
 msgid "Shows where gestures begin"
 msgstr "Показва откъде да започват жестовете"
 
+msgid "One-handed mode"
+msgstr "Режим за работа с една ръка"
+
+msgid "Swipe down near the bottom edge of the screen"
+msgstr "Плъзнете пръст надолу близо до долния край на екрана"
+
+msgid "Swipe down to"
+msgstr "Плъзнете пръст надолу за"
+
+msgid "The top of the screen will move into reach of your thumb."
+msgstr "Горната част на екрана ще се премести в обхвата на палеца ви."
+
+msgid "Notifications and settings will appear."
+msgstr "Известията и настройките ще се покажат."
+
+msgid "Pull screen into reach"
+msgstr "Издърпване на екрана в обхват"
+
+msgid "App pinning"
+msgstr "Фиксиране на приложения"
+
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Екранът ще остане на преден план, докато не го освободите. Прекарайте пръст нагоре и задръжте за освобождаване."
+
+msgid "Lock device when unpinning"
+msgstr "Заключване на устройството при освобождаване"
+
+msgid "Quickly open camera"
+msgstr "Бързо отваряне на камерата"
+
+msgid "To quickly open camera, press the power button twice. Works from any screen."
+msgstr "За да отворите бързо камерата, натиснете два пъти бутона за включване/изключване – това работи от всеки екран."
+
+msgid "Prevent ringing"
+msgstr "Предотвратяване на звъненето"
+
+msgid "Press Power & Volume Up together to"
+msgstr "Натиснете заедно бутона за вкл./изкл. и този за увеличаване на силата на звука за"
+
+msgid "Vibrate"
+msgstr "Вибриране"
+
+msgid "Silent"
+msgstr "Без звук"
+
 msgid "Gestures"
 msgstr "Жестове"
 
 msgid "Shows them one after another to try them out"
 msgstr "Показва ги един след друг, за да ги изпробвате"
+
+msgid "Left shortcut"
+msgstr "Ляв пряк път"
+
+msgid "Flashlight"
+msgstr "Фенерче"
+
+msgid "Video camera"
+msgstr "Видеокамера"
+
+msgid "Right shortcut"
+msgstr "Десен пряк път"
+
+msgid "Show media on lock screen"
+msgstr "Показване на медийния плейър на заключения екран"
+
+msgid "To quickly resume playback, media player stays open on lock screen"
+msgstr "С цел бързо възобновяване на възпроизвеждането медийният плейър остава отворен на заключения екран"
 
 msgid "Desktop"
 msgstr "Работен плот"
@@ -3834,9 +3966,6 @@ msgstr "FavorOS {} не стартира три пъти поред, затов�
 msgid "Roll back"
 msgstr "Върни назад"
 
-msgid "Version {}"
-msgstr "Версия {}"
-
 msgid "About"
 msgstr "За системата"
 
@@ -4572,6 +4701,12 @@ msgstr "По подразбиране се предава на графични�
 msgid "Upper pen button preset"
 msgstr "Предварителна настройка на горния бутон на писалката"
 
+msgid "Pen with a Bluetooth button"
+msgstr "Писалка с Bluetooth бутон"
+
+msgid "Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music"
+msgstr "Първо сдвоете писалката. Едно натискане е долният бутон, две — горният. Далеч от екрана управлява слайдове, камерата и музиката"
+
 msgid "Programs without pen support"
 msgstr "Програми без поддръжка на писалка"
 
@@ -4761,6 +4896,39 @@ msgstr "Свързан е iPhone или iPad. Той няма такъв реж�
 msgid "No Webcam in the list? That phone cannot do it: some makers leave it out. The microphone of the phone is not used. Without a cable this does not work yet."
 msgstr "Няма „Уеб камера“ в списъка? Този телефон не го умее: някои производители го пропускат. Микрофонът на телефона не се използва. Без кабел това още не работи."
 
+msgid "Extra dim"
+msgstr "Допълнително затъмняване"
+
+msgid "Dim screen beyond the minimum brightness"
+msgstr "Затъмняване на екрана повече от нивото на минималната яркост"
+
+msgid "Intensity"
+msgstr "Наситеност"
+
+msgid "Colour inversion"
+msgstr "Инвертиране на цветовете"
+
+msgid "Color inversion turns light screens dark. It also turns dark screens light."
+msgstr "Функцията за инвертиране на цветовете превръща светлите цветове на екрана в тъмни, а тъмните – в светли."
+
+msgid "Colour correction"
+msgstr "Корекция на цветове"
+
+msgid "Red-green, green weak"
+msgstr "Червено-зелено, нарушено възприем. на зелено"
+
+msgid "Red-green, red weak"
+msgstr "Червено-зелено, нарушено възприем. на червено"
+
+msgid "Blue-yellow"
+msgstr "Синьо-жълто"
+
+msgid "Grayscale"
+msgstr "Сива скала"
+
+msgid "Mode"
+msgstr "Режим"
+
 msgid "Taps and picking up"
 msgstr "Докосвания и вземане в ръка"
 
@@ -4773,11 +4941,11 @@ msgstr "Работи и в режим на сън"
 msgid "Double tap to wake"
 msgstr "Включване на екрана с двойно докосване"
 
-msgid "Double tap on the desktop"
-msgstr "Двойно докосване на работния плот"
+msgid "Double tap to turn off screen"
+msgstr "Докоснете два пъти, за да изключите екрана"
 
-msgid "With a finger on an empty place. The screen locks too."
-msgstr "С пръст върху празно място. Екранът също се заключва."
+msgid "Double tap an empty space on the home or lock screen to turn off the screen."
+msgstr "Докоснете два пъти празно място на началния или заключения екран, за да изключите екрана."
 
 msgid "Widgets"
 msgstr "Джаджи"

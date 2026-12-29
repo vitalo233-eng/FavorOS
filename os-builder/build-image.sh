@@ -72,10 +72,10 @@ cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" \
 # New FavorOS apps (Slint): Settings, Firewall, App Store, installer.
 FAVOR_APPS=(favor-svc favor-device favor-rescue favor-sensors favor-modem favor-cell favor-nfcore favor-phone favor-nfc favor-fingerprint favor-box favor-droid favor-pkg favor-tray favor-splash favor-settings favor-osk favor-clip favor-media favor-pdf favor-print favor-monitor favor-firewall favor-store favor-files favor-viewer favor-camera favor-face favor-text favor-calc favor-help favor-portal favor-notifyd favor-install favor-terminal favor-remote favor-gamesync favor-place favor-gamebar favor-sound favor-dsp favor-denoise favor-spotlight favor-capture favor-profiles favor-privacy favor-vault favor-power favor-fans favor-hotspot favor-captions favor-migrate favor-notes favor-calendar favor-widgets favor-shelf favor-gamehub favor-timecapsule favor-oobe)
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" $(printf -- '-p %s ' "${FAVOR_APPS[@]}") \
-    || echo "  ! some FavorOS apps did not build"
+    || { echo "ERROR: some FavorOS apps did not build" >&2; exit 1; }
 # "Run as administrator" and "not responding" windows: programs of the shell crate.
 cargo build --release --manifest-path "${ROOT_DIR}/Cargo.toml" -p favor-shell --bin favor-admin --bin favor-notresponding \
-    || echo "  ! favor-admin/favor-notresponding did not build"
+    || { echo "ERROR: favor-admin/favor-notresponding did not build" >&2; exit 1; }
 if [[ ! -f /.favor-root ]]; then
     [[ "${ARCH}" == x86_64 ]] || { echo "ERROR: images are built on an x86_64 PC" >&2; exit 1; }
     # Parts made with the PC's own compilers, then the rest of this script in the root.
@@ -457,6 +457,9 @@ merge_new "/usr/lib/${TRIPLET}/gconv" "${ROOTFS_DIR}/usr/lib/${TRIPLET}/gconv"
 # FavorOS catalogues for messages built in Rust (/usr/share/favoros/i18n).
 mkdir -p "${ROOTFS_DIR}/usr/lib/locale" "${ROOTFS_DIR}/usr/share/favoros/i18n/cldr"
 cp "${ROOT_DIR}"/i18n/*.tsv "${ROOTFS_DIR}/usr/share/favoros/i18n/"
+# Word lists of the on-screen keyboard.
+install -D -m 0644 -t "${ROOTFS_DIR}/usr/share/favoros/words" "${ROOT_DIR}"/crates/favor-osk/words/*.gz
+install -D -m 0644 "${ROOT_DIR}/crates/favor-osk/words/LICENSE" "${ROOTFS_DIR}/usr/share/licenses/keyboard-words/LICENSE"
 cp "${ROOT_DIR}"/i18n/cldr/*.tsv "${ROOTFS_DIR}/usr/share/favoros/i18n/cldr/"
 while IFS=$'\t' read -r code loc _rest; do
     [[ -z "$code" || "$code" == \#* ]] && continue

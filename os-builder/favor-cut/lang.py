@@ -2,7 +2,7 @@
 """The name and the languages of Favor Cut.
 
   lang.py SOURCE            in the source tree of the editor: its own catalogues (po/) say "Favor Cut"
-                            and get the strings FavorOS added (strings.tsv, i18n/<code>.tsv)
+                            and get the strings FavorOS added (strings.tsv, lang/<code>.tsv, i18n/<code>.tsv)
   lang.py SOURCE --code     the same name in the program's code (kept in patches/, for a new version)
   lang.py SOURCE --missing  strings added by FavorOS that strings.tsv does not have, and what the
                             editor's catalogues do not translate into Russian and Ukrainian
@@ -48,7 +48,7 @@ def used(src):
     out = []
     files = glob.glob(f"{src}/src/favor/*.cpp") + [f"{src}/src/layouts/layoutswitcher.cpp", f"{src}/src/monitor/monitor.cpp", f"{src}/src/mainwindow.cpp",
                                                   f"{src}/src/mainwindow_actions.cpp", f"{src}/src/main.cpp", f"{src}/src/dialogs/Splash.qml",
-                                                  f"{src}/src/dialogs/Simplesplash.qml", f"{src}/src/dialogs/settings/kdenlivesettingsdialog.cpp"]
+                                                  f"{src}/src/dialogs/Simplesplash.qml", f"{src}/src/timeline2/view/qml/TrackHead.qml", f"{src}/src/assets/assetpanel.cpp", f"{src}/src/dialogs/settings/kdenlivesettingsdialog.cpp"]
     for f in sorted(files):
         text = open(f, encoding="utf-8").read()
         for m in re.finditer(rf'\bx?i18n\(\s*{MANY}|\bx?i18nc\(\s*{MANY},\s*{MANY}', text):
@@ -56,8 +56,9 @@ def used(src):
             pair = (None, joined[0]) if joined[0] is not None else (joined[1], joined[2])
             if pair not in out:
                 out.append(pair)
-    out.append((None, "Neural"))  # the group of these effects
-    for f in sorted(glob.glob(f"{src}/data/effects/favor_*.xml")):
+    if (None, "Neural") not in out:
+        out.append((None, "Neural"))  # the group of these effects
+    for f in sorted(glob.glob(f"{src}/data/effects/favor_*.xml") + glob.glob(f"{src}/data/transitions/favor_*.xml")):
         for text in re.findall(r"<(?:name|description|paramlistdisplay)>([^<]+)<", open(f, encoding="utf-8").read()):
             if (None, text) not in out:
                 out.append((None, text))
@@ -69,7 +70,7 @@ def known(path):
 
 
 def catalogues(src):
-    ours = {(c[3] if len(c) > 3 else None, c[0]): c[1:3] for c in rows(os.path.join(HERE, "strings.tsv"), 3)}
+    ours = {((c[3] if len(c) > 3 else "") or None, c[0]): c[1:3] for c in rows(os.path.join(HERE, "strings.tsv"), 3)}
     strings = used(src)
     done = 0
     # The languages of FavorOS that Kdenlive does not have: at least our own words.
@@ -94,10 +95,12 @@ def catalogues(src):
         there = {(field(e, "msgctxt"), field(e, "msgid")): i for i, e in enumerate(out) if not e.startswith("#~")}
         code = next((k for k, v in CODES.items() if v == lang and os.path.exists(f"{I18N}/{k}.tsv")), lang)
         words = dict(r[:2] for r in rows(f"{I18N}/{code}.tsv", 2))
+        named = {((r[2] if len(r) > 2 else "") or None, r[0]): r[1] for r in rows(os.path.join(HERE, "lang", f"{lang}.tsv"), 2)}
         plain = {field(e, "msgid"): field(e, "msgstr") for e in out if not field(e, "msgctxt") and "fuzzy" not in e.split("msgid")[0]}
         for context, text in strings:
             row = ours.get((context, text)) or ours.get((None, text))
             mine = row[0] if row and lang == "ru" else row[1] if row and lang == "uk" else None
+            mine = mine or named.get((context, text)) or named.get((None, text))
             mine = mine or (words.get(text) if row else None)  # our list is above the editor's own translations
             t = mine or words.get(text) or plain.get(text)
             at = there.get((context, text))
@@ -137,10 +140,10 @@ def code(src):
 
 
 def missing(src):
-    ours = {c[0] for c in rows(os.path.join(HERE, "strings.tsv"), 3)}
+    ours = {((c[3] if len(c) > 3 else "") or None, c[0]) for c in rows(os.path.join(HERE, "strings.tsv"), 3)}
     ru = known(f"{src}/po/ru/kdenlive.po")
     for context, text in used(src):
-        if text not in ours and not ru.get((context, text)):
+        if not ours & {(context, text), (None, text)} and not ru.get((context, text)):
             print("added:", text)
     for lang in ("ru", "uk"):
         rest = [k[1] for k, v in known(f"{src}/po/{lang}/kdenlive.po").items() if k[1] and v == ""]

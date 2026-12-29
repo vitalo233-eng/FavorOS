@@ -129,6 +129,45 @@ msgstr "Buit: la ciutat del fus horari. El lloc s’envia a open-meteo.com."
 msgid "Temperature"
 msgstr "Temperatura"
 
+msgid "Back"
+msgstr "Enrere"
+
+msgid "Open"
+msgstr "Obre"
+
+msgid "Remove"
+msgstr "Elimina"
+
+msgid "Close"
+msgstr "Tanca"
+
+msgid "Cancel"
+msgstr "Cancel·la"
+
+msgid "Could not remove {}"
+msgstr "No s'ha pogut eliminar {}"
+
+msgid "App permissions"
+msgstr "Permisos"
+
+msgid "No permissions granted"
+msgstr "No s'ha concedit cap permís"
+
+msgid "Compatibility"
+msgstr "Compatibilitat"
+
+msgid "Move"
+msgstr "Mou"
+
+msgid "Storage"
+msgstr "Emmagatzematge"
+
+msgid "Calculating…"
+msgstr "S'està calculant…"
+
+msgid "Version {}"
+msgstr "Versió {}"
+
 msgid "Goes in now"
 msgstr "Ara carregant"
 
@@ -194,9 +233,6 @@ msgstr "Cercant durant dos segons…"
 
 msgid "The computer is resting"
 msgstr "L'ordinador descansa"
-
-msgid "Back"
-msgstr "Enrere"
 
 msgid "Live captions"
 msgstr "Subtítols en directe"
@@ -335,9 +371,6 @@ msgstr "Uniu almenys 4 punts"
 
 msgid "From 4 to 16 digits"
 msgstr "De 4 a 16 xifres"
-
-msgid "Cancel"
-msgstr "Cancel·la"
 
 msgid "Next"
 msgstr "Següent"
@@ -545,6 +578,15 @@ msgstr "El que mostren els docks dels altres monitors després dels programes"
 
 msgid "Drag to change the order, turn off what you do not need"
 msgstr "Arrossegueu per canviar l’ordre, desactiveu el que no calgui"
+
+msgid "Programs in the player"
+msgstr "Programes al reproductor"
+
+msgid "Turn off those whose music and video the player should not show"
+msgstr "Desactiveu aquells dels quals el reproductor no ha de mostrar la música ni els vídeos"
+
+msgid "Programs appear here once they have played something"
+msgstr "Els programes apareixen aquí quan han reproduït alguna cosa"
 
 msgid "Face"
 msgstr "Cara"
@@ -1011,15 +1053,6 @@ msgstr "Fitxers temporals"
 msgid "Free"
 msgstr "Lliure"
 
-msgid "Close"
-msgstr "Tanca"
-
-msgid "Move"
-msgstr "Mou"
-
-msgid "Storage"
-msgstr "Emmagatzematge"
-
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Què ocupa l’espai, què es pot treure i on es desen les coses noves"
 
@@ -1040,9 +1073,6 @@ msgstr "Què es pot treure"
 
 msgid "Nothing is removed until you look through the list and agree."
 msgstr "No s’elimina res fins que no reviseu la llista i hi estigueu d’acord."
-
-msgid "Calculating…"
-msgstr "S'està calculant…"
 
 msgid "Nothing here yet"
 msgstr "Encara no hi ha res aquí"
@@ -1155,6 +1185,36 @@ msgstr "Etiquetes i historial"
 msgid "Write a tag, look at what was read"
 msgstr "Escriu una etiqueta, mira què s'ha llegit"
 
+msgid "Notification history"
+msgstr "Historial de notificacions"
+
+msgid "Show recent and snoozed notifications"
+msgstr "Mostra les notificacions recents i posposades"
+
+msgid "Use notification history"
+msgstr "Utilitza l'historial de notificacions"
+
+msgid "No recent notifications"
+msgstr "No hi ha cap notificació recent"
+
+msgid "Notification history turned off"
+msgstr "Historial de notificacions desactivat"
+
+msgid "Your recent and snoozed notifications will appear here"
+msgstr "Les notificacions recents i les posposades apareixeran aquí"
+
+msgid "Turn on notification history to see recent notifications and snoozed notifications"
+msgstr "Activa l'historial de notificacions per veure les notificacions recents i les posposades"
+
+msgid "Snoozed"
+msgstr "Posposades"
+
+msgid "Recently dismissed"
+msgstr "Ignorades recentment"
+
+msgid "Last 24 hours"
+msgstr "24 darreres hores"
+
 msgid "Privacy"
 msgstr "Privadesa"
 
@@ -1196,9 +1256,6 @@ msgstr "Contrasenyes"
 
 msgid "Passwords, one-time codes, keys and notes under one master password"
 msgstr "Contrasenyes, codis d'un sol ús, claus i notes sota una sola contrasenya mestra"
-
-msgid "Open"
-msgstr "Obre"
 
 msgid "Time Capsule"
 msgstr "Time Capsule"
@@ -2154,15 +2211,6 @@ msgstr "Aquí s'eliminen les aplicacions de Flathub, distribucions Linux i Windo
 msgid "Search apps"
 msgstr "Cerca aplicacions"
 
-msgid "Could not remove {}"
-msgstr "No s'ha pogut eliminar {}"
-
-msgid "Remove"
-msgstr "Elimina"
-
-msgid "Compatibility"
-msgstr "Compatibilitat"
-
 msgid "Default apps"
 msgstr "Aplicacions per defecte"
 
@@ -2424,6 +2472,9 @@ msgstr "Només el programa i quantes"
 msgid "Everything with its text"
 msgstr "Tot amb el seu text"
 
+msgid "Allow notification snoozing"
+msgstr "Permet posposar les notificacions"
+
 msgid "App notifications"
 msgstr "Notificacions d'aplicacions"
 
@@ -2546,6 +2597,24 @@ msgstr "Mostra el teclat en tocar un camp de text"
 
 msgid "Comes up under the finger and leaves by itself; the window rises so that the text stays in sight"
 msgstr "Apareix sota el dit i se’n va sol; la finestra puja perquè el text quedi a la vista"
+
+msgid "Show correction suggestions"
+msgstr "Suggeriments de correcció"
+
+msgid "Display suggested words while typing"
+msgstr "Mostra les paraules suggerides mentre escrius"
+
+msgid "Auto-correction"
+msgstr "Correcció automàtica"
+
+msgid "Spacebar and punctuation automatically correct mistyped words"
+msgstr "Tecla d'espai i signes de puntuació corregeixen paraules amb errors"
+
+msgid "Enable gesture typing"
+msgstr "Activa l'escriptura gestual"
+
+msgid "Input a word by sliding through the letters"
+msgstr "Escriu una paraula fent lliscar el dit per les lletres"
 
 msgid "Screen reader"
 msgstr "Lector de pantalla"
@@ -2955,11 +3024,74 @@ msgstr "Línia a la vora inferior"
 msgid "Shows where gestures begin"
 msgstr "Mostra on comencen els gestos"
 
+msgid "One-handed mode"
+msgstr "Mode d'una mà"
+
+msgid "Swipe down near the bottom edge of the screen"
+msgstr "Llisca cap avall a prop de l'extrem inferior de la pantalla"
+
+msgid "Swipe down to"
+msgstr "Llisca cap avall per"
+
+msgid "The top of the screen will move into reach of your thumb."
+msgstr "La part superior de la pantalla es mourà perquè estigui a l'abast del polze."
+
+msgid "Notifications and settings will appear."
+msgstr "Es mostraran notificacions i opcions de configuració."
+
+msgid "Pull screen into reach"
+msgstr "Posar la pantalla al teu abast"
+
+msgid "App pinning"
+msgstr "Fixació d'aplicacions"
+
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Aquest element es continuarà mostrant fins que deixis de fixar-lo. Llisca cap amunt i mantén premut per deixar de fixar-lo."
+
+msgid "Lock device when unpinning"
+msgstr "Bloqueja el dispositiu en deixar de fixar"
+
+msgid "Quickly open camera"
+msgstr "Obre la càmera ràpidament"
+
+msgid "To quickly open camera, press the power button twice. Works from any screen."
+msgstr "Per obrir ràpidament la càmera, prem el botó d'engegada dues vegades. Funciona des de qualsevol pantalla."
+
+msgid "Prevent ringing"
+msgstr "Impedeix els sons"
+
+msgid "Press Power & Volume Up together to"
+msgstr "Prem els botons d'engegada i d'apujar el volum alhora per"
+
+msgid "Vibrate"
+msgstr "Vibra"
+
+msgid "Silent"
+msgstr "Silencia"
+
 msgid "Gestures"
 msgstr "Gestos"
 
 msgid "Shows them one after another to try them out"
 msgstr "Els mostra un darrere l’altre per provar-los"
+
+msgid "Left shortcut"
+msgstr "Drecera esquerra"
+
+msgid "Flashlight"
+msgstr "Llanterna"
+
+msgid "Video camera"
+msgstr "Càmera de vídeo"
+
+msgid "Right shortcut"
+msgstr "Drecera dreta"
+
+msgid "Show media on lock screen"
+msgstr "Mostra el contingut multimèdia a la pantalla de bloqueig"
+
+msgid "To quickly resume playback, media player stays open on lock screen"
+msgstr "Per reprendre la reproducció ràpidament, el reproductor multimèdia continua obert a la pantalla de bloqueig"
 
 msgid "Desktop"
 msgstr "Escriptori"
@@ -3834,9 +3966,6 @@ msgstr "FavorOS {} no s’ha iniciat tres vegades seguides, i per això la versi
 msgid "Roll back"
 msgstr "Reverteix"
 
-msgid "Version {}"
-msgstr "Versió {}"
-
 msgid "About"
 msgstr "Quant a"
 
@@ -4572,6 +4701,12 @@ msgstr "Per defecte: passa a les aplicacions de dibuix o clic central"
 msgid "Upper pen button preset"
 msgstr "Predefinit del botó superior del llapis"
 
+msgid "Pen with a Bluetooth button"
+msgstr "Llapis amb botó Bluetooth"
+
+msgid "Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music"
+msgstr "Primer vinculeu el llapis. Una pulsació és el botó inferior, dues el superior. Lluny de la pantalla controla les diapositives, la càmera i la música"
+
 msgid "Programs without pen support"
 msgstr "Programes sense suport de llapis"
 
@@ -4761,6 +4896,39 @@ msgstr "Hi ha un iPhone o iPad connectat. No té aquest mode i aquí no pot ser 
 msgid "No Webcam in the list? That phone cannot do it: some makers leave it out. The microphone of the phone is not used. Without a cable this does not work yet."
 msgstr "No hi ha «Càmera web» a la llista? Aleshores el telèfon no ho pot fer: alguns fabricants no la inclouen. El micròfon del telèfon no s'utilitza. Sense cable això encara no funciona."
 
+msgid "Extra dim"
+msgstr "Atenuació extra"
+
+msgid "Dim screen beyond the minimum brightness"
+msgstr "Atenua la pantalla per sota de la brillantor mínima"
+
+msgid "Intensity"
+msgstr "Intensitat"
+
+msgid "Colour inversion"
+msgstr "Inversió de colors"
+
+msgid "Color inversion turns light screens dark. It also turns dark screens light."
+msgstr "La inversió de colors converteix les pantalles clares en fosques. També converteix les pantalles fosques en clares."
+
+msgid "Colour correction"
+msgstr "Correcció de color"
+
+msgid "Red-green, green weak"
+msgstr "Vermell-verd, percepció dèbil del verd"
+
+msgid "Red-green, red weak"
+msgstr "Vermell-verd, percepció dèbil del vermell"
+
+msgid "Blue-yellow"
+msgstr "Blau-groc"
+
+msgid "Grayscale"
+msgstr "Escala de grisos"
+
+msgid "Mode"
+msgstr "Mode"
+
 msgid "Taps and picking up"
 msgstr "Tocs i aixecar el dispositiu"
 
@@ -4773,11 +4941,11 @@ msgstr "També funciona en repòs"
 msgid "Double tap to wake"
 msgstr "Toca dues vegades per activar la pantalla"
 
-msgid "Double tap on the desktop"
-msgstr "Doble toc a l’escriptori"
+msgid "Double tap to turn off screen"
+msgstr "Fes doble toc per apagar la pantalla"
 
-msgid "With a finger on an empty place. The screen locks too."
-msgstr "Amb el dit en un lloc buit. La pantalla també es bloqueja."
+msgid "Double tap an empty space on the home or lock screen to turn off the screen."
+msgstr "Fes doble toc sobre un espai buit de la pantalla d'inici o de bloqueig per apagar la pantalla."
 
 msgid "Widgets"
 msgstr "Ginys"

@@ -1105,6 +1105,12 @@ impl<BackendData: Backend + 'static> XwmHandler for FavorState<BackendData> {
         match selection {
             SelectionTarget::Clipboard => {
                 self.builtin_shell.set_clipboard_mimes(mime_types.clone());
+                if let Some((mime, fd)) = self.clip_copied(&mime_types, true) {
+                    let handle = self.handle.clone();
+                    if let Some(Err(err)) = self.xwm.as_mut().map(|x| x.send_selection(selection, mime, fd, handle)) {
+                        tracing::debug!(?err, "The copy of an X11 program was not read");
+                    }
+                }
                 set_data_device_selection(&self.display_handle, &self.seat, mime_types, CompositorClipboard::default())
             }
             SelectionTarget::Primary => {

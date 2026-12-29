@@ -129,6 +129,45 @@ msgstr "Üresen: az időzóna városa. A hely az open-meteo.com címre kerül el
 msgid "Temperature"
 msgstr "Hőmérséklet"
 
+msgid "Back"
+msgstr "Vissza"
+
+msgid "Open"
+msgstr "Megnyitás"
+
+msgid "Remove"
+msgstr "Eltávolítás"
+
+msgid "Close"
+msgstr "Bezárás"
+
+msgid "Cancel"
+msgstr "Mégse"
+
+msgid "Could not remove {}"
+msgstr "{} nem távolítható el"
+
+msgid "App permissions"
+msgstr "Engedélyek"
+
+msgid "No permissions granted"
+msgstr "Nincsenek megadott engedélyek"
+
+msgid "Compatibility"
+msgstr "Kompatibilitás"
+
+msgid "Move"
+msgstr "Áthelyezés"
+
+msgid "Storage"
+msgstr "Tárhely"
+
+msgid "Calculating…"
+msgstr "Számítás…"
+
+msgid "Version {}"
+msgstr "Verzió: {}"
+
 msgid "Goes in now"
 msgstr "Most töltődik"
 
@@ -194,9 +233,6 @@ msgstr "Két másodperc keresése…"
 
 msgid "The computer is resting"
 msgstr "A számítógép pihen"
-
-msgid "Back"
-msgstr "Vissza"
 
 msgid "Live captions"
 msgstr "Élő feliratok"
@@ -335,9 +371,6 @@ msgstr "Kössön össze legalább 4 pontot"
 
 msgid "From 4 to 16 digits"
 msgstr "4–16 számjegy"
-
-msgid "Cancel"
-msgstr "Mégse"
 
 msgid "Next"
 msgstr "Tovább"
@@ -545,6 +578,15 @@ msgstr "Mit mutatnak a többi monitor dokkjai a programok után"
 
 msgid "Drag to change the order, turn off what you do not need"
 msgstr "Húzással módosítható a sorrend, a felesleges kikapcsolható"
+
+msgid "Programs in the player"
+msgstr "Programok a lejátszóban"
+
+msgid "Turn off those whose music and video the player should not show"
+msgstr "Kapcsolja ki azokat, amelyek zenéjét és videóit a lejátszó ne mutassa"
+
+msgid "Programs appear here once they have played something"
+msgstr "A programok itt jelennek meg, miután lejátszottak valamit"
 
 msgid "Face"
 msgstr "Arc"
@@ -1011,15 +1053,6 @@ msgstr "Ideiglenes fájlok"
 msgid "Free"
 msgstr "Szabad"
 
-msgid "Close"
-msgstr "Bezárás"
-
-msgid "Move"
-msgstr "Áthelyezés"
-
-msgid "Storage"
-msgstr "Tárhely"
-
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Mi foglalja a helyet, mit lehet törölni, és hová kerüljenek az új dolgok"
 
@@ -1040,9 +1073,6 @@ msgstr "Mit lehet törölni"
 
 msgid "Nothing is removed until you look through the list and agree."
 msgstr "Semmi sem törlődik, amíg át nem nézi a listát és bele nem egyezik."
-
-msgid "Calculating…"
-msgstr "Számítás…"
 
 msgid "Nothing here yet"
 msgstr "Itt még nincs semmi"
@@ -1155,6 +1185,36 @@ msgstr "Címkék és előzmények"
 msgid "Write a tag, look at what was read"
 msgstr "Címke írása, a beolvasottak megtekintése"
 
+msgid "Notification history"
+msgstr "Értesítéselőzmények"
+
+msgid "Show recent and snoozed notifications"
+msgstr "Legutóbbi és elhalasztott értesítések megjelenítése"
+
+msgid "Use notification history"
+msgstr "Értesítéselőzmények használata"
+
+msgid "No recent notifications"
+msgstr "Nincsenek értesítések a közelmúltból"
+
+msgid "Notification history turned off"
+msgstr "Értesítéselőzmények kikapcsolva"
+
+msgid "Your recent and snoozed notifications will appear here"
+msgstr "A legutóbbi és az elhalasztott értesítések itt jelennek majd meg."
+
+msgid "Turn on notification history to see recent notifications and snoozed notifications"
+msgstr "Az értesítéselőzmények bekapcsolásával nyomon követheti a legutóbbi és az elhalasztott értesítéseket."
+
+msgid "Snoozed"
+msgstr "Elhalasztva"
+
+msgid "Recently dismissed"
+msgstr "Legutóbb elvetett"
+
+msgid "Last 24 hours"
+msgstr "Utolsó 24 óra"
+
 msgid "Privacy"
 msgstr "Adatvédelem"
 
@@ -1196,9 +1256,6 @@ msgstr "Jelszavak"
 
 msgid "Passwords, one-time codes, keys and notes under one master password"
 msgstr "Jelszavak, egyszeri kódok, kulcsok és jegyzetek egyetlen mesterjelszó alatt"
-
-msgid "Open"
-msgstr "Megnyitás"
 
 msgid "Time Capsule"
 msgstr "Time Capsule"
@@ -2154,15 +2211,6 @@ msgstr "Itt távolíthatók el a Flathubról, Linux-disztribúciókból és Wind
 msgid "Search apps"
 msgstr "Alkalmazások keresése"
 
-msgid "Could not remove {}"
-msgstr "{} nem távolítható el"
-
-msgid "Remove"
-msgstr "Eltávolítás"
-
-msgid "Compatibility"
-msgstr "Kompatibilitás"
-
 msgid "Default apps"
 msgstr "Alapértelmezett alkalmazások"
 
@@ -2424,6 +2472,9 @@ msgstr "Csak a program és a darabszám"
 msgid "Everything with its text"
 msgstr "Minden a szövegével együtt"
 
+msgid "Allow notification snoozing"
+msgstr "Értesítés halasztásának engedélyezése"
+
 msgid "App notifications"
 msgstr "Alkalmazásértesítések"
 
@@ -2546,6 +2597,24 @@ msgstr "A billentyűzet megjelenítése szövegmező érintésekor"
 
 msgid "Comes up under the finger and leaves by itself; the window rises so that the text stays in sight"
 msgstr "Az ujj alatt jelenik meg, és magától eltűnik; az ablak feljebb emelkedik, hogy a szöveg látható maradjon"
+
+msgid "Show correction suggestions"
+msgstr "Javítási ajánlások megjelenítése"
+
+msgid "Display suggested words while typing"
+msgstr "A javasolt szavak megjelenítése gépelés közben"
+
+msgid "Auto-correction"
+msgstr "Automatikus javítás"
+
+msgid "Spacebar and punctuation automatically correct mistyped words"
+msgstr "A szóköz és központozás automatikusan javítja az elgépelést"
+
+msgid "Enable gesture typing"
+msgstr "Kézmozdulatokkal gépelés"
+
+msgid "Input a word by sliding through the letters"
+msgstr "Szó beírása úgy, hogy ujjait végigcsúsztatja a betűkön"
 
 msgid "Screen reader"
 msgstr "Képernyőolvasó"
@@ -2955,11 +3024,74 @@ msgstr "Vonal az alsó élen"
 msgid "Shows where gestures begin"
 msgstr "Megmutatja, hol kezdődnek a kézmozdulatok"
 
+msgid "One-handed mode"
+msgstr "Egykezes mód"
+
+msgid "Swipe down near the bottom edge of the screen"
+msgstr "Csúsztassa gyorsan lefelé az ujját a képernyő alsó széléhez közel"
+
+msgid "Swipe down to"
+msgstr "Csúsztasson lefelé a következőhöz:"
+
+msgid "The top of the screen will move into reach of your thumb."
+msgstr "A képernyő teteje a hüvelykujja számára elérhető közelségbe kerül."
+
+msgid "Notifications and settings will appear."
+msgstr "Megjelennek az értesítések és a beállítások."
+
+msgid "Pull screen into reach"
+msgstr "Képernyő teteje elérhető legyen"
+
+msgid "App pinning"
+msgstr "Alkalmazáskitűzés"
+
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Megjelenítve tartja addig, amíg Ön fel nem oldja a rögzítést. A feloldáshoz csúsztassa fel és tartsa ujját a képernyőn."
+
+msgid "Lock device when unpinning"
+msgstr "Eszköz zárolása a rögzítés feloldásakor"
+
+msgid "Quickly open camera"
+msgstr "Kamera gyors megnyitása"
+
+msgid "To quickly open camera, press the power button twice. Works from any screen."
+msgstr "A kamera gyors megnyitásához nyomja meg a bekapcsológombot kétszer. Bármelyik képernyőről működik."
+
+msgid "Prevent ringing"
+msgstr "Csörgés megakadályozása"
+
+msgid "Press Power & Volume Up together to"
+msgstr "Nyomja le egyszerre a bekapcsológombot és a hangerő növelése gombot a következőhöz:"
+
+msgid "Vibrate"
+msgstr "Rezgés"
+
+msgid "Silent"
+msgstr "Néma"
+
 msgid "Gestures"
 msgstr "Kézmozdulatok"
 
 msgid "Shows them one after another to try them out"
 msgstr "Egymás után megmutatja őket kipróbálásra"
+
+msgid "Left shortcut"
+msgstr "Bal parancsikon"
+
+msgid "Flashlight"
+msgstr "Zseblámpa"
+
+msgid "Video camera"
+msgstr "Videokamera"
+
+msgid "Right shortcut"
+msgstr "Jobb parancsikon"
+
+msgid "Show media on lock screen"
+msgstr "Médiatartalom megjelenítése a lezárási képernyőn"
+
+msgid "To quickly resume playback, media player stays open on lock screen"
+msgstr "A lejátszás gyors folytatásának érdekében a médialejátszó megnyitva marad a lezárási képernyőn."
 
 msgid "Desktop"
 msgstr "Asztal"
@@ -3834,9 +3966,6 @@ msgstr "A FavorOS {} egymás után háromszor nem indult el, ezért az előző v
 msgid "Roll back"
 msgstr "Visszaállítás"
 
-msgid "Version {}"
-msgstr "Verzió: {}"
-
 msgid "About"
 msgstr "Névjegy"
 
@@ -4572,6 +4701,12 @@ msgstr "Alapértelmezés szerint átengedi a rajzolóalkalmazásoknak, vagy köz
 msgid "Upper pen button preset"
 msgstr "Felső tollgomb előbeállítása"
 
+msgid "Pen with a Bluetooth button"
+msgstr "Toll Bluetooth-gombbal"
+
+msgid "Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music"
+msgstr "Először párosítsa a tollat. Egy nyomás az alsó gomb, kettő a felső. A képernyőtől távol a diákat, a kamerát és a zenét vezérli"
+
 msgid "Programs without pen support"
 msgstr "Tollat nem támogató programok"
 
@@ -4761,6 +4896,39 @@ msgstr "iPhone vagy iPad van csatlakoztatva. Nincs ilyen üzemmódja, itt nem le
 msgid "No Webcam in the list? That phone cannot do it: some makers leave it out. The microphone of the phone is not used. Without a cable this does not work yet."
 msgstr "Nincs „Webkamera” a listában? Akkor a telefon erre nem képes: egyes gyártók kihagyják. A telefon mikrofonját nem használja. Kábel nélkül ez még nem működik."
 
+msgid "Extra dim"
+msgstr "Extrasötét"
+
+msgid "Dim screen beyond the minimum brightness"
+msgstr "A képernyő sötétítése a minimális fényerőnél sötétebbre"
+
+msgid "Intensity"
+msgstr "Intenzitás"
+
+msgid "Colour inversion"
+msgstr "Színek invertálása"
+
+msgid "Color inversion turns light screens dark. It also turns dark screens light."
+msgstr "A színek invertálása sötétebbé teszi a világos képernyőket. Emellett világosabbá teszi a sötét képernyőket."
+
+msgid "Colour correction"
+msgstr "Színkorrekció"
+
+msgid "Red-green, green weak"
+msgstr "Piros-zöld, a zöld gyenge"
+
+msgid "Red-green, red weak"
+msgstr "Piros-zöld, a piros gyenge"
+
+msgid "Blue-yellow"
+msgstr "Kék-sárga"
+
+msgid "Grayscale"
+msgstr "Szürkeárnyalatos"
+
+msgid "Mode"
+msgstr "Mód"
+
 msgid "Taps and picking up"
 msgstr "Koppintás és felemelés"
 
@@ -4773,11 +4941,11 @@ msgstr "Alvó állapotban is működik"
 msgid "Double tap to wake"
 msgstr "Dupla koppintásra bekapcsol a képernyő"
 
-msgid "Double tap on the desktop"
-msgstr "Dupla koppintás az asztalon"
+msgid "Double tap to turn off screen"
+msgstr "Koppintson duplán a képernyő kikapcsolásához"
 
-msgid "With a finger on an empty place. The screen locks too."
-msgstr "Ujjal egy üres helyre. A képernyő zárolódik is."
+msgid "Double tap an empty space on the home or lock screen to turn off the screen."
+msgstr "A képernyő kikapcsolásához koppintson duplán egy üres területre a kezdőképernyőn vagy a lezárási képernyőn."
 
 msgid "Widgets"
 msgstr "Widgetek"

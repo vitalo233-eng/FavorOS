@@ -1,0 +1,17 @@
+schema_version: 7.0
+type: filter
+identifier: favor_sound
+title: Sound
+version: 1
+copyright: FavorOS
+license: GPLv3
+language: en
+tags:
+  - Audio
+description: An equaliser of six bands, a gate, a compressor and a limiter.
+parameters:
+  - identifier: sound
+    title: Sound
+    type: string
+    description: Values by name, for example "b2:450.0|3.50|1.000|0 comp:-20.00"; see sound.h.
+    mutable: yes

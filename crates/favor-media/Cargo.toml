@@ -13,6 +13,8 @@ path = "src/main.rs"
 slint = { workspace = true, features = ["renderer-software"] }
 favor-ui.workspace = true
 favor-config.workspace = true
+favor-fileops.workspace = true
+favor-sysroot.workspace = true
 libc.workspace = true
 
 [dev-dependencies]

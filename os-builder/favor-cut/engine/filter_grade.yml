@@ -1,0 +1,17 @@
+schema_version: 7.0
+type: filter
+identifier: favor_grade
+title: Grade
+version: 1
+copyright: FavorOS
+license: GPLv3
+language: en
+tags:
+  - Video
+description: One node of the colour page - wheels, curves, a key and a window.
+parameters:
+  - identifier: grade
+    title: Grade
+    type: string
+    description: Values by name, for example "lift:0|0|0.1 sat:60"; see grade.h.
+    mutable: yes

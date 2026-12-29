@@ -1,0 +1,103 @@
+// A taken screenshot in the corner of tablet mode: the picture and what to do with it. Sizes and
+// movements of `screenshot_shelf.xml`, `ScreenshotAnimationController` and `SwipeGestureListener` of
+// SystemUI (Android Open Source Project, Apache License 2.0).
+import { Theme, Icons, GlassPane } from "@favor";
+import { Chip, CornerCard } from "corner_card.slint";
+
+export component ShotCardWindow inherits Window {
+    in property <image> picture;
+    // Where the picture lies in the layer, and the lower edge of the buttons.
+    in property <length> pic-x: 16px;
+    in property <length> pic-y;
+    in property <length> pic-w: 80px;
+    in property <length> pic-h: 80px;
+    in property <length> row-bottom;
+    // A tablet has room for more buttons.
+    in property <bool> large;
+    // "Capture more" is offered.
+    in property <bool> more;
+    in property <bool> shown;
+    // The picture has flown here.
+    in property <bool> landed;
+    in-out property <bool> leaving;
+    out property <length> row-width: row.width;
+    // The finger is on it: it stays.
+    out property <bool> held <=> hand.held;
+    callback act(string);
+    callback gone();
+
+    background: transparent;
+
+    public function leave(v: float) { hand.leave(v); }
+
+    hand := CornerCard {
+        width: 100%;
+        height: 100%;
+        leaving <=> root.leaving;
+        gone => { root.gone(); }
+
+        body := Rectangle {
+            x: hand.shift;
+            width: 100%;
+            height: 100%;
+            opacity: hand.seen;
+
+            GlassPane {
+                density: 0.92;
+                x: root.pic-x - 4px;
+                y: root.pic-y - 4px;
+                width: root.pic-w + 8px;
+                height: root.pic-h + 8px;
+                border-radius: 16px;
+                opacity: root.landed ? 1 : 0;
+                animate opacity { duration: Theme.animations && root.landed ? 300ms : 0ms; easing: ease-in-out; }
+            }
+            Rectangle {
+                x: root.pic-x;
+                y: root.pic-y;
+                width: root.pic-w;
+                height: root.pic-h;
+                visible: root.landed;
+                Image { width: 100%; height: 100%; source: root.picture; image-fit: fill; }
+                TouchArea { clicked => { root.act("edit"); } }
+            }
+            row := GlassPane {
+                density: 0.92;
+                // A wave of light runs over it as it comes.
+                t: root.shown ? 1 : 0;
+                animate t { duration: Theme.animations && root.shown ? 900ms : 0ms; easing: ease-out; }
+                x: 12px;
+                y: root.row-bottom - 64px + (root.shown ? 0px : 112px);
+                animate y { duration: Theme.animations && root.shown ? 460ms : 0ms; easing: cubic-bezier(0.22, 1.12, 0.36, 1.0); }
+                width: min(chips.preferred-width, root.width - 24px);
+                height: 64px;
+                border-radius: 32px;
+                // More than fits a narrow screen is moved under the finger.
+                Rectangle {
+                    width: 100%;
+                    height: 100%;
+                    border-radius: 32px;
+                    clip: true;
+                    Flickable {
+                        width: 100%;
+                        height: 100%;
+                        content-width: max(self.width, chips.preferred-width);
+                        content-height: self.height;
+                        interactive: self.content-width > self.width;
+                        chips := HorizontalLayout {
+                            padding: 8px;
+                            spacing: 8px;
+                            Chip { primary: true; icon: Icons.share; label: @tr("Share"); clicked => { root.act("share"); } }
+                            // On a large screen the picture itself opens the editor.
+                            if !root.large: Chip { icon: Icons.edit; label: @tr("Edit"); clicked => { root.act("edit"); } }
+                            if root.large: Chip { icon: Icons.copy; label: @tr("Copy"); clicked => { root.act("copy"); } }
+                            if root.large: Chip { icon: Icons.eye; label: @tr("Open"); clicked => { root.act("open"); } }
+                            if root.large: Chip { icon: Icons.trash; label: @tr("Delete"); clicked => { root.act("delete"); } }
+                            if root.more: Chip { icon: Icons.unfold; label: @tr("Capture more"); clicked => { root.act("more"); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -713,3 +713,47 @@ fn the_next_finger_lets_go_of_what_an_earlier_one_left() {
     f.up();
     assert!(!f.state.pointer.is_grabbed());
 }
+
+/// Between the icons is the dock itself, and so is the button of all programs: the menu switches whether it is always there, each mode
+/// for itself (`TaskbarDividerPopupView`).
+#[test]
+fn a_rest_beside_the_icons_opens_the_menu_of_the_dock() {
+    use favor_config::DockVisibility;
+    use favor_shell::context_menu::MenuKey;
+    let root = tempfile::tempdir().expect("a folder");
+    let (_el, mut state, output, _launched) = setup_compositor(PHYS_W, PHYS_H, 1.0, false);
+    state.wm.config_root = root.path().to_path_buf();
+    state.seat.add_touch();
+    let mut f = OneFinger { state: &mut state, output, pixman: PixmanRenderer::new().expect("create PixmanRenderer"), ms: 1000 };
+    for tablet in [false, true] {
+        f.state.wm.settings.desktop.tablet_mode = tablet;
+        f.state.on_shell_settings_changed();
+        f.waits(1000);
+        for on_button in [false, true] {
+            let shown = |f: &OneFinger| f.state.builtin_shell.dock().expect("dock").visibility() == DockVisibility::Always;
+            let was = shown(&f);
+            let r = f.state.builtin_shell.dock().expect("dock").resting_rect();
+            let (x, y) = (f64::from(r.x) + if on_button || !tablet { 30.0 } else { 3.0 }, f64::from(r.y + r.h / 2.0));
+            if tablet {
+                f.down(x, y);
+                f.waits(600);
+                f.up();
+            } else {
+                f.ms += 10;
+                inject_pointer_motion(f.state, x, y, f.ms);
+                inject_pointer_button(f.state, BTN_RIGHT, true, f.ms + 5);
+                inject_pointer_button(f.state, BTN_RIGHT, false, f.ms + 9);
+            }
+            assert!(f.state.builtin_shell.is_context_menu_open(), "tablet {tablet}");
+            assert_eq!(shown(&f), was);
+            let menu = f.state.builtin_shell.context_menu_rect().expect("the menu");
+            assert!(menu.y + menu.h <= r.y, "tablet {tablet}: {menu:?} covers {r:?}");
+            f.state.context_menu_key(MenuKey::Home);
+            f.state.context_menu_key(MenuKey::Enter);
+            f.state.run_queued_shell_actions();
+            f.waits(400);
+            assert!(!f.state.builtin_shell.is_context_menu_open());
+            assert_eq!(shown(&f), !was, "tablet {tablet}");
+        }
+    }
+}

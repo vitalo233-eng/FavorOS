@@ -8,7 +8,7 @@ use i_slint_core::window::{InputMethodRequest, WindowAdapterInternal};
 use slint::platform::femtovg_renderer::FemtoVGRenderer;
 use slint::platform::software_renderer::{PremultipliedRgbaColor, RepaintBufferType, SoftwareRenderer};
 use slint::platform::{
-    Key, Platform, PointerEventButton, SetPlatformError, WindowAdapter, WindowEvent,
+    Clipboard, Key, Platform, PointerEventButton, SetPlatformError, WindowAdapter, WindowEvent,
     WindowEventDispatchResult,
 };
 use slint::{LogicalPosition, LogicalSize, PhysicalSize, SharedString, WindowSize};
@@ -27,6 +27,63 @@ pub fn text_field() -> Option<[f32; 3]> {
     TEXT_FIELD.get().map(|(_, caret)| caret)
 }
 
+/// Where the text of the clipboard comes from.
+type ClipboardSource = Box<dyn Fn() -> Option<String>>;
+
+thread_local! {
+    static CLIPBOARD: RefCell<Option<ClipboardSource>> = const { RefCell::new(None) };
+    /// Nothing is pasted or copied while a layer that keeps to itself is served.
+    static CLIPBOARD_SHUT: Cell<bool> = const { Cell::new(false) };
+    static COPIED: RefCell<Option<String>> = const { RefCell::new(None) };
+    static FELT: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The fields of the shell paste what `source` says.
+pub fn set_clipboard_source(source: impl Fn() -> Option<String> + 'static) {
+    CLIPBOARD.with(|c| *c.borrow_mut() = Some(Box::new(source)));
+}
+
+/// What was copied in a field of the shell since the last call.
+pub fn take_copied() -> Option<String> {
+    COPIED.take()
+}
+
+/// What a finger on text should feel since the last call.
+pub fn take_felt() -> Vec<String> {
+    FELT.take()
+}
+
+/// While it lives, the pointer events of the shell are done by a finger: text fields then behave as
+/// in Android.
+pub struct ByFinger(bool);
+
+impl ByFinger {
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
+        Self(i_slint_core::touch_text::set_by_finger(true))
+    }
+
+    /// Its press was held back this long.
+    pub fn after(waited: Duration) -> Self {
+        i_slint_core::touch_text::set_waited(waited);
+        Self::new()
+    }
+}
+
+impl Drop for ByFinger {
+    fn drop(&mut self) {
+        i_slint_core::touch_text::set_by_finger(self.0);
+        if !self.0 {
+            i_slint_core::touch_text::set_waited(Duration::ZERO);
+        }
+    }
+}
+
+/// A finger that rests now means text, not a menu.
+pub fn finger_is_on_text() -> bool {
+    i_slint_core::touch_text::finger_is_on_text()
+}
+
 struct ShellPlatform;
 
 impl Platform for ShellPlatform {
@@ -35,10 +92,24 @@ impl Platform for ShellPlatform {
             .with(|slot| slot.borrow_mut().take())
             .ok_or_else(|| slint::PlatformError::Other("no prepared Slint layer adapter".into()))
     }
+
+    fn clipboard_text(&self, clipboard: Clipboard) -> Option<String> {
+        if CLIPBOARD_SHUT.get() || !matches!(clipboard, Clipboard::DefaultClipboard) {
+            return None;
+        }
+        CLIPBOARD.with(|c| c.borrow().as_ref().and_then(|source| source()))
+    }
+
+    fn set_clipboard_text(&self, text: &str, clipboard: Clipboard) {
+        if !CLIPBOARD_SHUT.get() && matches!(clipboard, Clipboard::DefaultClipboard) {
+            COPIED.set(Some(text.to_string()));
+        }
+    }
 }
 
 /// Installs the FavorOS Slint platform once per thread. Safe to call multiple times.
 pub fn init_platform() -> Result<(), String> {
+    i_slint_core::touch_text::set_feel(|what| FELT.with(|f| f.borrow_mut().push(what.to_string())));
     match slint::platform::set_platform(Box::new(ShellPlatform)) {
         Ok(()) | Err(SetPlatformError::AlreadySet) => Ok(()),
         Err(err) => Err(format!("set_platform failed: {err}")),
@@ -97,6 +168,8 @@ pub struct LayerWindowAdapter {
     whole: Cell<bool>,
     /// The scale Slint knows.
     shown_scale: Cell<f32>,
+    /// See `keep_clipboard_out`.
+    private: Cell<bool>,
 }
 
 impl LayerWindowAdapter {
@@ -114,6 +187,7 @@ impl LayerWindowAdapter {
             needs_redraw: Cell::new(true),
             whole: Cell::new(false),
             shown_scale: Cell::new(scale),
+            private: Cell::new(false),
         });
         Ok(adapter)
     }
@@ -138,6 +212,7 @@ impl LayerWindowAdapter {
             needs_redraw: Cell::new(true),
             whole: Cell::new(false),
             shown_scale: Cell::new(scale),
+            private: Cell::new(false),
         })
     }
 
@@ -240,6 +315,18 @@ impl LayerWindowAdapter {
         self.window.has_active_animations()
     }
 
+    /// The lock screen: nobody may read the clipboard in its field, or leave something in it.
+    pub fn keep_clipboard_out(&self) {
+        self.private.set(true);
+    }
+
+    /// Whether a press here is for a handle or the toolbar of text.
+    pub fn text_is_at(&self, x: f32, y: f32) -> bool {
+        let k = self.zoom();
+        let at = i_slint_core::lengths::LogicalPoint::new(x / k, y / k);
+        i_slint_core::window::WindowInner::from_pub(&self.window).text_is_at(at)
+    }
+
     /// Delivers a Slint `WindowEvent` to this layer.
     pub fn dispatch_event(&self, event: WindowEvent) -> WindowEventDispatchResult {
         let k = self.zoom();
@@ -254,9 +341,10 @@ impl LayerWindowAdapter {
             }
             other => other,
         };
-        self.window
-            .dispatch_event_with_result(event)
-            .unwrap_or(WindowEventDispatchResult::Rejected)
+        let was = CLIPBOARD_SHUT.replace(self.private.get());
+        let done = self.window.dispatch_event_with_result(event);
+        CLIPBOARD_SHUT.set(was);
+        done.unwrap_or(WindowEventDispatchResult::Rejected)
     }
 
     /// Returns the underlying `GlLayer` if this adapter uses FemtoVG.

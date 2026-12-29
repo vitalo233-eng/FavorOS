@@ -1,7 +1,9 @@
-//! FavorOS Camera: `favor-camera`. Without a window: `probe [--try]` lists the cameras in numbers,
+//! FavorOS Camera: `favor-camera`, `--video` to take a film at once, `--selfie` for
+//! the small picture over a screen recording. Without a window: `probe [--try]` lists the cameras in numbers,
 //! `check` tries all they can do; `bench` times the finder; `portrait <picture> <result>` makes a portrait of a picture; `--screenshots <dir>` draws the window off-screen.
 
 mod desk;
+mod selfie;
 mod window;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -15,7 +17,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             favor_camera::check::portrait(&args[1], &args[2], blur)?
         }
         Some("--screenshots") => return window::shots(std::path::Path::new(args.get(1).map_or(".", |a| a.as_str()))),
-        _ => return window::run(),
+        Some("--selfie") => return selfie::run(),
+        first => return window::run(first == Some("--video")),
     }
     Ok(())
 }

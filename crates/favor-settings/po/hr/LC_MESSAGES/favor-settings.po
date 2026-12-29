@@ -129,6 +129,45 @@ msgstr "Prazno: grad vaše vremenske zone. Mjesto se šalje na open-meteo.com."
 msgid "Temperature"
 msgstr "Temperatura"
 
+msgid "Back"
+msgstr "Natrag"
+
+msgid "Open"
+msgstr "Otvori"
+
+msgid "Remove"
+msgstr "Ukloni"
+
+msgid "Close"
+msgstr "Zatvori"
+
+msgid "Cancel"
+msgstr "Odustani"
+
+msgid "Could not remove {}"
+msgstr "Nije moguće ukloniti {}"
+
+msgid "App permissions"
+msgstr "Dopuštenja"
+
+msgid "No permissions granted"
+msgstr "Nije odobreno nijedno dopuštenje"
+
+msgid "Compatibility"
+msgstr "Kompatibilnost"
+
+msgid "Move"
+msgstr "Premjesti"
+
+msgid "Storage"
+msgstr "Pohrana"
+
+msgid "Calculating…"
+msgstr "Izračunavanje…"
+
+msgid "Version {}"
+msgstr "Verzija {}"
+
 msgid "Goes in now"
 msgstr "Sada se puni"
 
@@ -194,9 +233,6 @@ msgstr "Tražim dvije sekunde…"
 
 msgid "The computer is resting"
 msgstr "Računalo miruje"
-
-msgid "Back"
-msgstr "Natrag"
 
 msgid "Live captions"
 msgstr "Titlovi uživo"
@@ -335,9 +371,6 @@ msgstr "Spojite najmanje 4 točke"
 
 msgid "From 4 to 16 digits"
 msgstr "Od 4 do 16 znamenki"
-
-msgid "Cancel"
-msgstr "Odustani"
 
 msgid "Next"
 msgstr "Sljedeće"
@@ -545,6 +578,15 @@ msgstr "Što dockovi drugih monitora prikazuju nakon programa"
 
 msgid "Drag to change the order, turn off what you do not need"
 msgstr "Povucite za promjenu redoslijeda, isključite nepotrebno"
+
+msgid "Programs in the player"
+msgstr "Programi u playeru"
+
+msgid "Turn off those whose music and video the player should not show"
+msgstr "Isključite one čiju glazbu i video player ne treba prikazivati"
+
+msgid "Programs appear here once they have played something"
+msgstr "Programi se pojavljuju ovdje kada nešto reproduciraju"
 
 msgid "Face"
 msgstr "Lice"
@@ -1011,15 +1053,6 @@ msgstr "Privremene datoteke"
 msgid "Free"
 msgstr "Slobodno"
 
-msgid "Close"
-msgstr "Zatvori"
-
-msgid "Move"
-msgstr "Premjesti"
-
-msgid "Storage"
-msgstr "Pohrana"
-
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Što zauzima prostor, što se može ukloniti i kamo idu nove stvari"
 
@@ -1040,9 +1073,6 @@ msgstr "Što se može ukloniti"
 
 msgid "Nothing is removed until you look through the list and agree."
 msgstr "Ništa se ne uklanja dok ne pregledate popis i ne složite se."
-
-msgid "Calculating…"
-msgstr "Izračunavanje…"
 
 msgid "Nothing here yet"
 msgstr "Ovdje još nema ničega"
@@ -1155,6 +1185,36 @@ msgstr "Oznake i povijest"
 msgid "Write a tag, look at what was read"
 msgstr "Zapiši oznaku, pogledaj pročitano"
 
+msgid "Notification history"
+msgstr "Povijest obavijesti"
+
+msgid "Show recent and snoozed notifications"
+msgstr "Pregledajte nedavne i odgođene obavijesti"
+
+msgid "Use notification history"
+msgstr "Koristi povijest obavijesti"
+
+msgid "No recent notifications"
+msgstr "Nema nedavnih obavijesti"
+
+msgid "Notification history turned off"
+msgstr "Povijest obavijesti je isključena"
+
+msgid "Your recent and snoozed notifications will appear here"
+msgstr "Ovdje će se prikazivati vaše nedavne i odgođene obavijesti"
+
+msgid "Turn on notification history to see recent notifications and snoozed notifications"
+msgstr "Uključite povijest obavijesti da biste vidjeli nedavne i odgođene obavijesti"
+
+msgid "Snoozed"
+msgstr "Odgođeno"
+
+msgid "Recently dismissed"
+msgstr "Nedavno odbačeno"
+
+msgid "Last 24 hours"
+msgstr "Posljednja 24 sata"
+
 msgid "Privacy"
 msgstr "Privatnost"
 
@@ -1196,9 +1256,6 @@ msgstr "Lozinke"
 
 msgid "Passwords, one-time codes, keys and notes under one master password"
 msgstr "Lozinke, jednokratni kodovi, ključevi i bilješke pod jednom glavnom lozinkom"
-
-msgid "Open"
-msgstr "Otvori"
 
 msgid "Time Capsule"
 msgstr "Vremenska kapsula"
@@ -2154,15 +2211,6 @@ msgstr "Ovdje se uklanjaju aplikacije s Flathuba, Linux distribucija i Windowsa;
 msgid "Search apps"
 msgstr "Pretraži aplikacije"
 
-msgid "Could not remove {}"
-msgstr "Nije moguće ukloniti {}"
-
-msgid "Remove"
-msgstr "Ukloni"
-
-msgid "Compatibility"
-msgstr "Kompatibilnost"
-
 msgid "Default apps"
 msgstr "Zadane aplikacije"
 
@@ -2424,6 +2472,9 @@ msgstr "Samo program i broj"
 msgid "Everything with its text"
 msgstr "Sve zajedno s tekstom"
 
+msgid "Allow notification snoozing"
+msgstr "Dopusti odgodu obavijesti"
+
 msgid "App notifications"
 msgstr "Obavijesti aplikacija"
 
@@ -2546,6 +2597,24 @@ msgstr "Prikaži tipkovnicu kad se dodirne polje za unos"
 
 msgid "Comes up under the finger and leaves by itself; the window rises so that the text stays in sight"
 msgstr "Pojavljuje se ispod prsta i sama nestaje; prozor se podiže da tekst ostane na vidiku"
+
+msgid "Show correction suggestions"
+msgstr "Pokaži prijedloge ispravka"
+
+msgid "Display suggested words while typing"
+msgstr "Prikazivanje predloženih riječi prilikom upisivanja"
+
+msgid "Auto-correction"
+msgstr "Automatski ispravak"
+
+msgid "Spacebar and punctuation automatically correct mistyped words"
+msgstr "Razmak i interpunkcija automatski ispravljaju krive riječi"
+
+msgid "Enable gesture typing"
+msgstr "Omogući pisanje kretnjama"
+
+msgid "Input a word by sliding through the letters"
+msgstr "Unesite riječ klizanjem preko slova"
 
 msgid "Screen reader"
 msgstr "Čitač zaslona"
@@ -2955,11 +3024,74 @@ msgstr "Crta uz donji rub"
 msgid "Shows where gestures begin"
 msgstr "Pokazuje odakle počinju pokreti"
 
+msgid "One-handed mode"
+msgstr "Način rada jednom rukom"
+
+msgid "Swipe down near the bottom edge of the screen"
+msgstr "Prijeđite prstom prema dolje blizu donjeg ruba zaslona"
+
+msgid "Swipe down to"
+msgstr "Prijeđite prstom prema dolje za"
+
+msgid "The top of the screen will move into reach of your thumb."
+msgstr "Vrh zaslona pomaknut će se da ga možete dosegnuti palcem."
+
+msgid "Notifications and settings will appear."
+msgstr "Pojavit će se obavijesti i postavke."
+
+msgid "Pull screen into reach"
+msgstr "Povlačenje zaslona da bude u dosegu"
+
+msgid "App pinning"
+msgstr "Prikvačivanje aplikacije"
+
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Aplikacija će ostati u prvom planu dok je ne otkvačite. Prijeđite prstom prema gore i zadržite da biste je otkvačili."
+
+msgid "Lock device when unpinning"
+msgstr "Zaključaj uređaj prilikom otkvačivanja"
+
+msgid "Quickly open camera"
+msgstr "Brzo otvaranje kamere"
+
+msgid "To quickly open camera, press the power button twice. Works from any screen."
+msgstr "Da biste brzo otvorili kameru, dvaput pritisnite tipku za uključivanje/isključivanje. Funkcionira na svim zaslonima."
+
+msgid "Prevent ringing"
+msgstr "Sprječavanje zvonjenja"
+
+msgid "Press Power & Volume Up together to"
+msgstr "Istovremeno pritisnite tipku za uključivanje i pojačavanje da aktivirate"
+
+msgid "Vibrate"
+msgstr "Vibriranje"
+
+msgid "Silent"
+msgstr "Isključi zvuk"
+
 msgid "Gestures"
 msgstr "Pokreti"
 
 msgid "Shows them one after another to try them out"
 msgstr "Prikazuje ih jednu za drugom da ih možete isprobati"
+
+msgid "Left shortcut"
+msgstr "Lijevi prečac"
+
+msgid "Flashlight"
+msgstr "Svjetiljka"
+
+msgid "Video camera"
+msgstr "Videokamera"
+
+msgid "Right shortcut"
+msgstr "Desni prečac"
+
+msgid "Show media on lock screen"
+msgstr "Prikaži medije na zaključanom zaslonu"
+
+msgid "To quickly resume playback, media player stays open on lock screen"
+msgstr "Da bi se reprodukcija brzo nastavila, medijski player ostaje otvoren na zaključanom zaslonu"
 
 msgid "Desktop"
 msgstr "Radna površina"
@@ -3834,9 +3966,6 @@ msgstr "FavorOS {} se tri puta zaredom nije pokrenuo, pa se prethodna verzija sa
 msgid "Roll back"
 msgstr "Vrati unatrag"
 
-msgid "Version {}"
-msgstr "Verzija {}"
-
 msgid "About"
 msgstr "O sustavu"
 
@@ -4572,6 +4701,12 @@ msgstr "Prema zadanome se prosljeđuje programima za crtanje ili radi kao srednj
 msgid "Upper pen button preset"
 msgstr "Predložak gornjeg gumba olovke"
 
+msgid "Pen with a Bluetooth button"
+msgstr "Olovka s Bluetooth tipkom"
+
+msgid "Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music"
+msgstr "Prvo uparite olovku. Jedan pritisak je donja tipka, dva su gornja. Dalje od zaslona upravlja slajdovima, kamerom i glazbom"
+
 msgid "Programs without pen support"
 msgstr "Programi bez podrške za olovku"
 
@@ -4761,6 +4896,39 @@ msgstr "Povezan je iPhone ili iPad. Nema takav način rada i ovdje ne može biti
 msgid "No Webcam in the list? That phone cannot do it: some makers leave it out. The microphone of the phone is not used. Without a cable this does not work yet."
 msgstr "Nema „Web-kamere“ na popisu? Tada telefon to ne može: neki je proizvođači izostavljaju. Mikrofon telefona ne koristi se. Bez kabela ovo još ne radi."
 
+msgid "Extra dim"
+msgstr "Dodatno zatamnjenje"
+
+msgid "Dim screen beyond the minimum brightness"
+msgstr "Zatamnite zaslon više od minimalne svjetline"
+
+msgid "Intensity"
+msgstr "Intenzitet"
+
+msgid "Colour inversion"
+msgstr "Inverzija boja"
+
+msgid "Color inversion turns light screens dark. It also turns dark screens light."
+msgstr "Inverzijom boja svijetli zasloni postaju tamni, a tamni postaju svijetli."
+
+msgid "Colour correction"
+msgstr "Korekcija boja"
+
+msgid "Red-green, green weak"
+msgstr "Crveno-zelena, slabije raspoznavanje zelene"
+
+msgid "Red-green, red weak"
+msgstr "Crveno-zelena, slabije raspoznavanje crvene"
+
+msgid "Blue-yellow"
+msgstr "Plavo-žuta"
+
+msgid "Grayscale"
+msgstr "Nijanse sive"
+
+msgid "Mode"
+msgstr "Način rada"
+
 msgid "Taps and picking up"
 msgstr "Dodiri i podizanje uređaja"
 
@@ -4773,11 +4941,11 @@ msgstr "Radi i u stanju mirovanja"
 msgid "Double tap to wake"
 msgstr "Dvostruki dodir za uključivanje zaslona"
 
-msgid "Double tap on the desktop"
-msgstr "Dvostruki dodir radne površine"
+msgid "Double tap to turn off screen"
+msgstr "Dodirnite dvaput da biste isključili zaslon"
 
-msgid "With a finger on an empty place. The screen locks too."
-msgstr "Prstom na prazno mjesto. Zaslon se i zaključava."
+msgid "Double tap an empty space on the home or lock screen to turn off the screen."
+msgstr "Dvaput dodirnite prazan prostor na početnom ili zaključanom zaslonu da biste isključili zaslon."
 
 msgid "Widgets"
 msgstr "Widgeti"

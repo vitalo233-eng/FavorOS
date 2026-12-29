@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "inspector.h"
 #include "pages.h"
+#include "corner.h"
 #include "core.h"
 #include "doc/kdenlivedoc.h"
+#include "editing.h"
 #include "favortheme.h"
 #include "layouts/layoutswitcher.h"
 #include "mainwindow.h"
@@ -14,11 +17,15 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QGridLayout>
+#include <QEasingCurve>
 #include <QMouseEvent>
+#include <QPainter>
+#include <QPointer>
 #include <QStatusBar>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
+#include <QVariantAnimation>
 #include <QVBoxLayout>
 #include <functional>
 #include <kddockwidgets/LayoutSaver.h>
@@ -87,8 +94,9 @@ void buildFrame(MainWindow *w, QWidget *docks)
     bar->addPanel(QStringLiteral("media"), i18nc("page", "Media"), dock("project_bin"), false);
     bar->addPanel(QStringLiteral("effects"), i18n("Effects"), dock("effect_list"), false);
     bar->addPanel(QStringLiteral("transitions"), i18n("Transitions"), dock("transition_list"), false);
-    bar->addPanel(QStringLiteral("titles"), i18n("Subtitles"), dock("subtitles"), false);
-    bar->addPanel(QStringLiteral("scopes"), i18nc("panel", "Scopes"), dock("waveform"), true);
+    bar->addPanel(QStringLiteral("titles"), i18nc("panel", "Titles"), dock("titles"), false);
+    bar->addPanel(QStringLiteral("subtitles"), i18n("Subtitles"), dock("subtitles"), false);
+    bar->addPanel(QStringLiteral("scopes"), i18nc("panel", "Scopes"), dock("color_meters"), true);
     bar->addPanel(QStringLiteral("mixer"), i18n("Mixer"), dock("mixer"), true);
     bar->addPanel(QStringLiteral("inspector"), i18n("Inspector"), dock("effect_stack"), true);
     QToolButton *out = bar->addExport(i18n("Export"));
@@ -108,6 +116,8 @@ void buildFrame(MainWindow *w, QWidget *docks)
     g->setColumnStretch(2, 1);
     QStatusBar *status = w->statusBar();
     if (auto *m = status->findChild<StatusBarMessageLabel *>()) {
+        m->setMinimumWidth(1); // a long message is cut, and does not make the window wider
+        m->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         g->addWidget(m, 0, 0);
         m->show();
     }
@@ -116,9 +126,9 @@ void buildFrame(MainWindow *w, QWidget *docks)
         m->show();
     }
     if (auto *m = status->findChild<QToolBar *>()) {
-        g->addWidget(m, 0, 2, Qt::AlignRight | Qt::AlignVCenter);
-        m->show();
+        m->hide(); // empty: its buttons are over the timeline
     }
+    g->addWidget(new Corner(w, foot), 0, 2, Qt::AlignRight | Qt::AlignVCenter);
     l->addWidget(foot);
     status->setFixedHeight(0);
     status->hide();
@@ -136,7 +146,46 @@ void buildFrame(MainWindow *w, QWidget *docks)
         }
     });
     t->start(400);
+    EditOverlay::install();
 }
+
+/// The page that is left melts into the new one, which comes from its side.
+class Leaving : public QWidget
+{
+public:
+    Leaving(QWidget *over, bool right)
+        : QWidget(over)
+        , m_old(over->grab())
+        , m_right(right)
+    {
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setGeometry(over->rect());
+        show();
+        raise();
+        m_go.setDuration(260);
+        m_go.setStartValue(0.0);
+        m_go.setEndValue(1.0);
+        connect(&m_go, &QVariantAnimation::valueChanged, this, [this]() { update(); });
+        connect(&m_go, &QVariantAnimation::finished, this, &QObject::deleteLater);
+        // The first moments go to the layout of the new page.
+        QTimer::singleShot(30, this, [this]() { m_go.start(); });
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        const double at = QEasingCurve(QEasingCurve::OutCubic).valueForProgress(m_go.state() == QAbstractAnimation::Stopped ? 0 : m_go.currentValue().toDouble());
+        QPainter p(this);
+        p.setOpacity(1 - at);
+        p.translate((m_right ? -1 : 1) * 46 * at, 0);
+        p.drawPixmap(0, 0, m_old);
+    }
+
+private:
+    QPixmap m_old;
+    bool m_right;
+    QVariantAnimation m_go;
+};
 
 bool openPage(MainWindow *w, const QString &page)
 {
@@ -149,6 +198,15 @@ bool openPage(MainWindow *w, const QString &page)
         s_kept.insert(s_page, KDDockWidgets::LayoutSaver(KDDockWidgets::RestoreOption_RelativeToMainWindow).serializeLayout());
     }
     const bool same = s_page == page;
+    if (!same && !s_page.isEmpty() && tokens().animations && s_docks->isVisible() && !qEnvironmentVariableIsSet("FAVOR_CUT_PAGE")) {
+        static QPointer<Leaving> l;
+        delete l;
+        l = new Leaving(s_docks, pages.indexOf(page) > pages.indexOf(s_page));
+        l->setParent(s_docks->parentWidget()); // over the docks, not among them
+        l->setGeometry(s_docks->geometry());
+        l->show();
+        l->raise();
+    }
     s_page = page;
     if (!same && s_kept.contains(page) && KDDockWidgets::LayoutSaver(KDDockWidgets::RestoreOption_RelativeToMainWindow).restoreLayout(s_kept.value(page))) {
         s_again->start();
@@ -192,6 +250,7 @@ bool openPage(MainWindow *w, const QString &page)
         put("effect_stack", Location_OnRight, "projectmonitor", 0, 0);
         tab("effect_list", "project_bin");
         tab("transition_list", "project_bin");
+        tab("titles", "project_bin");
         tab("subtitles", "project_bin");
     } else if (page == QLatin1String("effects")) {
         put("effect_list", Location_OnTop, nullptr, 18, 64);
@@ -199,18 +258,17 @@ bool openPage(MainWindow *w, const QString &page)
         put("projectmonitor", Location_OnRight, "effect_list", 56, 0);
         put("effect_stack", Location_OnRight, "projectmonitor", 0, 0);
         tab("transition_list", "effect_list");
+        tab("titles", "effect_list");
         tab("project_bin", "effect_list");
     } else if (page == QLatin1String("color")) {
-        put("effect_list", Location_OnTop, nullptr, 16, 46);
-        put("color_wheels", Location_OnBottom, nullptr, 46, 0);
-        put("timeline", Location_OnTop, "color_wheels", 0, 17);
-        put("projectmonitor", Location_OnRight, "effect_list", 60, 0);
-        put("effect_stack", Location_OnRight, "projectmonitor", 0, 0);
-        put("rgb_parade", Location_OnRight, "color_wheels", 32, 0);
-        put("vectorscope", Location_OnRight, "rgb_parade", 0, 0);
-        tab("waveform", "rgb_parade");
-        tab("histogram", "rgb_parade");
-        tab("project_bin", "effect_list");
+        put("gallery", Location_OnTop, nullptr, 17, 49);
+        put("color_wheels", Location_OnBottom, nullptr, 47, 0);
+        put("clip_strip", Location_OnTop, "color_wheels", 0, 14);
+        put("projectmonitor", Location_OnRight, "gallery", 50, 0);
+        put("node_graph", Location_OnRight, "projectmonitor", 0, 0);
+        put("grade_tools", Location_OnRight, "color_wheels", 29, 0);
+        put("color_meters", Location_OnRight, "grade_tools", 0, 0);
+        tab("effect_list", "gallery");
     } else if (page == QLatin1String("deliver")) {
         put("deliver", Location_OnLeft, nullptr, 23, 0);
         put("projectmonitor", Location_OnRight, "deliver", 55, 62);
@@ -237,8 +295,8 @@ bool openPage(MainWindow *w, const QString &page)
     share();
     s_again->start();
     QTimer::singleShot(400, s_docks, []() { ::Core::self()->refreshProjectMonitorOnce(); });
-    for (const char *first : {"project_bin", "effect_list", "rgb_parade"}) {
-        const bool here = page == QLatin1String("effects") || page == QLatin1String("color") ? qstrcmp(first, "project_bin") != 0 : qstrcmp(first, "effect_list") != 0;
+    for (const char *first : {"project_bin", "effect_list", "gallery"}) {
+        const bool here = page == QLatin1String("color") ? qstrcmp(first, "effect_list") != 0 : page == QLatin1String("effects") ? qstrcmp(first, "project_bin") != 0 : qstrcmp(first, "effect_list") != 0;
         Dock *d = dock(first);
         if (here && d && d->isOpen() && page != QLatin1String("audio") && page != QLatin1String("deliver")) {
             d->setAsCurrentTab();
@@ -246,6 +304,9 @@ bool openPage(MainWindow *w, const QString &page)
     }
     if (page == QLatin1String("audio")) {
         dock("effect_stack")->setAsCurrentTab();
+        if (auto *inspector = w->findChild<Inspector *>()) {
+            inspector->setTab(Inspector::Audio);
+        }
     }
     s_docks->setUpdatesEnabled(true);
     Q_UNUSED(w)

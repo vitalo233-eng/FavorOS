@@ -35,6 +35,7 @@ const DIR_CLR_RUNTIME: usize = 14;
 
 const RT_ICON: u32 = 3;
 const RT_GROUP_ICON: u32 = 14;
+const RT_VERSION: u32 = 16;
 const RT_MANIFEST: u32 = 24;
 
 #[derive(Debug, Error)]
@@ -173,6 +174,8 @@ pub struct PeInfo {
     pub sections: Vec<SectionInfo>,
     pub imports: Vec<ImportEntry>,
     pub manifest: Option<ManifestInfo>,
+    /// `ProductName` of the version resource.
+    pub product: Option<String>,
     pub icons: Vec<IconImage>,
     pub group_icon_raw: Option<Vec<u8>>,
     /// All `RT_GROUP_ICON` payloads in resource directory order (index 0 == `group_icon_raw`).
@@ -354,6 +357,7 @@ impl PeInfo {
                 .any(|imp| imp.dll_name.eq_ignore_ascii_case("mscoree.dll"));
 
         let mut manifest = None;
+        let mut product = None;
         let mut icons = Vec::new();
         let mut group_icons = Vec::new();
         if dirs[DIR_RESOURCE].0 != 0 {
@@ -362,6 +366,7 @@ impl PeInfo {
                 &sections,
                 dirs[DIR_RESOURCE].0,
                 &mut manifest,
+                &mut product,
                 &mut icons,
                 &mut group_icons,
             );
@@ -384,6 +389,7 @@ impl PeInfo {
             sections,
             imports,
             manifest,
+            product,
             icons,
             group_icon_raw,
             group_icons,
@@ -654,6 +660,7 @@ fn parse_resources(
     sections: &[SectionInfo],
     rsrc_rva: u32,
     manifest_out: &mut Option<ManifestInfo>,
+    product_out: &mut Option<String>,
     icons_out: &mut Vec<IconImage>,
     group_icons_out: &mut Vec<Vec<u8>>,
 ) {
@@ -664,7 +671,7 @@ fn parse_resources(
         if !type_is_dir {
             continue;
         }
-        if type_id != RT_MANIFEST && type_id != RT_ICON && type_id != RT_GROUP_ICON {
+        if !matches!(type_id, RT_MANIFEST | RT_VERSION | RT_ICON | RT_GROUP_ICON) {
             continue;
         }
         for (name_id, name_is_dir, name_off) in read_rsrc_dir(data, rsrc_base, type_off) {
@@ -694,6 +701,7 @@ fn parse_resources(
                         let raw = String::from_utf8_lossy(payload).trim_start_matches('\u{feff}').to_string();
                         *manifest_out = Some(parse_manifest_xml(raw));
                     }
+                    RT_VERSION if product_out.is_none() => *product_out = product_name(payload),
                     RT_ICON => {
                         icons_out.push(IconImage {
                             id: name_id,
@@ -708,6 +716,17 @@ fn parse_resources(
             }
         }
     }
+}
+
+/// The value of `ProductName`: text after its key, both UTF-16, the value aligned to four bytes.
+fn product_name(version: &[u8]) -> Option<String> {
+    let units: Vec<u16> = version.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
+    let key: Vec<u16> = "ProductName\0".encode_utf16().collect();
+    let mut at = units.windows(key.len()).position(|w| w == key)? + key.len();
+    at += at % 2;
+    let value = units.get(at..)?;
+    let end = value.iter().position(|&u| u == 0)?;
+    (end > 0).then(|| String::from_utf16_lossy(&value[..end]))
 }
 
 fn read_rsrc_dir(data: &[u8], rsrc_base: usize, rel_offset: u32) -> Vec<(u32, bool, u32)> {
@@ -866,6 +885,17 @@ fn read_u64(data: &[u8], off: usize) -> Result<u64, PeError> {
 mod tests {
     use super::*;
     use crate::builder::PeBuilder;
+
+    #[test]
+    fn reads_the_name_of_the_product() {
+        let wide = |t: &str| t.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
+        // Length, length of the value, type; the key takes 24 bytes, so the value starts at 32.
+        let block = |value: &str| [vec![0; 6], wide("ProductName\0"), vec![0; 2], wide(value), wide("\0")].concat();
+        assert_eq!(product_name(&block("BattlEye Launcher")).as_deref(), Some("BattlEye Launcher"));
+        assert_eq!(product_name(&block("")), None);
+        assert_eq!(product_name(&wide("ProductName\0")), None);
+        assert_eq!(product_name(b"odd"), None);
+    }
 
     #[test]
     fn parses_pe64_with_imports_manifest_and_icon() {

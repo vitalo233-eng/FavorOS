@@ -371,6 +371,8 @@ pub struct UdevData {
     dpms_off: bool,
     /// Modes to go back to after the slow ones of the resting clock.
     rest_modes: Vec<(DrmNode, crtc::Handle, control::Mode)>,
+    /// How the screens mix colours, and whether their curves run from light to dark.
+    colours: (favor_config::vision::Matrix, bool),
     panel_rests: bool,
 }
 
@@ -530,6 +532,7 @@ impl Backend for UdevData {
     }
 
     fn set_color_gains(&mut self, gains: [f32; 3]) {
+        let (matrix, inverted) = self.colours;
         for backend in self.backends.values_mut() {
             let crtcs: Vec<crtc::Handle> = backend.surfaces.keys().copied().collect();
             let drm_dev = backend.output_manager.device();
@@ -538,14 +541,47 @@ impl Backend for UdevData {
                 if len < 2 {
                     continue;
                 }
-                let r = crate::night_light::gamma_ramp(len, gains[0]);
-                let g = crate::night_light::gamma_ramp(len, gains[1]);
-                let b = crate::night_light::gamma_ramp(len, gains[2]);
+                if let Some((prop, now)) = colour_matrix_of(drm_dev, crtc) {
+                    // Untouched as long as nobody asks for it.
+                    if matrix != favor_config::vision::SAME {
+                        match drm_dev.create_property_blob(&crate::night_light::matrix_for_drm(&matrix)) {
+                            Ok(blob) => {
+                                if let Err(err) = drm_dev.set_property(crtc, prop, blob.into()) {
+                                    debug!(?crtc, %err, "Failed to set the colour matrix");
+                                }
+                                // The screen holds it from now on.
+                                if let control::property::Value::Blob(id) = blob {
+                                    let _ = drm_dev.destroy_property_blob(id);
+                                }
+                            }
+                            Err(err) => debug!(%err, "Failed to pass the colour matrix"),
+                        }
+                    } else if now != 0 {
+                        if let Err(err) = drm_dev.set_property(crtc, prop, 0) {
+                            debug!(?crtc, %err, "Failed to reset the colour matrix");
+                        }
+                    }
+                }
+                let [r, g, b] = gains.map(|gain| {
+                    let mut ramp = crate::night_light::gamma_ramp(len, gain);
+                    if inverted {
+                        ramp.iter_mut().for_each(|v| *v = u16::MAX - *v);
+                    }
+                    ramp
+                });
                 if let Err(err) = drm_dev.set_gamma(crtc, &r, &g, &b) {
                     debug!(?crtc, %err, "Failed to set CRTC gamma for night light");
                 }
             }
         }
+    }
+
+    fn set_colour_matrix(&mut self, matrix: favor_config::vision::Matrix, inverted: bool) {
+        self.colours = if self.mixes_colours() { (matrix, inverted) } else { (favor_config::vision::SAME, inverted) };
+    }
+
+    fn mixes_colours(&self) -> bool {
+        self.backends.values().all(|b| b.surfaces.keys().all(|c| colour_matrix_of(b.output_manager.device(), *c).is_some()))
     }
 
     fn set_dpms(&mut self, on: bool) {
@@ -750,7 +786,7 @@ impl Backend for UdevData {
 
 /// How often the compositor looks at favor-tray's files (icons, dock counters).
 const TRAY_POLL: Duration = Duration::from_millis(150);
-use favor_config::board::is_tb323fu as is_tb323fu_board;
+use favor_config::board::is_legion_y700;
 
 pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: bool) {
     let mut event_loop = EventLoop::try_new().expect("Failed to create event loop");
@@ -832,6 +868,7 @@ pub fn run_udev(socket_name: &str, exec_cmd: Option<String>, installer_mode: boo
         input_tracker: None,
         dpms_off: false,
         rest_modes: Vec::new(),
+        colours: (favor_config::vision::SAME, false),
         panel_rests: false,
     };
     let mut state = FavorState::init_with_mode(
@@ -1999,17 +2036,17 @@ impl FavorState<UdevData> {
             .unwrap_or(drm_mode);
 
         let (phys_w, phys_h) = connector.size().unwrap_or((0, 0));
-        // Lenovo Legion Y700 Gen 5 (TB323FU) ships a native portrait 1904x3040 CSOT/Novatek DSI
+        // Lenovo Legion Y700 (gen 3: 1600x2560, gen 5: 1904x3040) has a native portrait DSI
         // panel; default to landscape 270° + 2.0x HiDPI unless the user saved an explicit layout.
-        let is_tb323fu_panel = saved_cfg.is_none()
+        let is_y700_panel = saved_cfg.is_none()
             && output_name.starts_with("DSI-")
             && chosen_mode.height > chosen_mode.width
-            && is_tb323fu_board();
+            && is_legion_y700();
         let chosen_scale = saved_cfg
             .as_ref()
             .map(|c| sanitize_scale(c.scale))
             .unwrap_or_else(|| {
-                if is_tb323fu_panel {
+                if is_y700_panel {
                     2.0
                 } else {
                     auto_scale_for_dpi(chosen_mode.width, chosen_mode.height, phys_w, phys_h)
@@ -2018,7 +2055,7 @@ impl FavorState<UdevData> {
         let chosen_transform = saved_cfg
             .as_ref()
             .and_then(|c| parse_transform(&c.transform))
-            .unwrap_or(if is_tb323fu_panel {
+            .unwrap_or(if is_y700_panel {
                 Transform::_270
             } else {
                 Transform::Normal
@@ -2919,30 +2956,43 @@ impl FavorState<UdevData> {
                 .pointer_image
                 .get_image(named_icon, 1, self.clock.now().into())
         };
+        // During remote help there are two arrows, the administrator's has a colour.
+        let hands = self.remote.hands.as_ref().map(|h| (h.remote, h.other));
+        let frame = if matches!(hands, Some((true, _))) { crate::hands::tinted(frame) } else { frame };
+        let other_arrow = hands.and_then(|(remote, at)| Some((remote, at?))).map(|(remote, at)| {
+            let arrow = self.backend_data.pointer_image.get_image(CursorIcon::Default, 1, self.clock.now().into());
+            (if remote { arrow } else { crate::hands::tinted(arrow) }, at)
+        });
         let default_cursor_hotspot = Point::from((
             frame.xhot as i32 / cursor_buf_scale,
             frame.yhot as i32 / cursor_buf_scale,
         ));
 
         let pointer_images = &mut self.backend_data.pointer_images;
-        let pointer_image = pointer_images
-            .iter()
-            .find_map(|(image, texture)| (image == &frame).then(|| texture.clone()))
-            .unwrap_or_else(|| {
-                let buffer = MemoryRenderBuffer::from_slice(
-                    &frame.pixels_rgba,
-                    Fourcc::Abgr8888,
-                    (frame.width as i32, frame.height as i32),
-                    cursor_buf_scale,
-                    Transform::Normal,
-                    None,
-                );
-                if pointer_images.len() >= 64 {
-                    pointer_images.remove(0);
-                }
-                pointer_images.push((frame, buffer.clone()));
-                buffer
-            });
+        let mut buffer_of = |frame: xcursor::parser::Image, scale: i32| {
+            if let Some((_, buffer)) = pointer_images.iter().find(|(image, _)| *image == frame) {
+                return buffer.clone();
+            }
+            let buffer = MemoryRenderBuffer::from_slice(
+                &frame.pixels_rgba,
+                Fourcc::Abgr8888,
+                (frame.width as i32, frame.height as i32),
+                scale,
+                Transform::Normal,
+                None,
+            );
+            if pointer_images.len() >= 64 {
+                pointer_images.remove(0);
+            }
+            pointer_images.push((frame, buffer.clone()));
+            buffer
+        };
+        let pointer_image = buffer_of(frame, cursor_buf_scale);
+        let other_arrow = other_arrow.map(|(arrow, at)| {
+            let tip = Point::from((arrow.xhot as i32, arrow.yhot as i32));
+            (buffer_of(arrow, 1), tip, at)
+        });
+        self.backend_data.pointer_element.other = other_arrow;
 
         self.sync_x11_windows();
         let pointer_location = self.drawn_pointer_location();
@@ -3813,6 +3863,8 @@ where
         }
     }
 
+    custom_elements.extend(pointer_element.other_arrow(renderer, output_geometry, scale).map(CustomRenderElements::from));
+
     let custom_count = custom_elements.len();
     let (mut elements, clear_color) = output_elements(
         output,
@@ -3881,9 +3933,17 @@ where
         FrameFlags::DEFAULT
     };
 
+    // One-handed mode: what is above the lowered picture stays in place.
+    let hint = builtin_shell.render_one_hand(output, primary_output_name, renderer);
+    let (above, down) = (usize::from(hint.is_some()), builtin_shell.one_hand_px(output, primary_output_name));
+    if let Some(e) = hint {
+        elements.insert(0, e);
+    }
+    let frame = crate::one_hand::lowered(&elements, above, down);
+
     let mut drawn = None;
     let (rendered, states) = drm_output
-        .render_frame(renderer, &elements, clear_color, frame_mode)
+        .render_frame(renderer, &frame, clear_color, frame_mode)
         .map(|result| {
             if let PrimaryPlaneElement::Swapchain(ref element) = result.primary_element {
                 drawn = element.sync.export();
@@ -3905,6 +3965,9 @@ where
                 SwapBuffersError::ContextLost(Box::new(err))
             }
         })?;
+
+    drop(frame);
+    elements.drain(..above);
 
     let lock_wl = session_lock.surface_for_output(output).map(|s| s.wl_surface());
     update_primary_scanout_output(
@@ -3985,6 +4048,7 @@ where
                 }
             }
         }
+        cap_custom.extend(pointer_element.other_arrow(renderer, output_geometry, scale).map(CustomRenderElements::from));
         output_elements_for_capture(
             output,
             space,
@@ -4316,4 +4380,15 @@ mod gpu_margin_tests {
         assert!(next_gpu_margin(late, t + Duration::from_micros(300), t, frame) < late);
         assert_eq!(next_gpu_margin(frame, t + frame, t, frame), frame);
     }
+}
+
+/// The property with the colour matrix of a screen, and what is in it.
+fn colour_matrix_of(drm: &impl control::Device, crtc: crtc::Handle) -> Option<(control::property::Handle, u64)> {
+    let props = drm.get_properties(crtc).ok()?;
+    let (handles, values) = props.as_props_and_values();
+    handles
+        .iter()
+        .zip(values)
+        .find(|(p, _)| drm.get_property(**p).is_ok_and(|i| i.name().to_bytes() == b"CTM"))
+        .map(|(p, v)| (*p, *v))
 }

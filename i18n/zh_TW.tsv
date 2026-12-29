@@ -95,6 +95,9 @@
 7 days	7 天
 <not installed>	<未安裝>
 === PE analysis: {} ===	=== PE 分析：{} ===
+Programs appear here once they have played something	程式播放過內容後會顯示在這裡
+Programs in the player	播放器中的程式
+Turn off those whose music and video the player should not show	關閉不希望播放器顯示其音樂和影片的程式
 [Preview] Checking {} selected disks and clearing old metadata...	[預覽] 正在檢查 {} 個已選磁碟並清除舊的中繼資料...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[預覽] 正在部署 FavorOS 0.5 與設定檔 C:\\Users\\{}（密碼：{}，自動登入：{}）
 [Preview] mdadm {}	[預覽] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	已拔除充電器
 Charging	正在充電
 charging	充電中
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	依製造商設定的位置提前停止充電。電池可以用更多年。
+Chat	聊天
 Check	檢查
 Check again	重新檢查
 Check and connect missing system libraries to run natively on the host.	檢查並連接缺少的系統函式庫，以便在主機上原生執行。
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	wpa_supplicant 錯誤：{}
 Wrap	自動換行
 Write	寫入
 write	寫入
+Write a message…	輸入訊息…
 Write a message… Ctrl+Enter sends it	撰寫訊息… 按 Ctrl+Enter 送出
 Write a reply	撰寫回覆
 Write a tag	寫入標籤
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	全部保留
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	「{}」的移動被中斷，之後資料夾又有了變化。沒有刪除任何內容；副本在這裡：{}。要完成：設定 → 儲存空間
 From another computer or an earlier system	來自另一部電腦或先前的系統
+Choose another app to use split screen	選擇要在分割畫面中使用的另一個應用程式
+App info	應用程式資訊
+Ring	鈴聲
+Vibrate	震動
+Uninstall	解除安裝
+Item removed	已移除項目
+Touch & hold shortcut	按住快速鍵
+Left shortcut	左側捷徑
+Right shortcut	右側捷徑
+Show media on lock screen	在螢幕鎖定畫面上顯示媒體
+To quickly resume playback, media player stays open on lock screen	媒體播放器會在螢幕鎖定畫面上保持開啟狀態，以便快速恢復播放
+Silent	靜音
+Calls and notifications will ring ({})	有來電和通知時會響鈴 ({})
+Calls and notifications will be muted	有來電和通知時會靜音
+Calls and notifications will vibrate	有來電和通知時會震動
+Video camera	攝影機
+Edit tiles	編輯設定方塊
+Select tiles to rearrange and resize	選取要重新排列及調整大小的設定方塊
+Tap to position tile	輕觸即可調整設定方塊的位置
+Reset all tiles?	要重設所有設定方塊嗎？
+All Quick Settings tiles will reset to the device’s original settings	所有快速設定方塊都會恢復裝置的原始設定
+Connectivity	連線
+App permissions	權限
+No permissions granted	未取得任何授權
+Show correction suggestions	顯示修正建議
+Display suggested words while typing	輸入時顯示建議字詞
+Auto-correction	自動修正
+Spacebar and punctuation automatically correct mistyped words	按空白鍵或標點符號時，自動修正前面的錯字
+Enable gesture typing	啟用滑行輸入
+Input a word by sliding through the letters	以滑動方式寫出字詞中字母來輸入字詞
+Digital clock	數位時鐘
+Analog clock	類比時鐘
+Touch & hold to move a widget.	按住即可移動小工具。
+Nothing is playing	目前沒有播放任何內容
+App is pinned	應用程式已固定
+This keeps it in view until you unpin. Swipe up & hold to unpin.	這會讓應用程式一直顯示在螢幕畫面上，直到你取消固定為止。向上滑動並按住即可取消固定。
+Personal data may be accessible (such as contacts and email content).	該應用程式或許可存取個人資料 (例如聯絡人和電子郵件內容)。
+Pinned app may open other apps.	已設為固定的應用程式仍可開啟其他應用程式。
+To unpin this app, swipe up & hold	如要取消固定這個應用程式，請向上滑動並按住
+Got it	知道了
+No thanks	不用了，謝謝
+App pinned	已固定應用程式
+App unpinned	已取消固定應用程式
+Pin	固定
+App pinning	應用程式固定
+Lock device when unpinning	取消固定時鎖定裝置
+Capture more	擴大螢幕截圖範圍
+Clipboard Editor	剪貼簿編輯器
+Recent app use	最近使用的應用程式
+See recent access	查看近期存取記錄
+Close this app	關閉這個應用程式
+{} closed	「{}」已關閉
+In use by {}	「{}」正在使用
+Recently used by {}	「{}」最近用過這項權限
+Pen with a Bluetooth button	具備藍牙按鈕的觸控筆
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	請先配對觸控筆。按一次為下方按鈕，按兩次為上方按鈕。遠離螢幕時可控制投影片、相機和音樂
+One-handed mode	單手模式
+Swipe down to	向下滑動
+Pull screen into reach	將畫面下拉至可觸碰到的位置
+The top of the screen will move into reach of your thumb.	畫面頂端會下移到拇指可觸碰到的位置。
+Notifications and settings will appear.	畫面上會顯示通知和設定。
+Swipe down near the bottom edge of the screen	從螢幕底部向下滑動
+Using one-handed mode	使用單手模式
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	如要退出，請從螢幕底部向上滑動，或輕觸應用程式上方的任何位置
+1.5	1.5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	64 位元 Windows 也無法執行這類程式。請向開發者尋找較新的版本。
+A 16-bit program for old versions of Windows	適用於舊版 Windows 的 16 位元程式
+A program for DOS	DOS 程式
+Access	存取權限
+Allow this program to change the system?	允許此程式變更系統嗎?
+Always allow	一律允許
+and {0} more	還有 {0} 項
+Another installer ran at the same time, so it is not certain what belongs to which.	當時有另一個安裝程式在執行，因此無法確定哪些內容屬於哪一個。
+Asking the programs…	正在詢問程式…
+Built for a {0} processor	為 {0} 處理器建置
+Download it again from the developer's site.	請從開發者的網站重新下載。
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	請下載適用於一般電腦的版本：名稱中通常有 x64、x86-64 或 x86。
+Entries: {0}	項目：{0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	它要求 Windows 系統管理員權限。它不會取得 FavorOS 的管理員權限。
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	它帶有 Windows 核心驅動程式。Linux 不會載入這類驅動程式，缺少它程式可能無法運作。
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	它不會自行啟動。裝置驅動程式需透過旁邊的 .inf 檔案安裝。
+Nothing for these files	沒有適用於這些檔案的項目
+Nothing is left of it.	它沒有留下任何內容。
+Nothing was changed.	未做任何變更。
+Online play is not available	無法連線遊戲
+Online play is not available, and FavorOS cannot change that. Single player may work.	無法連線遊戲，FavorOS 對此無能為力。單人模式也許可以執行。
+Only what the installer added and nobody changed since is removed.	只移除安裝程式加入且之後無人變更的內容。
+Program folders on C:\\, the shared registry and Windows services	C:\\ 上的程式資料夾、共用登錄檔和 Windows 服務
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	這類程式可在 DOS 模擬器中執行，例如 Favor Store 中的 DOSBox。
+Reason	原因
+Registry	登錄檔
+Registry copy	登錄檔副本
+Shortcuts	捷徑
+Some files or entries are still in place. The files already removed are in the Trash.	部分檔案或項目仍在原處。已移除的檔案在資源回收筒中。
+Start anyway	仍要啟動
+Start the program it belongs to.	請啟動它所屬的程式。
+Start without this window	啟動時不再顯示此視窗
+Stays	保留
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	遊戲開發者未在 Easy Anti-Cheat 中啟用 Linux 支援
+The file is damaged or is not a Windows program	檔案已損毀或不是 Windows 程式
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	檔案會移到資源回收筒，登錄項目會儲存到檔案中，因此兩者都可以復原。
+The installation cannot be undone	無法復原安裝
+The installation is not fully undone	安裝未完全復原
+The installation is undone	安裝已復原
+The program closed with an error	程式因錯誤而關閉
+The program is running. Close it and try again.	程式正在執行。請關閉後再試一次。
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	它沒有 Linux 版本，因此遊戲很可能無法啟動或無法連線。FavorOS 對此無能為力。
+This is a library, not a program	這是程式庫，不是程式
+This is a Windows driver, not a program	這是 Windows 驅動程式，不是一般程式
+This program cannot run	無法執行此程式
+Undo installation	復原安裝
+Undo the installation of this program?	要復原此程式的安裝嗎?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	程式檔案由 Windows Installer 刪除，無法從資源回收筒還原。
+{0} uses its folder too.	{0} 也在使用它的資料夾。
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} 想要變更系統，需要獲得允許。請在桌面上開啟它。
+{0} works only in the kernel of Windows	{0} 只能在 Windows 核心中運作
+The {0} module for Linux is not on this computer	此電腦上沒有適用於 Linux 的 {0} 模組
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	此模組免費：在 Steam 收藏庫中顯示工具，然後安裝「{0}」。只有遊戲開發者允許 Linux 時，才能連線遊戲。
+Dismiss	取消
+Turn off	關閉通知功能
+May ring or vibrate based on device settings	根據裝置的設定響鈴或震動
+No sound or vibration	不震動或發出聲音
+These notifications can't be modified.	無法修改這些通知。
+All {} notifications	「{}」的所有通知
+Snoozed for {}	已延後 {}
+Allow notification snoozing	顯示延後通知
+Snooze	貪睡
+15 minutes	15 分鐘
+30 minutes	30 分鐘
+Quickly open camera	快速開啟相機
+To quickly open camera, press the power button twice. Works from any screen.	按兩下電源鍵，即可快速開啟相機，在任何畫面上都可使用。
+Clear all silent notifications	清除所有靜音通知
+Double tap to turn off screen	輕觸兩下即可關閉螢幕
+Double tap an empty space on the home or lock screen to turn off the screen.	在主畫面或螢幕鎖定畫面的空白處輕觸兩下，即可關閉螢幕。
+Prevent ringing	暫停響鈴
+Press Power & Volume Up together to	同時按下電源鍵和調高音量鍵以切換下列模式：
+Extra dim	超暗模式
+Dim screen beyond the minimum brightness	將螢幕調為比最低亮度更暗
+Colour inversion	色彩反轉
+Color inversion turns light screens dark. It also turns dark screens light.	「色彩反轉」功能可將螢幕上的淺色部分轉成深色，並將深色部分轉成淺色。
+Colour correction	色彩校正
+Red-green, green weak	紅綠、綠色弱
+Red-green, red weak	紅綠、紅色弱
+Blue-yellow	藍黃
+Grayscale	灰階
+Intensity	強度
+Notification history	通知記錄
+Show recent and snoozed notifications	顯示近期和延後的通知
+Use notification history	使用通知記錄
+Notification history turned off	通知記錄已關閉
+Turn on notification history to see recent notifications and snoozed notifications	開啟通知記錄，即可查看近期通知和已延後的通知
+No recent notifications	沒有近期通知
+Your recent and snoozed notifications will appear here	近期通知和已延後的通知會顯示在這裡
+Snoozed	已延後的通知
+Recently dismissed	最近關閉的通知
+Last 24 hours	過去 24 小時
+Lockdown	鎖定
+PIN is required after lockdown	裝置鎖定後，必須輸入 PIN 碼才能解鎖
+Password is required after lockdown	裝置鎖定後，必須輸入密碼才能解鎖
+Pattern is required after lockdown	裝置鎖定後，必須畫出解鎖圖案才能解鎖
+Entire screen	整個畫面
+Single app	單一應用程式
+App to record	要錄製畫面的應用程式
+Single app (Open an app to choose)	單一應用程式 (開啟應用程式即可選擇)
+Record device audio	錄製裝置音訊
+Record microphone	錄製麥克風音訊
+Can't change audio settings while recording	錄音時無法變更音訊設定
+Show touches	顯示觸控操作過程
+Choose an app to record	選擇要錄製的應用程式
+Screen recording settings	螢幕錄影設定
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	錄製整個畫面時，系統會錄下畫面上的所有內容。因此，請謹慎處理密碼、付款資料、訊息、相片和影音內容等資訊。
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	當你錄製應用程式畫面時，系統會錄下該應用程式顯示或播放的所有內容。因此，請謹慎處理密碼、付款資料、訊息、相片和影音內容等資訊。
+Turn on Battery Saver?	要開啟省電模式嗎？
+Pause	暫停
+Video saved	影片已儲存
+Video deleted	影片已刪除
+Delete this recording?	要刪除這項錄製內容嗎？
+Playing {} on	正在播放「{}」的裝置：
+Media will play on	媒體輸出裝置
+Other device	其他裝置
+Media volume	媒體音量
+Flashlight strength	手電筒亮度
+Open app as a bubble	以泡泡形式開啟應用程式
+Move to fullscreen	移至全螢幕
+Always show the dock	一律顯示 Dock
+Show selfie camera	顯示自拍鏡頭
+Pinch, drag, and tap selfie to adjust	雙指撥動、拖曳及輕觸自拍畫面，即可調整位置

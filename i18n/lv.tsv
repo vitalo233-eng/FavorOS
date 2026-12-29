@@ -95,6 +95,9 @@
 7 days	7 dienas
 <not installed>	<nav instalēts>
 === PE analysis: {} ===	=== PE analīze: {} ===
+Programs appear here once they have played something	Programmas parādās šeit, kad tās kaut ko ir atskaņojušas
+Programs in the player	Programmas atskaņotājā
+Turn off those whose music and video the player should not show	Izslēdziet tās, kuru mūziku un video atskaņotājam nav jārāda
 [Preview] Checking {} selected disks and clearing old metadata...	[Priekšskatījums] Pārbauda {} atlasītos diskus un notīra vecos metadatus...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Priekšskatījums] Izvieto FavorOS 0.5 un profilu C:\\Users\\{} (parole: {}, automātiskā pierakstīšanās: {})
 [Preview] mdadm {}	[Priekšskatījums] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	Lādētājs atvienots
 Charging	Uzlādējas
 charging	uzlādējas
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	Uzlāde apstājas agrāk, kur to noteicis ražotājs. Akumulators kalpo vairāk gadu.
+Chat	Tērzēšana
 Check	Pārbaudīt
 Check again	Pārbaudīt vēlreiz
 Check and connect missing system libraries to run natively on the host.	Pārbaudīt un savienot trūkstošās sistēmas bibliotēkas, lai palaistu tieši resursdatorā.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	wpa_supplicant kļūda: {}
 Wrap	Aplauzt
 Write	Rakstīšana
 write	rakstīšana
+Write a message…	Rakstiet ziņojumu…
 Write a message… Ctrl+Enter sends it	Rakstiet ziņojumu… Ctrl+Enter to nosūta
 Write a reply	Rakstīt atbildi
 Write a tag	Ierakstīt birku
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	Paturēt visu
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	“{}” pārvietošana tika pārtraukta, un mape kopš tā laika ir mainījusies. Nekas nav izdzēsts; kopijas ir šeit: {}. Lai pabeigtu: Iestatījumi → Krātuve
 From another computer or an earlier system	No cita datora vai iepriekšējas sistēmas
+Choose another app to use split screen	Izvēlieties citu lietotni, lai sadalītu ekrānu
+App info	Par lietotni
+Ring	Zvanīt
+Vibrate	Vibrēt
+Uninstall	Atinstalēt
+Item removed	Vienums noņemts
+Touch & hold shortcut	Pieskarieties saīsnei un turiet.
+Left shortcut	Saīsne pa kreisi
+Right shortcut	Saīsne pa labi
+Show media on lock screen	Rādīt multividi bloķēšanas ekrānā
+To quickly resume playback, media player stays open on lock screen	Multivides atskaņotājs paliek atvērts bloķēšanas ekrānā, lai varētu ātri atsākt atskaņošanu
+Silent	Izslēgt skaņu
+Calls and notifications will ring ({})	Zvani un paziņojumi aktivizēs zvana signālu ({})
+Calls and notifications will be muted	Zvanu un paziņojumu signāla skaņa būs izslēgta.
+Calls and notifications will vibrate	Zvaniem un paziņojumiem tiks aktivizēta vibrācija.
+Video camera	Videokamera
+Edit tiles	Elementu rediģēšana
+Select tiles to rearrange and resize	Atlasiet elementus, ko pārkārtot un kam mainīt lielumu
+Tap to position tile	Pieskarieties, lai novietotu elementu
+Reset all tiles?	Vai atiestatīt visus elementus?
+All Quick Settings tiles will reset to the device’s original settings	Visiem ātro iestatījumu elementiem tiks atiestatīti sākotnējie iestatījumi
+Connectivity	Savienojamība
+App permissions	Atļaujas
+No permissions granted	Nav piešķirta neviena atļauja.
+Show correction suggestions	Rādīt labojumu ieteikumus
+Display suggested words while typing	Ievades laikā attēlot ieteiktos vārdus
+Auto-correction	Automātiska labošana
+Spacebar and punctuation automatically correct mistyped words	Atstarpes taustiņš un interpunkcija; automātiska kļūdainu vārdu labošana
+Enable gesture typing	Iespējot ievadi ar žestiem
+Input a word by sliding through the letters	Ievadiet vārdu, velkot ar pirkstu pa burtiem.
+Digital clock	Digitālais pulkstenis
+Analog clock	Analogais pulkstenis
+Touch & hold to move a widget.	Lai pārvietotu logrīku, pieskarieties un turiet.
+Nothing is playing	Nekas netiek atskaņots
+App is pinned	Lietotne ir piesprausta
+This keeps it in view until you unpin. Swipe up & hold to unpin.	Šādi tas būs redzams līdz brīdim, kad to atspraudīsiet. Velciet augšup un turiet to, lai atspraustu.
+Personal data may be accessible (such as contacts and email content).	Var būt iespējams piekļūt personas datiem (piemēram, kontaktpersonu sarakstam un e-pasta ziņojumu saturam).
+Pinned app may open other apps.	Piespraustā lietotne var atvērt citas lietotnes.
+To unpin this app, swipe up & hold	Lai atspraustu šo lietotni, velciet augšup un turiet
+Got it	Sapratu!
+No thanks	Nē, paldies
+App pinned	Lietotne tika piesprausta
+App unpinned	Lietotne tika atsprausta
+Pin	Piespraust
+App pinning	Lietotņu piespraušana
+Lock device when unpinning	Bloķēt ierīci, kad tiek veikta atspraušana
+Capture more	Tvert vairāk
+Clipboard Editor	Starpliktuves redaktors
+Recent app use	Nesen izmantoja lietotnes
+See recent access	Skatīt neseno piekļuvi
+Close this app	Aizvērt šo lietotni
+{} closed	Lietotne {} ir aizvērta.
+In use by {}	To izmanto lietotne {}
+Recently used by {}	Nesen to izmantoja lietotne {}
+Pen with a Bluetooth button	Pildspalva ar Bluetooth pogu
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	Vispirms savienojiet pildspalvu pārī. Viens spiediens ir apakšējā poga, divi — augšējā. Tālāk no ekrāna tā vada slaidus, kameru un mūziku
+One-handed mode	Vienas rokas režīms
+Swipe down to	Velciet lejup:
+Pull screen into reach	Vilkt ekrānu, lai tas būtu pieejams
+The top of the screen will move into reach of your thumb.	Ekrāna augšdaļa tiks pārvietota tā, lai to varētu sasniegt ar īkšķi.
+Notifications and settings will appear.	Tiks parādīti paziņojumi un iestatījumi.
+Swipe down near the bottom edge of the screen	Velciet lejup ekrāna apakšmalas tuvumā
+Using one-handed mode	Vienas rokas režīma izmantošana
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	Lai izietu, velciet augšup no ekrāna apakšdaļas vai pieskarieties jebkurā vietā virs lietotnes
+1.5	1,5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	Šādas programmas nepalaiž arī 64 bitu Windows. Meklējiet pie izstrādātāja jaunāku versiju.
+A 16-bit program for old versions of Windows	16 bitu programma vecām Windows versijām
+A program for DOS	DOS programma
+Access	Piekļuve
+Allow this program to change the system?	Atļaut šai programmai mainīt sistēmu?
+Always allow	Vienmēr atļaut
+and {0} more	un vēl {0}
+Another installer ran at the same time, so it is not certain what belongs to which.	Vienlaikus darbojās cita instalēšanas programma, tāpēc nav droši zināms, kas kuram pieder.
+Asking the programs…	Vaicājam programmām…
+Built for a {0} processor	Veidota procesoram {0}
+Download it again from the developer's site.	Lejupielādējiet to vēlreiz no izstrādātāja vietnes.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	Lejupielādējiet versiju parastiem datoriem: nosaukumā bieži ir x64, x86-64 vai x86.
+Entries: {0}	Ieraksti: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	Tā lūdz Windows administratora tiesības. FavorOS administratora tiesības tā nesaņem.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	Tai līdzi nāk Windows kodola draiveris. Linux šādus draiverus neielādē, un bez tā programma var nedarboties.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	Tas nesākas pats. Ierīces draiveri instalē no blakus esošā .inf faila.
+Nothing for these files	Šiem failiem nekā nav
+Nothing is left of it.	No tās nekas nav palicis.
+Nothing was changed.	Nekas nav mainīts.
+Online play is not available	Tiešsaistes spēle nav pieejama
+Online play is not available, and FavorOS cannot change that. Single player may work.	Tiešsaistes spēle nav pieejama, un FavorOS to nevar mainīt. Viena spēlētāja režīms var darboties.
+Only what the installer added and nobody changed since is removed.	Tiek noņemts tikai tas, ko pievienoja instalētājs un kas kopš tā laika nav mainīts.
+Program folders on C:\\, the shared registry and Windows services	Programmu mapes diskā C:\\, kopējais reģistrs un Windows pakalpojumi
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	Šādas programmas darbojas DOS emulatorā, piemēram, DOSBox no Favor Store.
+Reason	Iemesls
+Registry	Reģistrs
+Registry copy	Reģistra kopija
+Shortcuts	Saīsnes
+Some files or entries are still in place. The files already removed are in the Trash.	Daži faili vai ieraksti palika vietā. Jau noņemtie faili ir atkritnē.
+Start anyway	Tomēr palaist
+Start the program it belongs to.	Palaidiet programmu, kurai tā pieder.
+Start without this window	Palaist bez šī loga
+Stays	Paliek
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	Spēles izstrādātājs nav ieslēdzis Linux atbalstu Easy Anti-Cheat
+The file is damaged or is not a Windows program	Fails ir bojāts vai nav Windows programma
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	Faili nonāk atkritnē, un reģistra ieraksti tiek saglabāti failā, tāpēc abus var atjaunot.
+The installation cannot be undone	Instalēšanu nevar atsaukt
+The installation is not fully undone	Instalēšana nav pilnībā atsaukta
+The installation is undone	Instalēšana ir atsaukta
+The program closed with an error	Programma aizvērās ar kļūdu
+The program is running. Close it and try again.	Programma darbojas. Aizveriet to un mēģiniet vēlreiz.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	Linux tādas nav, tāpēc spēle, visticamāk, nesāksies vai netiks tiešsaistē. FavorOS to nevar mainīt.
+This is a library, not a program	Šī ir bibliotēka, nevis programma
+This is a Windows driver, not a program	Šis ir Windows draiveris, nevis programma
+This program cannot run	Šo programmu nevar palaist
+Undo installation	Atsaukt instalēšanu
+Undo the installation of this program?	Atsaukt šīs programmas instalēšanu?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	Programmas failus dzēš Windows Installer, un tos nevar atjaunot no atkritnes.
+{0} uses its folder too.	Tās mapi izmanto arī {0}.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} vēlas mainīt sistēmu, un tas ir jāatļauj. Atveriet to darbvirsmā.
+{0} works only in the kernel of Windows	{0} darbojas tikai Windows kodolā
+The {0} module for Linux is not on this computer	Šajā datorā nav {0} moduļa operētājsistēmai Linux
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	Tas ir bez maksas: Steam bibliotēkā ieslēdziet rīku rādīšanu un instalējiet “{0}”. Tiešsaistes spēle darbojas tikai tad, ja spēles izstrādātājs ir atļāvis Linux.
+Dismiss	Nerādīt
+Turn off	Izslēgt
+May ring or vibrate based on device settings	Atkarībā no iestatījumiem var zvanīt vai vibrēt
+No sound or vibration	Nav skaņas signāla vai vibrācijas
+These notifications can't be modified.	Šos paziņojumus nevar modificēt.
+All {} notifications	Visi lietotnes {} paziņojumi
+Snoozed for {}	Atlikts: {}
+Allow notification snoozing	Atļaut paziņojumu atlikšanu
+Snooze	Snauda
+15 minutes	15 minūšu
+30 minutes	30 minūšu
+Quickly open camera	Ātra kameras atvēršana
+To quickly open camera, press the power button twice. Works from any screen.	Lai ātri atvērtu kameru, divreiz nospiediet barošanas pogu. Šī funkcija darbojas jebkurā ekrānā.
+Clear all silent notifications	Notīrīt visus klusos paziņojumus
+Double tap to turn off screen	Veiciet dubultskārienu, lai izslēgtu ekrānu
+Double tap an empty space on the home or lock screen to turn off the screen.	Lai izslēgtu ekrānu, veiciet dubultskārienu tukšā laukumā sākuma vai bloķēšanas ekrānā.
+Prevent ringing	Zvana signāla novēršana
+Press Power & Volume Up together to	Vienlaikus nospiediet barošanas un skaļuma palielināšanas pogu
+Extra dim	Papildu aptumšošana
+Dim screen beyond the minimum brightness	Padarīt ekrānu tumšāku par minimālo spilgtumu
+Colour inversion	Krāsu inversija
+Color inversion turns light screens dark. It also turns dark screens light.	Izmantojot krāsu inversiju, gaišs ekrāna saturs tiek rādīts tumšā krāsā, bet tumšs — gaišā.
+Colour correction	Krāsu korekcija
+Red-green, green weak	Sarkanā/zaļā krāsa, vāja jutība pret zaļo
+Red-green, red weak	Sarkanā/zaļā krāsa, vāja jutība pret sarkano
+Blue-yellow	Zila/dzeltena krāsa
+Grayscale	Pelēktoņu iestatījums
+Intensity	Intensitāte
+Notification history	Paziņojumu vēsture
+Show recent and snoozed notifications	Rādīt jaunākos un atliktos paziņojumus
+Use notification history	Izmantot paziņojumu vēsturi
+Notification history turned off	Paziņojumu vēsture izslēgta
+Turn on notification history to see recent notifications and snoozed notifications	Ieslēdziet paziņojumu vēsturi, lai skatītu jaunākos un atliktos paziņojumus.
+No recent notifications	Nav nesenu paziņojumu
+Your recent and snoozed notifications will appear here	Šeit būs redzami jūsu nesenie un atliktie paziņojumi.
+Snoozed	Atliktas
+Recently dismissed	Nesen noraidītie
+Last 24 hours	Pēdējās 24 stundas
+Lockdown	Bloķēšana
+PIN is required after lockdown	Pēc bloķēšanas ir jāievada PIN
+Password is required after lockdown	Pēc bloķēšanas ir jāievada parole
+Pattern is required after lockdown	Pēc bloķēšanas ir jāzīmē kombinācija
+Entire screen	Viss ekrāns
+Single app	Viena lietotne
+App to record	Lietotne ierakstīšanai
+Single app (Open an app to choose)	Viena lietotne (atveriet lietotni, lai izvēlētos)
+Record device audio	Ierakstīt ierīces audio
+Record microphone	Ierakstīt mikrofona audio
+Can't change audio settings while recording	Ierakstīšanas laikā nevar mainīt audio iestatījumus
+Show touches	Rādīt skārienus
+Choose an app to record	Izvēlieties lietotni ierakstīšanai
+Screen recording settings	Ekrāna ierakstīšanas iestatījumi
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Ierakstot visu ekrānu, viss, kas redzams ekrānā, tiek ierakstīts. Tāpēc piesardzīgi apejieties ar parolēm, maksājumu informāciju, ziņojumiem, fotoattēliem un audio un video saturu.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Ierakstot lietotni, tiek ierakstīts viss attiecīgajā lietotnē rādītais vai atskaņotais. Tāpēc piesardzīgi apejieties ar parolēm, maksājumu informāciju, ziņojumiem, fotoattēliem un audio un video saturu.
+Turn on Battery Saver?	Vai ieslēgt akumulatora enerģijas taupīšanas režīmu?
+Pause	Pārtraukt
+Video saved	Videoklips ir saglabāts.
+Video deleted	Izdzēsts videoklips
+Delete this recording?	Vai dzēst šo ierakstu?
+Playing {} on	{} — atskaņošana šeit:
+Media will play on	Multivides atskaņošana:
+Other device	Cita ierīce
+Media volume	Multivides skaļums
+Flashlight strength	Lukturīša stiprums
+Open app as a bubble	Atvērt lietotni kā burbuli
+Move to fullscreen	Pārvietot uz pilnekrāna režīmu
+Always show the dock	Vienmēr rādīt doku
+Show selfie camera	Rādīt pašbilžu kameru
+Pinch, drag, and tap selfie to adjust	Lai pielāgotu pašbildi, savelciet pirkstus, velciet to un pieskarieties tai.

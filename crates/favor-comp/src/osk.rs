@@ -146,6 +146,8 @@ pub struct Osk {
     tap: Option<Tap>,
     /// What the keys were told about the field: its kind and whether a sentence begins.
     told: Option<(FieldKind, bool)>,
+    /// The cursor was put elsewhere, which the keys do not know yet.
+    cursor: bool,
     /// Keys of a real keyboard were used since the last finger or click of tablet mode.
     typed: bool,
     /// The last thing used was a finger (or the mouse in its place).
@@ -231,6 +233,7 @@ impl Default for Osk {
             lifted: Vec::new(),
             tap: None,
             told: None,
+            cursor: false,
             typed: false,
             finger: false,
             guess: None,
@@ -488,6 +491,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             self.osk.want = true;
             self.osk.by_hand = false;
             self.osk.told = None;
+            self.osk.cursor = true;
             self.osk_go_to(at);
             let field = self.osk_field();
             self.osk_lift(field.as_ref(), at);
@@ -619,6 +623,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         })
     }
 
+    /// How much of the screen with the panel the keyboard takes, from below.
+    pub(crate) fn clip_card_keys(&self) -> f32 {
+        let screen = self.builtin_shell.last_output_geo;
+        let up = self.osk_rect().filter(|(_, r)| self.osk.want && screen.overlaps(*r));
+        up.map_or(0.0, |(_, r)| (screen.loc.y + screen.size.h - r.loc.y).max(0) as f32)
+    }
+
     /// The keyboard is on the screen and `pos` lies on it.
     pub(crate) fn osk_covers(&self, pos: Point<f64, Logical>) -> bool {
         self.osk.want && self.osk_rect().is_some_and(|(_, r)| r.to_f64().contains(pos))
@@ -626,6 +637,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// After every round of the main loop: what the person and the programs did meanwhile.
     pub fn osk_update(&mut self) {
+        self.clip_card_follows();
         let lock = self.builtin_shell.lock_wants_keys()
             && ((self.osk.finger && self.wm.settings.accessibility.screen_keyboard_auto) || self.osk.alone);
         if lock != self.osk.lock {
@@ -648,6 +660,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.osk.by_hand = false;
                 // The finger may have moved the cursor: the word begun there is another one.
                 self.osk.told = None;
+                self.osk.cursor = true;
                 let at = tap.at;
                 self.osk_go_to(at);
                 // Where the cursor is, if the program does not say.
@@ -672,6 +685,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
         if self.osk.want {
             let say = field.as_ref().map_or((FieldKind::Plain, false), |f| (f.kind, f.sentence));
+            if std::mem::take(&mut self.osk.cursor) {
+                crate::ipc::broadcast_event(self, "cursor");
+            }
             if self.osk.told != Some(say) {
                 self.osk.told = Some(say);
                 let line = self.osk_field_line();
@@ -773,6 +789,34 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         } else if self.osk_field().is_some_and(|f| f.kind == FieldKind::Terminal) || !self.seat.text_input().commit_text(text) {
             self.paste_text(text.to_string());
         }
+    }
+
+    /// The keyboard puts another word in the place of the one it has typed. A program that tells
+    /// what stands before the cursor is believed: elsewhere nothing is erased.
+    pub fn osk_replace(&mut self, old: &str, new: &str, back: bool) {
+        let before = self.seat.text_input().before();
+        if before.is_some_and(|b| !is_whole_word(&b, old)) {
+            if back {
+                self.type_key(14, &[]);
+            }
+            return;
+        }
+        let same = old.chars().zip(new.chars()).take_while(|(a, b)| a == b).count();
+        for _ in old.chars().skip(same) {
+            self.type_key(14, &[]);
+        }
+        let rest: String = new.chars().skip(same).collect();
+        if !rest.is_empty() {
+            self.type_text(&rest);
+        }
+    }
+
+    /// A word drawn in one stroke, with a space before it where one is due.
+    pub fn osk_new_word(&mut self, word: &str, near: bool) {
+        if self.seat.text_input().before().map_or(near, |b| wants_space(&b)) {
+            self.type_key(57, &[]);
+        }
+        self.type_text(word);
     }
 
     /// One key of the keyboard on the screen, after those that are still on their way.
@@ -1004,6 +1048,16 @@ fn is_text_bar(w: usize, h: usize, spot: (i32, i32), solid: impl Fn(usize, usize
 }
 
 /// The tap was meant for this text field.
+/// `word` stands at the end of the text, and is not the end of a longer one.
+fn is_whole_word(before: &str, word: &str) -> bool {
+    before.strip_suffix(word).is_some_and(|rest| !rest.ends_with(char::is_alphanumeric))
+}
+
+/// After a word, and after the signs that a space usually follows.
+fn wants_space(before: &str) -> bool {
+    before.ends_with(|c: char| c.is_alphanumeric() || ".,;:!?)]}&…".contains(c))
+}
+
 fn wanted(tap: &Tap, field: &Field) -> bool {
     let near = |at: Point<f64, Logical>| {
         field.caret.is_some_and(|c| {
@@ -1031,6 +1085,19 @@ fn wanted(tap: &Tap, field: &Field) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_whole_word_gives_way() {
+        assert!(is_whole_word("thsi", "thsi") && is_whole_word("I said: thsi", "thsi") && is_whole_word("да, превет ", "превет "));
+        assert!(!is_whole_word("anthsi", "thsi"), "the cursor was in the middle of a word");
+        assert!(!is_whole_word("something else", "thsi") && !is_whole_word("", "thsi"));
+    }
+
+    #[test]
+    fn a_drawn_word_stands_apart() {
+        assert!(wants_space("one") && wants_space("One.") && wants_space("(one)"));
+        assert!(!wants_space("") && !wants_space("one ") && !wants_space("(") && !wants_space("one\n"));
+    }
 
     #[test]
     fn a_word_is_typed_so_that_no_letter_is_lost() {

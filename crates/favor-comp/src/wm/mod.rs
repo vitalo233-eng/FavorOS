@@ -1,4 +1,8 @@
 pub mod alive;
+mod bubble_touch;
+pub use bubble_touch::FACE as BUBBLE_FACE;
+pub(crate) use bubble_touch::{face as bubble_face, face_at};
+pub mod bubbles;
 pub mod away;
 pub mod pip;
 pub mod placement;
@@ -157,6 +161,11 @@ impl WmWindow {
             None => WindowVisualTransform::identity_for_state(base, maximized),
         };
         t.rect.loc.y -= self.lift;
+        if let Some(s) = self.pip.as_ref().and_then(|p| p.selfie.as_ref()) {
+            // The radius is of the window as its program draws it.
+            let own = SpaceElement::geometry(&self.window).size.w;
+            t.roundness = (s.corner() * f64::from(own)) as f32 / crate::decorations::WINDOW_CORNER_RADIUS;
+        }
         t
     }
 }
@@ -461,11 +470,15 @@ pub struct WmState {
     pub workspaces: WorkspaceManager,
     /// The light of tablet mode coming or going: what is drawn of it on each monitor.
     pub nav_draw: crate::tablet_nav::NavDraw,
+    /// Touch mode: the desktop is in front, the small pictures stand beside its dock.
+    pub home_front: bool,
     /// The divider between two programs of tablet mode.
     pub divider: Option<crate::tablet_split::DividerDraw>,
     pub half_hint: Option<crate::tablet_split::HalfHint>,
     /// The circle under a finger that rests.
     pub finger_ring: Option<crate::finger::Ring>,
+    /// Fingers that a screen recording shows.
+    pub spots: crate::builtin_shell::record_panel::Spots,
     /// Windows behind a pair of tablet mode, not drawn.
     pub covered: Vec<u64>,
     pub tablet_wave: Option<(Id, Vec<(String, crate::tablet_mode::WaveSample)>)>,
@@ -482,8 +495,18 @@ pub struct WmState {
     /// When the tint strengths were last advanced.
     pub panel_tint_at: Option<std::time::Instant>,
     pub pending_dock_launches: Vec<PendingDockLaunch>,
+    /// The icon of the desktop a window is being brought back from.
+    pub opens_from: Option<Rectangle<f64, Logical>>,
     /// When the user last asked for a program through a notification.
     pub user_request_at: Option<std::time::Instant>,
+    /// Programs in circles at the edge.
+    pub bubbles: bubbles::Bubbles,
+    bubble_press: Option<bubble_touch::Press>,
+    /// An icon of the dock is carried over the corner where it becomes a circle: the left one?
+    pub bubble_hint: Option<bool>,
+    /// Where that circle would stand.
+    pub bubble_hint_at: Option<Point<f64, Logical>>,
+    pub bubble_closing: bubble_touch::Closing,
     pub launch_fx: crate::launch_fx::LaunchFeedback,
     launch_fx_timer: Option<smithay::reexports::calloop::RegistrationToken>,
     next_closing_id: u64,
@@ -548,9 +571,11 @@ impl WmState {
             input_config_stamp,
             workspaces,
             nav_draw: Default::default(),
+            home_front: false,
             divider: None,
             half_hint: None,
             finger_ring: None,
+            spots: Default::default(),
             covered: Vec::new(),
             tablet_wave: None,
             tablet_zoom: 1.0,
@@ -560,7 +585,13 @@ impl WmState {
             panel_tint: Vec::new(),
             panel_tint_at: None,
             pending_dock_launches: Vec::new(),
+            opens_from: None,
             user_request_at: None,
+            bubbles: Default::default(),
+            bubble_press: None,
+            bubble_hint: None,
+            bubble_hint_at: None,
+            bubble_closing: Default::default(),
             launch_fx: crate::launch_fx::LaunchFeedback::new(),
             launch_fx_timer: None,
             next_closing_id: 1,
@@ -728,8 +759,10 @@ impl WmState {
             || self.snap_preview.is_animating()
             || self.snap_layouts.is_animating()
             || !self.magnifier.zoom.is_settled()
+            || self.bubbles.is_animating()
+            || !(self.bubble_closing.shown.is_settled() && self.bubble_closing.near.is_settled())
             || self.windows.iter().any(|w| !w.shade.is_settled() || w.shade.target() != self.shade_wanted(w.id))
-            || self.windows.iter().any(|w| w.anim.is_some() || w.pip.as_ref().is_some_and(|p| !p.shown.is_settled()))
+            || self.windows.iter().any(|w| w.anim.is_some() || w.pip.as_ref().is_some_and(|p| !(p.shown.is_settled() && p.circle.is_settled() && p.near.is_settled() && p.selfie.as_ref().is_none_or(|s| s.round.is_settled()))))
             || self.launch_fx.is_animating(self.animations_enabled())
     }
 
@@ -805,6 +838,11 @@ impl WmState {
         for win in &mut self.windows {
             if let Some(pip) = win.pip.as_mut() {
                 pip.shown.snap_to_target();
+                pip.circle.snap_to_target();
+                if let Some(s) = pip.selfie.as_mut() {
+                    s.round.snap_to_target();
+                }
+                pip.near.snap_to_target();
             }
             win.anim = None;
             win.needs_snapshot = false;
@@ -875,11 +913,13 @@ impl WmState {
             progressed = true;
         }
 
+        progressed |= self.bubbles.advance(dt) | self.bubble_closing.shown.advance(dt) | self.bubble_closing.near.advance(dt);
+
         for win in &mut self.windows {
             if win.shade.advance(dt) {
                 progressed = true;
             }
-            if win.pip.as_mut().is_some_and(|p| p.shown.advance(dt)) {
+            if win.pip.as_mut().is_some_and(|p| p.shown.advance(dt) | p.circle.advance(dt) | p.near.advance(dt) | p.selfie.as_mut().is_some_and(|s| s.round.advance(dt))) {
                 progressed = true;
             }
             if let Some(anim) = win.anim.as_mut() {
@@ -1122,7 +1162,7 @@ impl WmState {
     pub fn overview_windows_on_workspace(&self, workspace: u32) -> impl Iterator<Item = &WmWindow> {
         // In tablet mode every program that is not in front is away in the dock.
         let show_minimized = self.settings.desktop.overview_show_minimized || self.settings.desktop.tablet_mode;
-        self.windows.iter().filter(move |w| {
+        self.windows.iter().filter(|w| !self.bubbles.has(w.id)).filter(move |w| {
             include_in_overview(
                 w.workspace,
                 workspace,
@@ -1526,10 +1566,19 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     ) -> Option<(u64, WindowElement, PointerFocusTarget, Point<f64, Logical>)> {
         let active_ws = self.wm.workspaces.active();
         let slide_dx = self.wm.workspaces.active_slide_dx(output_geo.size.w as f64);
+        let in_gap = self.tablet_gap_at(pos);
+        let mut pair_seen = false;
 
         for entry in self.wm.windows.iter().rev() {
             if entry.workspace != active_ws || entry.minimized || !entry.window.alive() {
                 continue;
+            }
+            // Behind a pair of programs, seen by nobody.
+            if in_gap && self.tablet_mode.holds(entry.id) {
+                pair_seen |= self.tablet_mode.split.is_some_and(|s| s.slot(entry.id).is_some());
+                if pair_seen {
+                    continue;
+                }
             }
             // Torn off and carried by a drag: what is dropped goes to the window below.
             if self.tab_drags.carried == Some(entry.id) || !wanted(entry.id) {
@@ -1861,9 +1910,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// A new window takes the keyboard, unless that would interrupt a fullscreen one.
     fn wm_new_window_in_use(&mut self, id: u64, window: &WindowElement) {
-        if !self.wm_user_request_recent() && self.wm_would_interrupt_fullscreen(window) {
+        let pinned = self.pinned.window().filter(|_| !self.pin_lets(id));
+        if pinned.is_some() || (!self.wm_user_request_recent() && self.wm_would_interrupt_fullscreen(window)) {
             // It waits below the fullscreen window and shows in the dock.
-            let full = self.wm.active_window_id;
+            let full = pinned.or(self.wm.active_window_id);
             if let Some(full) = full {
                 self.wm.raise_in_stack(full);
             }
@@ -2003,7 +2053,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             }
 
             // Tablet mode: it is asked for the whole screen, and shown when it has that size.
-            let tablet = if installer_fullscreen || parent_rect.is_some() {
+            let selfie = window.app_id_and_title().0 == pip::SELFIE_APP;
+            let tablet = if installer_fullscreen || parent_rect.is_some() || selfie {
                 None
             } else {
                 // After the mode they stand like windows opened one after another.
@@ -2021,7 +2072,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             // A new floating window larger than the work area (apps with a fixed preferred
             // size on a small screen) is asked once to shrink to 92 % of it, and is placed when
             // the smaller buffer arrives.
-            if !installer_fullscreen && tablet.is_none() && !is_tiled && parent_rect.is_none() {
+            if !installer_fullscreen && tablet.is_none() && !is_tiled && parent_rect.is_none() && !selfie {
                 let header_h = if window.is_ssd() { HEADER_BAR_HEIGHT } else { 0 };
                 let frame = Size::<i32, Logical>::from((geo.size.w, geo.size.h + header_h));
                 if let Some(target) = fit_frame_to_work_area(frame, work_area.size) {
@@ -2124,9 +2175,18 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.space.map_element(window.clone(), loc, false);
                 self.sync_space_stack_order();
             }
+            if selfie {
+                self.wm_make_pip(id);
+                let entry = self.wm.window_by_id_mut(id).filter(|_| animate);
+                if let Some(entry) = entry {
+                    entry.anim = Some(WindowAnim::open(now));
+                }
+                return;
+            }
             if is_modal {
                 self.wm_ensure_modal_stacking(id);
             }
+            self.pin_meets(id);
             // Keep keyboard focus and Activated state intact for newly placed active windows.
             if self.wm.active_window_id == Some(id) && !self.is_session_locked() {
                 self.wm_set_active_id(Some(id));
@@ -2261,7 +2321,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             .wm
             .windows
             .iter()
-            .filter(|w| w.pip.is_none())
+            .filter(|w| w.pip.is_none() && !self.wm.bubbles.has(w.id))
             .filter_map(|w| {
                 let rect = w.frame_rect();
                 let center = Point::from((
@@ -2343,6 +2403,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             }
         }
         self.wm_settle_pips(false);
+        self.bubbles_relayout();
         self.sync_space_stack_order();
         self.schedule_pointer_focus_refresh();
         self.mark_dirty();
@@ -2494,6 +2555,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// Toggle "show desktop" on the active workspace: minimize all visible windows,
     /// or unminimize all windows if none are currently visible.
     pub fn wm_toggle_show_desktop(&mut self) {
+        if self.pin_refuses() {
+            return;
+        }
         let active_ws = self.wm.workspaces.active();
         let visible_ids: Vec<u64> = self
             .wm
@@ -2549,7 +2613,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             .windows
             .iter()
             .filter_map(|w| {
-                if !w.window.alive() || w.pip.is_some() {
+                if !w.window.alive() || w.pip.is_some() || self.wm.bubbles.has(w.id) {
                     return None;
                 }
                 let rect = w.frame_rect();
@@ -2686,6 +2750,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             }
         }
         self.wm_settle_pips(false);
+        self.bubbles_relayout();
         self.sync_space_stack_order();
         self.schedule_pointer_focus_refresh();
         self.mark_dirty();
@@ -2751,6 +2816,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// Update active flags, raise in stack & space, and set Wayland keyboard focus to `id`.
     pub fn wm_focus_window(&mut self, id: u64) -> Result<(), String> {
         if self.session_lock.is_locked() {
+            return Ok(());
+        }
+        if !self.pin_lets(id) && self.pin_refuses() {
+            return Ok(());
+        }
+        if self.wm.bubbles.has(id) && self.wm.bubbles.open != Some(id) {
+            self.wm_bubble_open(id);
             return Ok(());
         }
         self.wm_pip_return(id);
@@ -2917,6 +2989,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             }
         }
         if changed {
+            self.pin_follows(new_active);
+            self.bubble_heeds_focus();
             self.take_pointer_from_holder();
             self.sync_foreign_toplevels();
             self.sync_shell_wm_state();
@@ -3006,6 +3080,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     fn wm_switch_workspace_internal(&mut self, target: u32, animate: bool) -> Result<(), String> {
+        if target != self.wm.workspaces.active() && self.pin_refuses() {
+            return Ok(());
+        }
         // Dynamic workspaces: Super+N past the last one opens a new, empty workspace.
         if target > self.wm.workspaces.count() && target <= 9 {
             self.wm.workspaces.set_count(target);
@@ -3653,6 +3730,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     fn wm_minimize_one(&mut self, id: u64) -> Result<(), String> {
+        if self.pinned.window() == Some(id) && self.pin_refuses() {
+            return Ok(());
+        }
         for dialog in self.wm.owned_by(id) {
             if self.wm.window_by_id(dialog).is_some_and(|w| !w.minimized) {
                 self.wm_minimize_one(dialog)?;
@@ -3684,6 +3764,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         };
 
         if minimized {
+            return Ok(());
+        }
+        if self.wm.bubbles.open == Some(id) {
+            self.wm_bubble_close();
             return Ok(());
         }
 
@@ -3750,6 +3834,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// Restore a minimized window `id` out of its dock icon (reverse Genie or Scale).
     pub fn wm_unminimize_window(&mut self, id: u64) -> Result<(), String> {
+        if self.wm.bubbles.has(id) && self.wm.bubbles.open != Some(id) {
+            self.wm_bubble_open(id);
+            return Ok(());
+        }
         // A dialog that went down with its window brings the window back, and the window its
         // dialogs.
         let with_owner = self
@@ -3804,10 +3892,15 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
         let (app_id, _) = window.app_id_and_title();
         let output_geo = self.output_geometry_for_window(&window);
-        let (icon_rect, dock_edge) = self.dock_icon_rect_for_window(id, &app_id, output_geo);
+        let (mut icon_rect, dock_edge) = self.dock_icon_rect_for_window(id, &app_id, output_geo);
         let now: Duration = self.clock.now().into();
         let animate = self.wm.animations_enabled();
-        let style = self.wm.settings.appearance.minimize_style;
+        let mut style = self.wm.settings.appearance.minimize_style;
+        let from_desktop = self.wm.opens_from.take();
+        if let Some(r) = from_desktop {
+            // The funnel only reaches the edge of the screen.
+            (icon_rect, style) = (r, favor_config::MinimizeStyle::Scale);
+        }
 
         if let Some(entry) = self.wm.window_by_id_mut(id) {
             entry.minimized = false;
@@ -3836,7 +3929,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if workspace == self.wm.workspaces.active() {
             self.space.map_element(window, target_rect.loc, false);
             self.sync_space_stack_order();
-            if animate {
+            if animate && from_desktop.is_none() {
                 self.trigger_dock_accept_pulse(Some(id), &app_id);
             }
         }
@@ -3937,6 +4030,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
         self.wm_forget_alive_checks();
         self.tablet_split_check();
+        self.bubbles_settle();
         if active_was_closed {
             self.wm.active_window_id = None;
             self.wm_focus_after_close(closed_owner);
@@ -3981,6 +4075,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return None;
         }
         drop(layers);
+
+        // The dock, the bar and the cards of the shell lie over the windows: a window under them is
+        // not pulled through them. In front of a fullscreen one they are not there.
+        if full.is_none() && self.shell_layer_under(output, output_geo, pos).is_some() {
+            return None;
+        }
 
         // X11 menus and other override-redirect windows are above every window.
         if self.wm.x11_overrides.iter().any(|xs| xs.wl_surface().is_some() && xs.geometry().to_f64().contains(pos)) {

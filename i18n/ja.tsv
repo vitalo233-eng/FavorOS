@@ -95,6 +95,9 @@
 7 days	7日
 <not installed>	<未インストール>
 === PE analysis: {} ===	=== PE 解析: {} ===
+Programs appear here once they have played something	何かを再生したプログラムがここに表示されます
+Programs in the player	プレーヤーに表示するプログラム
+Turn off those whose music and video the player should not show	音楽や動画をプレーヤーに表示しないプログラムをオフにします
 [Preview] Checking {} selected disks and clearing old metadata...	[プレビュー] 選択された {} 台のディスクを確認し、古いメタデータを消去しています...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[プレビュー] FavorOS 0.5 とプロファイル C:\\Users\\{} を展開しています (パスワード: {}、自動ログイン: {})
 [Preview] mdadm {}	[プレビュー] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	充電器を外しました
 Charging	充電中
 charging	充電中
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	メーカーが決めた位置で、充電が早めに止まります。バッテリーがより長持ちします。
+Chat	チャット
 Check	チェック
 Check again	再確認
 Check and connect missing system libraries to run natively on the host.	不足しているシステムライブラリを確認し、ホスト上でネイティブに実行できるよう接続します。
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	wpa_supplicant エラー：{}
 Wrap	折り返し
 Write	書き込み
 write	書き込み
+Write a message…	メッセージを入力…
 Write a message… Ctrl+Enter sends it	メッセージを書く… Ctrl+Enter で送信
 Write a reply	返信を書く
 Write a tag	タグに書き込む
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	すべて残す
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	「{}」の移動が中断され、その後フォルダーが変更されました。何も削除されていません。コピーの場所: {}。完了するには: 設定 → ストレージ
 From another computer or an earlier system	別のコンピューターまたは以前のシステムのもの
+Choose another app to use split screen	分割画面を使用するには別のアプリを選択してください
+App info	アプリ情報
+Ring	着信音
+Vibrate	バイブレーション
+Uninstall	アンインストール
+Item removed	アイテムを削除しました
+Touch & hold shortcut	ショートカットの長押しが必要です
+Left shortcut	左ショートカット
+Right shortcut	右ショートカット
+Show media on lock screen	ロック画面にメディアを表示する
+To quickly resume playback, media player stays open on lock screen	再生をすばやく再開できるよう、ロック画面にメディア プレーヤーを開いたままにする
+Silent	ミュート
+Calls and notifications will ring ({})	着信音と通知音が鳴ります（{}）
+Calls and notifications will be muted	着信音と通知音が鳴りません
+Calls and notifications will vibrate	着信や通知をバイブレーションで知らせます
+Video camera	ビデオカメラ
+Edit tiles	タイルを編集
+Select tiles to rearrange and resize	並べ替えたりサイズを変更したりするタイルを選択します
+Tap to position tile	タップしてタイルを配置
+Reset all tiles?	すべてのタイルをリセットしますか？
+All Quick Settings tiles will reset to the device’s original settings	すべてのクイック設定タイルがデバイスの元の設定にリセットされます
+Connectivity	接続
+App permissions	権限
+No permissions granted	権限が付与されていません
+Show correction suggestions	修正候補を表示する
+Display suggested words while typing	入力中に入力候補を表示する
+Auto-correction	自動修正
+Spacebar and punctuation automatically correct mistyped words	誤入力をスペースまたは句読点キーで修正する
+Enable gesture typing	ジェスチャー入力を有効にする
+Input a word by sliding through the letters	文字間をスライドして単語を入力できます
+Digital clock	デジタル時計
+Analog clock	アナログ時計
+Touch & hold to move a widget.	長押ししてウィジェットを移動させます。
+Nothing is playing	再生中の曲はありません
+App is pinned	アプリは固定されています
+This keeps it in view until you unpin. Swipe up & hold to unpin.	固定を解除するまで常に表示されます。上にスワイプして長押しすると固定が解除されます。
+Personal data may be accessible (such as contacts and email content).	個人データ（連絡先やメールの内容など）にアクセスされる可能性があります。
+Pinned app may open other apps.	固定したアプリが他のアプリを開く可能性があります。
+To unpin this app, swipe up & hold	このアプリの固定を解除するには、上にスワイプして長押しします
+Got it	OK
+No thanks	いいえ
+App pinned	アプリを固定しました
+App unpinned	アプリの固定を解除しました
+Pin	固定
+App pinning	アプリ固定
+Lock device when unpinning	アプリ固定の解除時にデバイスをロック
+Capture more	追加で撮影する
+Clipboard Editor	クリップボード エディタ
+Recent app use	最近のアプリの使用状況
+See recent access	最近のアクセスを表示
+Close this app	このアプリを閉じる
+{} closed	{} を閉じました
+In use by {}	{} が使用中
+Recently used by {}	{} が最近使用
+Pen with a Bluetooth button	Bluetooth ボタン付きペン
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	先にペンをペアリングしてください。1 回押すと下のボタン、2 回押すと上のボタンになります。画面から離れているときはスライド、カメラ、音楽を操作します
+One-handed mode	片手モード
+Swipe down to	下にスワイプ:
+Pull screen into reach	片手操作用に画面を縮小する
+The top of the screen will move into reach of your thumb.	親指が画面上部まで届くようになります。
+Notifications and settings will appear.	通知と設定が表示されます。
+Swipe down near the bottom edge of the screen	画面の下端付近で下にスワイプします
+Using one-handed mode	片手モードの使用
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	終了するには、画面を下から上にスワイプするか、アプリの上側の任意の場所をタップします
+1.5	1.5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	64 ビット版の Windows でもこのようなプログラムは動作しません。開発元で新しいバージョンを探してください。
+A 16-bit program for old versions of Windows	古いバージョンの Windows 用の 16 ビットプログラム
+A program for DOS	DOS 用のプログラム
+Access	アクセス
+Allow this program to change the system?	このプログラムにシステムの変更を許可しますか?
+Always allow	常に許可
+and {0} more	他 {0} 件
+Another installer ran at the same time, so it is not certain what belongs to which.	同時に別のインストーラーが動作していたため、どれがどちらのものか確実には分かりません。
+Asking the programs…	プログラムに問い合わせ中…
+Built for a {0} processor	{0} プロセッサ用に作られています
+Download it again from the developer's site.	開発元のサイトからもう一度ダウンロードしてください。
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	通常のパソコン用のバージョンをダウンロードしてください。名前に x64、x86-64、x86 が含まれることがよくあります。
+Entries: {0}	項目: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	Windows の管理者権限を求めています。FavorOS の管理者権限は与えられません。
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	Windows カーネル用のドライバーが付属しています。Linux はこのようなドライバーを読み込まないため、プログラムが動作しない可能性があります。
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	単独では起動しません。デバイスのドライバーは隣にある .inf ファイルからインストールします。
+Nothing for these files	これらのファイル向けの項目はありません
+Nothing is left of it.	何も残っていません。
+Nothing was changed.	何も変更されていません。
+Online play is not available	オンラインプレイは利用できません
+Online play is not available, and FavorOS cannot change that. Single player may work.	オンラインプレイは利用できず、FavorOS では変更できません。シングルプレイは動作する可能性があります。
+Only what the installer added and nobody changed since is removed.	インストーラーが追加し、その後変更されていないものだけを削除します。
+Program folders on C:\\, the shared registry and Windows services	C:\\ のプログラムフォルダー、共有レジストリ、Windows サービス
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	このようなプログラムは、Favor Store の DOSBox などの DOS エミュレーターで動作します。
+Reason	理由
+Registry	レジストリ
+Registry copy	レジストリのコピー
+Shortcuts	ショートカット
+Some files or entries are still in place. The files already removed are in the Trash.	一部のファイルまたは項目が残っています。削除済みのファイルはごみ箱にあります。
+Start anyway	それでも起動
+Start the program it belongs to.	これが属するプログラムを起動してください。
+Start without this window	このウィンドウなしで起動
+Stays	残るもの
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	ゲームの開発元が Easy Anti-Cheat の Linux 対応を有効にしていません
+The file is damaged or is not a Windows program	ファイルが壊れているか、Windows プログラムではありません
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	ファイルはごみ箱に移動し、レジストリ項目はファイルに保存されるため、どちらも元に戻せます。
+The installation cannot be undone	インストールを取り消せません
+The installation is not fully undone	インストールは完全には取り消されていません
+The installation is undone	インストールを取り消しました
+The program closed with an error	プログラムがエラーで終了しました
+The program is running. Close it and try again.	プログラムが実行中です。閉じてからもう一度お試しください。
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	Linux 版がないため、ゲームは起動しないか、オンラインに接続できない可能性が高いです。FavorOS では変更できません。
+This is a library, not a program	これはライブラリで、プログラムではありません
+This is a Windows driver, not a program	これは Windows ドライバーで、プログラムではありません
+This program cannot run	このプログラムは実行できません
+Undo installation	インストールを取り消す
+Undo the installation of this program?	このプログラムのインストールを取り消しますか?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	プログラムのファイルは Windows Installer が削除するため、ごみ箱から復元できません。
+{0} uses its folder too.	{0} もこのフォルダーを使用しています。
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} がシステムを変更しようとしており、許可が必要です。デスクトップで開いてください。
+{0} works only in the kernel of Windows	{0} は Windows カーネルでのみ動作します
+The {0} module for Linux is not on this computer	このコンピューターには Linux 用の {0} モジュールがありません
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	無料です。Steam ライブラリでツールを表示し、「{0}」をインストールしてください。オンラインプレイは、ゲームの開発元が Linux を許可している場合にのみ動作します。
+Dismiss	閉じる
+Turn off	OFF にする
+May ring or vibrate based on device settings	デバイスの設定によっては、着信音やバイブレーションで通知します
+No sound or vibration	着信音もバイブレーションも OFF になります
+These notifications can't be modified.	これらの通知は変更できません。
+All {} notifications	{} のすべての通知
+Snoozed for {}	スヌーズ: {}
+Allow notification snoozing	通知のスヌーズを許可する
+Snooze	スヌーズ
+15 minutes	15 分
+30 minutes	30 分
+Quickly open camera	カメラをすばやく起動
+To quickly open camera, press the power button twice. Works from any screen.	電源ボタンを 2 回押して、カメラをすばやく起動できます。どの画面からでも操作できます。
+Clear all silent notifications	サイレント通知がすべて消去されます
+Double tap to turn off screen	ダブルタップで画面を OFF
+Double tap an empty space on the home or lock screen to turn off the screen.	ホーム画面またはロック画面の空いている場所をダブルタップすると、画面が OFF になります。
+Prevent ringing	着信音をミュート
+Press Power & Volume Up together to	電源ボタンと音量大ボタンを同時に押す
+Extra dim	さらに輝度を下げる
+Dim screen beyond the minimum brightness	画面を最低限の明るさよりも暗くします
+Colour inversion	色反転
+Color inversion turns light screens dark. It also turns dark screens light.	色反転機能を利用すると、明るい画面が暗くなり、暗い画面が明るくなります。
+Colour correction	色補正
+Red-green, green weak	赤 - 緑、緑色弱
+Red-green, red weak	赤 - 緑、赤色弱
+Blue-yellow	青 / 黄
+Grayscale	グレースケール
+Intensity	強さ
+Notification history	通知履歴
+Show recent and snoozed notifications	最近の通知とスヌーズに設定した通知を確認
+Use notification history	通知履歴を使用
+Notification history turned off	通知履歴は OFF になっています
+Turn on notification history to see recent notifications and snoozed notifications	最近の通知とスヌーズに設定した通知を表示するには、通知履歴を ON にしてください
+No recent notifications	最近の通知はありません
+Your recent and snoozed notifications will appear here	ここには、最近の通知とスヌーズに設定した通知が表示されます
+Snoozed	スヌーズ
+Recently dismissed	最近非表示にした通知
+Last 24 hours	過去 24 時間
+Lockdown	ロックダウン
+PIN is required after lockdown	ロックダウン後は PIN の入力が必要になります
+Password is required after lockdown	ロックダウン後はパスワードの入力が必要になります
+Pattern is required after lockdown	ロックダウン後はパターンの入力が必要になります
+Entire screen	画面全体
+Single app	1 つのアプリ
+App to record	録画するアプリ
+Single app (Open an app to choose)	1 つのアプリ（アプリを開いて選択）
+Record device audio	デバイスの音声を録音
+Record microphone	マイク録音
+Can't change audio settings while recording	録音中は音声設定を変更できません
+Show touches	タップを表示
+Choose an app to record	録画に使用するアプリを選択
+Screen recording settings	画面の録画の設定
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	画面全体を録画すると、画面に表示されるものがすべて録画されます。パスワード、お支払い情報、メッセージ、写真、音声、動画などの情報にご注意ください。
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	アプリを録画すると、そのアプリで表示または実行される内容がすべて録画されます。パスワード、お支払い情報、メッセージ、写真、音声、動画などの情報にご注意ください。
+Turn on Battery Saver?	バッテリー セーバーを ON にしますか？
+Pause	一時停止
+Video saved	動画を保存しました
+Video deleted	動画を削除しました
+Delete this recording?	この録画を削除しますか？
+Playing {} on	{} の再生先:
+Media will play on	メディアの再生先
+Other device	その他のデバイス
+Media volume	メディアの音量
+Flashlight strength	ライトの明るさ
+Open app as a bubble	アプリをバブルとして開く
+Move to fullscreen	全画面表示に移動する
+Always show the dock	ドックを常に表示する
+Show selfie camera	自撮りカメラを表示
+Pinch, drag, and tap selfie to adjust	自撮り写真をピンチ操作、ドラッグ、タップで調整します

@@ -1,0 +1,60 @@
+#version 450
+#if NCNN_fp16_storage
+#extension GL_EXT_shader_16bit_storage: require
+#endif
+#if NCNN_fp16_arithmetic
+#extension GL_EXT_shader_explicit_arithmetic_types_float16: require
+#endif
+// What is done with the distance: a lens, fog, the map itself, or only what is near.
+layout (binding = 0) readonly buffer src_blob { uint src[]; };
+layout (binding = 1) readonly buffer far_blob { float far[]; };
+layout (binding = 2) readonly buffer back_blob { vec4 back[]; };
+layout (binding = 3) writeonly buffer dst_blob { uint dst[]; };
+layout (push_constant) uniform parameter { int w; int h; int bw; int bh; int mode; float focus; float zone; float radius; float amount; float r; float g; float b; } p;
+vec4 at(ivec2 q) { return back[clamp(q.y, 0, p.bh - 1) * p.bw + clamp(q.x, 0, p.bw - 1)]; }
+vec4 smoothAt(vec2 q)
+{
+    ivec2 o = ivec2(floor(q));
+    vec2 f = q - vec2(o);
+    return mix(mix(at(o), at(o + ivec2(1, 0)), f.x), mix(at(o + ivec2(0, 1)), at(o + ivec2(1, 1)), f.x), f.y);
+}
+void main()
+{
+    ivec2 d = ivec2(gl_GlobalInvocationID.xy);
+    if (d.x >= p.w || d.y >= p.h) return;
+    int i = d.y * p.w + d.x;
+    vec4 s = unpackUnorm4x8(src[i]);
+    float near = far[i];
+    vec3 c = s.rgb;
+    if (p.mode == 0 && p.bw > 0) {
+        float off = p.focus - near, own = sign(off) * clamp((abs(off) - p.zone) / max(0.05, 0.75 - p.zone), 0.0, 1.0);
+        vec2 q = (vec2(d) + 0.5) / vec2(p.w, p.h) * vec2(p.bw, p.bh) - 0.5;
+        // Every sample is a disc as wide as it is unsharp itself; what stands behind does not run over what stands before it.
+        vec3 sum = s.rgb * s.rgb;
+        float all = 1.0, size = abs(own) * p.radius, wide = size;
+        for (int k = 0; k < 110; ++k) {
+            float r = sqrt((float(k) + 0.5) / 110.0) * p.radius, a = float(k) * 2.39996323;
+            vec4 v = smoothAt(q + r * vec2(cos(a), sin(a)));
+            float disc = abs(v.a) * p.radius;
+            if (v.a > own) disc = min(disc, size * 1.6);
+            float m = smoothstep(r - 0.7, r + 0.7, disc);
+            sum += mix(sum / all, v.rgb, m);
+            all += 1.0;
+            wide = max(wide, disc * m);
+        }
+        c = mix(c, sqrt(max(sum / all, 0.0)), smoothstep(0.25, 1.3, wide));
+    } else if (p.mode == 1) {
+        float k = 1.0 - exp(-p.amount * 4.0 * max(0.0, (1.0 - near) - p.zone) * (1.0 - near));
+        c = mix(c, vec3(p.r, p.g, p.b), clamp(k, 0.0, 1.0));
+    } else if (p.mode == 2) {
+        c = vec3(near);
+    } else if (p.mode == 3) {
+        s.a *= smoothstep(p.focus - 0.02 - p.zone * 0.5, p.focus + 0.02 + p.zone * 0.5, near);
+    } else if (p.mode == 4) {
+        // Light and colour stay near the focus only.
+        float off = p.focus - near, room = max(0.08, (off > 0.0 ? p.focus : 1.0 - p.focus) - p.zone);
+        float k = clamp((abs(off) - p.zone) / room * 1.8, 0.0, 1.0) * p.amount;
+        c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))) * (1.0 - 0.55 * k), k);
+    }
+    dst[i] = packUnorm4x8(vec4(clamp(c, 0.0, 1.0), s.a));
+}

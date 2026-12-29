@@ -1,6 +1,7 @@
 //! Notification protocol parsing (`favor-notifyd` line/JSON protocol), banner display queue,
 //! and notification history store.
 
+use favor_config::note_log::{self, LoggedNote, NoteLog};
 use std::collections::{HashSet, VecDeque};
 use std::time::Duration;
 
@@ -556,10 +557,17 @@ pub struct BannerQueue {
     next_local_id: u32,
     /// The pointer rests on the banners since then: they wait.
     held_since: Option<Duration>,
+    /// On touch devices one banner shows at a time: a newer one takes the place of the older.
+    single: bool,
+    /// Programs whose banner was pushed up and away, and until when they send none.
+    snoozed: Vec<(String, Duration)>,
 }
 
 /// What is left of a banner's time, at the least, after the pointer has gone from it.
 const AFTER_HOLD: Duration = Duration::from_millis(1500);
+
+/// How long a program shows no banner after one was pushed up (`heads_up_default_snooze_length_ms`).
+const SNOOZE: Duration = Duration::from_secs(60);
 
 impl BannerQueue {
     pub fn new() -> Self {
@@ -568,7 +576,28 @@ impl BannerQueue {
             pending: VecDeque::new(),
             next_local_id: 0xF000_0000,
             held_since: None,
+            single: false,
+            snoozed: Vec::new(),
         }
+    }
+
+    pub fn set_single(&mut self, single: bool) {
+        self.single = single;
+    }
+
+    /// The banners are pushed up: they go, their notes stay in the list, and their programs show
+    /// no other for a minute. `snooze` is false when they only make room for the open list.
+    pub fn put_away(&mut self, snooze: bool, now: Duration) {
+        if snooze {
+            self.snoozed.retain(|(_, until)| *until > now);
+            for b in self.visible.iter().filter(|b| !b.is_local) {
+                self.snoozed.retain(|(app, _)| *app != b.note.app);
+                self.snoozed.push((b.note.app.clone(), now + SNOOZE));
+            }
+        }
+        self.visible.clear();
+        self.pending.clear();
+        self.held_since = None;
     }
 
     pub fn visible(&self) -> &[ActiveBanner] {
@@ -611,7 +640,22 @@ impl BannerQueue {
         if dnd && note.urgency < 2 {
             return false;
         }
+        let snoozed = self.snoozed.iter().any(|(app, until)| *app == note.app && *until > now);
+        if snoozed && note.urgency < 2 && !self.is_shown(note.id, false) {
+            return false;
+        }
         self.push_inner(note, false, now)
+    }
+
+    /// The person asked for a note of the list: its banner comes, or leaves if it is there.
+    /// Neither Do Not Disturb nor a put away program matters here.
+    pub fn bring(&mut self, note: NotifyNote, now: Duration) {
+        let local = note.id >= 0xF000_0000;
+        if self.is_shown(note.id, local) {
+            self.close(note.id, local, now);
+        } else {
+            self.push_inner(note, local, now);
+        }
     }
 
     /// Enqueues a rich local shell notification banner (e.g. screenshot/recording saved with
@@ -667,6 +711,9 @@ impl BannerQueue {
             return false;
         }
 
+        if self.single && self.held_since.is_none() {
+            self.visible.retain(|b| b.expires_at.is_none());
+        }
         if self.visible.len() < MAX_VISIBLE_BANNERS {
             self.visible.insert(
                 0,
@@ -708,6 +755,12 @@ impl BannerQueue {
         let mut changed = self.visible.len() != vis_before;
         changed |= self.promote_pending(now);
         changed
+    }
+
+    /// The list is in sight: a note that stands there needs no banner over it.
+    pub fn leave_to_list(&mut self, list: &NotificationHistory) {
+        self.visible.retain(|b| !list.contains(b.note.id));
+        self.pending.retain(|b| !list.contains(b.note.id));
     }
 
     /// Drops expired banners at `now` and promotes pending items. Returns `true` if visible list changed.
@@ -758,9 +811,42 @@ impl BannerQueue {
 pub struct NotificationHistory {
     items: VecDeque<NotifyNote>,
     unread: HashSet<u32>,
+    /// The person wants the last day kept.
+    log: Option<NoteLog>,
+    logs: Option<bool>,
+}
+
+fn seconds_now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs()
 }
 
 impl NotificationHistory {
+    /// As chosen in Settings; turned off, nothing of it stays.
+    pub fn keep_log(&mut self, on: bool) {
+        if self.logs.replace(on) != Some(on) {
+            let file = note_log::file();
+            if let Some(file) = file.as_deref().filter(|_| !on) {
+                note_log::forget(file);
+            }
+            self.log = file.filter(|_| on).map(NoteLog::new);
+        }
+    }
+
+    /// Takes a note out that will come back.
+    pub fn put_to_sleep(&mut self, id: u32) {
+        let log = self.log.take();
+        self.remove(id);
+        self.log = log;
+    }
+
+    fn log_gone(&mut self, which: impl Fn(&NotifyNote) -> bool) {
+        if let Some(log) = self.log.as_mut() {
+            for n in self.items.iter().rev().filter(|n| which(n)) {
+                log.gone(n.id, n.time, seconds_now());
+            }
+        }
+    }
+
     pub fn items(&self) -> &VecDeque<NotifyNote> {
         &self.items
     }
@@ -810,6 +896,11 @@ impl NotificationHistory {
     /// Increments `unread` when `increment_unread` is `true` and the id was not already stored.
     pub fn upsert(&mut self, note: NotifyNote, increment_unread: bool) {
         let (id, existed) = (note.id, self.contains(note.id));
+        let same = self.get(id).is_some_and(|o| note.value >= 0 || (&o.summary, &o.body) == (&note.summary, &note.body));
+        if let Some(log) = self.log.as_mut().filter(|_| !same) {
+            let n = note.clone();
+            log.came(LoggedNote { id, time: n.time, app: n.app, desktop: n.desktop, summary: n.summary, body: n.body }, seconds_now());
+        }
         // A running progress keeps its place in the list instead of jumping to the top.
         if let Some(at) = self.items.iter().position(|n| n.id == id && note.value >= 0) {
             self.items[at] = note;
@@ -828,6 +919,7 @@ impl NotificationHistory {
 
     /// Removes notification `id`. Returns `true` if found.
     pub fn remove(&mut self, id: u32) -> bool {
+        self.log_gone(|n| n.id == id);
         let before = self.items.len();
         self.items.retain(|n| n.id != id);
         self.unread.remove(&id);
@@ -835,6 +927,7 @@ impl NotificationHistory {
     }
 
     pub fn clear(&mut self) {
+        self.log_gone(|_| true);
         self.items.clear();
         self.unread.clear();
     }
@@ -894,6 +987,16 @@ mod tests {
         // One second was left: it gets the least time for reading.
         assert_eq!(q.next_expiry(ms(10_000)), Some(AFTER_HOLD));
         assert!(q.tick(ms(11_500)));
+    }
+
+    #[test]
+    fn an_asked_for_note_comes_and_leaves() {
+        let mut q = BannerQueue::new();
+        let now = Duration::from_secs(1);
+        q.bring(sample_note(7, 1, -1), now);
+        assert!(q.is_shown(7, false));
+        q.bring(sample_note(7, 1, -1), now);
+        assert!(!q.is_shown(7, false));
     }
 
     #[test]
@@ -1019,6 +1122,27 @@ mod tests {
     }
 
     #[test]
+    fn the_last_day_is_written_down() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("notes-history");
+        let now = seconds_now();
+        let note = |id: u32| NotifyNote { time: now + u64::from(id), ..sample_note(id, 1, -1) };
+        let mut h = NotificationHistory { log: Some(NoteLog::new(file.clone())), ..Default::default() };
+        for id in 1..=4 {
+            h.upsert(note(id), true);
+        }
+        h.upsert(NotifyNote { body: "new".into(), ..note(2) }, true);
+        h.remove(1);
+        h.put_to_sleep(3);
+        assert_eq!(h.items().len(), 2);
+        h.clear();
+        let kept = note_log::read(&file, now);
+        assert_eq!(kept.notes.iter().map(|n| n.id).collect::<Vec<_>>(), [4, 3, 2, 1]);
+        assert_eq!(kept.notes[2].body, "new");
+        assert_eq!(kept.dismissed.iter().map(|n| n.id).collect::<Vec<_>>(), [2, 4, 1], "not the one that sleeps");
+    }
+
+    #[test]
     fn history_keeps_newest_first_and_tracks_unread() {
         let mut h = NotificationHistory::default();
         h.upsert(sample_note(1, 1, -1), true);
@@ -1040,5 +1164,23 @@ mod tests {
         assert_eq!(h.items().len(), 1);
         h.clear();
         assert!(h.items().is_empty());
+    }
+
+    #[test]
+    fn on_touch_one_banner_shows_and_one_pushed_up_keeps_its_program_quiet() {
+        let note = |id: u32, app: &str| NotifyNote { id, app: app.into(), urgency: 1, timeout_ms: -1, ..NotifyNote::default() };
+        let at = Duration::from_secs;
+        let mut q = BannerQueue::new();
+        q.set_single(true);
+        q.push_remote(note(1, "mail"), at(1), false);
+        q.push_remote(note(2, "chat"), at(2), false);
+        assert_eq!(q.visible().iter().map(|b| b.note.id).collect::<Vec<_>>(), [2]);
+        q.put_away(true, at(3));
+        assert!(q.is_empty());
+        assert!(!q.push_remote(note(3, "chat"), at(10), false));
+        assert!(q.push_remote(note(4, "mail"), at(10), false));
+        assert!(q.push_remote(NotifyNote { urgency: 2, ..note(5, "chat") }, at(11), false));
+        q.put_away(false, at(12));
+        assert!(q.push_remote(note(6, "chat"), at(64), false));
     }
 }

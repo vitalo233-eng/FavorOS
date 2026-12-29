@@ -95,6 +95,9 @@
 7 days	7 dienos
 <not installed>	<neįdiegta>
 === PE analysis: {} ===	=== PE analizė: {} ===
+Programs appear here once they have played something	Programos čia atsiranda, kai ką nors paleidžia
+Programs in the player	Programos grotuve
+Turn off those whose music and video the player should not show	Išjunkite tas, kurių muzikos ir vaizdo įrašų grotuvas neturi rodyti
 [Preview] Checking {} selected disks and clearing old metadata...	[Peržiūra] Tikrinami {} pasirinkti diskai ir valomi seni metaduomenys...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Peržiūra] Diegiama FavorOS 0.5 ir profilis C:\\Users\\{} (slaptažodis: {}, automatinis prisijungimas: {})
 [Preview] mdadm {}	[Peržiūra] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	Įkroviklis atjungtas
 Charging	Įkraunama
 charging	kraunasi
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	Krovimas sustoja anksčiau, ten, kur nusprendė gamintojas. Baterija tarnauja daugiau metų.
+Chat	Pokalbis
 Check	Patikrinti
 Check again	Patikrinti iš naujo
 Check and connect missing system libraries to run natively on the host.	Patikrinti ir prijungti trūkstamas sistemos bibliotekas, kad programa veiktų pagrindinėje sistemoje.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	wpa_supplicant klaida: {}
 Wrap	Kelti eilutes
 Write	Rašymas
 write	rašymas
+Write a message…	Parašykite žinutę…
 Write a message… Ctrl+Enter sends it	Parašykite pranešimą… Ctrl+Enter išsiunčia
 Write a reply	Parašykite atsakymą
 Write a tag	Įrašyti žymą
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	Palikti viską
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	„{}“ perkėlimas nutrūko, o aplankas nuo to laiko pasikeitė. Niekas neištrinta; kopijos yra čia: {}. Užbaigti: Nustatymai → Saugykla
 From another computer or an earlier system	Iš kito kompiuterio arba ankstesnės sistemos
+Choose another app to use split screen	Išskaidyto ekrano režimą naudokite kita programa
+App info	Programos inform.
+Ring	Skambinti
+Vibrate	Vibruoti
+Uninstall	Pašalinti
+Item removed	Elementas perkeltas
+Touch & hold shortcut	Paliesk. ir palaik. spart. klav.
+Left shortcut	Spart. kl. kair.
+Right shortcut	Spart. kl. deš.
+Show media on lock screen	Rodyti mediją užrakinimo ekrane
+To quickly resume playback, media player stays open on lock screen	Kad būtų galima sparčiai atnaujinti atkūrimą, medijos leistuvė lieka atidaryta užrakinimo ekrane
+Silent	Nutildyti
+Calls and notifications will ring ({})	Skambučiai ir pranešimai skambės ({})
+Calls and notifications will be muted	Skambučiai ir pranešimai bus nutildyti
+Calls and notifications will vibrate	Skambučiai ir pranešimai vibruos
+Video camera	Vaizdo kamera
+Edit tiles	Redaguoti išklotinės elementus
+Select tiles to rearrange and resize	Pasirinkite išklotines – pertvarkykite ir keiskite dydį
+Tap to position tile	Palieskite, kad nustatytumėte išklotinės elemento vietą
+Reset all tiles?	Iš naujo nustatyti visus išklotines elementus?
+All Quick Settings tiles will reset to the device’s original settings	Visi sparčiųjų nustatymų išklotinės elementai bus iš naujo nustatyti į pradinius įrenginio nustatymus
+Connectivity	Ryšiai
+App permissions	Leidimai
+No permissions granted	Nėra suteiktų leidimų
+Show correction suggestions	Rodyti taisymo pasiūlymus
+Display suggested words while typing	Įvedant tekstą pateikti siūlomų žodžių
+Auto-correction	Automatinis taisymas
+Spacebar and punctuation automatically correct mistyped words	Tarpo kl. ir skyr. ženkl. aut. išt. neteis. įv. žodž.
+Enable gesture typing	Įgalinti įvestį gestais
+Input a word by sliding through the letters	Įvesti žodį slenkant raidėmis
+Digital clock	Skaitmeninis laikrodis
+Analog clock	Analoginis laikrodis
+Touch & hold to move a widget.	Dukart pal. ir palaik., kad perkeltumėte valdiklį.
+Nothing is playing	Niekas neleidžiama
+App is pinned	Programa prisegta
+This keeps it in view until you unpin. Swipe up & hold to unpin.	Tai bus rodoma, kol atsegsite. Perbraukite aukštyn ir palaikykite, kad atsegtumėte.
+Personal data may be accessible (such as contacts and email content).	Gali būti pasiekiami asmens duomenys (pvz., kontaktai ir el. pašto turinys).
+Pinned app may open other apps.	Prisegta programa gali atidaryti kitas programas.
+To unpin this app, swipe up & hold	Kad atsegtumėte šią programą, perbraukite aukštyn ir palaikykite
+Got it	Supratau
+No thanks	Ne, ačiū
+App pinned	Programa prisegta
+App unpinned	Programa atsegta
+Pin	Prisegti
+App pinning	Programos prisegimas
+Lock device when unpinning	Užrakinti įrenginį atsegant
+Capture more	Fiksuoti daugiau
+Clipboard Editor	Iškarpinės redagavimo priemonė
+Recent app use	Pastarasis programos naudojimas
+See recent access	Žr. pastarąją prieigą
+Close this app	Uždaryti šią programą
+{} closed	„{}“ uždaryta
+In use by {}	Naudoja {}
+Recently used by {}	Neseniai naudojo {}
+Pen with a Bluetooth button	Rašiklis su „Bluetooth“ mygtuku
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	Pirmiausia susiekite rašiklį. Vienas paspaudimas – apatinis mygtukas, du – viršutinis. Toliau nuo ekrano jis valdo skaidres, kamerą ir muziką
+One-handed mode	Vienos rankos režimas
+Swipe down to	Perbraukimas žemyn
+Pull screen into reach	Ekrano patraukimas, kad jis taptų pasiekiamas
+The top of the screen will move into reach of your thumb.	Ekrano viršus bus perkeltas, kad jį būtų galima pasiekti nykščiu.
+Notifications and settings will appear.	Bus rodomi pranešimai ir nustatymai.
+Swipe down near the bottom edge of the screen	Perbraukite žemyn šalia apatinio ekrano krašto
+Using one-handed mode	Vienos rankos režimo naudojimas
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	Jei norite išeiti, perbraukite aukštyn nuo ekrano apačios arba palieskite bet kur virš programos
+1.5	1,5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	Tokių programų nepaleidžia ir 64 bitų „Windows“. Ieškokite naujesnės versijos pas kūrėją.
+A 16-bit program for old versions of Windows	16 bitų programa senoms „Windows“ versijoms
+A program for DOS	DOS programa
+Access	Prieiga
+Allow this program to change the system?	Leisti šiai programai keisti sistemą?
+Always allow	Visada leisti
+and {0} more	ir dar {0}
+Another installer ran at the same time, so it is not certain what belongs to which.	Tuo pačiu metu veikė kita diegimo programa, todėl nėra tikra, kas kam priklauso.
+Asking the programs…	Klausiama programų…
+Built for a {0} processor	Sukurta {0} procesoriui
+Download it again from the developer's site.	Atsisiųskite jį iš naujo iš kūrėjo svetainės.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	Atsisiųskite versiją įprastiems kompiuteriams: pavadinime dažnai būna x64, x86-64 arba x86.
+Entries: {0}	Įrašai: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	Ji prašo „Windows“ administratoriaus teisių. FavorOS administratoriaus teisių ji negauna.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	Su ja pateikiama „Windows“ branduolio tvarkyklė. „Linux“ tokių tvarkyklių neįkelia, ir be jos programa gali neveikti.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	Ji pati nepasileidžia. Įrenginio tvarkyklė įdiegiama iš šalia esančio .inf failo.
+Nothing for these files	Šiems failams nieko nėra
+Nothing is left of it.	Nieko iš jos neliko.
+Nothing was changed.	Niekas nepakeista.
+Online play is not available	Žaidimas internetu nepasiekiamas
+Online play is not available, and FavorOS cannot change that. Single player may work.	Žaidimas internetu nepasiekiamas, ir FavorOS negali to pakeisti. Vieno žaidėjo režimas gali veikti.
+Only what the installer added and nobody changed since is removed.	Pašalinama tik tai, ką pridėjo diegimo programa ir ko nuo tada niekas nekeitė.
+Program folders on C:\\, the shared registry and Windows services	Programų aplankai diske C:\\, bendras registras ir „Windows“ paslaugos
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	Tokios programos veikia DOS emuliatoriuje, pavyzdžiui, DOSBox iš Favor Store.
+Reason	Priežastis
+Registry	Registras
+Registry copy	Registro kopija
+Shortcuts	Nuorodos
+Some files or entries are still in place. The files already removed are in the Trash.	Kai kurie failai ar įrašai liko vietoje. Jau pašalinti failai yra šiukšlinėje.
+Start anyway	Vis tiek paleisti
+Start the program it belongs to.	Paleiskite programą, kuriai ji priklauso.
+Start without this window	Paleisti be šio lango
+Stays	Lieka
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	Žaidimo kūrėjas neįjungė „Linux“ palaikymo „Easy Anti-Cheat“
+The file is damaged or is not a Windows program	Failas sugadintas arba tai ne „Windows“ programa
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	Failai pateks į šiukšlinę, o registro įrašai bus išsaugoti faile, todėl abu galima atkurti.
+The installation cannot be undone	Diegimo atšaukti negalima
+The installation is not fully undone	Diegimas atšauktas ne visiškai
+The installation is undone	Diegimas atšauktas
+The program closed with an error	Programa užsidarė su klaida
+The program is running. Close it and try again.	Programa veikia. Uždarykite ją ir bandykite dar kartą.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	„Linux“ jos nėra, todėl žaidimas greičiausiai nepasileis arba neprisijungs. FavorOS negali to pakeisti.
+This is a library, not a program	Tai biblioteka, o ne programa
+This is a Windows driver, not a program	Tai „Windows“ tvarkyklė, o ne programa
+This program cannot run	Šios programos paleisti negalima
+Undo installation	Atšaukti diegimą
+Undo the installation of this program?	Atšaukti šios programos diegimą?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	Programos failus ištrina „Windows Installer“, ir jų negalima atkurti iš šiukšlinės.
+{0} uses its folder too.	Jos aplanką naudoja ir {0}.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} nori keisti sistemą, ir tai reikia leisti. Atidarykite ją darbalaukyje.
+{0} works only in the kernel of Windows	{0} veikia tik „Windows“ branduolyje
+The {0} module for Linux is not on this computer	Šiame kompiuteryje nėra {0} modulio, skirto Linux
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	Jis nemokamas: Steam bibliotekoje įjunkite įrankių rodymą ir įdiekite „{0}“. Žaidimas tinkle veikia tik tada, jei žaidimo kūrėjas leido Linux.
+Dismiss	Uždaryti
+Turn off	Išjungti
+May ring or vibrate based on device settings	Gali skambėti arba vibruoti, atsižvelgiant į įrenginio nustatymus
+No sound or vibration	Neskamba ir nevibruoja
+These notifications can't be modified.	Šių pranešimų keisti negalima.
+All {} notifications	Visi „{}“ pranešimai
+Snoozed for {}	Nustatyta snausti {}
+Allow notification snoozing	Leisti nustatyti pranešimus snausti
+Snooze	Snausti
+15 minutes	15 minučių
+30 minutes	30 minučių
+Quickly open camera	Spartusis fotoaparato atidarymas
+To quickly open camera, press the power button twice. Works from any screen.	Jei norite greitai atidaryti fotoaparatą, dukart paspauskite maitinimo mygtuką. Veikia bet kuriame ekrane.
+Clear all silent notifications	Išvalyti visus tylius pranešimus
+Double tap to turn off screen	Dukart palieskite, kad išjungtumėte ekraną
+Double tap an empty space on the home or lock screen to turn off the screen.	Dukart palieskite tuščią vietą pagrindiniame arba užrakinimo ekrane, kad išjungtumėte ekraną.
+Prevent ringing	Skambėjimo išjungimas
+Press Power & Volume Up together to	Kartu paspauskite maitinimo ir garsumo padidinimo mygtukus
+Extra dim	Itin blanku
+Dim screen beyond the minimum brightness	Pritemdykite ekraną daugiau nei mažiausias šviesumas
+Colour inversion	Spalvų inversija
+Color inversion turns light screens dark. It also turns dark screens light.	Naudojant spalvų inversiją šviesūs ekranai pakeičiami tamsiais. Be to, tamsūs ekranai pakeičiami šviesiais.
+Colour correction	Spalvų taisymas
+Red-green, green weak	Raudona-žalia, silpna žalia
+Red-green, red weak	Raudona-žalia, silpna raudona
+Blue-yellow	Mėlyna, geltona
+Grayscale	Pilkumo tonas
+Intensity	Intensyvumas
+Notification history	Pranešimų istorija
+Show recent and snoozed notifications	Naujausių ir atidėtų pranešimų rodymas
+Use notification history	Pranešimų istorijos naudojimas
+Notification history turned off	Pranešimų istorija išjungta
+Turn on notification history to see recent notifications and snoozed notifications	Įjunkite pranešimų istoriją, jei norite peržiūrėti naujausius ir atidėtus pranešimus
+No recent notifications	Naujausių pranešimų nėra
+Your recent and snoozed notifications will appear here	Naujausi ir atidėti pranešimai bus rodomi čia
+Snoozed	Nustatyta snausti
+Recently dismissed	Neseniai atsisakyta
+Last 24 hours	Pastar. 24 val.
+Lockdown	Užrakinimas
+PIN is required after lockdown	Po užrakinimo reikalingas PIN kodas
+Password is required after lockdown	Po užrakinimo reikalingas slaptažodis
+Pattern is required after lockdown	Po užrakinimo reikalingas atrakinimo piešinys
+Entire screen	Visas ekranas
+Single app	Viena programa
+App to record	Programa, kurią norite įrašyti
+Single app (Open an app to choose)	Viena programa (atidarykite programą, kad pasirinktumėte)
+Record device audio	Įrašyti įrenginio garsą
+Record microphone	Įrašyti mikrofoną
+Can't change audio settings while recording	Negalima pakeisti garso nustatymų įrašant
+Show touches	Rodyti palietimus
+Choose an app to record	Norėdami įrašyti pasirinkite programą
+Screen recording settings	Ekrano vaizdo įrašymo nustatymai
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Kai įrašote visą ekraną, įrašomas visas ekrane rodomas turinys. Todėl būkite atsargūs naudodami slaptažodžius, išsamią mokėjimo metodo informaciją, pranešimus, nuotraukas ir garso bei vaizdo įrašus.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Kai įrašote programą, įrašomas visas toje programoje rodomas ar leidžiamas turinys. Todėl būkite atsargūs naudodami slaptažodžius, išsamią mokėjimo metodo informaciją, pranešimus, nuotraukas ir garso bei vaizdo įrašus.
+Turn on Battery Saver?	Įjungti Akumuliatoriaus tausojimo priemonę?
+Pause	Pristabdyti
+Video saved	Vaizdo įrašas išsaugotas
+Video deleted	Vaizdo įrašas ištrintas
+Delete this recording?	Ištrinti šį įrašą?
+Playing {} on	Leidžiama „{}“
+Media will play on	Medija bus leidžiama
+Other device	Kitas įrenginys
+Media volume	Medijų garsumas
+Flashlight strength	Žibintuvėlio stiprumas
+Open app as a bubble	Atidaryti programą kaip burbulą
+Move to fullscreen	Pereiti į viso ekrano režimą
+Always show the dock	Visada rodyti doką
+Show selfie camera	Rodyti asmenukių vaizdo kamerą
+Pinch, drag, and tap selfie to adjust	Suimkite, vilkite ir palieskite asmenukę, kad ją pakoreguotumėte

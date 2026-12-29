@@ -48,12 +48,13 @@ component Key inherits Rectangle {
     in property <bool> active;      // a modifier that waits
     in property <string> language;
     in property <bool> small;       // in the strip above the keys
+    in property <bool> passed;      // the finger has left it and draws a word
     callback pressed(length, length);
     callback moved(length, length);
     callback released();
     callback cancelled();
 
-    property <bool> down: ta.pressed;
+    property <bool> down: ta.pressed && !passed;
     property <bool> accent: cap.kind == 2 && cap.code == 28;
     property <bool> light: cap.kind == 0 || cap.kind == 7 || cap.kind == 3;
     property <bool> shift-on: cap.kind == 1 && root.shifted;
@@ -238,7 +239,13 @@ export component Osk inherits Window {
     in property <bool> alt;
     in property <bool> super;
     in-out property <bool> tools-open;
+    // Three places, the middle one for the word that matters most; an empty one is left free.
     in property <[string]> suggestions;
+    // The middle word is put in at a space.
+    in property <bool> corrects;
+    property <bool> offers: !tools-open && suggestions.length > 0 && page != 3;
+    // On a phone the words need the whole strip.
+    property <bool> crowded: offers && self.width < 700px;
     // The letter above the finger.
     in property <string> bubble;
     in property <length> bubble-x;
@@ -251,6 +258,16 @@ export component Osk inherits Window {
     in property <int> alts-at;
     // The finger moves the text cursor along the space bar.
     in property <bool> steering;
+    // A word is drawn over the letters: what it is so far, where the finger is, the line behind it.
+    in property <bool> gliding;
+    in property <string> drawn;
+    in property <length> drawn-x;
+    in property <length> drawn-y;
+    in property <image> trail;
+    in property <length> trail-x;
+    in property <length> trail-y;
+    in property <length> trail-w;
+    in property <length> trail-h;
     in property <[EmojiItem]> emoji;
     in property <[length]> emoji-tops;
     in property <[image]> emoji-tabs;
@@ -296,8 +313,8 @@ export component Osk inherits Window {
             padding-left: 4px;
             padding-right: 4px;
             StripButton { icon: Icons.keyboard; active: root.tools-open; clicked => { root.tools-open = !root.tools-open; } }
-            if !root.tools-open: StripButton { icon: Icons.paste; clicked => { root.clipboard(); } }
-            if !root.tools-open && !root.wide: StripButton { icon: Icons.emoji; active: root.page == 3; clicked => { root.set-page(root.page == 3 ? 0 : 3); } }
+            if !root.tools-open && !root.crowded: StripButton { icon: Icons.paste; clicked => { root.clipboard(); } }
+            if !root.tools-open && !root.wide && !root.crowded: StripButton { icon: Icons.emoji; active: root.page == 3; clicked => { root.set-page(root.page == 3 ? 0 : 3); } }
             middle := Rectangle {
                 horizontal-stretch: 1;
                 if root.tools-open: Flickable {
@@ -316,7 +333,7 @@ export component Osk inherits Window {
                         cancelled => { root.key-cancel(); }
                     }
                 }
-                if !root.tools-open && root.suggestions.length > 0: HorizontalLayout {
+                if root.offers: HorizontalLayout {
                     for s[i] in root.suggestions: Rectangle {
                         horizontal-stretch: 1;
                         preferred-width: 0px;
@@ -327,22 +344,22 @@ export component Osk inherits Window {
                             border-radius: 17px;
                             background: sa.pressed ? Look.side-down : sa.has-hover ? Look.side : transparent;
                         }
-                        if i > 0: Rectangle { x: 0; width: 1px; height: 18px; background: Theme.border-strong; }
+                        if i > 0 && s != "" && root.suggestions[i - 1] != "": Rectangle { x: 0; width: 1px; height: 18px; background: Theme.border-strong; }
                         Text {
                             width: parent.width - 16px;
                             text: s;
                             color: Theme.text;
                             font-size: 16px;
-                            font-weight: i == 1 ? 650 : 500;
+                            font-weight: i == 1 && root.corrects ? 700 : 500;
                             horizontal-alignment: center;
                             vertical-alignment: center;
                             overflow: elide;
                         }
-                        sa := TouchArea { clicked => { root.suggest(i); } }
+                        sa := TouchArea { enabled: s != ""; clicked => { root.suggest(i); } }
                     }
                 }
             }
-            if !root.tools-open: StripButton { icon: Icons.settings; clicked => { root.settings(); } }
+            if !root.tools-open && !root.crowded: StripButton { icon: Icons.settings; clicked => { root.settings(); } }
             if !root.wide: StripButton { icon: Icons.key-hide; clicked => { root.put-away(); } }
         }
     }
@@ -365,6 +382,7 @@ export component Osk inherits Window {
             language: root.language;
             shifted: root.shift-state > 0 && (k.kind == 0 || k.kind == 1);
             locked: root.shift-state == 2;
+            passed: root.gliding;
             pressed(x, y) => { root.key-down(k, board.x + self.x, board.y + self.y, self.width, board.x + self.x + x, board.y + self.y + y); }
             moved(x, y) => { root.key-move(board.x + self.x + x, board.y + self.y + y); }
             released => { root.key-up(); }
@@ -385,6 +403,27 @@ export component Osk inherits Window {
         picked(t) => { root.type-emoji(t); }
         letters => { root.set-page(0); }
         erase(on) => { root.erase(on); }
+    }
+
+    if root.trail-w > 0px: Image {
+        x: root.trail-x;
+        y: root.trail-y;
+        width: root.trail-w;
+        height: root.trail-h;
+        source: root.trail;
+    }
+
+    // The word that is being drawn, above the finger.
+    if root.drawn != "": Rectangle {
+        width: word.preferred-width + 40px;
+        height: 48px;
+        x: clamp(root.drawn-x - self.width / 2, 4px, max(4px, root.width - self.width - 4px));
+        y: max(1px, root.drawn-y - 73px - self.height);
+        border-radius: 24px;
+        background: Look.letter-down;
+        border-width: 1px;
+        border-color: Theme.dark ? #FFFFFF24 : #0F172A1C;
+        word := Text { text: root.drawn; font-size: 24px; font-weight: 500; color: Theme.text; }
     }
 
     // The letter above the finger.

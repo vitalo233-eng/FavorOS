@@ -11,7 +11,7 @@ use smithay::{
     },
     input::pointer::CursorImageStatus,
     render_elements,
-    utils::{Physical, Point, Scale},
+    utils::{Logical, Physical, Point, Rectangle, Scale},
 };
 use tracing::warn;
 
@@ -21,6 +21,8 @@ pub static CLEAR_COLOR_FULLSCREEN: Color32F = Color32F::new(0.0, 0.0, 0.0, 1.0);
 pub struct PointerElement {
     buffer: Option<MemoryRenderBuffer>,
     status: CursorImageStatus,
+    /// The arrow of the other mouse during remote help: picture, its tip, place among the monitors.
+    pub other: Option<(MemoryRenderBuffer, Point<i32, Logical>, Point<f64, Logical>)>,
 }
 
 impl Default for PointerElement {
@@ -28,6 +30,7 @@ impl Default for PointerElement {
         Self {
             buffer: Default::default(),
             status: CursorImageStatus::default_named(),
+            other: None,
         }
     }
 }
@@ -39,6 +42,21 @@ impl PointerElement {
 
     pub fn set_buffer(&mut self, buffer: MemoryRenderBuffer) {
         self.buffer = Some(buffer);
+    }
+
+    /// The arrow of the other mouse on the monitor at `area`.
+    pub fn other_arrow<R>(&self, renderer: &mut R, area: Rectangle<i32, Logical>, scale: Scale<f64>) -> Option<PointerRenderElement<R>>
+    where
+        R: Renderer + ImportAll + ImportMem,
+        R::TextureId: Clone + Send + 'static,
+    {
+        let (buffer, tip, at) = self.other.as_ref().filter(|o| area.to_f64().contains(o.2))?;
+        let at = (*at - area.loc.to_f64() - tip.to_f64()).to_physical(scale).to_i32_round::<i32>();
+        // The plane for the cursor is for the other one.
+        MemoryRenderBufferRenderElement::from_buffer(renderer, at.to_f64(), buffer, None, None, None, Kind::Unspecified)
+            .inspect_err(|err| warn!("Failed to upload cursor buffer: {err}"))
+            .ok()
+            .map(PointerRenderElement::from)
     }
 }
 

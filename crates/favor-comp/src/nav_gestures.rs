@@ -55,6 +55,8 @@ pub enum Zone {
     Sheet,
     /// The open programs: the row goes sideways, up and down belong to a card.
     Cards,
+    /// A notification that has just come: up puts it away, down pulls the list, sideways is its own.
+    Banner,
     /// The open shade at the end of its list: up closes it.
     Shade,
 }
@@ -116,6 +118,8 @@ pub enum End {
     Bottom(Target),
     /// The panels from the top edge.
     Shade(bool),
+    /// The banner is pushed away.
+    Banner(bool),
     /// All programs.
     Apps(bool),
     /// The finger let go of what it moved.
@@ -176,6 +180,9 @@ struct Pause {
     previous: Option<f64>,
     paused: bool,
     ever: bool,
+    /// It must be meant (`makePauseHarderToTrigger`): slow since then.
+    long: bool,
+    slow: Option<u32>,
 }
 
 impl Pause {
@@ -184,6 +191,18 @@ impl Pause {
     const FAST: f64 = 1.4;
     const DECELERATION: f64 = 0.6;
     const TIMEOUT: u32 = 300;
+    const SLOW: f64 = 0.15;
+    const LONG_TIMEOUT: u32 = 400;
+
+    fn timeout(&self) -> u32 {
+        if self.long { Self::LONG_TIMEOUT } else { Self::TIMEOUT }
+    }
+
+    fn add_long(&mut self, velocity: f64, allowed: bool, time: u32) {
+        self.slow = (velocity.abs() < Self::SLOW).then(|| self.slow.unwrap_or(time));
+        let paused = self.slow.is_some_and(|t| time.saturating_sub(t) >= Self::LONG_TIMEOUT);
+        self.set(paused && allowed);
+    }
 
     fn add(&mut self, velocity: f64, allowed: bool) {
         if let Some(prev) = self.previous {
@@ -222,9 +241,16 @@ pub struct NavGesture {
     min_up: f64,
     /// Along the dock the finger scrolls its icons.
     scrolls: bool,
+    /// Over the desktop: down is the shade.
+    shade: bool,
     /// How far the finger went without turning round, and how far since "back" was cancelled.
     run: f64,
     since_cancel: f64,
+    /// Since when the finger is where the arrow would turn, and how long it waits there; when the arrow
+    /// came, and its state before this one.
+    past: Option<(u32, u32)>,
+    since: u32,
+    was: BackState,
 }
 
 impl NavGesture {
@@ -243,9 +269,24 @@ impl NavGesture {
             back: BackState::Entry,
             min_up: 0.0,
             scrolls: false,
+            shade: false,
             run: 0.0,
             since_cancel: 0.0,
+            past: None,
+            since: time,
+            was: BackState::Entry,
         }
+    }
+
+    /// Over the desktop the shade comes with a finger that goes down (`StatusBarTouchController`).
+    pub fn with_shade(mut self) -> Self {
+        self.shade = true;
+        self
+    }
+
+    /// Taken, it is the shade that goes with the finger.
+    pub fn pulls_shade(&self) -> bool {
+        self.taken && self.shade
     }
 
     /// The finger lies on a dock with more icons than fit: it scrolls them. Only straight up is a
@@ -256,6 +297,12 @@ impl NavGesture {
     }
 
     /// The dock comes first: home and the open programs are further up.
+    /// The pause must be longer.
+    pub fn with_long_pause(mut self) -> Self {
+        self.pause.long = true;
+        self
+    }
+
     pub fn behind_dock(mut self, scale: f64) -> Self {
         self.min_up = HOME_FROM * scale;
         self
@@ -316,14 +363,18 @@ impl NavGesture {
                 // Along the edge or up. A finger resting on an icon of the dock takes the icon.
                 Zone::Bottom => ax > ay || dy < 0.0,
                 Zone::Top => dy > ax,
+                Zone::Banner => ay > ax,
+                Zone::Desktop if self.shade => ay > ax,
                 Zone::Desktop | Zone::Shade => -dy > ax,
                 Zone::Dock | Zone::Sheet => true,
                 Zone::Cards => ax > ay,
             };
-            if !ours || time.saturating_sub(self.start_time) > LONG_PRESS {
+            if !ours || (self.zone != Zone::Banner && time.saturating_sub(self.start_time) > LONG_PRESS) {
                 return Step::Yield;
             }
             self.taken = true;
+            self.shade &= dy > 0.0;
+            self.since = time;
             self.track(before);
             return Step::Take;
         }
@@ -338,10 +389,14 @@ impl NavGesture {
                 let up = -dy;
                 let allowed = up >= PAUSE_MIN_UP.max(self.min_up) && dx.abs() <= up;
                 let vy = self.speed.at(self.last_time).1;
-                self.pause.add(vy, allowed);
+                if self.pause.long {
+                    self.pause.add_long(vy, allowed, self.last_time);
+                } else {
+                    self.pause.add(vy, allowed);
+                }
             }
             Zone::Left | Zone::Right => self.track_back(self.inward() - inward_before, dy.abs()),
-            Zone::Top | Zone::Desktop | Zone::Dock | Zone::Sheet | Zone::Cards | Zone::Shade => {}
+            Zone::Top | Zone::Desktop | Zone::Dock | Zone::Sheet | Zone::Cards | Zone::Shade | Zone::Banner => {}
         }
     }
 
@@ -351,15 +406,60 @@ impl NavGesture {
             self.since_cancel = (self.since_cancel + delta).max(-TOUCH_SLOP);
         }
         let inward = self.inward();
+        self.turn_back(inward, along, self.last_time);
+    }
+
+    /// The states of the arrow, with the times Android gives each of them, so that it does not
+    /// flicker at the threshold.
+    fn turn_back(&mut self, inward: f64, along: f64, now: u32) {
         let straight = inward * 2.0 >= along;
-        match self.back {
-            BackState::Entry if inward > BACK_TRIGGER && straight => self.back = BackState::Active,
-            BackState::Active if self.run <= -BACK_CANCEL || !straight || inward < 1.0 => {
-                self.back = BackState::Inactive;
-                self.since_cancel = 0.0;
+        let past = match self.back {
+            BackState::Entry => inward > BACK_TRIGGER,
+            BackState::Inactive => inward > BACK_TRIGGER && self.since_cancel >= BACK_AGAIN && straight,
+            BackState::Active => {
+                let off = self.run <= -BACK_CANCEL || !straight || inward < 1.0;
+                if off && now.saturating_sub(self.since) > 300 {
+                    self.back_becomes(BackState::Inactive);
+                    self.since_cancel = 0.0;
+                }
+                return;
             }
-            BackState::Inactive if self.since_cancel >= BACK_AGAIN && straight => self.back = BackState::Active,
-            _ => {}
+        };
+        if !past {
+            self.past = None;
+            return;
+        }
+        // The faster the finger, the sooner.
+        let v = self.speed.at(now).0.abs();
+        let k = ((v - 0.5) / 0.5).clamp(0.0, 1.0);
+        let wait = if self.back == BackState::Inactive { 160 } else { (100.0 - 90.0 * k * k * (3.0 - 2.0 * k)) as u32 };
+        let (since, wait) = *self.past.get_or_insert((now, wait));
+        if now.saturating_sub(since) > wait {
+            self.back_becomes(BackState::Active);
+        }
+    }
+
+    fn back_becomes(&mut self, state: BackState) {
+        (self.was, self.back, self.past) = (self.back, state, None);
+    }
+
+    pub fn since_cancel(&self) -> f64 {
+        self.since_cancel
+    }
+
+    /// Away from the edge at the end: a flick means "back" before the arrow has turned.
+    fn flicked(&self, now: u32) -> bool {
+        let vx = self.speed.at(now).0;
+        let speed = if self.zone == Zone::Right { -vx } else { vx };
+        self.run > 3.0 * TOUCH_SLOP && speed > 0.05
+    }
+
+    /// The arrow leaves at once instead of from where it rests.
+    pub fn back_was_flung(&self, now: u32) -> bool {
+        let for_so_long = now.saturating_sub(self.since);
+        match self.back {
+            BackState::Entry | BackState::Inactive => true,
+            BackState::Active => self.was == BackState::Entry && for_so_long < 100,
         }
     }
 
@@ -369,12 +469,17 @@ impl NavGesture {
         if self.zone == Zone::Bottom
             && self.taken
             && !self.pause.paused
-            && now.saturating_sub(self.last_time) >= Pause::TIMEOUT
+            && now.saturating_sub(self.last_time) >= self.pause.timeout()
             && -dy >= PAUSE_MIN_UP.max(self.min_up)
             && dx.abs() <= -dy
         {
             self.pause.set(true);
             return true;
+        }
+        if self.taken && matches!(self.zone, Zone::Left | Zone::Right) {
+            let before = self.back;
+            self.turn_back(self.inward(), dy.abs(), now);
+            return self.back != before;
         }
         false
     }
@@ -389,12 +494,16 @@ impl NavGesture {
         let (dx, dy) = self.moved();
         match self.zone {
             Zone::Left | Zone::Right => {
-                let speed = if self.zone == Zone::Right { -vx } else { vx };
-                let flung = self.back == BackState::Entry && speed > FLING && self.inward() * 2.0 >= dy.abs();
-                End::Back(self.back == BackState::Active || flung)
+                End::Back(match self.back {
+                    BackState::Entry => self.inward() > BACK_TRIGGER || self.flicked(now),
+                    BackState::Inactive => self.flicked(now),
+                    BackState::Active => true,
+                })
             }
-            Zone::Top => End::Shade(vy > FLING || (dy > SHADE_TRIGGER && vy > -FLING)),
+            Zone::Banner if dy < 0.0 => End::Banner(vy < -FLING || (dy < -SHADE_TRIGGER && vy < FLING)),
+            Zone::Top | Zone::Banner => End::Shade(vy > FLING || (dy > SHADE_TRIGGER && vy > -FLING)),
             Zone::Sheet | Zone::Cards | Zone::Shade => End::Free,
+            Zone::Desktop if self.shade => End::Shade(vy > FLING || (dy > SHADE_TRIGGER && vy > -FLING)),
             Zone::Desktop | Zone::Dock => End::Apps(vy < -FLING || (dy < -PAUSE_MIN_UP * 2.0 && vy < FLING)),
             Zone::Bottom => End::Bottom(self.bottom_target(vx, vy, dx, dy, pages, newer, older)),
         }
@@ -578,6 +687,30 @@ mod tests {
     }
 
     #[test]
+    fn a_pinned_program_needs_a_longer_pause() {
+        let up = |g: &mut NavGesture| {
+            for i in 1..=20u32 {
+                g.motion(600.0, 799.0 - f64::from(i) * 10.0, 1000 + i * 8);
+            }
+        };
+        let mut g = NavGesture::new(Zone::Bottom, 600.0, 799.0, 1000).with_long_pause();
+        up(&mut g);
+        assert!(!g.paused() && !g.tick(1160 + 350) && g.tick(1160 + 410) && g.paused());
+        // Creeping counts as a pause too, after the same time.
+        let mut g = NavGesture::new(Zone::Bottom, 600.0, 799.0, 1000).with_long_pause();
+        up(&mut g);
+        let mut since = None;
+        for i in 1..=80u32 {
+            g.motion(600.0, 599.0 - f64::from(i) * 0.5, 1160 + i * 8);
+            if g.paused() {
+                since = Some(i * 8);
+                break;
+            }
+        }
+        assert!(since.is_some_and(|t| (400..600).contains(&t)), "{since:?}");
+    }
+
+    #[test]
     fn a_pause_and_a_flick_up_still_goes_home() {
         let end = bottom(&[(600.0, 600.0, 200), (600.0, 600.0, 400), (600.0, 250.0, 120)], 0.0);
         assert_eq!(end, End::Bottom(Target::Home));
@@ -613,9 +746,9 @@ mod tests {
         };
         assert_eq!(back(Zone::Left, (3.0, 400.0), &[(80.0, 405.0, 200)]), (BackState::Active, End::Back(true)));
         assert_eq!(back(Zone::Right, (1277.0, 400.0), &[(1200.0, 405.0, 200)]), (BackState::Active, End::Back(true)));
-        // Pulled back by 32: cancelled; out again: on.
+        // Pulled back by 32: cancelled; out again and a moment there: on.
         assert_eq!(back(Zone::Left, (3.0, 400.0), &[(120.0, 400.0, 200), (70.0, 400.0, 200)]).1, End::Back(false));
-        let again = [(120.0, 400.0, 200), (70.0, 400.0, 200), (120.0, 400.0, 200)];
+        let again = [(120.0, 400.0, 200), (70.0, 400.0, 300), (120.0, 400.0, 200), (120.0, 400.0, 200)];
         assert_eq!(back(Zone::Left, (3.0, 400.0), &again), (BackState::Active, End::Back(true)));
         // A short slow pull is nothing.
         assert_eq!(back(Zone::Left, (3.0, 400.0), &[(16.0, 400.0, 400), (16.0, 400.0, 60)]).1, End::Back(false));
@@ -640,6 +773,17 @@ mod tests {
         };
         assert_eq!(end(Zone::Top, (900.0, 5.0), (905.0, 200.0, 200)), End::Shade(true));
         assert_eq!(end(Zone::Desktop, (600.0, 500.0), (600.0, 300.0, 150)), End::Apps(true));
+        // Down over the desktop: the shade, if it may come.
+        let down = |to: (f64, f64)| {
+            let mut g = NavGesture::new(Zone::Desktop, 600.0, 300.0, 1000).with_shade();
+            let step = g.motion(to.0, to.1, 1050);
+            g.motion(to.0, to.1, 1100);
+            (step, g.pulls_shade(), g.end(1100, 0.0, 0, 0))
+        };
+        assert_eq!(down((610.0, 420.0)), (Step::Take, true, End::Shade(true)));
+        assert_eq!(down((610.0, 120.0)), (Step::Take, false, End::Apps(true)));
+        assert_eq!(down((700.0, 320.0)).0, Step::Yield);
+        assert_eq!(NavGesture::new(Zone::Desktop, 600.0, 300.0, 0).motion(600.0, 420.0, 50), Step::Yield);
         assert_eq!(end(Zone::Desktop, (600.0, 500.0), (600.0, 470.0, 400)), End::Apps(false));
     }
 }

@@ -45,6 +45,15 @@ msgstr "Tuşları gizle"
 msgid "End"
 msgstr "Sonlandır"
 
+msgid "Share"
+msgstr "Paylaş"
+
+msgid "Edit"
+msgstr "Düzenle"
+
+msgid "Clipboard"
+msgstr "Pano"
+
 msgid "Write a reply"
 msgstr "Yanıt yazın"
 
@@ -56,6 +65,15 @@ msgstr "İptal"
 
 msgid "Connect"
 msgstr "Bağlan"
+
+msgid "Flashlight strength"
+msgstr "El Feneri Gücü"
+
+msgid "Turn off"
+msgstr "Kapat"
+
+msgid "Done"
+msgstr "Bitti"
 
 msgid "Wired"
 msgstr "Kablolu"
@@ -116,6 +134,18 @@ msgstr "Erişim noktası"
 
 msgid "Mobile data"
 msgstr "Mobil veri"
+
+msgid "Extra dim"
+msgstr "Ekstra loş"
+
+msgid "Colour inversion"
+msgstr "Rengi ters çevirme"
+
+msgid "Colour correction"
+msgstr "Renk düzeltme"
+
+msgid "One-handed mode"
+msgstr "Tek el modu"
 
 msgid "VPN"
 msgstr "VPN"
@@ -201,6 +231,15 @@ msgstr "Dizüstü hoparlörleri"
 msgid "Concert hall"
 msgstr "Konser salonu"
 
+msgid "Connectivity"
+msgstr "Bağlantı"
+
+msgid "Utilities"
+msgstr "Yardımcı programlar"
+
+msgid "Display"
+msgstr "Ekran"
+
 msgid "Available networks"
 msgstr "Kullanılabilir ağlar"
 
@@ -249,6 +288,21 @@ msgstr "Menüde değil"
 msgid "Drag here what you do not need"
 msgstr "Gereksiz olanı buraya sürükleyin"
 
+msgid "Reset"
+msgstr "Sıfırla"
+
+msgid "Select tiles to rearrange and resize"
+msgstr "Yeniden düzenlenecek ve boyutlandırılacak kutuları seçin"
+
+msgid "Remove"
+msgstr "Kaldır"
+
+msgid "Edit tiles"
+msgstr "Kutuları düzenleyin"
+
+msgid "Tap to position tile"
+msgstr "Kutuyu yerleştirmek için dokunun"
+
 msgid "Output device"
 msgstr "Çıkış aygıtı"
 
@@ -288,8 +342,11 @@ msgstr "≈ {} dk kaldı"
 msgid "As it was"
 msgstr "Eski haline getir"
 
-msgid "Done"
-msgstr "Bitti"
+msgid "Reset all tiles?"
+msgstr "Tüm ayar kutuları sıfırlansın mı?"
+
+msgid "All Quick Settings tiles will reset to the device’s original settings"
+msgstr "Tüm Hızlı Ayar kutuları cihazın özgün ayarlarına sıfırlanır"
 
 msgid "No notifications"
 msgstr "Bildirim yok"
@@ -297,11 +354,26 @@ msgstr "Bildirim yok"
 msgid "Show less"
 msgstr "Daha az göster"
 
+msgid "Snooze"
+msgstr "Ertele"
+
 msgid "Notifications"
 msgstr "Bildirimler"
 
+msgid "Notification history"
+msgstr "Bildirim geçmişi"
+
+msgid "Settings"
+msgstr "Ayarlar"
+
 msgid "Clear"
 msgstr "Temizle"
+
+msgid "Silent"
+msgstr "Sesi kapat"
+
+msgid "Clear all silent notifications"
+msgstr "Sessiz bildirimlerin tümünü temizle"
 
 msgid "Good morning, {}"
 msgstr "Günaydın, {}"
@@ -317,6 +389,42 @@ msgstr "İyi geceler, {}"
 
 msgid "Delete permanently"
 msgstr "Kalıcı olarak sil"
+
+msgid "Digital clock"
+msgstr "Dijital saat"
+
+msgid "Analog clock"
+msgstr "Analog saat"
+
+msgid "Calendar"
+msgstr "Takvim"
+
+msgid "Batteries"
+msgstr "Piller"
+
+msgid "Notes"
+msgstr "Notlar"
+
+msgid "Nothing is playing"
+msgstr "Hiçbir şey çalmıyor"
+
+msgid "Widgets"
+msgstr "Pencere öğeleri"
+
+msgid "Touch & hold to move a widget."
+msgstr "Widget'ı taşımak için dokunup basılı tutun."
+
+msgid "Add"
+msgstr "Ekle"
+
+msgid "Uninstall"
+msgstr "Kaldır"
+
+msgid "Item removed"
+msgstr "Öğe silindi"
+
+msgid "Undo"
+msgstr "Geri al"
 
 msgid "Network name"
 msgstr "Ağ adı"
@@ -335,12 +443,6 @@ msgstr "Diğer programlar: {}"
 
 msgid "Other users"
 msgstr "Diğer kullanıcılar"
-
-msgid "Swipe up to unlock"
-msgstr "Kilidi açmak için yukarı kaydırın"
-
-msgid "Click to unlock"
-msgstr "Kilidi açmak için tıklayın"
 
 msgid "Checking…"
 msgstr "Denetleniyor…"
@@ -363,11 +465,29 @@ msgstr "Yanlış desen. Yeniden deneyin."
 msgid "Wrong password. Try again."
 msgstr "Yanlış parola. Tekrar deneyin."
 
+msgid "Touch & hold shortcut"
+msgstr "Kısayola dokunup basılı tutun"
+
+msgid "Swipe up to unlock"
+msgstr "Kilidi açmak için yukarı kaydırın"
+
+msgid "Click to unlock"
+msgstr "Kilidi açmak için tıklayın"
+
 msgid "Swipe up to sign in"
 msgstr "Oturum açmak için yukarı kaydırın"
 
 msgid "Click to sign in"
 msgstr "Oturum açmak için tıklayın"
+
+msgid "PIN is required after lockdown"
+msgstr "Tam kilitlemenin ardından PIN gerekli"
+
+msgid "Pattern is required after lockdown"
+msgstr "Tam kilitlemenin ardından desen gerekli"
+
+msgid "Password is required after lockdown"
+msgstr "Tam kilitlemenin ardından şifre gerekli"
 
 msgid "PIN"
 msgstr "PIN"
@@ -432,8 +552,47 @@ msgstr "Gözlerinizi açın"
 msgid "After a restart, the password is needed once"
 msgstr "Yeniden başlatmadan sonra parola bir kez gerekir"
 
-msgid "Settings"
-msgstr "Ayarlar"
+msgid "15 minutes"
+msgstr "15 dakika"
+
+msgid "30 minutes"
+msgstr "30 dakika"
+
+msgid "2 hours"
+msgstr "2 saat"
+
+msgid "1 hour"
+msgstr "1 saat"
+
+msgid "These notifications can't be modified."
+msgstr "Bu bildirimler değiştirilemez."
+
+msgid "Default"
+msgstr "Varsayılan"
+
+msgid "May ring or vibrate based on device settings"
+msgstr "Cihaz ayarlarına bağlı olarak zili çalabilir veya titreyebilir"
+
+msgid "No sound or vibration"
+msgstr "Sessiz veya titreşim yok"
+
+msgid "Dismiss"
+msgstr "İptal"
+
+msgid "Apply"
+msgstr "Uygula"
+
+msgid "All {} notifications"
+msgstr "Tüm {} bildirimleri"
+
+msgid "Snoozed for {}"
+msgstr "{} süreyle ertelendi"
+
+msgid "Using one-handed mode"
+msgstr "Tek el modunu kullanma"
+
+msgid "To exit, swipe up from the bottom of the screen or tap anywhere above the app"
+msgstr "Çıkmak için ekranın alt kısmından yukarı kaydırın veya uygulamanın üzerinde herhangi bir yere dokunun"
 
 msgid "Type to search apps and files"
 msgstr "Uygulama ve dosya aramak için yazın"
@@ -452,6 +611,9 @@ msgstr "Bu masaüstünde pencere yok"
 
 msgid "Nothing found"
 msgstr "Hiçbir şey bulunamadı"
+
+msgid "Choose another app to use split screen"
+msgstr "Bölünmüş ekran kullanmak için başka bir uygulama seçin"
 
 msgid "Close all"
 msgstr "Tümünü kapat"
@@ -498,8 +660,14 @@ msgstr "Kaydet"
 msgid "Again"
 msgstr "Yeniden"
 
-msgid "What do you want to do?"
-msgstr "Ne yapmak istiyorsunuz?"
+msgid "Not now"
+msgstr "Şimdi değil"
+
+msgid "Try again"
+msgstr "Tekrar dene"
+
+msgid "Lockdown"
+msgstr "Tam kilitleme"
 
 msgid "Lock"
 msgstr "Kilitle"
@@ -519,8 +687,92 @@ msgstr "Yeniden başlat"
 msgid "Shut down"
 msgstr "Kapat"
 
+msgid "What do you want to do?"
+msgstr "Ne yapmak istiyorsunuz?"
+
 msgid "Press Esc to cancel"
 msgstr "İptal etmek için Esc tuşuna basın"
+
+msgid "In use now"
+msgstr "Şu an kullanımda"
+
+msgid "Camera"
+msgstr "Kamera"
+
+msgid "Screen"
+msgstr "Ekran"
+
+msgid "{} closed"
+msgstr "{} kapalı"
+
+msgid "In use by {}"
+msgstr "{} tarafından kullanılıyor"
+
+msgid "Recently used by {}"
+msgstr "En son {} tarafından kullanıldı"
+
+msgid "Close this app"
+msgstr "Bu uygulamayı kapat"
+
+msgid "Privacy"
+msgstr "Gizlilik"
+
+msgid "Recent app use"
+msgstr "Son uygulama kullanımı"
+
+msgid "See recent access"
+msgstr "Son erişimi göster"
+
+msgid "Pinch, drag, and tap selfie to adjust"
+msgstr "Ayarlamak için selfie üzerinde sıkıştırma/açma, sürükleme ve dokunma işlemi yapın"
+
+msgid "Close"
+msgstr "Kapat"
+
+msgid "Screen recording settings"
+msgstr "Ekran kaydı ayarları"
+
+msgid "Stop"
+msgstr "Durdur"
+
+msgid "Start"
+msgstr "Başlat"
+
+msgid "Single app"
+msgstr "Tek uygulama"
+
+msgid "Entire screen"
+msgstr "Tüm ekran"
+
+msgid "App to record"
+msgstr "Kayıt uygulaması"
+
+msgid "Record device audio"
+msgstr "Cihaz sesini kaydet"
+
+msgid "Record microphone"
+msgstr "Mikrofonu kaydet"
+
+msgid "Show selfie camera"
+msgstr "Selfie kamerasını göster"
+
+msgid "Show touches"
+msgstr "Dokunulan yerleri göster"
+
+msgid "When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "Bir uygulamayı kaydettiğinizde o uygulamada gösterilen veya oynatılan her şey kaydedilir. Bu nedenle şifre, ödeme ayrıntıları, mesaj, fotoğraf, ses ve video gibi öğeler konusunda dikkatli olun."
+
+msgid "When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "Ekranın tamamını kaydederken ekranınızda gösterilen her şey kaydedilir. Bu nedenle şifre, ödeme ayrıntıları, mesaj, fotoğraf, ses ve video gibi öğeler konusunda dikkatli olun."
+
+msgid "Single app (Open an app to choose)"
+msgstr "Tek uygulama (Seçmek için bir uygulama açın)"
+
+msgid "Back"
+msgstr "Geri"
+
+msgid "Choose an app to record"
+msgstr "Kaydedilecek uygulamayı seçin"
 
 msgid "No open windows"
 msgstr "Açık pencere yok"
@@ -528,17 +780,23 @@ msgstr "Açık pencere yok"
 msgid "Selection"
 msgstr "Seçim"
 
-msgid "Screen"
-msgstr "Ekran"
-
 msgid "Window"
 msgstr "Pencere"
 
 msgid "Show pointer"
 msgstr "İşaretçiyi göster"
 
+msgid "Copy"
+msgstr "Kopyala"
+
 msgid "Open"
 msgstr "Aç"
+
+msgid "Delete"
+msgstr "Sil"
+
+msgid "Capture more"
+msgstr "Alanı genişlet"
 
 msgid "Run"
 msgstr "Çalıştır"
@@ -585,9 +843,6 @@ msgstr "Birlikte Aç"
 msgid "Cut"
 msgstr "Kes"
 
-msgid "Copy"
-msgstr "Kopyala"
-
 msgid "Duplicate"
 msgstr "Çoğalt"
 
@@ -611,6 +866,12 @@ msgstr "Çöp Kutusuna taşı"
 
 msgid "Properties"
 msgstr "Özellikler"
+
+msgid "App info"
+msgstr "Uygulama bilgileri"
+
+msgid "Split the screen"
+msgstr "Ekranı böl"
 
 msgid "Create"
 msgstr "Oluştur"
@@ -732,8 +993,11 @@ msgstr "Güvenlik Duvarı"
 msgid "New window"
 msgstr "Yeni pencere"
 
-msgid "Split the screen"
-msgstr "Ekranı böl"
+msgid "Always show the dock"
+msgstr "Rıhtımı her zaman göster"
+
+msgid "Dock and top bar"
+msgstr "Rıhtım ve üst çubuk"
 
 msgid "Pin to dock"
 msgstr "Rıhtıma sabitle"
@@ -777,11 +1041,38 @@ msgstr "Klasör grubunu çöz"
 msgid "Sort alphabetically"
 msgstr "Alfabetik sırala"
 
+msgid "Calls and notifications will ring ({})"
+msgstr "Aramalar ve bildirimler telefonun zilini çaldıracak ({})"
+
+msgid "Calls and notifications will be muted"
+msgstr "Aramalar ve bildirimlerin sesi kapalı olacak"
+
+msgid "Calls and notifications will vibrate"
+msgstr "Aramalar ve bildirimler titreşim yapacak"
+
 msgid "Restart now"
 msgstr "Şimdi yeniden başlat"
 
 msgid "Later"
 msgstr "Sonra"
+
+msgid "Playing {} on"
+msgstr "{} şurada çalacak:"
+
+msgid "Media will play on"
+msgstr "Medya oynatma yeri:"
+
+msgid "Other device"
+msgstr "Diğer cihaz"
+
+msgid "Media volume"
+msgstr "Medya ses düzeyi"
+
+msgid "Volume"
+msgstr "Ses düzeyi"
+
+msgid "App is pinned"
+msgstr "Uygulama sabitlendi"
 
 msgid "Swipe up from the bottom edge"
 msgstr "Alt kenardan yukarı kaydırın"
@@ -807,6 +1098,9 @@ msgstr "Rıhtımdaki bir simgenin üzerinde parmağınızı bekletin"
 msgid "That is all"
 msgstr "Hepsi bu kadar"
 
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Bu, sabitleme kaldırılana kadar öğenin görünmesini sağlar. Sabitlemeyi kaldırmak için yukarı kaydırıp basılı tutun."
+
 msgid "All programs come up after the finger. Over a program, a short swipe from the edge brings the dock."
 msgstr "Tüm programlar parmağı izleyerek yukarı çıkar. Bir programın üzerindeyken kenardan kısa bir kaydırma rıhtımı getirir."
 
@@ -831,5 +1125,26 @@ msgstr "Menüsü açılır. Hareket etmeye devam edin, simge de gelir."
 msgid "The mouse does the same: press the left button and drag. Settings show the gestures again."
 msgstr "Fare de aynısını yapar: sol düğmeye basıp sürükleyin. Ayarlar hareketleri yeniden gösterir."
 
+msgid "Personal data may be accessible (such as contacts and email content)."
+msgstr "Kişisel verilere erişilebilir (ör. kişiler ve e-posta içerikleri)."
+
+msgid "Pinned app may open other apps."
+msgstr "Sabitlenen uygulama diğer uygulamaları açabilir."
+
+msgid "No thanks"
+msgstr "Hayır, teşekkürler"
+
+msgid "Got it"
+msgstr "Anladım"
+
 msgid "Skip"
 msgstr "Atla"
+
+msgid "Ring"
+msgstr "Zil"
+
+msgid "Mute"
+msgstr "Sessize al"
+
+msgid "Vibrate"
+msgstr "Titreşim"

@@ -1,6 +1,7 @@
 // FavorOS clipboard history and emoji panel (Super+V / Super+.): a frameless frosted card that
 // closes when it loses focus; picking an item pastes it into the window underneath.
-import { Theme, Icons, SearchField, IconButton } from "@favor";
+import { Theme, Icons, SearchField, IconButton, Button, ButtonKind } from "@favor";
+import { TextEdit, Palette } from "std-widgets.slint";
 export { Theme }
 
 export struct ClipItem {
@@ -313,5 +314,47 @@ export component ClipPanel inherits Window {
             }
         }
 
+    }
+}
+
+// The copied text, to be changed: `clipboard_edit_text_activity.xml` of Android 17.
+export component ClipEditor inherits Window {
+    in-out property <string> text <=> field.text;
+    callback done();
+    callback share();
+    title: @tr("Clipboard Editor");
+    icon: Icons.paste;
+    background: Theme.window-solid;
+    preferred-width: 640px;
+    preferred-height: 480px;
+    min-width: 280px;
+    min-height: 200px;
+    forward-focus: field;
+    init => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
+    property <bool> dark: Theme.dark;
+    changed dark => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
+    VerticalLayout {
+        HorizontalLayout {
+            height: 64px;
+            padding: 8px;
+            spacing: 8px;
+            Button { height: 48px; kind: ButtonKind.primary; text: @tr("Done"); clicked => { root.done(); } }
+            Rectangle { horizontal-stretch: 1; }
+            Rectangle {
+                width: 48px;
+                accessible-role: button;
+                accessible-label: @tr("Share");
+                IconButton { icon: Icons.share; clicked => { root.share(); } }
+            }
+        }
+        field := TextEdit {
+            font-size: 24px;
+            // Before the window has its size the field scrolls to a cursor that does not fit.
+            property <length> seen-height;
+            changed visible-height => {
+                if self.seen-height < 40px { self.content-y = 0px; }
+                self.seen-height = self.visible-height;
+            }
+        }
     }
 }

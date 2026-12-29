@@ -111,7 +111,8 @@ impl Sys {
                     now: energy("energy_now", "charge_now"),
                     full: energy("energy_full", "charge_full").filter(|v| *v > 0),
                     design: energy("energy_full_design", "charge_full_design").filter(|v| *v > 0),
-                    rate: energy("power_now", "current_now"),
+                    // Some drivers have a power that is always 0 next to a true current.
+                    rate: energy("power_now", "").filter(|r| *r > 0).or_else(|| energy("", "current_now")).or_else(|| energy("power_now", "")),
                     cycles: amount(&p.join("cycle_count")).filter(|v| *v > 0).map(|v| v as u32),
                 })
             })
@@ -304,6 +305,21 @@ pub mod tests {
         let b = f.sys().battery().unwrap();
         assert_eq!((b.minutes, b.health, b.cycles), (Some(240), None, None));
         assert!((b.watts.unwrap() - 8.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_power_that_is_always_zero_is_counted_from_the_current() {
+        let f = Fake::new();
+        f.supply(
+            "qcom-battmgr-bat",
+            &[
+                ("type", "Battery"), ("capacity", "90"), ("status", "Discharging"), ("power_now", "0"), ("current_now", "-1000000"),
+                ("voltage_now", "4000000"), ("charge_now", "5000000"), ("charge_full", "6000000"),
+            ],
+        );
+        let b = f.sys().battery().unwrap();
+        assert_eq!(b.minutes, Some(300));
+        assert!((b.watts.unwrap() - 4.0).abs() < 0.01);
     }
 
     #[test]

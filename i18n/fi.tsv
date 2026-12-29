@@ -95,6 +95,9 @@
 7 days	7 päivää
 <not installed>	<ei asennettu>
 === PE analysis: {} ===	=== PE-analyysi: {} ===
+Programs appear here once they have played something	Ohjelmat näkyvät täällä, kun ne ovat toistaneet jotain
+Programs in the player	Soittimen ohjelmat
+Turn off those whose music and video the player should not show	Poista käytöstä ne, joiden musiikkia ja videoita soittimen ei pidä näyttää
 [Preview] Checking {} selected disks and clearing old metadata...	[Esikatselu] Tarkistetaan {} valittua levyä ja tyhjennetään vanhat metatiedot...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Esikatselu] Otetaan käyttöön FavorOS 0.5 ja profiili C:\\Users\\{} (salasana: {}, automaattinen kirjautuminen: {})
 [Preview] mdadm {}	[Esikatselu] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	Laturi irrotettu
 Charging	Latautuu
 charging	latautuu
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	Lataus loppuu aikaisemmin, siellä missä valmistaja on päättänyt. Akku kestää useita vuosia pidempään.
+Chat	Keskustelu
 Check	Tarkista
 Check again	Tarkista uudelleen
 Check and connect missing system libraries to run natively on the host.	Tarkista ja yhdistä puuttuvat järjestelmäkirjastot natiivia suoritusta varten isäntäjärjestelmässä.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	wpa_supplicant-virhe: {}
 Wrap	Rivitys
 Write	Kirjoitus
 write	kirjoitus
+Write a message…	Kirjoita viesti…
 Write a message… Ctrl+Enter sends it	Kirjoita viesti… Ctrl+Enter lähettää sen
 Write a reply	Kirjoita vastaus
 Write a tag	Kirjoita tunniste
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	Säilytä kaikki
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	Kohteen ”{}” siirto keskeytyi, ja kansio on sen jälkeen muuttunut. Mitään ei poistettu; kopiot ovat täällä: {}. Viimeistele: Asetukset → Tallennustila
 From another computer or an earlier system	Toisesta tietokoneesta tai aiemmasta järjestelmästä
+Choose another app to use split screen	Käytä jaettua näyttöä valitsemalla toinen sovellus
+App info	Sovelluksen tiedot
+Ring	Soittoääni
+Vibrate	Värinä
+Uninstall	Poista asennus
+Item removed	Kohde poistettiin
+Touch & hold shortcut	Kosketa pikakuvaketta pitkään
+Left shortcut	Vasen pikakuvake
+Right shortcut	Oikea pikakuvake
+Show media on lock screen	Näytä media lukitusnäytöllä
+To quickly resume playback, media player stays open on lock screen	Mediasoitin pysyy auki lukitusnäytöllä, jotta toistoa voi jatkaa nopeasti
+Silent	Äänetön
+Calls and notifications will ring ({})	Puhelut ja ilmoitukset soivat ({})
+Calls and notifications will be muted	Puhelut ja ilmoitukset mykistetään
+Calls and notifications will vibrate	Puhelut ja ilmoitukset värisevät
+Video camera	Videokamera
+Edit tiles	Muokkaa laattoja
+Select tiles to rearrange and resize	Valitse laatat, joita haluat siirtää ja joiden kokoa muuttaa
+Tap to position tile	Sijoita laatta napauttamalla
+Reset all tiles?	Palautetaanko kaikki laatat?
+All Quick Settings tiles will reset to the device’s original settings	Kaikki pika-asetuslaatat palautetaan laitteen alkuperäisiin asetuksiin
+Connectivity	Yhteydet
+App permissions	Luvat
+No permissions granted	Käyttöoikeuksia ei ole myönnetty
+Show correction suggestions	Näytä korjausehdotukset
+Display suggested words while typing	Näytä sanaehdotukset kirjoitettaessa.
+Auto-correction	Autom. korjaus
+Spacebar and punctuation automatically correct mistyped words	Välilyönti ja -merkit korjaavat väärinkirjoitetut sanat
+Enable gesture typing	Ota piirtokirjoitus käyttöön
+Input a word by sliding through the letters	Syötä sana piirtämällä kirjaimet sormellasi.
+Digital clock	Digitaalinen kello
+Analog clock	Analoginen kello
+Touch & hold to move a widget.	Kosketa pitkään, niin voit siirtää widgetiä.
+Nothing is playing	Mitään ei toisteta
+App is pinned	Sovellus on kiinnitetty
+This keeps it in view until you unpin. Swipe up & hold to unpin.	Pysyy näkyvissä, kunnes irrotat sen. Irrota pyyhkäisemällä ylös ja painamalla pitkään.
+Personal data may be accessible (such as contacts and email content).	Henkilökohtaisiin tietoihin (esim. yhteystietoihin ja sähköpostin sisältöön) voi saada pääsyn.
+Pinned app may open other apps.	Kiinnitetty sovellus voi avata muita sovelluksia.
+To unpin this app, swipe up & hold	Irrota sovellus pyyhkäisemällä ylös ja painamalla pitkään
+Got it	Selvä
+No thanks	Ei kiitos
+App pinned	Sovellus kiinnitetty
+App unpinned	Sovellus irrotettu
+Pin	Kiinnitä
+App pinning	Sovellusten kiinnitys
+Lock device when unpinning	Lukitse laite irrotuksen aikana
+Capture more	Kuvaa enemmän
+Clipboard Editor	Leikepöydän muokkaaja
+Recent app use	Sovellusten viimeaikainen käyttö
+See recent access	Katso viimeaikainen käyttö
+Close this app	Sulje tämä sovellus
+{} closed	{} suljettu
+In use by {}	{} käyttää
+Recently used by {}	{} käytti tätä äskettäin
+Pen with a Bluetooth button	Kynä, jossa on Bluetooth-painike
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	Muodosta ensin pari kynän kanssa. Yksi painallus on alapainike, kaksi yläpainike. Kaukana näytöstä se ohjaa dioja, kameraa ja musiikkia
+One-handed mode	Yhden käden moodi
+Swipe down to	Pyyhkäise alas:
+Pull screen into reach	Vedä näyttö ulottuvillesi
+The top of the screen will move into reach of your thumb.	Näytön yläreuna siirtyy peukalosi ulottuville.
+Notifications and settings will appear.	Ilmoitukset ja asetukset tulevat näkyviin.
+Swipe down near the bottom edge of the screen	Pyyhkäise alas näytön alareunasta
+Using one-handed mode	Yhden käden moodin käyttö
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	Poistu pyyhkäisemällä ylös näytön alareunasta tai napauttamalla sovelluksen yllä
+1.5	1,5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	Myöskään 64-bittinen Windows ei käynnistä tällaisia ohjelmia. Etsi kehittäjältä uudempi versio.
+A 16-bit program for old versions of Windows	16-bittinen ohjelma vanhoille Windows-versioille
+A program for DOS	DOS-ohjelma
+Access	Käyttöoikeus
+Allow this program to change the system?	Sallitaanko tämän ohjelman muuttaa järjestelmää?
+Always allow	Salli aina
+and {0} more	ja {0} muuta
+Another installer ran at the same time, so it is not certain what belongs to which.	Toinen asennusohjelma oli käynnissä samaan aikaan, joten ei ole varmaa, mikä kuuluu millekin.
+Asking the programs…	Kysytään ohjelmilta…
+Built for a {0} processor	Tehty {0}-suorittimelle
+Download it again from the developer's site.	Lataa se uudelleen kehittäjän sivustolta.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	Lataa versio tavallisille tietokoneille: nimessä on usein x64, x86-64 tai x86.
+Entries: {0}	Merkintöjä: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	Se pyytää Windowsin järjestelmänvalvojan oikeuksia. FavorOS:n järjestelmänvalvojan oikeuksia se ei saa.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	Sen mukana tulee Windowsin ytimen ajuri. Linux ei lataa tällaisia ajureita, eikä ohjelma ehkä toimi ilman sitä.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	Se ei käynnisty itsestään. Laitteen ajuri asennetaan vieressä olevasta .inf-tiedostosta.
+Nothing for these files	Ei mitään näille tiedostoille
+Nothing is left of it.	Siitä ei ole jäljellä mitään.
+Nothing was changed.	Mitään ei muutettu.
+Online play is not available	Verkkopeli ei ole käytettävissä
+Online play is not available, and FavorOS cannot change that. Single player may work.	Verkkopeli ei ole käytettävissä, eikä FavorOS voi muuttaa sitä. Yksinpeli saattaa toimia.
+Only what the installer added and nobody changed since is removed.	Vain se poistetaan, minkä asennusohjelma lisäsi ja jota kukaan ei ole sen jälkeen muuttanut.
+Program folders on C:\\, the shared registry and Windows services	Ohjelmakansiot asemassa C:\\, yhteinen rekisteri ja Windowsin palvelut
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	Tällaiset ohjelmat toimivat DOS-emulaattorissa, esimerkiksi Favor Storen DOSBoxissa.
+Reason	Syy
+Registry	Rekisteri
+Registry copy	Rekisterin kopio
+Shortcuts	Pikakuvakkeet
+Some files or entries are still in place. The files already removed are in the Trash.	Osa tiedostoista tai merkinnöistä on yhä paikallaan. Jo poistetut tiedostot ovat roskakorissa.
+Start anyway	Käynnistä silti
+Start the program it belongs to.	Käynnistä ohjelma, johon se kuuluu.
+Start without this window	Käynnistä ilman tätä ikkunaa
+Stays	Jää
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	Pelin kehittäjä ei ole ottanut Linux-tukea käyttöön Easy Anti-Cheatissa
+The file is damaged or is not a Windows program	Tiedosto on vioittunut tai se ei ole Windows-ohjelma
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	Tiedostot siirretään roskakoriin ja rekisterimerkinnät tallennetaan tiedostoon, joten molemmat voi palauttaa.
+The installation cannot be undone	Asennusta ei voi kumota
+The installation is not fully undone	Asennusta ei kumottu kokonaan
+The installation is undone	Asennus on kumottu
+The program closed with an error	Ohjelma sulkeutui virheeseen
+The program is running. Close it and try again.	Ohjelma on käynnissä. Sulje se ja yritä uudelleen.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	Linuxille sitä ei ole, joten peli ei todennäköisesti käynnisty tai pääse verkkoon. FavorOS ei voi muuttaa sitä.
+This is a library, not a program	Tämä on kirjasto, ei ohjelma
+This is a Windows driver, not a program	Tämä on Windows-ajuri, ei ohjelma
+This program cannot run	Tätä ohjelmaa ei voi suorittaa
+Undo installation	Kumoa asennus
+Undo the installation of this program?	Kumotaanko tämän ohjelman asennus?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	Windows Installer poistaa ohjelman tiedostot, eikä niitä voi palauttaa roskakorista.
+{0} uses its folder too.	{0} käyttää myös sen kansiota.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} haluaa muuttaa järjestelmää, mikä täytyy sallia. Avaa se työpöydällä.
+{0} works only in the kernel of Windows	{0} toimii vain Windowsin ytimessä
+The {0} module for Linux is not on this computer	Suojauksen {0} Linux-moduulia ei ole tässä tietokoneessa
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	Se on ilmainen: näytä Steamin kirjastossa työkalut ja asenna ”{0}”. Verkkopeli toimii vain, jos pelin kehittäjä on sallinut Linuxin.
+Dismiss	Hylkää
+Turn off	Laita pois päältä
+May ring or vibrate based on device settings	Voi soida tai väristä laitteen asetuksista riippuen
+No sound or vibration	Ei ääntä tai värinää
+These notifications can't be modified.	Näitä ilmoituksia ei voi muokata
+All {} notifications	Kaikki {} ‑ilmoitukset
+Snoozed for {}	Torkku: {}
+Allow notification snoozing	Salli ilmoitusten torkuttaminen
+Snooze	Torkku
+15 minutes	15 minuuttia
+30 minutes	30 minuuttia
+Quickly open camera	Avaa kamera nopeasti
+To quickly open camera, press the power button twice. Works from any screen.	Avaa kamera nopeasti painamalla virtapainiketta kahdesti. Tämä toimii miltä tahansa näytöltä.
+Clear all silent notifications	Tyhjennä kaikki hiljaiset ilmoitukset
+Double tap to turn off screen	Sammuta näyttö kaksoisnapauttamalla
+Double tap an empty space on the home or lock screen to turn off the screen.	Sammuta näyttö kaksoisnapauttamalla tyhjää kohtaa aloitus- tai lukitusnäytöllä.
+Prevent ringing	Estä soittoääni
+Press Power & Volume Up together to	Paina virta- ja äänenvoimakkuuden lisäyspainikkeita yhtä aikaa:
+Extra dim	Erittäin himmeä
+Dim screen beyond the minimum brightness	Himmennä näyttöä vähimmäiskirkkautta himmeämmäksi
+Colour inversion	Käänteiset värit
+Color inversion turns light screens dark. It also turns dark screens light.	Käänteiset värit tekevät kirkkaista näytöistä tummia. Myös tummista näytöistä tulee kirkkaita.
+Colour correction	Värinkorjaus
+Red-green, green weak	Puna-vihersokeus, viherheikkous
+Red-green, red weak	Puna-vihersokeus, punaheikkous
+Blue-yellow	Sini-keltasokeus
+Grayscale	Harmaasävy
+Intensity	Voimakkuus
+Notification history	Ilmoitushistoria
+Show recent and snoozed notifications	Näytä viimeaikaiset ja myöhemmäksi siirretyt ilmoitukset
+Use notification history	Käytä ilmoitushistoriaa
+Notification history turned off	Ilmoitushistoria on pois päältä
+Turn on notification history to see recent notifications and snoozed notifications	Laita ilmoitushistoria päälle, niin voit nähdä aiemmat ja myöhemmäksi siirretyt ilmoitukset
+No recent notifications	Ei viimeaikaisia ilmoituksia
+Your recent and snoozed notifications will appear here	Viimeaikaiset ja myöhemmäksi siirretyt ilmoitukset näkyvät täällä
+Snoozed	Torkutettu
+Recently dismissed	Äskettäin hylätyt
+Last 24 hours	24 viime tuntia
+Lockdown	Lukitse
+PIN is required after lockdown	PIN-koodi tarvitaan lukitustilan jälkeen
+Password is required after lockdown	Salasana tarvitaan lukitustilan jälkeen
+Pattern is required after lockdown	Kuvio tarvitaan lukitustilan jälkeen
+Entire screen	Koko näyttö
+Single app	Yksittäinen sovellus
+App to record	Tallennettava sovellus
+Single app (Open an app to choose)	Yksittäinen sovellus (valitse)
+Record device audio	Tallenna laitteen audiota
+Record microphone	Tallenna mikrofonia
+Can't change audio settings while recording	Audiota ei voi muuttaa tallennuksen aikana
+Show touches	Näytä kosketukset
+Choose an app to record	Valitse tallennettava sovellus
+Screen recording settings	Näytön tallennusasetukset
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Kun tallennat koko näyttöä, kaikki näytöllä näkyvä sisältö tallennetaan. Ole siis varovainen, kun lisäät salasanoja, maksutietoja, viestejä, kuvia, audiota tai videoita.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Kun tallennat sovellusta, kaikki sovelluksessa näkyvä tai toistettu sisältö tallennetaan. Ole siis varovainen, kun lisäät salasanoja, maksutietoja, viestejä, kuvia, audiota tai videoita.
+Turn on Battery Saver?	Laitetaanko virransäästö päälle?
+Pause	Keskeytä
+Video saved	Video tallennettu
+Video deleted	Video poistettu
+Delete this recording?	Poistetaanko tämä tallenne?
+Playing {} on	Toistetaan: {}
+Media will play on	Mediaa toistetaan:
+Other device	Muu laite
+Media volume	Median äänenvoimakkuus
+Flashlight strength	Taskulampun kirkkaus
+Open app as a bubble	Avaa sovellus kuplana
+Move to fullscreen	Siirrä koko näytölle
+Always show the dock	Näytä telakka aina
+Show selfie camera	Näytä etukamera
+Pinch, drag, and tap selfie to adjust	Säädä selfietä nipistämällä, vetämällä ja napauttamalla

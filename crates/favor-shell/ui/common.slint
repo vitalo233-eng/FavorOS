@@ -3,6 +3,15 @@ import { Theme, Icons } from "@favor";
 import { ScrollPart } from "scroll.slint";
 
 // A rectangle in window coordinates (shell items that move between the top bar and the dock).
+// A program that uses the camera (0), the microphone (1) or the screen (2), or did just now.
+export struct PrivacyUse {
+    sensor: int,
+    app: string,
+    program: string,
+    active: bool,
+    closable: bool,
+}
+
 export struct ShellBox {
     x: length,
     y: length,
@@ -36,6 +45,16 @@ export struct DockApp {
     drop-kind: int,
 }
 
+// Something that goes on for a while: a download, a copy.
+export struct Going {
+    id: int,
+    glyph: image,
+    icon: image,
+    color-a: color,
+    color-b: color,
+    progress: int,
+}
+
 export struct Notice {
     app: string,
     glyph: image,
@@ -62,6 +81,13 @@ export struct Notice {
     actions: [string],
     reply-at: int,
     reply-hint: string,
+    // The program may make itself heard; the rules of this note cannot be changed; it may be put to
+    // sleep for a while.
+    loud: bool,
+    fixed: bool,
+    sleeps: bool,
+    // The first of those that make no sound: their heading stands above it.
+    quiet-head: bool,
 }
 
 export struct DayCell {
@@ -166,6 +192,20 @@ export global ShellState {
     in-out property <bool> player-can-next;
     in-out property <bool> player-can-previous;
     // "toggle", "next", "previous", "raise".
+    // For its card in the shade: the larger picture, the colours after it, where it is in the song
+    // (milliseconds, at the time `player-told` last changed) and how long the song is.
+    in-out property <image> player-cover;
+    in-out property <bool> player-tinted;
+    in-out property <color> player-ground;
+    in-out property <color> player-ink;
+    in-out property <color> player-sign;
+    in-out property <float> player-position;
+    in-out property <float> player-length;
+    in-out property <bool> player-can-seek;
+    in-out property <int> player-told;
+    // The panel with the card is on the screen.
+    in-out property <bool> player-seen;
+    pure callback player-wave(float) -> string;
     callback player-command(string);
     in-out property <bool> has-wifi: true;
     in-out property <bool> wifi-on: true;
@@ -200,6 +240,8 @@ export global ShellState {
     in-out property <int> tablet-battery: -1;
     in-out property <string> tablet-battery-name: "";
     in-out property <bool> dnd;
+    // Calls and notifications: 0 sound, 1 silent, 2 vibrate.
+    in-out property <int> ring;
     in-out property <bool> airplane;
     // -1 = no power profile control, 0 power saver, 1 balanced, 2 performance.
     in-out property <int> power-mode: -1;
@@ -211,6 +253,9 @@ export global ShellState {
     in-out property <bool> auto-light;
     // The lamp at the camera is lit.
     in-out property <bool> torch;
+    // Its level and the most it has, 0: it is only on or off.
+    in-out property <int> torch-level;
+    in-out property <int> torch-max;
     // A game is in front and fingers have no other way to the game bar.
     in-out property <bool> game;
     // Windows take the whole screen, the system is used with gestures.
@@ -238,9 +283,19 @@ export global ShellState {
     in-out property <string> mobile-operator;
     in-out property <bool> mobile-roaming;
     in-out property <bool> nfc;
+    // Colours of the screen and the mode for one hand.
+    in-out property <bool> dim;
+    in-out property <bool> invert;
+    in-out property <bool> correct;
+    in-out property <bool> one-hand;
     in-out property <[string]> sinks;
     in-out property <int> sink-current: -1;
     in-out property <int> unread: 2;
+    // Touch mode: the programs whose notes are in the list, for the top bar; there are more.
+    in-out property <[Notice]> note-tiles;
+    in-out property <bool> note-more;
+    // What programs are busy with now (`NotifChipsViewModel`): a sign and how far it is.
+    in-out property <[Going]> going;
     in-out property <bool> show-battery-percent: true;
     // Set to true only when the compositor provides real backdrop blur behind glass surfaces.
     in-out property <bool> has-blur: false;
@@ -254,6 +309,10 @@ export global ShellState {
     in-out property <bool> privacy-cam-active: false;
     in-out property <bool> privacy-mic-active: false;
     in-out property <bool> privacy-screen-active: false;
+    // Grows with every new use.
+    in-out property <int> privacy-event;
+    in-out property <[PrivacyUse]> privacy-uses;
+    in-out property <bool> privacy-list;
     in-out property <string> focus-profile: "";
     in-out property <bool> captions-active: false;
 }
@@ -272,7 +331,7 @@ export component Glass inherits Rectangle {
         : (opaque-without-blur && !ShellState.has-blur) ? max(0.96, min(1.0, 0.72 * strength)) : min(1.0, 0.72 * strength);
     property <float> light-alpha: follow-transparency ? (level <= 0 ? 1.0 : level == 1 ? 0.64 : 0.36)
         : (opaque-without-blur && !ShellState.has-blur) ? max(0.96, min(1.0, 0.78 * strength)) : min(1.0, 0.78 * strength);
-    background: Theme.dark ? (#0B1222).transparentize(1 - dark-alpha) : (#F8FAFF).transparentize(1 - light-alpha);
+    background: Theme.dark ? Theme.glass-dark.transparentize(1 - dark-alpha) : Theme.glass-light.transparentize(1 - light-alpha);
     border-width: 1px;
     border-color: Theme.dark ? #FFFFFF1F : #FFFFFF99;
     drop-shadow-blur: 28px;
@@ -334,7 +393,7 @@ export component NoticePicture inherits Rectangle {
         width: root.size * 0.48;
         height: self.width;
         border-radius: self.width * 0.3;
-        background: Theme.dark ? #0B1222E6 : #FFFFFFE6;
+        background: Theme.dark ? Theme.glass-dark.with-alpha(0.90) : #FFFFFFE6;
         Image {
             width: parent.width - 3px;
             height: parent.height - 3px;
@@ -426,8 +485,7 @@ export component ContextMenu inherits Glass {
     callback activated(int);
     callback hovered(int);
     callback tag-clicked(int);
-    strength: 1.35;
-    opaque-without-blur: true;
+    follow-transparency: true;
     width: root.menu-width;
     // A menu taller than the screen scrolls.
     in property <length> max-h: 100000px;
@@ -459,6 +517,7 @@ export component ContextMenu inherits Glass {
                         y: 4px;
                         width: parent.width - 16px;
                         height: 1px;
+                        visible: !Theme.touch;
                         background: Theme.border;
                     }
                 }
@@ -509,11 +568,19 @@ export component ContextMenu inherits Glass {
                     private property <bool> is-hovered: (root.forced-hover-index >= 0 ? root.forced-hover-index == i : ta.has-hover) && it.enabled;
                     private property <bool> is-sub-open: root.active-submenu-index == i && it.enabled;
                     height: root.row-h;
-                    border-radius: Theme.sized(9px, 14px);
+                    // Under a finger the rows of a group are one card in parts, as the menus of
+                    // Android 17 are (`popup_smaller_radius`).
+                    private property <bool> first: i == 0 || it.separator-before;
+                    private property <bool> last: i == root.items.length - 1 || root.items[i + 1].separator-before;
+                    border-radius: 9px;
+                    border-top-left-radius: !Theme.touch ? 9px : self.first ? 16px : 4px;
+                    border-top-right-radius: self.border-top-left-radius;
+                    border-bottom-left-radius: !Theme.touch ? 9px : self.last ? 16px : 4px;
+                    border-bottom-right-radius: self.border-bottom-left-radius;
                     opacity: it.enabled ? 1 : 0.42;
                     background: is-hovered
                         ? (it.danger ? Theme.danger : Theme.accent)
-                        : is-sub-open ? Theme.accent.transparentize(0.82) : transparent;
+                        : is-sub-open ? Theme.accent.transparentize(0.82) : Theme.touch ? Theme.surface-2 : transparent;
                     animate background { duration: Theme.animations ? 90ms : 0ms; }
                     HorizontalLayout {
                         padding-left: Theme.sized(10px, 12px);

@@ -166,7 +166,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         true
     }
 
-    fn end_wheel_drag(&mut self, time: u32) {
+    pub(crate) fn end_wheel_drag(&mut self, time: u32) {
         let Some(w) = self.wm.wheel_drag.as_mut().filter(|w| w.ended.is_none()) else { return };
         w.ended = Some(Instant::now());
         let (at, moved) = (w.at, w.at != w.origin);

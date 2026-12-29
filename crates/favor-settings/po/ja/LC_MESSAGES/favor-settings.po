@@ -129,6 +129,45 @@ msgstr "空欄：タイムゾーンの都市。場所は open-meteo.com に送�
 msgid "Temperature"
 msgstr "温度"
 
+msgid "Back"
+msgstr "戻る"
+
+msgid "Open"
+msgstr "開く"
+
+msgid "Remove"
+msgstr "削除"
+
+msgid "Close"
+msgstr "閉じる"
+
+msgid "Cancel"
+msgstr "キャンセル"
+
+msgid "Could not remove {}"
+msgstr "{} を削除できませんでした"
+
+msgid "App permissions"
+msgstr "権限"
+
+msgid "No permissions granted"
+msgstr "権限が付与されていません"
+
+msgid "Compatibility"
+msgstr "互換性"
+
+msgid "Move"
+msgstr "移動"
+
+msgid "Storage"
+msgstr "ストレージ"
+
+msgid "Calculating…"
+msgstr "計算中…"
+
+msgid "Version {}"
+msgstr "バージョン {}"
+
 msgid "Goes in now"
 msgstr "今すぐ反映"
 
@@ -194,9 +233,6 @@ msgstr "2 秒間調べています…"
 
 msgid "The computer is resting"
 msgstr "コンピューターは休んでいます"
-
-msgid "Back"
-msgstr "戻る"
 
 msgid "Live captions"
 msgstr "リアルタイム字幕"
@@ -335,9 +371,6 @@ msgstr "4 個以上の点をつないでください"
 
 msgid "From 4 to 16 digits"
 msgstr "4～16 桁の数字"
-
-msgid "Cancel"
-msgstr "キャンセル"
 
 msgid "Next"
 msgstr "次へ"
@@ -545,6 +578,15 @@ msgstr "他のモニターのドックでプログラムの後に表示する項
 
 msgid "Drag to change the order, turn off what you do not need"
 msgstr "ドラッグで順序を変更し、不要なものはオフにします"
+
+msgid "Programs in the player"
+msgstr "プレーヤーに表示するプログラム"
+
+msgid "Turn off those whose music and video the player should not show"
+msgstr "音楽や動画をプレーヤーに表示しないプログラムをオフにします"
+
+msgid "Programs appear here once they have played something"
+msgstr "何かを再生したプログラムがここに表示されます"
 
 msgid "Face"
 msgstr "顔"
@@ -1011,15 +1053,6 @@ msgstr "一時ファイル"
 msgid "Free"
 msgstr "空き"
 
-msgid "Close"
-msgstr "閉じる"
-
-msgid "Move"
-msgstr "移動"
-
-msgid "Storage"
-msgstr "ストレージ"
-
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "容量を使っているもの、削除できるもの、新しいものの保存先"
 
@@ -1040,9 +1073,6 @@ msgstr "削除できるもの"
 
 msgid "Nothing is removed until you look through the list and agree."
 msgstr "一覧を確認して同意するまで、何も削除されません。"
-
-msgid "Calculating…"
-msgstr "計算中…"
 
 msgid "Nothing here yet"
 msgstr "まだ何もありません"
@@ -1155,6 +1185,36 @@ msgstr "タグと履歴"
 msgid "Write a tag, look at what was read"
 msgstr "タグに書き込む、読み取った内容を見る"
 
+msgid "Notification history"
+msgstr "通知履歴"
+
+msgid "Show recent and snoozed notifications"
+msgstr "最近の通知とスヌーズに設定した通知を確認"
+
+msgid "Use notification history"
+msgstr "通知履歴を使用"
+
+msgid "No recent notifications"
+msgstr "最近の通知はありません"
+
+msgid "Notification history turned off"
+msgstr "通知履歴は OFF になっています"
+
+msgid "Your recent and snoozed notifications will appear here"
+msgstr "ここには、最近の通知とスヌーズに設定した通知が表示されます"
+
+msgid "Turn on notification history to see recent notifications and snoozed notifications"
+msgstr "最近の通知とスヌーズに設定した通知を表示するには、通知履歴を ON にしてください"
+
+msgid "Snoozed"
+msgstr "スヌーズ"
+
+msgid "Recently dismissed"
+msgstr "最近非表示にした通知"
+
+msgid "Last 24 hours"
+msgstr "過去 24 時間"
+
 msgid "Privacy"
 msgstr "プライバシー"
 
@@ -1196,9 +1256,6 @@ msgstr "パスワード"
 
 msgid "Passwords, one-time codes, keys and notes under one master password"
 msgstr "パスワード、ワンタイムコード、キー、ノートを 1 つのマスターパスワードで"
-
-msgid "Open"
-msgstr "開く"
 
 msgid "Time Capsule"
 msgstr "タイムカプセル"
@@ -2154,15 +2211,6 @@ msgstr "ここでは Flathub、Linux ディストリビューション、Windows
 msgid "Search apps"
 msgstr "アプリを検索"
 
-msgid "Could not remove {}"
-msgstr "{} を削除できませんでした"
-
-msgid "Remove"
-msgstr "削除"
-
-msgid "Compatibility"
-msgstr "互換性"
-
 msgid "Default apps"
 msgstr "デフォルトアプリ"
 
@@ -2424,6 +2472,9 @@ msgstr "プログラムと件数のみ"
 msgid "Everything with its text"
 msgstr "テキストも含めてすべて"
 
+msgid "Allow notification snoozing"
+msgstr "通知のスヌーズを許可する"
+
 msgid "App notifications"
 msgstr "アプリの通知"
 
@@ -2546,6 +2597,24 @@ msgstr "テキスト欄に触れたときにキーボードを表示"
 
 msgid "Comes up under the finger and leaves by itself; the window rises so that the text stays in sight"
 msgstr "指の下に表示され、自動で消えます。テキストが見えるようにウィンドウが上に移動します"
+
+msgid "Show correction suggestions"
+msgstr "修正候補を表示する"
+
+msgid "Display suggested words while typing"
+msgstr "入力中に入力候補を表示する"
+
+msgid "Auto-correction"
+msgstr "自動修正"
+
+msgid "Spacebar and punctuation automatically correct mistyped words"
+msgstr "誤入力をスペースまたは句読点キーで修正する"
+
+msgid "Enable gesture typing"
+msgstr "ジェスチャー入力を有効にする"
+
+msgid "Input a word by sliding through the letters"
+msgstr "文字間をスライドして単語を入力できます"
 
 msgid "Screen reader"
 msgstr "スクリーンリーダー"
@@ -2955,11 +3024,74 @@ msgstr "下端のライン"
 msgid "Shows where gestures begin"
 msgstr "ジェスチャーの開始位置を表示します"
 
+msgid "One-handed mode"
+msgstr "片手モード"
+
+msgid "Swipe down near the bottom edge of the screen"
+msgstr "画面の下端付近で下にスワイプします"
+
+msgid "Swipe down to"
+msgstr "下にスワイプ:"
+
+msgid "The top of the screen will move into reach of your thumb."
+msgstr "親指が画面上部まで届くようになります。"
+
+msgid "Notifications and settings will appear."
+msgstr "通知と設定が表示されます。"
+
+msgid "Pull screen into reach"
+msgstr "片手操作用に画面を縮小する"
+
+msgid "App pinning"
+msgstr "アプリ固定"
+
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "固定を解除するまで常に表示されます。上にスワイプして長押しすると固定が解除されます。"
+
+msgid "Lock device when unpinning"
+msgstr "アプリ固定の解除時にデバイスをロック"
+
+msgid "Quickly open camera"
+msgstr "カメラをすばやく起動"
+
+msgid "To quickly open camera, press the power button twice. Works from any screen."
+msgstr "電源ボタンを 2 回押して、カメラをすばやく起動できます。どの画面からでも操作できます。"
+
+msgid "Prevent ringing"
+msgstr "着信音をミュート"
+
+msgid "Press Power & Volume Up together to"
+msgstr "電源ボタンと音量大ボタンを同時に押す"
+
+msgid "Vibrate"
+msgstr "バイブレーション"
+
+msgid "Silent"
+msgstr "ミュート"
+
 msgid "Gestures"
 msgstr "ジェスチャー"
 
 msgid "Shows them one after another to try them out"
 msgstr "試せるように 1 つずつ表示します"
+
+msgid "Left shortcut"
+msgstr "左ショートカット"
+
+msgid "Flashlight"
+msgstr "ライト"
+
+msgid "Video camera"
+msgstr "ビデオカメラ"
+
+msgid "Right shortcut"
+msgstr "右ショートカット"
+
+msgid "Show media on lock screen"
+msgstr "ロック画面にメディアを表示する"
+
+msgid "To quickly resume playback, media player stays open on lock screen"
+msgstr "再生をすばやく再開できるよう、ロック画面にメディア プレーヤーを開いたままにする"
 
 msgid "Desktop"
 msgstr "デスクトップ"
@@ -3834,9 +3966,6 @@ msgstr "FavorOS {} が 3 回続けて起動しなかったため、前のバー�
 msgid "Roll back"
 msgstr "ロールバック"
 
-msgid "Version {}"
-msgstr "バージョン {}"
-
 msgid "About"
 msgstr "このシステムについて"
 
@@ -4572,6 +4701,12 @@ msgstr "既定ではお絵描きアプリに渡されるか、中クリックに
 msgid "Upper pen button preset"
 msgstr "ペンの上ボタンのプリセット"
 
+msgid "Pen with a Bluetooth button"
+msgstr "Bluetooth ボタン付きペン"
+
+msgid "Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music"
+msgstr "先にペンをペアリングしてください。1 回押すと下のボタン、2 回押すと上のボタンになります。画面から離れているときはスライド、カメラ、音楽を操作します"
+
 msgid "Programs without pen support"
 msgstr "ペン非対応のプログラム"
 
@@ -4761,6 +4896,39 @@ msgstr "iPhone または iPad が接続されています。このモードが�
 msgid "No Webcam in the list? That phone cannot do it: some makers leave it out. The microphone of the phone is not used. Without a cable this does not work yet."
 msgstr "一覧に「Webcam」がありませんか？そのスマートフォンは対応していません。メーカーによっては省かれています。スマートフォンのマイクは使いません。ケーブルなしではまだ動作しません。"
 
+msgid "Extra dim"
+msgstr "さらに輝度を下げる"
+
+msgid "Dim screen beyond the minimum brightness"
+msgstr "画面を最低限の明るさよりも暗くします"
+
+msgid "Intensity"
+msgstr "強さ"
+
+msgid "Colour inversion"
+msgstr "色反転"
+
+msgid "Color inversion turns light screens dark. It also turns dark screens light."
+msgstr "色反転機能を利用すると、明るい画面が暗くなり、暗い画面が明るくなります。"
+
+msgid "Colour correction"
+msgstr "色補正"
+
+msgid "Red-green, green weak"
+msgstr "赤 - 緑、緑色弱"
+
+msgid "Red-green, red weak"
+msgstr "赤 - 緑、赤色弱"
+
+msgid "Blue-yellow"
+msgstr "青 / 黄"
+
+msgid "Grayscale"
+msgstr "グレースケール"
+
+msgid "Mode"
+msgstr "モード"
+
 msgid "Taps and picking up"
 msgstr "タップと持ち上げ"
 
@@ -4773,11 +4941,11 @@ msgstr "スリープ中も使えます"
 msgid "Double tap to wake"
 msgstr "ダブルタップで画面をオン"
 
-msgid "Double tap on the desktop"
-msgstr "デスクトップをダブルタップ"
+msgid "Double tap to turn off screen"
+msgstr "ダブルタップで画面を OFF"
 
-msgid "With a finger on an empty place. The screen locks too."
-msgstr "何もない場所を指でタップします。画面もロックされます。"
+msgid "Double tap an empty space on the home or lock screen to turn off the screen."
+msgstr "ホーム画面またはロック画面の空いている場所をダブルタップすると、画面が OFF になります。"
 
 msgid "Widgets"
 msgstr "ウィジェット"

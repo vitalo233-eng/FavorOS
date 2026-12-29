@@ -95,6 +95,9 @@
 7 days	7 ימים
 <not installed>	<לא מותקן>
 === PE analysis: {} ===	=== ניתוח PE: {} ===
+Programs appear here once they have played something	תוכניות מופיעות כאן אחרי שניגנו משהו
+Programs in the player	תוכניות בנגן
+Turn off those whose music and video the player should not show	כבו את אלה שהנגן לא צריך להציג את המוזיקה והווידאו שלהן
 [Preview] Checking {} selected disks and clearing old metadata...	[תצוגה מקדימה] בודק {} כוננים נבחרים ומנקה מטא-נתונים ישנים...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[תצוגה מקדימה] פורס את FavorOS 0.5 ופרופיל C:\\Users\\{} (סיסמה: {}, כניסה אוטומטית: {})
 [Preview] mdadm {}	[תצוגה מקדימה] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	המטען נותק
 Charging	בטעינה
 charging	בטעינה
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	הטעינה נעצרת מוקדם יותר, במקום שהיצרן קבע. הסוללה מחזיקה מעמד שנים רבות יותר.
+Chat	צ'אט
 Check	בדוק
 Check again	בדיקה חוזרת
 Check and connect missing system libraries to run natively on the host.	בדוק וחבר ספריות מערכת חסרות להרצה מקורית על המארח.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	שגיאת wpa_supplicant: {}
 Wrap	גלישת שורות
 Write	כתיבה
 write	כתיבה
+Write a message…	כתבו הודעה…
 Write a message… Ctrl+Enter sends it	כתבו הודעה… Ctrl+Enter שולח
 Write a reply	כתוב תשובה
 Write a tag	כתיבה לתג
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	להשאיר הכול
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	ההעברה של „{}” הופסקה, והתיקייה השתנתה מאז. דבר לא נמחק; העותקים כאן: {}. לסיום: הגדרות → אחסון
 From another computer or an earlier system	ממחשב אחר או ממערכת קודמת
+Choose another app to use split screen	כדי להשתמש במסך מפוצל צריך לבחור אפליקציה אחרת
+App info	פרטי האפליקציה
+Ring	צלצול
+Vibrate	רטט
+Uninstall	הסרת ההתקנה
+Item removed	הפריט הוסר
+Touch & hold shortcut	צריך ללחוץ לחיצה ארוכה על הלחצן
+Left shortcut	הקיצור השמאלי
+Right shortcut	הקיצור הימני
+Show media on lock screen	הצגת מדיה במסך הנעילה
+To quickly resume playback, media player stays open on lock screen	נגן המדיה יישאר פתוח במסך הנעילה כדי לאפשר הפעלה מהירה
+Silent	השתקה
+Calls and notifications will ring ({})	הטלפון יצלצל כשמתקבלות שיחות והתראות ({})
+Calls and notifications will be muted	שיחות והתראות יושתקו
+Calls and notifications will vibrate	שיחות והודעות ירטטו
+Video camera	מצלמת וידאו
+Edit tiles	עריכת הכפתורים
+Select tiles to rearrange and resize	כדי להעביר, להגדיל או להקטין כפתור, צריך ללחוץ עליו
+Tap to position tile	יש להקיש כדי למקם את המשבצת
+Reset all tiles?	לאפס את כל הכפתורים?
+All Quick Settings tiles will reset to the device’s original settings	כל הכפתורים בהגדרות המהירות יאופסו להגדרות המקוריות של המכשיר
+Connectivity	קישוריות
+App permissions	הרשאות
+No permissions granted	לא הוענקו הרשאות
+Show correction suggestions	הצג הצעות לתיקונים
+Display suggested words while typing	הצג הצעות למילים בעת הקלדה
+Auto-correction	תיקון אוטומטי
+Spacebar and punctuation automatically correct mistyped words	מקש הרווח ופיסוק מתקנים אוטומטית שגיאות הקלדה
+Enable gesture typing	אפשר הקלדה רציפה
+Input a word by sliding through the letters	הזן מילה על ידי החלקת האצבע מאות לאות
+Digital clock	שעון דיגיטלי
+Analog clock	שעון אנלוגי
+Touch & hold to move a widget.	להעברת ווידג'ט למקום אחר לוחצים עליו לחיצה ארוכה.
+Nothing is playing	שום דבר לא מתנגן
+App is pinned	האפליקציה מוצמדת
+This keeps it in view until you unpin. Swipe up & hold to unpin.	היא תמשיך להופיע עד שההצמדה תבוטל. כדי לבטל את ההצמדה, יש להחליק למעלה ולהחזיק.
+Personal data may be accessible (such as contacts and email content).	ייתכן שתתאפשר גישה למידע אישי (כמו אנשי קשר ותוכן מהאימייל).
+Pinned app may open other apps.	האפליקציה שהוצמדה עשויה לפתוח אפליקציות אחרות.
+To unpin this app, swipe up & hold	לביטול ההצמדה של האפליקציה הזו, יש להחליק למעלה ולהחזיק
+Got it	הבנתי
+No thanks	לא, תודה
+App pinned	האפליקציה הוצמדה
+App unpinned	הצמדת האפליקציה בוטלה
+Pin	הצמדה
+App pinning	הצמדת אפליקציה
+Lock device when unpinning	נעילת המכשיר בזמן ביטול ההצמדה
+Capture more	צילום תוכן נוסף
+Clipboard Editor	עורך הלוח
+Recent app use	אילו אפליקציות הפעילו את התכונות האלה לאחרונה?
+See recent access	צפייה בפעילות מהזמן האחרון
+Close this app	סגירת האפליקציה הזו
+{} closed	אפליקציית {} סגורה
+In use by {}	האפליקציה המפעילה: {}
+Recently used by {}	האפליקציה שהפעילה לאחרונה: {}
+Pen with a Bluetooth button	עט עם לחצן Bluetooth
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	יש לשייך תחילה את העט. לחיצה אחת היא הלחצן התחתון, שתיים הן העליון. הרחק מהמסך הוא שולט בשקופיות, במצלמה ובמוזיקה
+One-handed mode	מצב שימוש ביד אחת
+Swipe down to	החלקה למטה תבצע את הפעולה:
+Pull screen into reach	הזזת המסך לטווח המגע
+The top of the screen will move into reach of your thumb.	החלק העליון של המסך יזוז לטווח המגע של האגודל שלך.
+Notifications and settings will appear.	יופיעו התראות והגדרות.
+Swipe down near the bottom edge of the screen	מחליקים למטה ליד הקצה התחתון של המסך
+Using one-handed mode	איך להשתמש בתכונה "מצב שימוש ביד אחת"
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	כדי לצאת, צריך להחליק למעלה מתחתית המסך או ללחוץ במקום כלשהו במסך מעל האפליקציה
+1.5	1.5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	גם Windows של 64 סיביות אינו מפעיל תוכניות כאלה. חפשו גרסה חדשה יותר אצל המפתח.
+A 16-bit program for old versions of Windows	תוכנית של 16 סיביות לגרסאות ישנות של Windows
+A program for DOS	תוכנית ל-DOS
+Access	גישה
+Allow this program to change the system?	לאפשר לתוכנית הזו לשנות את המערכת?
+Always allow	לאפשר תמיד
+and {0} more	ועוד {0}
+Another installer ran at the same time, so it is not certain what belongs to which.	תוכנית התקנה אחרת פעלה באותו זמן, ולכן לא ברור בוודאות מה שייך למי.
+Asking the programs…	שואלים את התוכניות…
+Built for a {0} processor	נבנתה עבור מעבד {0}
+Download it again from the developer's site.	הורידו אותו שוב מאתר המפתח.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	הורידו את הגרסה למחשבים רגילים: בשם מופיע לעיתים קרובות x64,‏ x86-64 או x86.
+Entries: {0}	רשומות: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	היא מבקשת הרשאות של מנהל Windows. היא אינה מקבלת הרשאות מנהל ב-FavorOS.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	היא מביאה מנהל התקן לליבת Windows. ‏Linux אינו טוען מנהלי התקן כאלה, וייתכן שהתוכנית לא תפעל בלעדיו.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	הוא אינו מופעל בעצמו. מנהל התקן מותקן מקובץ ה-‎.inf שלידו.
+Nothing for these files	אין דבר לקבצים האלה
+Nothing is left of it.	לא נשאר ממנה דבר.
+Nothing was changed.	דבר לא השתנה.
+Online play is not available	משחק ברשת אינו זמין
+Online play is not available, and FavorOS cannot change that. Single player may work.	משחק ברשת אינו זמין, ו-FavorOS אינו יכול לשנות זאת. ייתכן שמשחק יחיד יפעל.
+Only what the installer added and nobody changed since is removed.	מוסר רק מה שתוכנית ההתקנה הוסיפה ואיש לא שינה מאז.
+Program folders on C:\\, the shared registry and Windows services	תיקיות התוכניות ב-C:\\, הרישום המשותף ושירותי Windows
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	תוכניות כאלה פועלות באמולטור DOS, למשל DOSBox מתוך Favor Store.
+Reason	סיבה
+Registry	רישום
+Registry copy	עותק הרישום
+Shortcuts	קיצורי דרך
+Some files or entries are still in place. The files already removed are in the Trash.	חלק מהקבצים או הרשומות עדיין במקומם. הקבצים שכבר הוסרו נמצאים באשפה.
+Start anyway	להפעיל בכל זאת
+Start the program it belongs to.	הפעילו את התוכנית שאליה היא שייכת.
+Start without this window	להפעיל ללא החלון הזה
+Stays	נשאר
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	מפתח המשחק לא הפעיל תמיכה ב-Linux ב-Easy Anti-Cheat
+The file is damaged or is not a Windows program	הקובץ פגום או שאינו תוכנית Windows
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	הקבצים עוברים לאשפה ורשומות הרישום נשמרות בקובץ, כך שאפשר לשחזר את שניהם.
+The installation cannot be undone	אי אפשר לבטל את ההתקנה
+The installation is not fully undone	ההתקנה לא בוטלה במלואה
+The installation is undone	ההתקנה בוטלה
+The program closed with an error	התוכנית נסגרה עם שגיאה
+The program is running. Close it and try again.	התוכנית פועלת. סגרו אותה ונסו שוב.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	אין גרסה ל-Linux, ולכן קרוב לוודאי שהמשחק לא יופעל או לא יתחבר לרשת. ‏FavorOS אינו יכול לשנות זאת.
+This is a library, not a program	זו ספרייה, לא תוכנית
+This is a Windows driver, not a program	זה מנהל התקן של Windows, לא תוכנית
+This program cannot run	אי אפשר להפעיל את התוכנית הזו
+Undo installation	ביטול ההתקנה
+Undo the installation of this program?	לבטל את ההתקנה של התוכנית הזו?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	Windows Installer מוחק את קובצי התוכנית, ואי אפשר לשחזר אותם מהאשפה.
+{0} uses its folder too.	גם {0} משתמש בתיקייה שלה.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} רוצה לשנות את המערכת, ויש לאפשר זאת. פתחו אותה בשולחן העבודה.
+{0} works only in the kernel of Windows	{0} פועל רק בליבת Windows
+The {0} module for Linux is not on this computer	המודול של {0} עבור Linux אינו נמצא במחשב הזה
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	הוא חינמי: בספריית Steam הציגו את הכלים והתקינו את „{0}”. משחק מקוון עובד רק אם מפתח המשחק התיר את Linux.
+Dismiss	סגירה
+Turn off	השבתה
+May ring or vibrate based on device settings	ייתכן שיופעל צלצול או רטט בהתאם להגדרות במכשיר
+No sound or vibration	ללא צליל או רטט
+These notifications can't be modified.	אי אפשר לשנות את ההתראות האלה.
+All {} notifications	כל ההתראות של {}
+Snoozed for {}	נדחה לטיפול בעוד {}
+Allow notification snoozing	הפעלת האפשרות להעביר התראות למצב "נודניק"
+Snooze	נודניק
+15 minutes	15 דקות
+30 minutes	30 דקות
+Quickly open camera	פתיחה מהירה של המצלמה
+To quickly open camera, press the power button twice. Works from any screen.	כדי לפתוח את המצלמה במהירות, לוחצים פעמיים על כפתור ההפעלה. ניתן לבצע את הפעולה הזו מכל מסך.
+Clear all silent notifications	ניקוי כל ההתראות השקטות
+Double tap to turn off screen	כדי לכבות את המסך, לוחצים לחיצה כפולה
+Double tap an empty space on the home or lock screen to turn off the screen.	כדי לכבות את המסך, לוחצים לחיצה כפולה על אזור ריק במסך הבית או הנעילה.
+Prevent ringing	בלי צלצול
+Press Power & Volume Up together to	לחיצה בו-זמנית על כפתור ההפעלה ועל הגברת עוצמת הקול תפעיל:
+Extra dim	מעומעם במיוחד
+Dim screen beyond the minimum brightness	עמעום של המסך מעבר לבהירות המינימלית
+Colour inversion	היפוך צבעים
+Color inversion turns light screens dark. It also turns dark screens light.	התכונה "היפוך צבעים" הופכת מסכים בהירים לכהים ומסכים כהים לבהירים.
+Colour correction	תיקון צבע
+Red-green, green weak	אדום-ירוק, ירוק חלש
+Red-green, red weak	אדום-ירוק, אדום חלש
+Blue-yellow	כחול-צהוב
+Grayscale	גווני אפור
+Intensity	עוצמה
+Notification history	היסטוריית ההתראות
+Show recent and snoozed notifications	הצגת התראות שהתקבלו לאחרונה והתראות שהועברו למצב נודניק
+Use notification history	הפעלת היסטוריית ההתראות
+Notification history turned off	היסטוריית ההתראות כבויה
+Turn on notification history to see recent notifications and snoozed notifications	צריך להפעיל את היסטוריית ההתראות כדי לראות התראות שהתקבלו לאחרונה והתראות שהועברו למצב נודניק
+No recent notifications	אין התראות שהתקבלו לאחרונה
+Your recent and snoozed notifications will appear here	התראות שהתקבלו לאחרונה והתראות שהועברו למצב נודניק יופיעו כאן
+Snoozed	במצב נודניק
+Recently dismissed	נסגרו לאחרונה
+Last 24 hours	‏24 השעות האחרונות
+Lockdown	נעילה
+PIN is required after lockdown	נדרש קוד אימות לאחר הפעלת 'ללא 'ביטול נעילה בטביעת אצבע''
+Password is required after lockdown	נדרשת סיסמה לאחר הפעלת 'ללא 'ביטול נעילה בטביעת אצבע''
+Pattern is required after lockdown	נדרש קו ביטול נעילה לאחר הפעלת 'ללא 'ביטול נעילה בטביעת אצבע''
+Entire screen	כל המסך
+Single app	אפליקציה אחת
+App to record	אפליקציה להקלטה
+Single app (Open an app to choose)	אפליקציה אחת (צריך לפתוח אפליקציה כדי לבחור)
+Record device audio	הקלטת אודיו מהמכשיר
+Record microphone	הקלטה מהמיקרופון
+Can't change audio settings while recording	אי אפשר לשנות את הגדרות האודיו בזמן ההקלטה
+Show touches	הצגת נגיעות
+Choose an app to record	בחירת אפליקציה להקלטה
+Screen recording settings	הגדרות של הקלטת מסך
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	כשמקליטים את כל המסך, כל מה שמופיע במסך מוקלט. מומלץ להיזהר עם דברים כמו סיסמאות, פרטי תשלום, הודעות, תמונות, אודיו וסרטונים.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	כשמקליטים אפליקציה, כל מה שרואים או מפעילים בה מוקלט. מומלץ להיזהר ולא לחשוף פרטים אישיים כמו סיסמאות, פרטי תשלום, הודעות, תמונות, אודיו וסרטונים.
+Turn on Battery Saver?	להפעיל את התכונה 'חיסכון בסוללה'?
+Pause	השהיה
+Video saved	הסרטון נשמר
+Video deleted	קובץ הווידאו נמחק
+Delete this recording?	למחוק את ההקלטה הזו?
+Playing {} on	הפעלה של {} במכשיר
+Media will play on	המדיה תופעל במסגרת
+Other device	מכשיר אחר
+Media volume	עוצמת קול של מדיה
+Flashlight strength	עוצמת הפנס
+Open app as a bubble	פתיחת האפליקציה בבועה
+Move to fullscreen	צפייה במסך מלא
+Always show the dock	הצגת המעגן תמיד
+Show selfie camera	הצגת מצלמת הסלפי
+Pinch, drag, and tap selfie to adjust	אפשר לגרור את הסלפי במסך, להגדיל/להקטין אותו בשתי אצבעות וללחוץ עליו לעוד אפשרויות

@@ -84,6 +84,8 @@ enum Commands {
         system: String,
         #[arg(long, default_value = "", allow_hyphen_values = true)]
         runs: String,
+        #[arg(long, default_value = "no")]
+        admin: String,
     },
     /// Говорит, кто заблокировал программу (внутренняя команда)
     #[command(hide = true)]
@@ -112,6 +114,45 @@ enum Commands {
         #[arg(long, default_value = "")]
         choice: String,
         path: PathBuf,
+    },
+    /// Окно о программе (внутренняя команда): ответ в коде завершения
+    #[command(hide = true)]
+    Notice {
+        #[arg(long)]
+        data: String,
+    },
+    /// Отменить установку Windows-программы: без параметров показывает записанные установки
+    UndoInstall {
+        /// Номер записи или ключ программы в списке установленных
+        #[arg(default_value = "")]
+        key: String,
+        /// Файл или ярлык программы
+        #[arg(long, default_value = "")]
+        target: String,
+        /// Без вопроса убрать то, что осталось после собственного удаления программы
+        #[arg(long)]
+        leftovers: bool,
+    },
+    /// Записывает, что добавил установщик (внутренняя команда)
+    #[command(hide = true)]
+    WatchInstall {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        name: String,
+    },
+    /// Пункты Windows-программ в меню файлов: list — спросить расширения оболочки, run — выполнить (внутренняя команда)
+    #[command(hide = true)]
+    ShellMenu {
+        /// list | run
+        action: String,
+        /// Пустое место открытой папки, а не сами файлы
+        #[arg(long)]
+        background: bool,
+        #[arg(long, default_value = "", allow_hyphen_values = true)]
+        id: String,
+        #[arg(last = true)]
+        paths: Vec<PathBuf>,
     },
     /// Настройки совместимости одной Windows-программы: без флагов открывает окно
     Compat {
@@ -217,7 +258,11 @@ enum Commands {
 
 /// A path to a Windows program rather than a subcommand.
 fn is_direct_target(arg: &str) -> bool {
-    const SUBCOMMANDS: [&str; 30] = [
+    const SUBCOMMANDS: [&str; 34] = [
+        "undo-install",
+        "watch-install",
+        "notice",
+        "shell-menu",
         "blocked",
         "start",
         "may-run",
@@ -477,7 +522,7 @@ fn main() -> ExitCode {
             target,
             args,
         } => run_target(&sysroot, &target, &args, if dry_run { Mode::DryRun } else if autostart { Mode::Quiet } else { Mode::Person }),
-        Commands::AskFirstStart { fd, path, from, system, runs } => std::process::exit(favor_exec::first_start::answer(fd, &path, &from, &system, &runs)),
+        Commands::AskFirstStart { fd, path, from, system, runs, admin } => std::process::exit(favor_exec::first_start::answer(fd, &path, &from, &system, &runs, &admin)),
         Commands::Blocked { command } => std::process::exit(favor_exec::first_start::blocked(&command)),
         Commands::Start { command } => std::process::exit(favor_exec::first_start::start(&command)),
         Commands::MayStart { command } => std::process::exit(favor_exec::first_start::may_start(&command)),
@@ -526,6 +571,66 @@ fn main() -> ExitCode {
             }
         },
         Commands::PrintPages { printer, title, copies, pages } => print_pages(&sysroot, &printer, &title, copies, &pages),
+        Commands::Notice { data } => std::process::exit(favor_exec::notice::show(&data)),
+        Commands::UndoInstall { key, target, leftovers } => {
+            use favor_exec::installs;
+            if let Some(code) = favor_exec::shell_menu::as_person() {
+                return ExitCode::from(u8::try_from(code).unwrap_or(1));
+            }
+            let store = favor_fileops::trust::Store::system();
+            if leftovers {
+                installs::clean_up(&sysroot, &store, &key);
+                return ExitCode::SUCCESS;
+            }
+            if key.is_empty() && target.is_empty() {
+                for r in installs::records(&store) {
+                    println!("{}\t{}\t{}", r.id, r.title, r.folders.iter().map(|f| f.path.display().to_string()).collect::<Vec<_>>().join(", "));
+                }
+                return ExitCode::SUCCESS;
+            }
+            let code = installs::undo_with_question(&sysroot, &key, &target);
+            if code == 0 {
+                let _ = favor_exec::menu_sync::sync_start_menu(&sysroot);
+            }
+            ExitCode::from(u8::try_from(code).unwrap_or(1))
+        }
+        Commands::WatchInstall { id, name } => {
+            use std::io::{Read, Write};
+            use std::sync::atomic::{AtomicBool, Ordering};
+            // SAFETY: getuid is always safe.
+            if unsafe { libc::getuid() } == 0 {
+                return ExitCode::FAILURE;
+            }
+            let ended = std::sync::Arc::new(AtomicBool::new(false));
+            let e = ended.clone();
+            std::thread::spawn(move || {
+                while matches!(std::io::stdin().read(&mut [0; 16]), Ok(1..)) {}
+                e.store(true, Ordering::Relaxed);
+            });
+            let ready = || {
+                let mut out = std::io::stdout();
+                let _ = out.write_all(b"1").and_then(|()| out.flush());
+            };
+            match favor_exec::installs::watch(&sysroot, &id, &name, ready, || ended.load(Ordering::Relaxed)) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("favor-win: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Commands::ShellMenu { action, background, id, paths } => {
+            use favor_fileops::winmenu::On;
+            if let Some(code) = favor_exec::shell_menu::as_person() {
+                return ExitCode::from(u8::try_from(code).unwrap_or(1));
+            }
+            let on = if background { On::Background } else { On::Items };
+            if action == "run" {
+                return ExitCode::from(u8::try_from(favor_exec::shell_menu::run(&sysroot, &id, &paths, on)).unwrap_or(1));
+            }
+            println!("{}", serde_json::to_string(&favor_exec::shell_menu::list(&sysroot, &paths, on)).unwrap_or_default());
+            ExitCode::SUCCESS
+        }
         Commands::Doctor => {
             let caps = KernelCapabilities::detect();
             let status = sysroot.status();
@@ -744,6 +849,9 @@ enum Mode {
     DryRun,
 }
 
+/// A program that misses its driver gives up soon.
+const DRIVER_FAILS_IN: std::time::Duration = std::time::Duration::from_secs(60);
+
 fn run_target(
     sysroot: &WinSysroot,
     target: &str,
@@ -771,7 +879,7 @@ fn run_target(
     }
     // The plan of a package unpacks it.
     let package = first_start::is_package(&opened);
-    if mode == Mode::Person && package && matches!(first_start::ask(&opened, &opened, ""), Answer::Cancel) {
+    if mode == Mode::Person && package && matches!(first_start::ask(&opened, &opened, "", false), Answer::Cancel) {
         return ExitCode::FAILURE;
     }
 
@@ -779,6 +887,11 @@ fn run_target(
     let plan = match build_execution_plan(sysroot, target, args, &caps) {
         Ok(p) => p,
         Err(e) => {
+            if let favor_exec::planner::ExecError::Pe(_) = e {
+                // Of a shortcut it is the program that is wrong.
+                let exe = program_of(sysroot, &opened);
+                explain(&exe, sysroot, mode);
+            }
             eprintln!("{}", tr!("Ошибка подготовки запуска: {0}", "Launch preparation error: {0}", "Помилка підготовки запуску: {0}", e));
             return ExitCode::FAILURE;
         }
@@ -834,12 +947,23 @@ fn run_target(
     if stopped(&plan.resolved_linux_path) {
         return ExitCode::from(first_start::BLOCKED as u8);
     }
+    if plan.target_kind == favor_exec::planner::TargetKind::Executable && !explain(&plan.resolved_linux_path, sysroot, mode) {
+        return ExitCode::FAILURE;
+    }
+    let pe_info = (plan.target_kind == favor_exec::planner::TargetKind::Executable).then(|| PeInfo::from_file(&plan.resolved_linux_path).ok()).flatten();
+    let admin = favor_exec::support::changes_the_system(plan.target_kind, pe_info.as_ref());
     let mut checked = None;
     if mode == Mode::Person && !package {
-        match first_start::ask(&opened, &plan.resolved_linux_path, &plan.argv.join(" ")) {
+        match first_start::ask(&opened, &plan.resolved_linux_path, &plan.argv.join(" "), admin) {
             Answer::Cancel => return ExitCode::FAILURE,
             Answer::Start(p) => checked = Some(p),
             Answer::NotAsked => {}
+        }
+    }
+    if admin {
+        checked = first_start::ask_admin(&plan.resolved_linux_path, checked);
+        if checked.is_none() {
+            return ExitCode::FAILURE;
         }
     }
     // The name under which the Windows layer opens the program; an .msi is read by its installer.
@@ -919,7 +1043,6 @@ fn run_target(
     // Components the program needs that the Windows layer lacks (.NET 5+, WebView2, VC++, …):
     // offered before it starts, installed silently from Microsoft.
     let app_name = exe.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let pe_info = PeInfo::from_file(&exe).ok();
     let x86 = pe_info.as_ref().is_some_and(|pe| pe.arch == favor_pe::PeArch::X86);
     let cache = sysroot.drive_c().join("ProgramData/FavorOS/components");
     let needed = favor_exec::fixer::missing_before_launch(&exe, &sysroot.drive_c(), x86);
@@ -948,8 +1071,17 @@ fn run_target(
         eprintln!("{}", first_start::changed_text(&exe));
         return ExitCode::FAILURE;
     }
+    // What an installer adds is recorded, so that it can be taken back.
+    let installs = favor_exec::support::installs(plan.target_kind, pe_info.as_ref(), &exe, args);
+    let install = favor_exec::installs::new_id();
+    let watcher = installs.then(|| favor_exec::installs::start_watching(&install, &app_name)).flatten();
     let run_once = || -> std::io::Result<(std::process::ExitStatus, String)> {
         let mut cmd = make_cmd(&plan.argv);
+        if watcher.is_some() {
+            cmd.env(favor_exec::installs::MARK, &install);
+        } else {
+            cmd.env_remove(favor_exec::installs::MARK);
+        }
         if let (Some(p), Some(name)) = (checked.as_ref().filter(|p| p.same()), &main_exe) {
             p.hand_over(&mut cmd, name);
         }
@@ -992,6 +1124,7 @@ fn run_target(
         Ok((status, String::new()))
     };
 
+    let started = std::time::Instant::now();
     let mut result = run_once();
     // Missing DLLs: install the component that brings them and start again (once); without a
     // known fix, say what is missing.
@@ -1047,6 +1180,9 @@ fn run_target(
                     }
                 } else if !stderr_text.trim().is_empty() {
                     eprintln!("{stderr_text}");
+                }
+                if let Some(driver) = favor_exec::support::own_driver(&exe).filter(|_| mode == Mode::Person && started.elapsed() < DRIVER_FAILS_IN) {
+                    favor_exec::notice::ask(&favor_exec::notice::about_driver(&exe.file_name().unwrap_or_default().to_string_lossy(), &driver));
                 }
                 ExitCode::FAILURE
             }
@@ -1161,6 +1297,50 @@ fn compat(
 }
 
 /// The code of the program, 128 + signal when it was killed.
+/// The program behind a shortcut, or the file itself.
+fn program_of(sysroot: &WinSysroot, opened: &Path) -> PathBuf {
+    let shortcut = opened.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"));
+    let lnk = shortcut.then(|| fs::read(opened).ok()).flatten().and_then(|b| favor_sysroot::parse_lnk(&b));
+    lnk.and_then(|l| sysroot.resolve_lnk_target(opened, &l)).unwrap_or_else(|| opened.to_path_buf())
+}
+
+/// Tells the person what will not work. `false`: the program is not started.
+fn explain(exe: &Path, sysroot: &WinSysroot, mode: Mode) -> bool {
+    use favor_exec::notice::{self, Choice};
+    use favor_fileops::remember::{self, What};
+    use favor_fileops::trust::{self, FileId, Store};
+    let (eac, battleye) = favor_exec::planner::anticheat_runtimes(&sysroot.drive_c());
+    let modules = favor_exec::support::Modules { eac: eac.is_some(), battleye: battleye.is_some() };
+    let Some(t) = favor_exec::support::trouble(exe, &sysroot.drive_c(), modules) else { return true };
+    let store = Store::system();
+    let id = FileId::at(exe).ok();
+    if !t.is_final() && (mode != Mode::Person || id.is_some_and(|id| remember::is_known(&store, What::Limits, &id))) {
+        return true;
+    }
+    let name = exe.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let n = notice::about_trouble(&name, t);
+    for (label, value) in &n.facts {
+        eprintln!("{label}: {value}");
+    }
+    eprintln!("{}", n.note);
+    if mode != Mode::Person {
+        return false;
+    }
+    match notice::ask(&n) {
+        // Nothing dangerous was asked: without a screen it starts as before.
+        Choice::Primary | Choice::NoWindow => !t.is_final(),
+        Choice::Quiet => {
+            if let (Some(id), Ok(hash)) = (id, fs::File::open(exe).and_then(|f| trust::hash(&f))) {
+                if let Err(e) = remember::keep(&store, What::Limits, exe, &hash, id) {
+                    eprintln!("favor-win: {e}");
+                }
+            }
+            !t.is_final()
+        }
+        Choice::Secondary => false,
+    }
+}
+
 fn exit_code(status: std::process::ExitStatus) -> ExitCode {
     use std::os::unix::process::ExitStatusExt as _;
     ExitCode::from(status.code().or(status.signal().map(|s| 128 + s)).map_or(1, |c| u8::try_from(c).unwrap_or(1)))

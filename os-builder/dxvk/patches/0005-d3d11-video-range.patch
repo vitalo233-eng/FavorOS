@@ -1,0 +1,63 @@
+d3d11: colours of limited-range video
+
+The video processor widened only the brightness of video with the range 16-235, not its colour, so films
+in programs that use Media Foundation were pale. The range 0-255 (value 2) was taken for a limited one.
+Video that is not planar (YUY2, AYUV) follows the range too.
+
+License: zlib, as DXVK. Author: FavorOS.
+
+diff --git a/src/d3d11/d3d11_video.cpp b/src/d3d11/d3d11_video.cpp
+index 708c1fe..749c215 100644
+--- a/src/d3d11/d3d11_video.cpp
++++ b/src/d3d11/d3d11_video.cpp
+@@ -1375,11 +1375,17 @@ namespace dxvk {
+   }
+ 
+ 
+-  void D3D11VideoContext::ApplyYCbCrMatrix(float pColorMatrix[3][4], bool UseBt709) {
+-    static const float pretransform[3][4] = {
+-      { 0.0f, 1.0f, 0.0f,  0.0f },
+-      { 0.0f, 0.0f, 1.0f, -0.5f },
+-      { 1.0f, 0.0f, 0.0f, -0.5f },
++  void D3D11VideoContext::ApplyYCbCrMatrix(float pColorMatrix[3][4], bool UseBt709, bool LimitedRange) {
++    // Luma uses 16-235 and chroma 16-240 with limited range
++    const float yScale = LimitedRange ? 255.0f / 219.0f : 1.0f;
++    const float cScale = LimitedRange ? 255.0f / 224.0f : 1.0f;
++    const float yOffset = LimitedRange ? -16.0f / 219.0f : 0.0f;
++    const float cOffset = -128.0f / 255.0f * cScale;
++
++    const float pretransform[3][4] = {
++      { 0.0f,   yScale, 0.0f,   yOffset },
++      { 0.0f,   0.0f,   cScale, cOffset },
++      { cScale, 0.0f,   0.0f,   cOffset },
+     };
+ 
+     static const float bt601[3][4] = {
+@@ -1519,12 +1525,8 @@ namespace dxvk {
+       uboData.exportMode = cExportMode;
+ 
+       if (cSrcIsYCbCr && !cDstIsYCbCr)
+-        ApplyYCbCrMatrix(uboData.colorMatrix, cStreamState.colorSpace.YCbCr_Matrix);
+-
+-      if (cStreamState.colorSpace.Nominal_Range) {
+-        uboData.yMin = 0.0627451f;
+-        uboData.yMax = 0.9215686f;
+-      }
++        ApplyYCbCrMatrix(uboData.colorMatrix, cStreamState.colorSpace.YCbCr_Matrix,
++          cStreamState.colorSpace.Nominal_Range == D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_16_235);
+ 
+       Rc<DxvkResourceAllocation> uboSlice = m_ubo->allocateStorage();
+       memcpy(uboSlice->mapPtr(), &uboData, sizeof(uboData));
+diff --git a/src/d3d11/d3d11_video.h b/src/d3d11/d3d11_video.h
+index 89206e9..f50a16e 100644
+--- a/src/d3d11/d3d11_video.h
++++ b/src/d3d11/d3d11_video.h
+@@ -679,7 +679,7 @@ namespace dxvk {
+ 
+     void ApplyColorMatrix(float pDst[3][4], const float pSrc[3][4]);
+ 
+-    void ApplyYCbCrMatrix(float pColorMatrix[3][4], bool UseBt709);
++    void ApplyYCbCrMatrix(float pColorMatrix[3][4], bool UseBt709, bool LimitedRange);
+ 
+     void BindOutputView(
+             Rc<DxvkImageView>               View,

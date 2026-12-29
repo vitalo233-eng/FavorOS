@@ -1,6 +1,6 @@
 //! Settings → Power: the screen by touch and hand.
 
-use favor_config::{board, wake::DesktopTap, Settings};
+use favor_config::{board, wake::DesktopTap, Hush, Settings};
 use slint::ComponentHandle;
 
 use crate::{SettingsWindow, WakeUi};
@@ -10,10 +10,13 @@ pub fn load_config(ui: &SettingsWindow, s: &Settings) {
     p.set_on_lift(w.on_lift);
     p.set_on_tap(w.on_tap);
     p.set_desktop_tap(DesktopTap::ALL.iter().position(|t| *t == w.desktop_tap).unwrap_or(0) as i32);
+    p.set_hush(Hush::ALL.iter().position(|h| *h == s.audio.hush).unwrap_or(0) as i32);
 }
 
 pub fn store_config(ui: &SettingsWindow, s: &mut Settings) {
-    let (p, w) = (ui.global::<WakeUi>(), &mut s.wake);
+    let p = ui.global::<WakeUi>();
+    s.audio.hush = Hush::ALL[p.get_hush().clamp(0, 2) as usize];
+    let w = &mut s.wake;
     w.on_lift = p.get_on_lift();
     w.on_tap = p.get_on_tap();
     w.desktop_tap = DesktopTap::ALL[p.get_desktop_tap().clamp(0, 2) as usize];

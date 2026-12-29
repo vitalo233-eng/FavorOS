@@ -150,7 +150,10 @@ pub fn early_bringup() {
     std::thread::spawn(|| {
         start_dsps();
         load_fastrpc_and_trigger();
-        spawn_hexagonrpcd();
+        // The common way (sensor_hub.rs) where the image has the settings of the sensors.
+        if favor_sys::sensor_hub::of_this_device().is_none() {
+            spawn_hexagonrpcd();
+        }
         for _ in 0..20 {
             if find_tb323fu_sound_card().is_some() {
                 apply_safe_audio_defaults();

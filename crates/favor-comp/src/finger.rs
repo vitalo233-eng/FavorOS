@@ -53,6 +53,10 @@ enum Phase {
     Menu,
     /// It pulls the icons of a dock that has more of them than fit.
     Scrolls,
+    /// It went over the desktop without having rested first: nothing is carried nor marked.
+    Passes,
+    /// It pulls the pages of the desktop.
+    Pages,
 }
 
 #[derive(Debug)]
@@ -68,6 +72,14 @@ struct Press {
     holds: bool,
     /// The press was given. At an edge it waits until it is clear that no gesture is meant.
     given: bool,
+}
+
+impl Press {
+    /// It is held back on a part of the shell with text fields.
+    fn may_mean_text(&self) -> bool {
+        use ShellLayerId::{Banner, CalendarPopover, ControlCenter, Overview};
+        !self.given && matches!(self.on, On::Shell(Overview | ControlCenter | CalendarPopover | Banner))
+    }
 }
 
 /// The circle under the finger.
@@ -114,7 +126,7 @@ pub struct Finger {
 
 impl Finger {
     pub fn is_active(&self) -> bool {
-        self.ring.is_some() || self.press.as_ref().is_some_and(|p| p.holds && p.phase == Phase::Down)
+        self.ring.is_some() || self.press.as_ref().is_some_and(|p| (p.holds || p.may_mean_text()) && p.phase == Phase::Down)
     }
 
     /// Fingers are used and none is on the shell now.
@@ -177,8 +189,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if self.is_session_locked() || self.pointer.is_grabbed() {
             return false;
         }
-        let waits = self.nav_waits(slot);
         let shell = self.finger_on_shell(pos);
+        if shell == Some(ShellLayerId::Overview) && self.finger_on_handle(pos) {
+            self.nav_forget_wait();
+        }
+        let waits = self.nav_waits(slot);
         let on = match self.surface_under(pos) {
             _ if shell.is_some() => On::Shell(shell.unwrap_or(ShellLayerId::Desktop)),
             // A tap beside an open menu or panel closes it, whatever lies there.
@@ -221,6 +236,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             self.finger_pulls_dock(pos, time, false);
             return true;
         }
+        if p.phase == Phase::Pages {
+            self.finger_pulls_page(pos, time);
+            return true;
+        }
         self.finger_give(time);
         let Some(p) = self.finger.press.as_mut() else { return true };
         let way = (pos.x - p.start.x).hypot(pos.y - p.start.y);
@@ -231,6 +250,19 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             Phase::Down if way > if scrolls { TOUCH_SLOP } else { SLOP } => {
                 p.phase = Phase::Moves;
                 self.finger_ring_leaves(false);
+                if on == On::Shell(ShellLayerId::Desktop) && self.tablet_mode.is_on() {
+                    let phase = self.finger_takes_page(start, pos, time);
+                    if let Some(p) = self.finger.press.as_mut() {
+                        p.phase = phase;
+                    }
+                    if phase == Phase::Moves {
+                        self.finger_moves_pointer(pos, time);
+                    } else {
+                        self.finger_drop_press(ShellLayerId::Desktop, time);
+                    }
+                    self.mark_dirty();
+                    return true;
+                }
                 // Whatever its way: an icon is carried by a finger that rested on it first.
                 if scrolls {
                     if let Some(p) = self.finger.press.as_mut() {
@@ -248,7 +280,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 self.finger_moves_pointer(start, time);
                 self.finger_button(BTN_LEFT, ButtonState::Pressed, time);
             }
-            Phase::Menu => return true,
+            Phase::Menu | Phase::Passes | Phase::Pages => return true,
             // The dock would take the icon after a shorter way than decides here.
             Phase::Down if scrolls => return true,
             _ => {}
@@ -274,8 +306,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             self.finger_leaves_dock(time, true);
             return true;
         }
+        if p.phase == Phase::Pages {
+            self.finger_leaves_page(time, false);
+        }
         if let On::Shell(_) = p.on {
-            if p.phase != Phase::Menu {
+            if !matches!(p.phase, Phase::Menu | Phase::Passes | Phase::Pages) {
                 self.finger_button(BTN_LEFT, ButtonState::Released, time);
             }
             if p.phase == Phase::Down && p.on != On::Shell(ShellLayerId::Desktop) {
@@ -323,6 +358,18 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         p.at = pos;
         let way = (pos.x - p.start.x).hypot(pos.y - p.start.y);
         match p.phase {
+            Phase::Down if way > SLOP && p.on == On::Shell(ShellLayerId::Desktop) => {
+                let (start, given) = (p.start, p.given);
+                let phase = self.finger_takes_page(start, pos, time);
+                if let Some(p) = self.finger.press.as_mut() {
+                    p.phase = phase;
+                }
+                self.finger_ring_leaves(false);
+                if given && phase != Phase::Moves {
+                    self.finger_drop_press(ShellLayerId::Desktop, time);
+                }
+            }
+            Phase::Pages => self.finger_pulls_page(pos, time),
             Phase::Down if way > SLOP => {
                 p.phase = Phase::Moves;
                 self.finger_ring_leaves(false);
@@ -344,11 +391,27 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
     }
 
+    /// It went over the desktop without having rested: there is nothing to press, but a menu or a
+    /// panel beside it is to close.
+    pub(crate) fn mouse_passes(&self) -> bool {
+        self.finger.press.as_ref().is_some_and(|p| p.by == Source::Mouse && matches!(p.phase, Phase::Passes | Phase::Pages)) && !self.finger_can_close()
+    }
+
+    /// The press it was given closed what was open; its release will not be told.
+    pub(crate) fn mouse_press_is_over(&mut self, time: u32) {
+        if self.finger.press.as_ref().is_some_and(|p| p.by == Source::Mouse && matches!(p.phase, Phase::Passes | Phase::Pages)) {
+            self.finger_drop_press(ShellLayerId::Desktop, time);
+        }
+    }
+
     /// The button is up, or a gesture took it. Returns true when its release means nothing more.
-    pub(crate) fn mouse_rest_ends(&mut self) -> bool {
+    pub(crate) fn mouse_rest_ends(&mut self, time: u32, released: bool) -> bool {
         let Some(p) = self.finger.press.take_if(|p| p.by == Source::Mouse) else { return false };
+        if p.phase == Phase::Pages {
+            self.finger_leaves_page(time, !released);
+        }
         self.finger_ring_leaves(false);
-        p.phase == Phase::Menu
+        matches!(p.phase, Phase::Menu | Phase::Passes | Phase::Pages)
     }
 
     /// The finger became a gesture, or the system took it.
@@ -359,7 +422,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             self.finger_leaves_dock(time, false);
             return;
         }
-        if let (On::Shell(layer), true) = (p.on, p.given && p.phase != Phase::Menu) {
+        if p.phase == Phase::Pages {
+            self.finger_leaves_page(time, true);
+        }
+        if let (On::Shell(layer), true) = (p.on, p.given && !matches!(p.phase, Phase::Menu | Phase::Passes | Phase::Pages)) {
             self.finger_drop_press(layer, time);
         }
         self.finger_leaves(time);
@@ -374,16 +440,31 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let dt = self.finger.last_tick.map_or(Duration::ZERO, |t| now.saturating_sub(t)).min(Duration::from_millis(50));
         self.finger.last_tick = Some(now);
         let animate = self.wm.animations_enabled();
+        // The sheet of the programs is pulled from its search too, the shade from an answer. A finger
+        // that rests there is told before it is held: it may mean the text.
+        if let Some(p) = self.finger.press.as_mut().filter(|p| p.may_mean_text() && p.phase == Phase::Down) {
+            if !p.holds {
+                p.age += dt;
+            }
+            if p.age >= SEEN {
+                self.finger_give(now.as_millis() as u32);
+            }
+        }
         if let Some(p) = self.finger.press.as_mut().filter(|p| p.holds && p.phase == Phase::Down) {
             p.age += dt;
             let (age, at) = (p.age, p.at);
-            if age >= SEEN && self.finger.ring.is_none() && animate {
+            // A finger on a text field selects a word there, and has no menu.
+            let on_text = favor_shell::platform::finger_is_on_text();
+            if on_text {
+                p.holds = false;
+            }
+            if !on_text && age >= SEEN && self.finger.ring.is_none() && animate {
                 let mut ring = Ring { at, grown: Spring1D::settled(0.0, GROW), alpha: Spring1D::settled(0.0, GROW), id: Id::new() };
                 ring.grown.set_target(1.0, true);
                 ring.alpha.set_target(1.0, true);
                 self.finger.ring = Some(ring);
             }
-            if age >= HOLD {
+            if !on_text && age >= HOLD {
                 self.finger_held(now.as_millis() as u32);
             }
         }
@@ -434,9 +515,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     pub(crate) fn finger_give(&mut self, time: u32) {
         let Some(p) = self.finger.press.as_mut().filter(|p| !p.given) else { return };
         p.given = true;
-        let (on, start) = (p.on, p.start);
+        let (on, start, age) = (p.on, p.start, p.age);
         match on {
             On::Shell(_) => {
+                let _finger = favor_shell::platform::ByFinger::after(age);
                 self.finger_moves_pointer(start, time);
                 self.finger_button(BTN_LEFT, ButtonState::Pressed, time);
             }
@@ -448,7 +530,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     /// Something is open that a tap beside it closes.
-    fn finger_can_close(&self) -> bool {
+    pub(crate) fn finger_can_close(&self) -> bool {
         let s = &self.builtin_shell;
         s.is_context_menu_open() || s.is_control_center_open() || s.is_calendar_open() || s.is_switcher_open()
     }
@@ -461,6 +543,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
     }
 
+    /// A handle of selected text, or its toolbar, in the search of the programs.
+    fn finger_on_handle(&self, pos: Point<f64, Logical>) -> bool {
+        let Some(geo) = self.space.outputs().filter_map(|o| self.space.output_geometry(o)).find(|g| g.to_f64().contains(pos)) else { return false };
+        let at = pos - geo.loc.to_f64();
+        self.builtin_shell.overview().is_some_and(|o| o.text_is_at(at.x as f32, at.y as f32))
+    }
+
     fn finger_on_shell(&self, pos: Point<f64, Logical>) -> Option<ShellLayerId> {
         match self.surface_under(pos)?.0 {
             PointerFocusTarget::ShellLayer(ShellLayerId::LockScreen) => None,
@@ -470,6 +559,42 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     /// The finger pulls the icons of the dock along.
+    /// It went from `start` to `pos` over the desktop: to the side it takes the page along.
+    fn finger_takes_page(&mut self, start: Point<f64, Logical>, pos: Point<f64, Logical>, time: u32) -> Phase {
+        let aside = (pos.x - start.x).abs() > (pos.y - start.y).abs();
+        let closes = self.finger_can_close();
+        match self.builtin_shell.desktop_mut() {
+            // The size of a widget is pulled at.
+            Some(desk) if desk.holds_finger() => Phase::Moves,
+            // The list of widgets goes down with the finger.
+            Some(desk) if desk.is_picker_open() => {
+                if !aside && pos.y > start.y {
+                    desk.close_picker();
+                }
+                Phase::Passes
+            }
+            Some(desk) if aside && !closes && desk.has_pages() => {
+                desk.pan_begin(pos.x as f32, time);
+                Phase::Pages
+            }
+            _ => Phase::Passes,
+        }
+    }
+
+    fn finger_pulls_page(&mut self, pos: Point<f64, Logical>, time: u32) {
+        if let Some(desk) = self.builtin_shell.desktop_mut() {
+            desk.pan_to(pos.x as f32, time);
+        }
+        self.mark_dirty();
+    }
+
+    fn finger_leaves_page(&mut self, time: u32, cancelled: bool) {
+        if let Some(desk) = self.builtin_shell.desktop_mut() {
+            desk.pan_end(time, cancelled);
+        }
+        self.mark_dirty();
+    }
+
     fn finger_pulls_dock(&mut self, pos: Point<f64, Logical>, time: u32, begins: bool) {
         if let Some(dock) = self.builtin_shell.dock_mut() {
             if begins {
@@ -491,6 +616,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     fn finger_moves_pointer(&mut self, pos: Point<f64, Logical>, time: u32) {
+        let _finger = favor_shell::platform::ByFinger::new();
         self.shell_on_global_pointer_motion(pos);
         let under = self.surface_under(pos);
         let pointer = self.pointer.clone();
@@ -499,6 +625,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     fn finger_button(&mut self, button: u32, state: ButtonState, time: u32) {
+        let _finger = favor_shell::platform::ByFinger::new();
         let was = std::mem::replace(&mut self.tablet_nav.replay, true);
         self.pointer_button_input(button, state.into(), time);
         self.tablet_nav.replay = was;
@@ -506,6 +633,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     /// The press is taken back: letting go does nothing.
     fn finger_drop_press(&mut self, layer: ShellLayerId, time: u32) {
+        let _finger = favor_shell::platform::ByFinger::new();
         self.shell_pointer_leave(layer);
         self.shell_pointer_button(layer, BTN_LEFT, false);
         let pointer = self.pointer.clone();

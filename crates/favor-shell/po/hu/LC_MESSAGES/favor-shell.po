@@ -45,6 +45,15 @@ msgstr "Billentyűzet elrejtése"
 msgid "End"
 msgstr "Leállítás"
 
+msgid "Share"
+msgstr "Megosztás"
+
+msgid "Edit"
+msgstr "Szerkesztés"
+
+msgid "Clipboard"
+msgstr "Vágólap"
+
 msgid "Write a reply"
 msgstr "Válasz írása"
 
@@ -56,6 +65,15 @@ msgstr "Mégse"
 
 msgid "Connect"
 msgstr "Csatlakozás"
+
+msgid "Flashlight strength"
+msgstr "Zseblámpa erőssége"
+
+msgid "Turn off"
+msgstr "Kikapcsolás"
+
+msgid "Done"
+msgstr "Kész"
 
 msgid "Wired"
 msgstr "Vezetékes"
@@ -116,6 +134,18 @@ msgstr "Hotspot"
 
 msgid "Mobile data"
 msgstr "Mobilinternet"
+
+msgid "Extra dim"
+msgstr "Extrasötét"
+
+msgid "Colour inversion"
+msgstr "Színek invertálása"
+
+msgid "Colour correction"
+msgstr "Színkorrekció"
+
+msgid "One-handed mode"
+msgstr "Egykezes mód"
 
 msgid "VPN"
 msgstr "VPN"
@@ -201,6 +231,15 @@ msgstr "Laptop-hangszórók"
 msgid "Concert hall"
 msgstr "Koncertterem"
 
+msgid "Connectivity"
+msgstr "Kapcsolódás"
+
+msgid "Utilities"
+msgstr "Segédprogramok"
+
+msgid "Display"
+msgstr "Kijelző"
+
 msgid "Available networks"
 msgstr "Elérhető hálózatok"
 
@@ -249,6 +288,21 @@ msgstr "Nincs a menüben"
 msgid "Drag here what you do not need"
 msgstr "Húzza ide, amire nincs szüksége"
 
+msgid "Reset"
+msgstr "Visszaállítás"
+
+msgid "Select tiles to rearrange and resize"
+msgstr "Válassza ki az átrendezni és átméretezni kívánt mozaikokat"
+
+msgid "Remove"
+msgstr "Eltávolítás"
+
+msgid "Edit tiles"
+msgstr "Mozaikok szerkesztése"
+
+msgid "Tap to position tile"
+msgstr "Koppintson a mozaik pozíciójának beállításához"
+
 msgid "Output device"
 msgstr "Kimeneti eszköz"
 
@@ -288,8 +342,11 @@ msgstr "kb. {} perc maradt"
 msgid "As it was"
 msgstr "Mint korábban"
 
-msgid "Done"
-msgstr "Kész"
+msgid "Reset all tiles?"
+msgstr "Visszaállítja az összes mozaikot?"
+
+msgid "All Quick Settings tiles will reset to the device’s original settings"
+msgstr "Az összes Gyorsbeállítások mozaik visszaáll az eszköz eredeti beállításaira"
 
 msgid "No notifications"
 msgstr "Nincsenek értesítések"
@@ -297,11 +354,26 @@ msgstr "Nincsenek értesítések"
 msgid "Show less"
 msgstr "Kevesebb megjelenítése"
 
+msgid "Snooze"
+msgstr "Szundi"
+
 msgid "Notifications"
 msgstr "Értesítések"
 
+msgid "Notification history"
+msgstr "Értesítéselőzmények"
+
+msgid "Settings"
+msgstr "Beállítások"
+
 msgid "Clear"
 msgstr "Törlés"
+
+msgid "Silent"
+msgstr "Néma"
+
+msgid "Clear all silent notifications"
+msgstr "Az összes néma értesítés törlése"
 
 msgid "Good morning, {}"
 msgstr "Jó reggelt, {}"
@@ -317,6 +389,42 @@ msgstr "Jó éjszakát, {}"
 
 msgid "Delete permanently"
 msgstr "Végleges törlés"
+
+msgid "Digital clock"
+msgstr "Digitális óra"
+
+msgid "Analog clock"
+msgstr "Analóg óra"
+
+msgid "Calendar"
+msgstr "Naptár"
+
+msgid "Batteries"
+msgstr "Akkumulátorok"
+
+msgid "Notes"
+msgstr "Jegyzetek"
+
+msgid "Nothing is playing"
+msgstr "Semmi sem szól"
+
+msgid "Widgets"
+msgstr "Widgetek"
+
+msgid "Touch & hold to move a widget."
+msgstr "Tartsa lenyomva a modult az áthelyezéshez."
+
+msgid "Add"
+msgstr "Hozzáadás"
+
+msgid "Uninstall"
+msgstr "Eltávolítás"
+
+msgid "Item removed"
+msgstr "Elem eltávolítva"
+
+msgid "Undo"
+msgstr "Visszavonás"
 
 msgid "Network name"
 msgstr "Hálózat neve"
@@ -335,12 +443,6 @@ msgstr "További programok: {}"
 
 msgid "Other users"
 msgstr "Más felhasználók"
-
-msgid "Swipe up to unlock"
-msgstr "Húzza felfelé a feloldáshoz"
-
-msgid "Click to unlock"
-msgstr "Kattintson a feloldáshoz"
 
 msgid "Checking…"
 msgstr "Ellenőrzés…"
@@ -363,11 +465,29 @@ msgstr "Hibás minta. Próbálja újra."
 msgid "Wrong password. Try again."
 msgstr "Hibás jelszó. Próbálja újra."
 
+msgid "Touch & hold shortcut"
+msgstr "Tartsa nyomva a parancsikont"
+
+msgid "Swipe up to unlock"
+msgstr "Húzza felfelé a feloldáshoz"
+
+msgid "Click to unlock"
+msgstr "Kattintson a feloldáshoz"
+
 msgid "Swipe up to sign in"
 msgstr "Húzza felfelé a bejelentkezéshez"
 
 msgid "Click to sign in"
 msgstr "Kattintson a bejelentkezéshez"
+
+msgid "PIN is required after lockdown"
+msgstr "PIN-kód megadása szükséges a zárolás után"
+
+msgid "Pattern is required after lockdown"
+msgstr "Minta megadása szükséges a zárolás után"
+
+msgid "Password is required after lockdown"
+msgstr "Jelszó megadása szükséges a zárolás után"
 
 msgid "PIN"
 msgstr "PIN-kód"
@@ -432,8 +552,47 @@ msgstr "Nyissa ki a szemét"
 msgid "After a restart, the password is needed once"
 msgstr "Újraindítás után egyszer szükség van a jelszóra"
 
-msgid "Settings"
-msgstr "Beállítások"
+msgid "15 minutes"
+msgstr "15 perc"
+
+msgid "30 minutes"
+msgstr "30 perc"
+
+msgid "2 hours"
+msgstr "2 óra"
+
+msgid "1 hour"
+msgstr "1 óra"
+
+msgid "These notifications can't be modified."
+msgstr "Ezeket az értesítéseket nem lehet módosítani."
+
+msgid "Default"
+msgstr "Alapértelmezett"
+
+msgid "May ring or vibrate based on device settings"
+msgstr "Az eszközbeállítások alapján csöröghet és rezeghet"
+
+msgid "No sound or vibration"
+msgstr "Nincs hang és rezgés"
+
+msgid "Dismiss"
+msgstr "Elvetés"
+
+msgid "Apply"
+msgstr "Alkalmazás"
+
+msgid "All {} notifications"
+msgstr "Az összes {}-értesítés"
+
+msgid "Snoozed for {}"
+msgstr "Elhalasztva: {}"
+
+msgid "Using one-handed mode"
+msgstr "Egykezes mód használata"
+
+msgid "To exit, swipe up from the bottom of the screen or tap anywhere above the app"
+msgstr "A kilépéshez csúsztasson felfelé a képernyő aljáról, vagy koppintson az alkalmazás felett a képernyő bármelyik részére."
 
 msgid "Type to search apps and files"
 msgstr "Gépeljen alkalmazások és fájlok kereséséhez"
@@ -452,6 +611,9 @@ msgstr "Nincsenek ablakok ezen az asztalon"
 
 msgid "Nothing found"
 msgstr "Nincs találat"
+
+msgid "Choose another app to use split screen"
+msgstr "Válasszon másik appot a képernyő felosztásához"
 
 msgid "Close all"
 msgstr "Összes bezárása"
@@ -498,8 +660,14 @@ msgstr "Mentés"
 msgid "Again"
 msgstr "Újra"
 
-msgid "What do you want to do?"
-msgstr "Mit szeretne tenni?"
+msgid "Not now"
+msgstr "Most nem"
+
+msgid "Try again"
+msgstr "Újra"
+
+msgid "Lockdown"
+msgstr "Zárolás"
 
 msgid "Lock"
 msgstr "Zárolás"
@@ -519,8 +687,92 @@ msgstr "Újraindítás"
 msgid "Shut down"
 msgstr "Leállítás"
 
+msgid "What do you want to do?"
+msgstr "Mit szeretne tenni?"
+
 msgid "Press Esc to cancel"
 msgstr "Mégse: Esc"
+
+msgid "In use now"
+msgstr "Most használatban"
+
+msgid "Camera"
+msgstr "Kamera"
+
+msgid "Screen"
+msgstr "Képernyő"
+
+msgid "{} closed"
+msgstr "{} bezárva"
+
+msgid "In use by {}"
+msgstr "A következő használja: {}"
+
+msgid "Recently used by {}"
+msgstr "Legutóbb használta: {}"
+
+msgid "Close this app"
+msgstr "Az alkalmazás bezárása"
+
+msgid "Privacy"
+msgstr "Adatvédelem"
+
+msgid "Recent app use"
+msgstr "Legutóbbi alkalmazáshasználat"
+
+msgid "See recent access"
+msgstr "Legutóbbi hozzáférés"
+
+msgid "Pinch, drag, and tap selfie to adjust"
+msgstr "A szelfi módosításához csippentsen, húzza és koppintson"
+
+msgid "Close"
+msgstr "Bezárás"
+
+msgid "Screen recording settings"
+msgstr "Képernyőrögzítés beállításai"
+
+msgid "Stop"
+msgstr "Leállítás"
+
+msgid "Start"
+msgstr "Indítás"
+
+msgid "Single app"
+msgstr "Egyetlen alkalmazás"
+
+msgid "Entire screen"
+msgstr "Teljes képernyő"
+
+msgid "App to record"
+msgstr "Rögzíteni kívánt alkalmazás"
+
+msgid "Record device audio"
+msgstr "Eszközhang rögzítése"
+
+msgid "Record microphone"
+msgstr "Mikrofonos hangrögzítés"
+
+msgid "Show selfie camera"
+msgstr "Szelfikamera megjelenítése"
+
+msgid "Show touches"
+msgstr "Érintések megjelenítése"
+
+msgid "When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "Alkalmazás rögzítésekor az adott alkalmazásban megjelenített vagy lejátszott minden tartalom rögzítésre kerül. Ezért legyen elővigyázatos a jelszavakkal, a fizetési adatokkal, az üzenetekkel, a fotókkal, valamint a hang- és videófelvételekkel."
+
+msgid "When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "A teljes képernyő rögzítése esetén a képernyőn megjelenő minden tartalom rögzítésre kerül. Ezért legyen elővigyázatos a jelszavakkal, a fizetési adatokkal, az üzenetekkel, a fotókkal, valamint a hang- és videófelvételekkel."
+
+msgid "Single app (Open an app to choose)"
+msgstr "Egyetlen app (a választáshoz nyisson meg egy appot)"
+
+msgid "Back"
+msgstr "Vissza"
+
+msgid "Choose an app to record"
+msgstr "Válassza ki a rögzíteni kívánt alkalmazást"
 
 msgid "No open windows"
 msgstr "Nincs nyitott ablak"
@@ -528,17 +780,23 @@ msgstr "Nincs nyitott ablak"
 msgid "Selection"
 msgstr "Kijelölés"
 
-msgid "Screen"
-msgstr "Képernyő"
-
 msgid "Window"
 msgstr "Ablak"
 
 msgid "Show pointer"
 msgstr "Mutató megjelenítése"
 
+msgid "Copy"
+msgstr "Másolás"
+
 msgid "Open"
 msgstr "Megnyitás"
+
+msgid "Delete"
+msgstr "Törlés"
+
+msgid "Capture more"
+msgstr "Több rögzítése"
 
 msgid "Run"
 msgstr "Futtatás"
@@ -585,9 +843,6 @@ msgstr "Megnyitás ezzel"
 msgid "Cut"
 msgstr "Kivágás"
 
-msgid "Copy"
-msgstr "Másolás"
-
 msgid "Duplicate"
 msgstr "Kettőzés"
 
@@ -611,6 +866,12 @@ msgstr "Áthelyezés a Kukába"
 
 msgid "Properties"
 msgstr "Tulajdonságok"
+
+msgid "App info"
+msgstr "Alkalmazásinfó"
+
+msgid "Split the screen"
+msgstr "Képernyő felosztása"
 
 msgid "Create"
 msgstr "Létrehozás"
@@ -732,8 +993,11 @@ msgstr "Tűzfal"
 msgid "New window"
 msgstr "Új ablak"
 
-msgid "Split the screen"
-msgstr "Képernyő felosztása"
+msgid "Always show the dock"
+msgstr "A dokk mindig látható"
+
+msgid "Dock and top bar"
+msgstr "Dokk és felső sáv"
 
 msgid "Pin to dock"
 msgstr "Rögzítés a dokkra"
@@ -777,11 +1041,38 @@ msgstr "Mappa felbontása"
 msgid "Sort alphabetically"
 msgstr "Rendezés betűrendbe"
 
+msgid "Calls and notifications will ring ({})"
+msgstr "A hívásoknál és értesítéseknél csörög a telefon ({})"
+
+msgid "Calls and notifications will be muted"
+msgstr "A hívások és az értesítések némák"
+
+msgid "Calls and notifications will vibrate"
+msgstr "A hívások és az értesítések rezegnek"
+
 msgid "Restart now"
 msgstr "Újraindítás most"
 
 msgid "Later"
 msgstr "Később"
+
+msgid "Playing {} on"
+msgstr "{} lejátszása itt:"
+
+msgid "Media will play on"
+msgstr "Médialejátszás itt:"
+
+msgid "Other device"
+msgstr "Más eszköz"
+
+msgid "Media volume"
+msgstr "Média hangereje"
+
+msgid "Volume"
+msgstr "Hangerő"
+
+msgid "App is pinned"
+msgstr "Az alkalmazás ki van tűzve"
 
 msgid "Swipe up from the bottom edge"
 msgstr "Húzza felfelé az alsó élről"
@@ -807,6 +1098,9 @@ msgstr "Tartsa az ujját a dokk egyik ikonján"
 msgid "That is all"
 msgstr "Ez minden"
 
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Megjelenítve tartja addig, amíg Ön fel nem oldja a rögzítést. A feloldáshoz csúsztassa fel és tartsa ujját a képernyőn."
+
 msgid "All programs come up after the finger. Over a program, a short swipe from the edge brings the dock."
 msgstr "Minden program az ujjat követve jön fel. Egy program fölött a szélről indított rövid húzás előhozza a dokkot."
 
@@ -831,5 +1125,26 @@ msgstr "Megnyílik a menüje. Mozogjon tovább, és az ikon követi."
 msgid "The mouse does the same: press the left button and drag. Settings show the gestures again."
 msgstr "Az egér ugyanezt teszi: nyomja meg a bal gombot, és húzza. A Beállítások újra megmutatják a kézmozdulatokat."
 
+msgid "Personal data may be accessible (such as contacts and email content)."
+msgstr "Bizonyos személyes adatok (például a névjegyek és az e-mailek tartalma) hozzáférhetők lehetnek."
+
+msgid "Pinned app may open other apps."
+msgstr "A kitűzött alkalmazás megnyithat más alkalmazásokat."
+
+msgid "No thanks"
+msgstr "Nem, köszönöm"
+
+msgid "Got it"
+msgstr "Értem"
+
 msgid "Skip"
 msgstr "Kihagyás"
+
+msgid "Ring"
+msgstr "Csörgés"
+
+msgid "Mute"
+msgstr "Némítás"
+
+msgid "Vibrate"
+msgstr "Rezgés"

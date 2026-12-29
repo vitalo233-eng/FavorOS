@@ -1,0 +1,32 @@
+#version 450
+#if NCNN_fp16_storage
+#extension GL_EXT_shader_16bit_storage: require
+#endif
+#if NCNN_fp16_arithmetic
+#extension GL_EXT_shader_explicit_arithmetic_types_float16: require
+#endif
+// How far every pixel is: the small map of distances brought to the full picture, its borders put where the colours change.
+layout (binding = 0) readonly buffer src_blob { uint src[]; };
+layout (binding = 1) readonly buffer map_blob { sfp map[]; };    // distance, then the small picture it was found in
+layout (binding = 2) writeonly buffer far_blob { float far[]; };
+layout (push_constant) uniform parameter { int mw; int mh; int step; int w; int h; } p;
+void main()
+{
+    ivec2 d = ivec2(gl_GlobalInvocationID.xy);
+    if (d.x >= p.w || d.y >= p.h) return;
+    vec3 c = unpackUnorm4x8(src[d.y * p.w + d.x]).rgb;
+    vec2 q = (vec2(d) + 0.5) / vec2(p.w, p.h) * vec2(p.mw, p.mh) - 0.5;
+    ivec2 o = ivec2(floor(q));
+    float sum = 0.0, all = 0.0;
+    for (int y = -1; y <= 2; ++y)
+        for (int x = -1; x <= 2; ++x) {
+            ivec2 n = clamp(o + ivec2(x, y), ivec2(0), ivec2(p.mw - 1, p.mh - 1));
+            int i = n.y * p.mw + n.x;
+            vec3 s = vec3(float(buffer_ld1(map, p.step + i)), float(buffer_ld1(map, 2 * p.step + i)), float(buffer_ld1(map, 3 * p.step + i))) - c;
+            vec2 r = vec2(o + ivec2(x, y)) - q;
+            float k = exp(-dot(r, r) * 0.9 - dot(s, s) * 90.0) + 1e-5 * exp(-dot(r, r));
+            sum += k * float(buffer_ld1(map, i));
+            all += k;
+        }
+    far[d.y * p.w + d.x] = clamp(sum / all, 0.0, 1.0);
+}

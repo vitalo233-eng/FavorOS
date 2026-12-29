@@ -261,13 +261,22 @@ impl Item for Flickable {
     fn render(
         self: Pin<&Self>,
         backend: &mut ItemRendererRef,
-        _self_rc: &ItemRc,
+        self_rc: &ItemRc,
         size: LogicalSize,
     ) -> RenderingResult {
         (*backend).combine_clip(
             LogicalRect::new(LogicalPoint::default(), size),
             LogicalBorderRadius::zero(),
         );
+        // FavorOS: past its end the content stretches from that end, as on Android.
+        if let Some((scale, offset)) = self.stretched(size)
+            && self_rc
+                .window_adapter()
+                .is_some_and(|adapter| adapter.renderer().supports_transformations())
+        {
+            (*backend).translate(offset);
+            (*backend).scale(scale.x, scale.y);
+        }
         RenderingResult::ContinueRenderingChildren
     }
 
@@ -324,6 +333,39 @@ impl Flickable {
 
     /// Moves the content along `dimension` with `simulation`, which this Flickable owns.
     /// Any other scroll or gesture drops the simulation, see [`SimulationSource::Synthetic`].
+    /// FavorOS: how the content shows itself past its end, as scale and offset of the children.
+    /// The end stays where it is and the content is drawn longer, the other end of the view as far as
+    /// the content has moved.
+    pub(crate) fn stretched(
+        self: Pin<&Self>,
+        size: LogicalSize,
+    ) -> Option<(euclid::default::Vector2D<f32>, LogicalVector)> {
+        let axis = |position: Coord, content: Coord, view: Coord| {
+            let end = view - content;
+            if end >= 0 as Coord || view <= 0 as Coord {
+                return (1., 0.);
+            }
+            let (view, position, end) = (view as f32, position as f32, end as f32);
+            // More than this no finger pulls: someone else has put the content there.
+            let most = view * 0.04;
+            if position > 0. && position <= most {
+                let scale = view / (view - position);
+                (scale, -position * scale)
+            } else if position < end && end - position <= most {
+                let scale = view / (view - (end - position));
+                (scale, 0.)
+            } else {
+                (1., 0.)
+            }
+        };
+        let (scale_x, x) =
+            axis(self.content_x().get(), self.content_width().get(), size.width);
+        let (scale_y, y) =
+            axis(self.content_y().get(), self.content_height().get(), size.height);
+        (scale_x != 1. || scale_y != 1.)
+            .then(|| (euclid::vec2(scale_x, scale_y), LogicalVector::new(x as Coord, y as Coord)))
+    }
+
     pub(crate) fn start_content_simulation<S: Simulation + PositionSimulation + 'static>(
         self: Pin<&Self>,
         self_rc: &ItemRc,
@@ -1266,7 +1308,8 @@ impl FlickableData {
                     return InputEventFilterResult::ForwardAndIgnore;
                 }
 
-                inner.by_finger = event.is_from_touch();
+                // FavorOS: a mouse that may drag the content stands for a finger (touch mode).
+                inner.by_finger = event.is_from_touch() || flick.mouse_drag_pan_enabled();
                 inner.pressed_mouse_state = Some((crate::animations::current_tick(), *position));
                 inner.track_press(event_time.unwrap_or_else(crate::animations::current_tick));
                 inner.capture_momentum();
@@ -1588,6 +1631,34 @@ fn inside_bounds(flick: Pin<&Flickable>, p: LogicalPoint, geo: &LogicalRect) -> 
 #[cfg(test)]
 mod velocity_history_tests {
     use super::*;
+
+    #[test]
+    fn past_an_end_the_content_is_drawn_longer_from_that_end() {
+        let flick = Box::pin(Flickable::default());
+        let flick = flick.as_ref();
+        let len = |l: f32| LogicalLength::new(l as Coord);
+        Flickable::FIELD_OFFSETS.content_width().apply_pin(flick).set(len(400.));
+        Flickable::FIELD_OFFSETS.content_height().apply_pin(flick).set(len(3000.));
+        let y = Flickable::FIELD_OFFSETS.content_y().apply_pin(flick);
+        let size = LogicalSize::new(400 as Coord, 1000 as Coord);
+        // Where a point of the content lands on the view.
+        let lands = |at: f32| {
+            let (scale, offset) = flick.stretched(size).unwrap();
+            assert_eq!((scale.x, offset.x as f32), (1., 0.));
+            (flick.content_y().get() as f32 + at) * scale.y + offset.y as f32
+        };
+        for inside in [0., -500., -2000.] {
+            y.set(len(inside));
+            assert!(flick.stretched(size).is_none());
+        }
+        y.set(len(20.));
+        assert!(lands(0.).abs() < 0.01 && (lands(980.) - 1000.).abs() < 0.01);
+        y.set(len(-2020.));
+        assert!(lands(2020.).abs() < 0.01 && (lands(3000.) - 1000.).abs() < 0.01);
+        // Put far past its end by the program itself, it moves.
+        y.set(len(300.));
+        assert!(flick.stretched(size).is_none());
+    }
 
     #[test]
     fn original_sample_time_is_independent_of_delivery_delay() {

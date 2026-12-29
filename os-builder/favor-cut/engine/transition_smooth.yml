@@ -1,0 +1,23 @@
+schema_version: 7.0
+type: transition
+identifier: favor_smooth
+title: Smooth Cut
+version: 1
+copyright: FavorOS
+license: GPLv3
+language: en
+tags:
+  - Video
+description: Leads one shot into another that looks alike by a drawn movement (RIFE).
+parameters:
+  - identifier: ease
+    title: Soft start and end
+    type: float
+    minimum: 0
+    maximum: 100
+    default: 100
+  - identifier: detail
+    title: Size at which movements are looked for
+    type: integer
+    minimum: 128
+    default: 640

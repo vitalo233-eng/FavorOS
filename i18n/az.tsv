@@ -95,6 +95,9 @@
 7 days	7 gün
 <not installed>	<quraşdırılmayıb>
 === PE analysis: {} ===	=== PE təhlili: {} ===
+Programs appear here once they have played something	Proqramlar nəsə oxutduqdan sonra burada görünür
+Programs in the player	Pleyerdəki proqramlar
+Turn off those whose music and video the player should not show	Musiqisini və videosunu pleyerin göstərməməli olduğu proqramları söndürün
 [Preview] Checking {} selected disks and clearing old metadata...	[Önizləmə] Seçilmiş {} disk yoxlanılır və köhnə metaməlumatlar təmizlənir...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Önizləmə] FavorOS 0.5 və C:\\Users\\{} profili yerləşdirilir (parol: {}, avtomatik giriş: {})
 [Preview] mdadm {}	[Önizləmə] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	Şarj cihazı ayrıldı
 Charging	Doldurulur
 charging	şarj olunur
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	Şarj istehsalçının müəyyən etdiyi yerdə erkən dayanır. Batareya daha çox il işləyir.
+Chat	Söhbət
 Check	Yoxla
 Check again	Yenidən yoxla
 Check and connect missing system libraries to run natively on the host.	Əsas sistemdə işə salmaq üçün çatışmayan sistem kitabxanalarını yoxlayıb qoşun.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	wpa_supplicant xətası: {}
 Wrap	Sətir bükülməsi
 Write	Yazma
 write	yazma
+Write a message…	Mesaj yazın…
 Write a message… Ctrl+Enter sends it	Mesaj yazın… Ctrl+Enter göndərir
 Write a reply	Cavab yazın
 Write a tag	Teqə yaz
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	Hamısını saxla
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	“{}” köçürməsi yarımçıq qalıb və qovluq o vaxtdan dəyişib. Heç nə silinməyib; nüsxələr buradadır: {}. Bitirmək üçün: Ayarlar → Yaddaş sahəsi
 From another computer or an earlier system	Başqa kompüterdən və ya əvvəlki sistemdən
+Choose another app to use split screen	Bölünmüş ekrandan istifadə üçün başqa tətbiq seçin
+App info	Tətbiq haqqında
+Ring	Zəng
+Vibrate	Vibrasiya
+Uninstall	Sistemdən sil
+Item removed	Element silindi
+Touch & hold shortcut	Qısayola toxunub saxlayın
+Left shortcut	Sol qısayol
+Right shortcut	Sağ qısayol
+Show media on lock screen	Kilid ekranında medianı göstərin
+To quickly resume playback, media player stays open on lock screen	Oxutmanı cəld davam etdirmək üçün media pleyer kilid ekranında açıq qalır
+Silent	Susdurun
+Calls and notifications will ring ({})	Çağrı və bildirişlər zəng çalacaq ({})
+Calls and notifications will be muted	Zəng və bildirişlər səssiz ediləcək
+Calls and notifications will vibrate	Zəng və bildirişlər vibrasiya verəcək
+Video camera	Videokamera
+Edit tiles	Mozaikləri redaktə edin
+Select tiles to rearrange and resize	Yenidən nizamlamaq və ölçüləndirmək üçün mozaikləri seçin
+Tap to position tile	Mozaiki yerləşdirmək üçün toxunun
+Reset all tiles?	Bütün mozaiklər sıfırlansın?
+All Quick Settings tiles will reset to the device’s original settings	Bütün Sürətli Ayarlar mozaiki cihazın orijinal ayarlarına sıfırlanacaq
+Connectivity	Bağlantı
+App permissions	İcazələr
+No permissions granted	İcazə verilməyib
+Show correction suggestions	Korreksiya təkliflərini göstər
+Display suggested words while typing	Yazarkən təklif edilən sözləri ekranda göstər
+Auto-correction	Avtomatik-korreksiya
+Spacebar and punctuation automatically correct mistyped words	Boşluq və punktuasiya avtomatik yanlış sözləri düzəldir
+Enable gesture typing	Jestlərlə yazmağı aktiv et
+Input a word by sliding through the letters	Hərflər üzərində sürüşdürərək söz daxil edin
+Digital clock	Rəqəmsal saat
+Analog clock	Analoq saat
+Touch & hold to move a widget.	Vidceti daşımaq üçün toxunub saxlayın.
+Nothing is playing	Heç nə oxudulmur
+App is pinned	Tətbiq bərkidilib
+This keeps it in view until you unpin. Swipe up & hold to unpin.	Yuxarı sürüşdürülüb saxlanılana ilə çıxarılana qədər tətbiq göz önündə qalır.
+Personal data may be accessible (such as contacts and email content).	Şəxsi məlumatlar (məsələn, kontaktlar və e-poçt məzmunu) ekranda görünə bilər.
+Pinned app may open other apps.	Bərkidilmiş tətbiq digər tətbiqləri aça bilər.
+To unpin this app, swipe up & hold	Tətbiqi çıxarmaq üçün yuxarı sürüşdürüb saxlayın
+Got it	Anladım!
+No thanks	Yox, çox sağ olun
+App pinned	Tətbiq bərkidildi
+App unpinned	Tətbiq çıxarıldı
+Pin	Sancın
+App pinning	Tətbiq bərkidilməsi
+Lock device when unpinning	Bərkidilmə ləğv ediləndə cihaz kilidlənsin
+Capture more	Genişləndirin
+Clipboard Editor	Mübadilə Buferi Redaktoru
+Recent app use	Son tətbiq istifadəsi
+See recent access	Son girişə baxın
+Close this app	Bu tətbiqi bağlayın
+{} closed	{} bağlandı
+In use by {}	{} istifadə edir
+Recently used by {}	Bu yaxınlarda {} istifadə edib
+Pen with a Bluetooth button	Bluetooth düyməli qələm
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	Əvvəlcə qələmi qoşalaşdırın. Bir basış aşağı düymə, iki basış yuxarı düymədir. Ekrandan uzaqda slaydları, kameranı və musiqini idarə edir
+One-handed mode	Birəlli rejim
+Swipe down to	Buraya çəkin:
+Pull screen into reach	Ekranı barmağın çatacağı yerə çəkin
+The top of the screen will move into reach of your thumb.	Ekranın üst hissəsi baş barmağınızın çatacağı yerə doğru hərəkət edəcəkdir.
+Notifications and settings will appear.	Bildirişlər və ayarlar görünəcək.
+Swipe down near the bottom edge of the screen	Ekranın aşağı kənarına yaxın hissədən aşağı sürüşdürün
+Using one-handed mode	Birəlli rejim istifadəsi
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	Çıxmaq üçün ekranın aşağısından yuxarıya doğru sürüşdürün və ya tətbiqin yuxarısında istənilən yerə toxunun
+1.5	1,5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	64 bitlik Windows da belə proqramları işə salmır. Tərtibatçıda daha yeni versiya axtarın.
+A 16-bit program for old versions of Windows	Windows-un köhnə versiyaları üçün 16 bitlik proqram
+A program for DOS	DOS proqramı
+Access	Giriş
+Allow this program to change the system?	Bu proqrama sistemi dəyişməyə icazə verilsin?
+Always allow	Həmişə icazə ver
+and {0} more	və daha {0}
+Another installer ran at the same time, so it is not certain what belongs to which.	Eyni vaxtda başqa quraşdırıcı da işləyirdi, ona görə nəyin kimə aid olduğu dəqiq deyil.
+Asking the programs…	Proqramlardan soruşulur…
+Built for a {0} processor	{0} prosessoru üçün hazırlanıb
+Download it again from the developer's site.	Onu tərtibatçının saytından yenidən endirin.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	Adi kompüterlər üçün versiyanı endirin: adında çox vaxt x64, x86-64 və ya x86 olur.
+Entries: {0}	Qeydlər: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	O, Windows administratoru hüquqlarını istəyir. FavorOS-da administrator hüquqları almır.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	O, Windows nüvəsi üçün drayver gətirir. Linux belə drayverləri yükləmir və onsuz proqram işləməyə bilər.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	O, öz-özünə işə düşmür. Cihazın drayveri yanındakı .inf faylından quraşdırılır.
+Nothing for these files	Bu fayllar üçün heç nə yoxdur
+Nothing is left of it.	Ondan heç nə qalmayıb.
+Nothing was changed.	Heç nə dəyişdirilməyib.
+Online play is not available	Onlayn oyun əlçatan deyil
+Online play is not available, and FavorOS cannot change that. Single player may work.	Onlayn oyun əlçatan deyil və FavorOS bunu dəyişə bilməz. Tək oyunçu rejimi işləyə bilər.
+Only what the installer added and nobody changed since is removed.	Yalnız quraşdırıcının əlavə etdiyi və o vaxtdan heç kimin dəyişmədiyi şeylər silinir.
+Program folders on C:\\, the shared registry and Windows services	C:\\ diskindəki proqram qovluqları, ümumi reyestr və Windows xidmətləri
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	Belə proqramlar DOS emulyatorunda, məsələn, Favor Store-dakı DOSBox-da işləyir.
+Reason	Səbəb
+Registry	Reyestr
+Registry copy	Reyestrin surəti
+Shortcuts	Qısayollar
+Some files or entries are still in place. The files already removed are in the Trash.	Bəzi fayllar və ya qeydlər yerində qalıb. Artıq silinmiş fayllar zibil qutusundadır.
+Start anyway	Yenə də işə sal
+Start the program it belongs to.	Onun aid olduğu proqramı işə salın.
+Start without this window	Bu pəncərəsiz işə sal
+Stays	Qalır
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	Oyunun tərtibatçısı Easy Anti-Cheat-də Linux dəstəyini aktivləşdirməyib
+The file is damaged or is not a Windows program	Fayl zədələnib və ya Windows proqramı deyil
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	Fayllar zibil qutusuna düşür, reyestr qeydləri isə faylda saxlanılır, ona görə hər ikisini bərpa etmək olar.
+The installation cannot be undone	Quraşdırmanı geri qaytarmaq mümkün deyil
+The installation is not fully undone	Quraşdırma tam geri qaytarılmayıb
+The installation is undone	Quraşdırma geri qaytarılıb
+The program closed with an error	Proqram xəta ilə bağlandı
+The program is running. Close it and try again.	Proqram işləyir. Onu bağlayın və yenidən cəhd edin.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	Linux üçün o yoxdur, ona görə oyun çox güman ki, işə düşməyəcək və ya onlayn olmayacaq. FavorOS bunu dəyişə bilməz.
+This is a library, not a program	Bu, proqram deyil, kitabxanadır
+This is a Windows driver, not a program	Bu, proqram deyil, Windows drayveridir
+This program cannot run	Bu proqramı işə salmaq mümkün deyil
+Undo installation	Quraşdırmanı geri qaytar
+Undo the installation of this program?	Bu proqramın quraşdırılması geri qaytarılsın?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	Proqramın fayllarını Windows Installer silir və onları zibil qutusundan bərpa etmək olmur.
+{0} uses its folder too.	{0} da onun qovluğundan istifadə edir.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} sistemi dəyişmək istəyir və buna icazə verilməlidir. Onu iş masasında açın.
+{0} works only in the kernel of Windows	{0} yalnız Windows nüvəsində işləyir
+The {0} module for Linux is not on this computer	Bu kompüterdə {0} üçün Linux modulu yoxdur
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	O, pulsuzdur: Steam kitabxanasında alətlərin göstərilməsini yandırın və “{0}” quraşdırın. Onlayn oyun yalnız oyunun tərtibatçısı Linux-a icazə veribsə işləyir.
+Dismiss	Rədd edin
+Turn off	Söndürün
+May ring or vibrate based on device settings	Cihaz ayarlarına əsasən zəng çala və ya vibrasiya edə bilər
+No sound or vibration	Səs və ya vibrasiya yoxdur
+These notifications can't be modified.	Bu bildirişlər dəyişdirilə bilməz.
+All {} notifications	Bütün {} bildirişləri
+Snoozed for {}	{} üçün təxirə salınıb
+Allow notification snoozing	Bildirişin ertələnməsinə icazə verin
+Snooze	Təxirə sal
+15 minutes	15 dəqiqə
+30 minutes	30 dəqiqə
+Quickly open camera	Kameranı cəld açın
+To quickly open camera, press the power button twice. Works from any screen.	İstənilən tətbiqdə kameranı düyməni iki dəfə basaraq açın.
+Clear all silent notifications	Səssiz bildirişlərin hamısını silin
+Double tap to turn off screen	Ekranı söndürmək üçün iki dəfə toxunun
+Double tap an empty space on the home or lock screen to turn off the screen.	Ekranı söndürmək üçün əsas və ya kilid ekranında boş sahəyə iki dəfə toxunun.
+Prevent ringing	Zəng çalınmasının qarşısını alın
+Press Power & Volume Up together to	"Qidalanma" və "Səsartırma" düymələrini birlikdə basın
+Extra dim	Əlavə tündləşmə
+Dim screen beyond the minimum brightness	Ekran parlaqlığını minimum səviyyədən daha da azaltmaq
+Colour inversion	Rəng inversiyası
+Color inversion turns light screens dark. It also turns dark screens light.	Rəng inversiyası işıqlı ekranları tündləşdirir. O, həmçinin tünd ekranları işıqlı edir.
+Colour correction	Rəng korreksiyası
+Red-green, green weak	Qırmızı-yaşıl, yaşıl zəif
+Red-green, red weak	Qırmızı-yaşıl, qırmızı zəif
+Blue-yellow	Mavi-sarı
+Grayscale	Ağ-qara
+Intensity	İntensivlik
+Notification history	Bildiriş tarixçəsi
+Show recent and snoozed notifications	Son və ertələnmiş bildirişlər göstərilsin
+Use notification history	Bildiriş tarixçəsini istifadə edin
+Notification history turned off	Bildiriş tarixçəsi deaktiv edilib
+Turn on notification history to see recent notifications and snoozed notifications	Son və ertələnmiş bildirişləri görmək üçün bildiriş tarixçəsini aktiv edin.
+No recent notifications	Son bildirişlər yoxdur
+Your recent and snoozed notifications will appear here	Son və ertələnmiş bildirişlər burada görünəcək.
+Snoozed	Ertələnib
+Recently dismissed	Az öncə qapadılan
+Last 24 hours	Son 24 saat
+Lockdown	Kilidləyin
+PIN is required after lockdown	Kilidləmədən sonra PIN tələb edilir
+Password is required after lockdown	Kilidləmədən sonra parol tələb edilir
+Pattern is required after lockdown	Kilidləmədən sonra model tələb edilir
+Entire screen	Bütün ekran
+Single app	Bir tətbiq
+App to record	Qeydə almaq üçün tətbiq
+Single app (Open an app to choose)	Bir tətbiq (Seçmək üçün tətbiqi açın)
+Record device audio	Cihazın səsini yazın
+Record microphone	Mikrofon səsi yazın
+Can't change audio settings while recording	Qeydəalmada audio ayarları dəyişmir
+Show touches	Toxunuşları göstərin
+Choose an app to record	Qeydə almaq üçün tətbiq seçin
+Screen recording settings	Ekran çəkmək ayarları
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Bütün ekranı qeydə alarkən ekranda göstərilən bütün kontent qeydə alınır. Parol, ödəniş detalları, mesaj, foto, habelə audio və video kimi məlumatlarla bağlı diqqətli olun.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Tətbiq qeydə aldıqda həmin tətbiqdə göstərilən və ya işə salınan bütün kontent qeydə alınır. Parol, ödəniş detalları, mesaj, foto, habelə audio və video kimi məlumatlarla bağlı diqqətli olun.
+Turn on Battery Saver?	Enerjiyə Qənaət aktiv edilsin?
+Pause	Durdurun
+Video saved	Video yadda saxlandı
+Video deleted	Video silindi
+Delete this recording?	Bu qeyd silinsin?
+Playing {} on	{} tətbiqində oxudulur
+Media will play on	Media oxudulacaq
+Other device	Digər cihaz
+Media volume	Media səsi
+Flashlight strength	Fənərin parlaqlıq səviyyəsi
+Open app as a bubble	Tətbiqi yumrucuq kimi açın
+Move to fullscreen	Tam ekrana keçin
+Always show the dock	Dok həmişə görünsün
+Show selfie camera	Selfi kamerasını göstərin
+Pinch, drag, and tap selfie to adjust	Tənzimləmək üçün selfini iki barmağınızla yaxınlaşdırın, sürüşdürün və toxunun

@@ -1,0 +1,113 @@
+#version 450
+#if NCNN_fp16_storage
+#extension GL_EXT_shader_16bit_storage: require
+#endif
+#if NCNN_fp16_arithmetic
+#extension GL_EXT_shader_explicit_arithmetic_types_float16: require
+#endif
+// Faces: hidden, or their skin made smooth.
+layout (binding = 0) readonly buffer src_blob { uint src[]; };
+layout (binding = 1) readonly buffer face_blob { vec4 face[]; }; // centre and half sizes; cos, sin of its turn, part, unused; left and right eye; colour of the skin; corners of the mouth
+layout (binding = 2) writeonly buffer dst_blob { uint dst[]; };
+layout (push_constant) uniform parameter { int w; int h; int count; int mode; float amount; float texture_; float even; float light; float eyes; } p;
+vec3 at(ivec2 q) { q = clamp(q, ivec2(0), ivec2(p.w - 1, p.h - 1)); return unpackUnorm4x8(src[q.y * p.w + q.x]).rgb; }
+vec3 block(vec2 cell, float size, vec2 o) // the mean of one square of the mosaic
+{
+    vec3 c = vec3(0);
+    for (int y = 0; y < 5; ++y)
+        for (int x = 0; x < 5; ++x) c += at(ivec2(o + (cell + (vec2(x, y) + 0.5) / 5.0) * size));
+    return c / 25.0;
+}
+void main()
+{
+    ivec2 d = ivec2(gl_GlobalInvocationID.xy);
+    if (d.x >= p.w || d.y >= p.h) return;
+    int i = d.y * p.w + d.x;
+    vec4 s = unpackUnorm4x8(src[i]);
+    vec3 c = s.rgb;
+    for (int k = 0; k < p.count; ++k) {
+        vec4 f = face[k * 5], t = face[k * 5 + 1], e = face[k * 5 + 2], skin = face[k * 5 + 3], lips = face[k * 5 + 4];
+        vec2 v = vec2(d) + 0.5 - f.xy;
+        v = vec2(v.x * t.x + v.y * t.y, -v.x * t.y + v.y * t.x) / f.zw;
+        float r = length(v);
+        if (r > 1.35) continue;
+        float in_ = (1.0 - smoothstep(p.mode < 3 ? 0.94 : 0.75, p.mode < 3 ? 1.04 : 1.3, r)) * t.z;
+        if (in_ <= 0.0) continue;
+        if (p.mode < 3) {
+            float size = max(3.0, f.z * 2.0 / mix(16.0, 5.0, p.amount));
+            vec2 q = (vec2(d) + 0.5 - f.xy) / size, o = floor(q);
+            vec3 h = vec3(0);
+            if (p.mode == 1) {
+                h = block(o, size, f.xy);
+            } else if (p.mode == 0) {
+                vec2 b = floor(q - 0.5), u = smoothstep(0.0, 1.0, q - 0.5 - b);
+                h = mix(mix(block(b, size, f.xy), block(b + vec2(1, 0), size, f.xy), u.x), mix(block(b + vec2(0, 1), size, f.xy), block(b + vec2(1, 1), size, f.xy), u.x), u.y);
+            }
+            c = mix(c, h, in_);
+            continue;
+        }
+        // Skin: where the colour is near that of the cheeks. Eyes, brows, lips and hair are other colours and stay sharp.
+        vec3 off = s.rgb - skin.rgb;
+        float light = dot(off, vec3(0.299, 0.587, 0.114));
+        vec3 tint = off - light;
+        // Away from eyes, brows and the mouth a small spot of another colour is a blemish.
+        vec2 to = vec2(d) + 0.5, side = vec2(t.x, t.y), up = vec2(-t.y, t.x);
+        float free = 1.0;
+        for (int n = 0; n < 3; ++n) {
+            vec2 g = to - (n == 0 ? e.xy : n == 1 ? e.zw : (lips.xy + lips.zw) * 0.5);
+            vec2 size = n < 2 ? vec2(0.42, 0.36) * f.z : vec2(length(lips.zw - lips.xy) * 0.5 + 0.2 * f.z, 0.26 * f.z);
+            vec2 q = vec2(dot(g, side), dot(g, up) + (n < 2 ? 0.1 * f.z : 0.0)) / size;
+            free *= smoothstep(0.8, 1.15, length(q));
+        }
+        free *= 1.0 - smoothstep(0.7, 0.95, r);
+        // Above the eyes it may be a fringe.
+        free *= smoothstep(-0.25, 0.05, dot(to - (e.xy + e.zw) * 0.5, up) / f.z);
+        float is = in_ * (1.0 - smoothstep(0.05, 0.14, length(tint))) * (1.0 - smoothstep(0.22, 0.42, abs(light)));
+        float wide = max(2.0, f.z * 0.085);
+        vec3 base = s.rgb;
+        float healed = 0.0;
+        if (free > 0.01) {
+            vec3 about = vec3(0);
+            float many = 0.0, seen = 0.0;
+            for (int n = 0; n < 40; ++n) {
+                float a = float(n) * 2.39996323, z = sqrt((float(n) + 0.5) / 40.0);
+                vec3 q = at(ivec2(vec2(d) + 0.5 + z * wide * 1.3 * vec2(cos(a), sin(a)))), g = q - skin.rgb;
+                float l = dot(g, vec3(0.299, 0.587, 0.114));
+                float m = 1.0 - smoothstep(0.05, 0.12, length(g - l));
+                about += q * m;
+                many += m;
+                seen += 1.0;
+            }
+            // Surrounded by skin and unlike it.
+            about /= max(many, 1.0);
+            healed = free * smoothstep(0.45, 0.7, many / seen) * smoothstep(0.02, 0.07, length(s.rgb - about));
+            base = mix(s.rgb, about, healed);
+            is = max(is, healed * in_);
+        }
+        vec3 sum = base, near = s.rgb;
+        float all = 1.0, few = 1.0;
+        for (int n = 0; n < 72; ++n) {
+            float a = float(n) * 2.39996323, z = sqrt((float(n) + 0.5) / 72.0);
+            vec3 q = at(ivec2(vec2(d) + 0.5 + z * wide * vec2(cos(a), sin(a)))), g = q - base;
+            float m = exp(-dot(g, g) * 110.0) * exp(-z * z * 1.5);
+            sum += q * m;
+            all += m;
+            if (z * wide < max(1.5, wide * 0.22)) { near += q; few += 1.0; }
+        }
+        vec3 even = sum / all;
+        // The pores come back: without them a face looks like wax.
+        vec3 fine = clamp(s.rgb - near / few, -0.06, 0.06);
+        vec3 done = even + fine * p.texture_ * (1.0 - healed);
+        done = mix(done, done - (done - vec3(dot(done, vec3(0.299, 0.587, 0.114))) - (skin.rgb - vec3(dot(skin.rgb, vec3(0.299, 0.587, 0.114))))) * 0.6, p.even);
+        done += p.light * 0.16 * (1.0 - done) * done * 4.0 * 0.5;
+        c = mix(c, done, is * p.amount);
+        if (p.eyes > 0.0) {
+            float near2 = min(length((vec2(d) - e.xy) / vec2(1.0, 0.62)), length((vec2(d) - e.zw) / vec2(1.0, 0.62))) / (f.z * 0.27);
+            float m = (1.0 - smoothstep(0.55, 1.0, near2)) * p.eyes * t.z;
+            vec3 b = c + (c - near / few) * 1.2;       // clearer
+            b = b + (b - b * b) * 0.55;                // brighter in the middle tones
+            c = mix(c, clamp(b, 0.0, 1.0), m);
+        }
+    }
+    dst[i] = packUnorm4x8(vec4(clamp(c, 0.0, 1.0), s.a));
+}

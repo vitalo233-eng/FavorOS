@@ -52,9 +52,9 @@ const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
 const BTN_MIDDLE: u32 = 0x112;
 /// The pen's lower and upper side buttons.
-const BTN_STYLUS: u32 = 0x14b;
-const BTN_STYLUS2: u32 = 0x14c;
-const BTN_STYLUS3: u32 = 0x149;
+pub(crate) const BTN_STYLUS: u32 = 0x14b;
+pub(crate) const BTN_STYLUS2: u32 = 0x14c;
+pub(crate) const BTN_STYLUS3: u32 = 0x149;
 
 /// How much further from a window's edge than the pointer a finger may land and still take it.
 const FINGER_EDGE_SLACK: i32 = 8;
@@ -86,6 +86,32 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 | KeyAction::KbdBacklight(_)
                 | KeyAction::PowerMenu => {}
                 _ => return,
+            }
+        }
+        // As Android with a pinned program: sound, light, pictures of the screen, the lock and the
+        // power button are left.
+        if self.pinned.is_on() {
+            match action {
+                KeyAction::None
+                | KeyAction::VtSwitch(_)
+                | KeyAction::LayoutNext
+                | KeyAction::RotateOutput
+                | KeyAction::Magnifier(_)
+                | KeyAction::ScreenshotUi
+                | KeyAction::ScreenshotFull
+                | KeyAction::ScreenshotWindow
+                | KeyAction::ToggleRecord
+                | KeyAction::EndHelp
+                | KeyAction::VolumeUp
+                | KeyAction::VolumeDown
+                | KeyAction::VolumeMute
+                | KeyAction::BrightnessUp
+                | KeyAction::BrightnessDown
+                | KeyAction::KbdBacklight(_)
+                | KeyAction::Lock
+                | KeyAction::PowerMenu => {}
+                _ if self.pin_refuses() => return,
+                _ => {}
             }
         }
         match action {
@@ -343,6 +369,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let released = evt.state() == KeyState::Released;
         let (key, time) = (evt.key_code(), Event::time_msec(&evt));
         let evdev = key.raw().saturating_sub(8) as u16;
+        if self.pen_button_key(u32::from(evdev), evt.state(), time) {
+            return KeyAction::None;
+        }
         let walked = self.layout_walk.as_ref().map(|(_, step)| *step);
         if released {
             // Alt pressed while Shift was down is a lone Alt for a Windows program too.
@@ -629,6 +658,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             self.power_button(state == KeyState::Pressed);
             return KeyAction::None;
         }
+        if self.tablet_mode.is_on() {
+            if let Some(key @ (KeyAction::VolumeUp | KeyAction::VolumeDown)) = lookup_fixed_hardware_key(evdev_raw) {
+                keyboard.input(self, keycode, state, serial, time, |_, _, _| FilterResult::Intercept(()));
+                self.volume_button(matches!(key, KeyAction::VolumeUp), state == KeyState::Pressed);
+                return KeyAction::None;
+            }
+        }
         let active_layout_switch = resolve_layout_switch_shortcut(
             &self.wm.settings,
             &self.wm.input_config,
@@ -878,7 +914,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             || self.builtin_shell.is_radial_menu_open()
             || self.builtin_shell.is_dock_preview_open()
             || self.builtin_shell.is_control_center_open()
-            || self.builtin_shell.is_calendar_open())
+            || self.builtin_shell.is_calendar_open()
+            || self.builtin_shell.is_record_panel_open())
             && state == KeyState::Pressed
             && evdev_raw == 1
             && !self.builtin_shell.is_answering_in_list()
@@ -889,6 +926,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             self.close_dock_preview(true);
             self.close_control_center();
             self.close_calendar_popover();
+            self.leave_record_panel();
             suppressed_keys.push(keycode);
             self.suppressed_keys = suppressed_keys;
             return KeyAction::None;
@@ -1382,7 +1420,18 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return;
         }
         let pointer_loc = self.pointer.current_location();
+        let pressed = state == wl_pointer::ButtonState::Pressed;
+        if button == BTN_LEFT
+            && if pressed { !self.pointer.is_grabbed() && self.bubble_down(crate::tablet_nav::Source::Mouse, pointer_loc, time_msec) } else { self.bubble_up(crate::tablet_nav::Source::Mouse, time_msec) }
+        {
+            return;
+        }
+        if button == BTN_RIGHT && pressed && !self.pointer.is_grabbed() && self.bubble_asked(pointer_loc) {
+            return;
+        }
         if button == BTN_LEFT && state == wl_pointer::ButtonState::Pressed {
+            self.clip_card_pressed(pointer_loc);
+            self.banner_guts_pressed(pointer_loc);
             self.osk_tap_down(pointer_loc, true);
         } else if button == BTN_LEFT {
             self.osk_tap_moved(pointer_loc);
@@ -1852,7 +1901,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             .is_some()
     }
 
-    fn update_hover_resize_cursor(&mut self, pos: Point<f64, Logical>) {
+    pub(crate) fn update_hover_resize_cursor(&mut self, pos: Point<f64, Logical>) {
         if self.is_session_locked() || self.builtin_shell.is_power_menu_open() {
             if self.wm.cursor_override.take().is_some() {
                 self.mark_dirty();
@@ -1907,7 +1956,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 if let Some(output_geo) = self.space.output_geometry(output) {
                     let bars = matches!(
                         self.surface_under(location),
-                        Some((PointerFocusTarget::ShellLayer(crate::builtin_shell::ShellLayerId::TopBar | crate::builtin_shell::ShellLayerId::Dock | crate::builtin_shell::ShellLayerId::Tour), _))
+                        Some((PointerFocusTarget::ShellLayer(crate::builtin_shell::ShellLayerId::TopBar | crate::builtin_shell::ShellLayerId::Dock | crate::builtin_shell::ShellLayerId::Tour | crate::builtin_shell::ShellLayerId::ShotCard | crate::builtin_shell::ShellLayerId::ClipCard | crate::builtin_shell::ShellLayerId::PenCard | crate::builtin_shell::ShellLayerId::RecordPanel | crate::builtin_shell::ShellLayerId::SoundSheet), _))
                     );
                     if let Some(window) = self.active_fullscreen_on_output(output).filter(|_| !bars) {
                         // Overlay layers and X11 popups sit above fullscreen; any other click
@@ -2304,11 +2353,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             event,
             InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. }
         ) {
-            if self.rest_takes(&event) {
+            if self.rest_takes(&event) || self.long_shot_keeps(&event) {
                 return;
             }
             if !self.is_rest_of_a_touch(&event) {
                 self.notify_user_activity();
+            }
+            if self.hands_take(&event, self.remote.draining, Some(output_name)) {
+                return;
             }
         }
         match event {
@@ -2776,11 +2828,14 @@ impl FavorState<UdevData> {
             event,
             InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. }
         ) {
-            if self.rest_takes(&event) {
+            if self.rest_takes(&event) || self.long_shot_keeps(&event) {
                 return;
             }
             if !self.is_rest_of_a_touch(&event) {
                 self.notify_user_activity();
+            }
+            if self.hands_take(&event, false, None) {
+                return;
             }
         }
         match event {
@@ -3129,7 +3184,7 @@ impl FavorState<UdevData> {
                 let (tx, ty) = evt.tilt();
                 (self.tablet_rt.live.tilt_x, self.tablet_rt.live.tilt_y) = profile.rotate_tilt(tx, ty, transform_q);
             }
-            self.touch_motion_at(PEN_SLOT.into(), pointer_location, evt.time_msec());
+            self.touch_motion_at(PEN_SLOT.into(), self.one_hand.pen_on_glass(pointer_location), evt.time_msec());
             self.pen_touch_frame();
             return;
         }
@@ -3223,6 +3278,7 @@ impl FavorState<UdevData> {
             self.tablet_rt.tool_focus = None;
             self.tablet_rt.tip_swallowed = false;
             self.tablet_rt.live.in_proximity = false;
+            self.tablet_rt.tool_near = None;
             self.tablet_rt.live.tip_down = false;
             self.tablet_rt.live.pressure = 0.0;
             self.tablet_rt.live.raw_pressure = 0.0;
@@ -3254,6 +3310,7 @@ impl FavorState<UdevData> {
         self.tablet_rt.smoothed_pos.remove(&dev_id);
         self.tablet_rt.stylus_cursor_active = true;
         let tool_desc = evt.tool();
+        self.tablet_rt.tool_near = Some((dev_id.clone(), tool_desc.clone()));
         self.tablet_rt.live.in_proximity = true;
         self.tablet_rt.live.tool_type = crate::tablet::tool_type_label(tool_desc.tool_type);
         self.tablet_rt.live.device_name = favor_config::normalize_tablet_name(&dev_name);
@@ -3261,6 +3318,9 @@ impl FavorState<UdevData> {
         (self.tablet_rt.live.x, self.tablet_rt.live.y) = prof.oriented(fx, fy);
         self.tablet_rt.live.relative = prof.relative_mode;
         self.tablet_rt.live.active_app = self.focused_tablet_app_id().unwrap_or_default();
+        if self.over_touch_screen(pointer_location) {
+            self.pen_came();
+        }
         // Palm rejection: cancel any active palm/finger touch as soon as the stylus enters proximity.
         if prof.palm_rejection && self.over_touch_screen(pointer_location) {
             if let Some(touch) = self.seat.get_touch() {
@@ -3330,13 +3390,20 @@ impl FavorState<UdevData> {
                     self.mark_dirty();
                     return;
                 }
+                if self.one_hand_pen_beside() {
+                    self.tablet_rt.tip_swallowed = true;
+                    return;
+                }
                 self.tablet_rt.tip_swallowed = false;
+                if self.over_touch_screen(loc) {
+                    self.pen_pressed_glass(loc);
+                }
                 if self.pen_is_finger(&evt.device().id(), loc) {
                     if self.seat.get_touch().is_none() {
                         self.seat.add_touch();
                     }
                     self.tablet_rt.tip_is_finger = true;
-                    self.touch_down_at(PEN_SLOT.into(), loc, time);
+                    self.touch_down_at(PEN_SLOT.into(), self.one_hand.pen_on_glass(loc), time);
                     self.pen_touch_frame();
                     return;
                 }
@@ -3378,34 +3445,41 @@ impl FavorState<UdevData> {
     }
 
     fn on_tablet_button<B: InputBackend>(&mut self, evt: B::TabletToolButtonEvent) {
-        let dev = evt.device();
-        let dev_id = dev.id();
         let tool = self.seat.tablet_seat().get_tool(&evt.tool());
-        let loc = self.pointer.current_location();
-        let time = evt.time_msec();
         let pressed = evt.button_state() == smithay::backend::input::ButtonState::Pressed;
+        self.pen_button(&evt.device().id(), tool, evt.button(), pressed, evt.time_msec());
+    }
+
+    // Tablet coordinate mapping (active area, rotation, output transform, relative mode) now
+    // lives in `crate::tablet::FavorState::map_tablet_coords`.
+
+}
+
+impl<BackendData: Backend + 'static> FavorState<BackendData> {
+    pub(crate) fn pen_button(&mut self, dev_id: &str, tool: Option<TabletToolHandle>, button: u32, pressed: bool, time: u32) {
+        let loc = self.pointer.current_location();
         if pressed && self.is_calibrating_pen() {
             return;
         }
 
         // Check user-configured remapping for stylus barrel buttons (1=lower, 2=upper, 3=third).
-        let stylus_slot = match evt.button() {
+        let stylus_slot = match button {
             BTN_STYLUS => Some(1u32),
             BTN_STYLUS2 => Some(2u32),
             BTN_STYLUS3 => Some(3u32),
             _ => None,
         };
         if let Some(slot_num) = stylus_slot {
-            let action = self.effective_tablet_profile(&dev_id).stylus_button_action(slot_num);
+            let action = self.effective_tablet_profile(dev_id).stylus_button_action(slot_num);
             let slot_key = format!("stylus:{dev_id}:{slot_num}");
-            if self.execute_tablet_action(&slot_key, &dev_id, action, pressed, time) {
+            if self.execute_tablet_action(&slot_key, dev_id, action, pressed, time) {
                 self.mark_dirty();
                 return;
             }
         }
 
         // Default behavior: pass to tablet-aware client, or map to right/middle mouse in fallback.
-        let mouse = match evt.button() {
+        let mouse = match button {
             BTN_STYLUS => BTN_RIGHT,
             BTN_STYLUS2 => BTN_MIDDLE,
             b => b,
@@ -3413,7 +3487,7 @@ impl FavorState<UdevData> {
         if !pressed && self.pen_buttons.contains(&mouse) {
             self.pen_release(mouse, time);
         } else if let Some(tool) = tool.filter(|t| self.pen_speaks_tablet(t, loc)) {
-            tool.button(evt.button(), evt.button_state(), SCOUNTER.next_serial(), time);
+            tool.button(button, if pressed { smithay::backend::input::ButtonState::Pressed } else { smithay::backend::input::ButtonState::Released }, SCOUNTER.next_serial(), time);
         } else if pressed {
             self.pen_press(mouse, time);
         }
@@ -3439,12 +3513,6 @@ impl FavorState<UdevData> {
         self.pointer_button_input(button, wl_pointer::ButtonState::Released, time);
     }
 
-    // Tablet coordinate mapping (active area, rotation, output transform, relative mode) now
-    // lives in `crate::tablet::FavorState::map_tablet_coords`.
-
-}
-
-impl<BackendData: Backend + 'static> FavorState<BackendData> {
     fn touch_location_transformed<B: InputBackend, E: AbsolutePositionEvent<B>>(
         &self,
         evt: &E,
@@ -3473,6 +3541,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// A finger comes down, or a pen that acts as one.
     fn touch_down_at(&mut self, slot: TouchSlot, touch_location: Point<f64, Logical>, time: u32) {
         self.feel_touch();
+        self.spot_touched(slot, touch_location);
         self.finger_lies(slot, time);
         let Some(handle) = self.seat.get_touch() else {
             return;
@@ -3482,9 +3551,15 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             self.calibration_click(touch_location);
             return;
         }
+        let Some(touch_location) = self.one_hand_down(slot, touch_location) else { return };
         if self.spot_takes(slot, touch_location) {
             return;
         }
+        if !handle.is_grabbed() && self.bubble_down(crate::tablet_nav::Source::Finger(slot), touch_location, time) {
+            return;
+        }
+        self.clip_card_pressed(touch_location);
+        self.banner_guts_pressed(touch_location);
         self.osk_tap_down(touch_location, false);
         if !handle.is_grabbed() && self.nav_touch_down(slot, touch_location, time) {
             return;
@@ -3528,8 +3603,15 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     pub(crate) fn touch_up_at(&mut self, slot: TouchSlot, time: u32) {
         self.feel_touch();
+        self.spot_lifted(Some(slot));
         self.finger_lifts(slot);
+        if self.one_hand_up(slot) {
+            return;
+        }
         if self.spot_lets_go(slot) {
+            return;
+        }
+        if self.bubble_up(crate::tablet_nav::Source::Finger(slot), time) {
             return;
         }
         self.osk_tap_up();
@@ -3566,11 +3648,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 
     fn touch_motion_at(&mut self, slot: TouchSlot, touch_location: Point<f64, Logical>, time: u32) {
         self.feel_touch();
+        self.spot_touched(slot, touch_location);
         let Some(handle) = self.seat.get_touch() else {
             return;
         };
 
+        let Some(touch_location) = self.one_hand_motion(slot, touch_location, time) else { return };
         if self.spot_holds(slot) {
+            return;
+        }
+        if self.bubble_motion(crate::tablet_nav::Source::Finger(slot), touch_location, time) {
             return;
         }
         self.osk_tap_moved(touch_location);
@@ -3609,9 +3696,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     fn on_touch_cancel<B: InputBackend>(&mut self, _evt: B::TouchCancelEvent) {
+        self.spot_lifted(None);
         self.no_finger_lies();
         self.builtin_shell.finger_light.fingers.clear();
         self.nav_cancel();
+        self.bubble_cancel();
+        self.one_hand_cancel();
         self.finger_cancel(self.clock.now().as_millis());
         let Some(handle) = self.seat.get_touch() else {
             return;

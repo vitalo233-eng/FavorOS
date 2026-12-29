@@ -174,6 +174,12 @@ impl TextInputHandle {
         Some(TextField { surface, enabled: inner.caret_said, caret: inner.caret, kind: inner.field_kind, sentence: inner.before.as_deref().map(begins_sentence) })
     }
 
+    /// FavorOS: the end of what stands before the text cursor, when the client tells it.
+    pub fn before(&self) -> Option<String> {
+        let inner = self.inner.lock().unwrap();
+        inner.before.clone().filter(|_| inner.caret_enabled)
+    }
+
     /// FavorOS: the client of `surface` tells about its text fields.
     pub fn is_told_by(&self, surface: &WlSurface) -> bool {
         self.inner.lock().unwrap().instances.iter().any(|i| i.instance.id().same_client_as(&surface.id()))
@@ -223,8 +229,8 @@ impl TextInputHandle {
                 while !text.is_char_boundary(from) {
                     from = if from > text.len() { text.len() } else { from - 1 };
                 }
-                // Only the end of it says where a sentence begins.
-                let tail: Vec<char> = text[..from].chars().rev().take(6).collect();
+                // The end of it says where a sentence begins and which word is being typed.
+                let tail: Vec<char> = text[..from].chars().rev().take(64).collect();
                 inner.before_pending = Some(tail.into_iter().rev().collect());
             }
             zwp_text_input_v3::Request::Disable => inner.caret_enable_pending = Some(false),

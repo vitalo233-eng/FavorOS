@@ -216,6 +216,11 @@ pub struct Spring1D {
 }
 
 impl Spring1D {
+    /// Another spring from now on; the speed stays.
+    pub fn set_params(&mut self, params: SpringParams) {
+        self.params = params;
+    }
+
     pub fn new(initial: f64, target: f64, params: SpringParams) -> Self {
         let settled = (target - initial).abs() <= params.epsilon_pos;
         Self {

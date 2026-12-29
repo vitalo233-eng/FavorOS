@@ -17,6 +17,7 @@ libc.workspace = true
 smithay-client-toolkit = { version = "0.19.2", default-features = false }
 wayland-client = "0.31"
 xkbcommon = { version = "0.9", default-features = false }
+flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 [build-dependencies]

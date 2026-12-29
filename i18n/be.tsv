@@ -95,6 +95,9 @@
 7 days	7 дзён
 <not installed>	<не ўсталяваны>
 === PE analysis: {} ===	=== PE-аналіз: {} ===
+Programs appear here once they have played something	Праграмы з'явяцца тут, калі нешта сыграюць
+Programs in the player	Праграмы ў плэеры
+Turn off those whose music and video the player should not show	Выключыце тыя, чыю музыку і відэа плэер не павінен паказваць
 [Preview] Checking {} selected disks and clearing old metadata...	[Папярэдні прагляд] Праверка {} выбраных дыскаў і ачыстка старых метаданых...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Папярэдні прагляд] Разгортванне FavorOS 0.5 і профілю C:\\Users\\{} (пароль: {}, аўтаўваход: {})
 [Preview] mdadm {}	[Папярэдні прагляд] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	Зарадка адключана
 Charging	Зараджаецца
 charging	зараджаецца
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	Зарадка спыняецца раней, там, дзе вырашыў вытворца. Акумулятар служыць даўжэй.
+Chat	Чат
 Check	Праверыць
 Check again	Праверыць яшчэ раз
 Check and connect missing system libraries to run natively on the host.	Праверыць і падключыць недастаючыя сістэмныя бібліятэкі для запуску ў асноўнай сістэме.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	Памылка wpa_supplicant: {}
 Wrap	Перанос
 Write	Запіс
 write	запіс
+Write a message…	Напішыце паведамленне…
 Write a message… Ctrl+Enter sends it	Напішыце паведамленне… Ctrl+Enter адправіць
 Write a reply	Напішыце адказ
 Write a tag	Запісаць метку
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	Пакінуць усё
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	Перанос «{}» перарваўся, а папка з таго часу змянілася. Нічога не выдалена, копіі тут: {}. Завяршыць: Налады → Памяць
 From another computer or an earlier system	З іншага камп'ютара або з ранейшай сістэмы
+Choose another app to use split screen	Каб карыстацца рэжымам падзеленага экрана, выберыце другую праграму
+App info	Звесткі аб праграме
+Ring	Званок
+Vibrate	Вібрацыя
+Uninstall	Дэінсталяваць
+Item removed	Элемент выдалены
+Touch & hold shortcut	Дакраніцеся і ўтрымлівайце ярлык
+Left shortcut	Ярлык "улева"
+Right shortcut	Ярлык "управа"
+Show media on lock screen	Паказваць мультымедыя на экране блакіроўкі
+To quickly resume playback, media player stays open on lock screen	Медыяпрайгравальнік застаецца адкрытым на экране блакіроўкі, каб можна было хутка ўзнавіць прайграванне
+Silent	Гук выключаны
+Calls and notifications will ring ({})	Для выклікаў і апавяшчэнняў уключаны гук ({})
+Calls and notifications will be muted	Для выклікаў і апавяшчэнняў гук выключаны
+Calls and notifications will vibrate	Для выклікаў і апавяшчэнняў уключаны вібрасігнал
+Video camera	Відэакамера
+Edit tiles	Змяніць пліткі
+Select tiles to rearrange and resize	Выберыце пліткі, парадак ці памер якіх трэба змяніць
+Tap to position tile	Націсніце, каб размясціць плітку
+Reset all tiles?	Скінуць усе пліткі?
+All Quick Settings tiles will reset to the device’s original settings	Усе пліткі хуткіх налад будуць скінуты да першапачатковых налад прылады
+Connectivity	Магчымасць падключэння
+App permissions	Дазволы
+No permissions granted	Няма дазволаў
+Show correction suggestions	Паказваць прапановы выпраўлення
+Display suggested words while typing	Паказваць прапанаваныя словы падчас набору тэксту
+Auto-correction	Аўтавыпраўленне
+Spacebar and punctuation automatically correct mistyped words	Прабелы і пунктуацыйныя знакі дазваляюць аўтаматычна выпраўляць памылкова ўведзеныя словы
+Enable gesture typing	Уключыць набор жэстамі
+Input a word by sliding through the letters	Уводзьце слова, перасоўваючы палец па літарах
+Digital clock	Лічбавы гадзіннік
+Analog clock	Аналагавы гадзіннік
+Touch & hold to move a widget.	Націсніце і ўтрымлівайце віджэт для перамяшчэння.
+Nothing is playing	Нічога не прайграецца
+App is pinned	Праграма замацавана
+This keeps it in view until you unpin. Swipe up & hold to unpin.	Будзе паказвацца, пакуль не адмацуеце. Каб адмацаваць, прагартайце ўверх, утрымліваючы палец на экране.
+Personal data may be accessible (such as contacts and email content).	Могуць быць даступныя асабістыя даныя (напрыклад, кантакты і змесціва электроннай пошты).
+Pinned app may open other apps.	Замацаваная праграма можа запускаць іншыя праграмы.
+To unpin this app, swipe up & hold	Каб адмацаваць гэту праграму, правядзіце пальцам, утрымліваючы яго на экране
+Got it	Зразумела
+No thanks	Не, дзякуй
+App pinned	Праграма замацавана
+App unpinned	Праграма адмацавана
+Pin	Замацаваць
+App pinning	Замацаванне праграмы
+Lock device when unpinning	Заблакіраваць прыладу падчас адмацавання
+Capture more	Захапіць больш
+Clipboard Editor	Рэдактар буфера абмену
+Recent app use	Нядаўна выкарыстоўваліся праграмамі
+See recent access	Паглядзець нядаўні доступ
+Close this app	Закрыць гэту праграму
+{} closed	Праграма "{}" закрыта
+In use by {}	Зараз выкарыстоўваецца праграмай "{}"
+Recently used by {}	Нядаўна выкарыстоўвалася праграмай "{}"
+Pen with a Bluetooth button	Пяро з кнопкай праз Bluetooth
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	Спачатку злучыце пяро. Адзін націск — ніжняя кнопка, два — верхняя. Удалечыні ад экрана кіруе слайдамі, камерай і музыкай
+One-handed mode	Рэжым кіравання адной рукой
+Swipe down to	Правядзіце пальцам уніз
+Pull screen into reach	Перацягнуць экран у зону доступу
+The top of the screen will move into reach of your thumb.	Верхняя частка экрана перамесціцца ў зону доступу вялікага пальца.
+Notifications and settings will appear.	З’явяцца апавяшчэнні і налады.
+Swipe down near the bottom edge of the screen	Правядзіце пальцам уніз па ніжнім краі экрана
+Using one-handed mode	Выкарыстоўваецца рэжым кіравання адной рукой
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	Каб выйсці, правядзіце па экране пальцам знізу ўверх або націсніце ў любым месцы над праграмай
+1.5	1,5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	64-бітная Windows такія праграмы таксама не запускае. Пашукайце ў распрацоўшчыка навейшую версію.
+A 16-bit program for old versions of Windows	16-бітная праграма для старых версій Windows
+A program for DOS	Праграма для DOS
+Access	Доступ
+Allow this program to change the system?	Дазволіць праграме змяняць сістэму?
+Always allow	Заўсёды дазваляць
+and {0} more	і яшчэ {0}
+Another installer ran at the same time, so it is not certain what belongs to which.	Адначасова працаваў іншы ўсталёўшчык, таму нельга дакладна сказаць, што чыё.
+Asking the programs…	Пытаемся ў праграм…
+Built for a {0} processor	Сабрана для працэсара {0}
+Download it again from the developer's site.	Спампуйце яго зноў з сайта распрацоўшчыка.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	Спампуйце версію для звычайных камп'ютараў: у назве бывае x64, x86-64 або x86.
+Entries: {0}	Запісаў: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	Яна просіць правы адміністратара Windows. Правоў адміністратара FavorOS яна не атрымае.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	Побач з ёй ляжыць яе драйвер для ядра Windows. Linux такія драйверы не загружае, і без яго праграма можа не працаваць.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	Сам па сабе ён не запускаецца. Драйвер прылады ўсталёўваецца з файла .inf побач з ім.
+Nothing for these files	Для гэтых файлаў нічога няма
+Nothing is left of it.	Ад яе нічога не засталося.
+Nothing was changed.	Нічога не зменена.
+Online play is not available	Гульня па сетцы недаступная
+Online play is not available, and FavorOS cannot change that. Single player may work.	Гульня па сетцы недаступная, і FavorOS гэтага змяніць не можа. Адзіночны рэжым можа працаваць.
+Only what the installer added and nobody changed since is removed.	Выдаліцца толькі тое, што дадаў усталёўшчык і што з таго часу не змянялася.
+Program folders on C:\\, the shared registry and Windows services	Папкі праграм на C:\\, агульны рэестр і службы Windows
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	Такія праграмы працуюць у эмулятары DOS, напрыклад у DOSBox з Favor Store.
+Reason	Прычына
+Registry	Рэестр
+Registry copy	Копія рэестра
+Shortcuts	Ярлыкі
+Some files or entries are still in place. The files already removed are in the Trash.	Частка файлаў або запісаў засталася на месцы. Ужо прыбраныя файлы ляжаць у сметніцы.
+Start anyway	Усё роўна запусціць
+Start the program it belongs to.	Запусціце саму праграму, якой яна належыць.
+Start without this window	Запускаць без гэтага акна
+Stays	Застанецца
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	Распрацоўшчык гульні не ўключыў падтрымку Linux у Easy Anti-Cheat
+The file is damaged or is not a Windows program	Файл пашкоджаны або гэта не праграма Windows
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	Файлы трапяць у сметніцу, а запісы рэестра захаваюцца ў файл, каб іх можна было вярнуць.
+The installation cannot be undone	Усталяванне скасаваць нельга
+The installation is not fully undone	Усталяванне скасавана не цалкам
+The installation is undone	Усталяванне скасавана
+The program closed with an error	Праграма закрылася з памылкай
+The program is running. Close it and try again.	Праграма зараз працуе. Закрыйце яе і паспрабуйце зноў.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	Для Linux яе няма, таму гульня, хутчэй за ўсё, не запусціцца або не пусціць у сетку. FavorOS гэтага змяніць не можа.
+This is a library, not a program	Гэта бібліятэка, а не праграма
+This is a Windows driver, not a program	Гэта драйвер Windows, а не праграма
+This program cannot run	Гэтую праграму запусціць нельга
+Undo installation	Скасаваць усталяванне
+Undo the installation of this program?	Скасаваць усталяванне праграмы?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	Файлы праграмы выдаліць усталёўшчык Windows, вярнуць іх са сметніцы нельга.
+{0} uses its folder too.	Яе папкай карыстаецца і {0}.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} хоча змяняць сістэму, і гэта трэба дазволіць. Адкрыйце яе на працоўным стале.
+{0} works only in the kernel of Windows	{0} працуе толькі ў ядры Windows
+The {0} module for Linux is not on this computer	На камп'ютары няма модуля {0} для Linux
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	Ён бясплатны: у бібліятэцы Steam уключыце паказ інструментаў і ўсталюйце «{0}». Гульня па сетцы працуе, толькі калі распрацоўшчык гульні дазволіў Linux.
+Dismiss	Закрыць
+Turn off	Выключыць
+May ring or vibrate based on device settings	У залежнасці ад налад прылады магчымы званок або вібрацыя
+No sound or vibration	Без гуку ці вібрацыі
+These notifications can't be modified.	Гэтыя апавяшчэнні нельга змяніць.
+All {} notifications	Усе апавяшчэнні праграмы "{}"
+Snoozed for {}	Адкладзена на {}
+Allow notification snoozing	Дазволіць адкладванне апавяшчэнняў
+Snooze	Адкласці
+15 minutes	15 хвілін
+30 minutes	30 хвілін
+Quickly open camera	Хуткае адкрыццё камеры
+To quickly open camera, press the power button twice. Works from any screen.	Каб хутка адкрыць камеру, двойчы націсніце кнопку сілкавання. Працуе на любым экране.
+Clear all silent notifications	Выдаліць усе апавяшчэнні без гуку
+Double tap to turn off screen	Выключаць экран двайным дотыкам
+Double tap an empty space on the home or lock screen to turn off the screen.	Каб выключыць экран, двойчы націсніце на пустую вобласць галоўнага экрана ці экрана блакіроўкі.
+Prevent ringing	Адключыць званок
+Press Power & Volume Up together to	Адначасова націсніце кнопкі сілкавання і павелічэння гучнасці
+Extra dim	Дадатковае памяншэнне яркасці
+Dim screen beyond the minimum brightness	Зацямніць экран мацней, чым дазваляюць налады яркасці
+Colour inversion	Інверсія колераў
+Color inversion turns light screens dark. It also turns dark screens light.	Інверсія колераў мяняе светлыя колеры на экране на цёмныя. А цёмныя – наадварот, на светлыя.
+Colour correction	Карэкцыя колераў
+Red-green, green weak	Чырвоны-зялёны, горшае ўспрыманне зялёнага
+Red-green, red weak	Чырвоны-зялёны, горшае ўспрыманне чырвонага
+Blue-yellow	Сіні-жоўты
+Grayscale	Адценні шэрага
+Intensity	Інтэнсіўнасць
+Notification history	Гісторыя апавяшчэнняў
+Show recent and snoozed notifications	Паказаць апошнія і адкладзеныя апавяшчэнні
+Use notification history	Выкарыстоўваць гісторыю апавяшчэнняў
+Notification history turned off	Гісторыя апавяшчэнняў выключана
+Turn on notification history to see recent notifications and snoozed notifications	Уключыць гісторыю апавяшчэнняў, каб праглядзець апошнія і адкладзеныя апавяшчэнні
+No recent notifications	Няма нядаўніх апавяшчэнняў
+Your recent and snoozed notifications will appear here	Вашы нядаўнія і адкладзеныя апавяшчэнні будуць паказаны тут
+Snoozed	Адкладзена
+Recently dismissed	Нядаўна адхілена
+Last 24 hours	Апошнія 24 гадз.
+Lockdown	Блакіроўка
+PIN is required after lockdown	Пасля блакіроўкі неабходна ўвесці PIN-код
+Password is required after lockdown	Пасля блакіроўкі неабходна ўвесці пароль
+Pattern is required after lockdown	Пасля блакіроўкі неабходна ўвесці ўзор разблакіроўкі
+Entire screen	Увесь экран
+Single app	Адна праграма
+App to record	Праграма для запісу
+Single app (Open an app to choose)	Адна праграма (адкрыйце для выбару)
+Record device audio	Запіс аўдыя з прылады
+Record microphone	Запіс з мікрафона
+Can't change audio settings while recording	Мяняць налады аўдыя ў часе запісу нельга
+Show touches	Паказваць дотыкі
+Choose an app to record	Выберыце праграму для запісу
+Screen recording settings	Налады запісу экрана
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Пры запісе ўсяго экрана запісваецца ўсё, што паказваецца на экране. Таму прадухіліце паказ пароляў, плацежных рэквізітаў, паведамленняў, фота, відэа і аўдыя.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	Пры запісе праграмы запісваецца ўсё, што паказваецца або прайграецца ў гэтай праграме. Таму прадухіліце паказ пароляў, плацежных рэквізітаў, паведамленняў, фота, відэа і аўдыя.
+Turn on Battery Saver?	Уключыць рэжым энергазберажэння?
+Pause	Прыпыніць
+Video saved	Відэа захавана
+Video deleted	Відэа выдалена
+Delete this recording?	Выдаліць гэты запіс?
+Playing {} on	{} прайграецца тут:
+Media will play on	Месца прайгравання:
+Other device	Іншая прылада
+Media volume	Гучнасць медыя
+Flashlight strength	Сіла ліхтарыка
+Open app as a bubble	Адкрыць праграму ва ўсплывальным акне
+Move to fullscreen	Адкрыць у поўнаэкранным рэжыме
+Always show the dock	Заўсёды паказваць док
+Show selfie camera	Паказаць сэлфі-камеру
+Pinch, drag, and tap selfie to adjust	Каб скарэкціраваць кадр для сэлфі, зводзьце і разводзьце пальцы, перацягвайце і націскайце

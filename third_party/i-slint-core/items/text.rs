@@ -1251,6 +1251,10 @@ impl Item for TextInput {
 
         *cursor = super::MouseCursorInner::BuiltIn(super::BuiltInMouseCursor::Text);
 
+        if crate::touch_text::is_finger(event) && !matches!(event, MouseEvent::Wheel { .. }) {
+            return self.finger_event(event, window_adapter, self_rc);
+        }
+
         match event {
             MouseEvent::Pressed {
                 position, button: PointerEventButton::Left, click_count, ..
@@ -1312,7 +1316,10 @@ impl Item for TextInput {
                 );
                 self.paste_clipboard(window_adapter, self_rc, Clipboard::SelectionClipboard);
             }
-            MouseEvent::Exit => self.as_ref().pressed.set(0),
+            MouseEvent::Exit => {
+                self.as_ref().pressed.set(0);
+                WindowInner::from_pub(window_adapter.window()).touch_text().finger_lost();
+            }
             MouseEvent::Moved { position, .. } => {
                 let pressed = self.as_ref().pressed.get();
                 if pressed > 0 {
@@ -2419,6 +2426,118 @@ impl TextInput {
         );
     }
 
+    /// FavorOS: a finger on the text, as in Android. Nothing changes until it is lifted, so that a
+    /// page can be scrolled from a field: a tap then puts the cursor. Two taps select a word, and
+    /// a finger that goes along the line drags the cursor. See `crate::touch_text`.
+    fn finger_event(
+        self: Pin<&Self>,
+        event: &MouseEvent,
+        window_adapter: &Rc<dyn WindowAdapter>,
+        self_rc: &ItemRc,
+    ) -> InputEventResult {
+        let touch = WindowInner::from_pub(window_adapter.window()).touch_text();
+        match event {
+            MouseEvent::Pressed {
+                position, button: PointerEventButton::Left, click_count, ..
+            } => {
+                touch.finger_down(window_adapter, self_rc, *position);
+                self.pressed.set(1);
+                if click_count % 2 == 1 {
+                    self.put_cursor(*position, window_adapter, self_rc);
+                    self.select_word(window_adapter, self_rc);
+                    self.pressed.set(2);
+                }
+                InputEventResult::GrabMouse
+            }
+            MouseEvent::Moved { position, .. } => {
+                match self.pressed.get() {
+                    0 => return InputEventResult::EventAccepted,
+                    1 => {
+                        if touch.finger_drags(*position, self.has_focus()) {
+                            self.put_cursor(*position, window_adapter, self_rc);
+                            touch.show(window_adapter, self_rc, false);
+                        }
+                    }
+                    _ => {
+                        let (offset, affinity) =
+                            self.byte_offset_for_position(*position, window_adapter, self_rc);
+                        self.set_cursor_position_with_affinity(
+                            offset as i32,
+                            affinity,
+                            true,
+                            TextChangeNotify::SkipCallbacks,
+                            window_adapter,
+                            self_rc,
+                        );
+                        self.select_word(window_adapter, self_rc);
+                    }
+                }
+                InputEventResult::GrabMouse
+            }
+            MouseEvent::Released { position, button: PointerEventButton::Left, .. } => {
+                let pressed = self.pressed.replace(0);
+                let (dragged, rested) = touch.finger_up();
+                if pressed == 0 {
+                    return InputEventResult::EventAccepted;
+                }
+                if pressed == 1 && !dragged {
+                    self.put_cursor(*position, window_adapter, self_rc);
+                }
+                let bar = rested || self.has_selection();
+                // There is nothing to move the cursor through in an empty field.
+                if bar || (!self.read_only() && !self.text().is_empty()) {
+                    touch.show(window_adapter, self_rc, bar);
+                } else {
+                    touch.hide(window_adapter);
+                }
+                InputEventResult::EventAccepted
+            }
+            MouseEvent::Exit => {
+                self.pressed.set(0);
+                touch.finger_lost();
+                InputEventResult::EventAccepted
+            }
+            _ => InputEventResult::EventIgnored,
+        }
+    }
+
+    /// The cursor to where the finger is, with nothing selected, and the keyboard with it.
+    fn put_cursor(
+        self: Pin<&Self>,
+        position: LogicalPoint,
+        window_adapter: &Rc<dyn WindowAdapter>,
+        self_rc: &ItemRc,
+    ) {
+        let (offset, affinity) = self.byte_offset_for_position(position, window_adapter, self_rc);
+        self.anchor_position_byte_offset.set(offset as i32);
+        self.ensure_focus_and_ime(window_adapter, self_rc);
+        self.set_cursor_position_with_affinity(
+            offset as i32,
+            affinity,
+            true,
+            TextChangeNotify::TriggerCallbacks,
+            window_adapter,
+            self_rc,
+        );
+    }
+
+    /// The finger rests at `position`: selects the word there and says whether there was one.
+    pub(crate) fn finger_rests(
+        self: Pin<&Self>,
+        position: LogicalPoint,
+        window_adapter: &Rc<dyn WindowAdapter>,
+        self_rc: &ItemRc,
+    ) -> bool {
+        if self.pressed.get() == 1 {
+            self.put_cursor(position, window_adapter, self_rc);
+            self.select_word_on_long_press(window_adapter, self_rc);
+            if !self.has_selection() {
+                self.pressed.set(1);
+            }
+        }
+        self.has_selection()
+    }
+
     /// Selects the word where a long press started; while the press is held, dragging then
     /// extends the selection by words. A held double or triple press keeps its selection, and
     /// nothing is selected at a line break or at the end of the text.
@@ -2586,7 +2705,7 @@ impl TextInput {
         repr
     }
 
-    fn cursor_rect_for_byte_offset(
+    pub(crate) fn cursor_rect_for_byte_offset(
         self: Pin<&Self>,
         byte_offset: usize,
         affinity: TextCursorAffinity,

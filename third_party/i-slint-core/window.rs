@@ -697,6 +697,8 @@ pub struct WindowInner {
     pub(crate) software_cursor_position: Cell<Option<LogicalPoint>>,
     /// The image overlays as the frames scheduled so far draw them.
     cursor_image_overlay: RefCell<Option<ImageOverlay>>,
+    /// FavorOS: the handles and the toolbar of text under a finger.
+    touch_text: crate::touch_text::TouchText,
     drag_image_overlay: RefCell<Option<ImageOverlay>>,
     has_active_animations: Cell<bool>,
 
@@ -772,6 +774,7 @@ impl WindowInner {
             mouse_cursor_handling: Default::default(),
             software_cursor_position: Default::default(),
             cursor_image_overlay: Default::default(),
+            touch_text: Default::default(),
             drag_image_overlay: Default::default(),
             has_active_animations: Default::default(),
             pinned_fields: Box::pin(WindowPinnedFields {
@@ -924,6 +927,10 @@ impl WindowInner {
 
         let item_tree = self.try_component()?;
         self.ensure_tree_instantiated();
+
+        if self.touch_text.event(&self.window_adapter(), &event) {
+            return Some(MouseDispatchResult { drag_action: None, accepted: true });
+        }
 
         // If the focused item became invisible (e.g. a TabWidget switched away from
         // the tab holding it), drop the focus so that input methods get torn down.
@@ -1351,6 +1358,21 @@ impl WindowInner {
             }
         }
         aggregate
+    }
+
+    pub(crate) fn touch_text(&self) -> &crate::touch_text::TouchText {
+        &self.touch_text
+    }
+
+    /// FavorOS: a press here is for a handle or the toolbar of text, whatever lies under them.
+    pub fn text_is_at(&self, position: LogicalPoint) -> bool {
+        self.touch_text.is_at(&self.window_adapter(), position)
+    }
+
+    /// FavorOS: a finger rests on the window. Says whether it was on text, which now has a word
+    /// selected; otherwise the backend makes it the right button.
+    pub fn text_hold(&self) -> bool {
+        self.touch_text.hold(&self.window_adapter())
     }
 
     /// Called by the input code's internal timer to send an event that was delayed
@@ -1985,7 +2007,9 @@ impl WindowInner {
             ctx.font_context().borrow_mut().begin_frame();
         }
         let component_weak = ItemTreeRc::downgrade(&self.try_component()?);
+        crate::properties::evaluate_no_tracking(|| self.touch_text.prepare(&self.window_adapter()));
         let post_render = |renderer: &mut dyn crate::item_rendering::ItemRenderer| {
+            self.touch_text.render(self, renderer);
             Self::render_image_overlay(&self.drag_image_overlay, renderer);
             Self::render_image_overlay(&self.cursor_image_overlay, renderer);
         };

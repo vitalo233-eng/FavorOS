@@ -217,7 +217,7 @@ impl Store {
 
 /// A plain file of a sane size. Programs of the person can put anything at these names, and the
 /// desktop itself reads them: a pipe there must not hold it up.
-fn read(path: &Path) -> Option<String> {
+pub(crate) fn read(path: &Path) -> Option<String> {
     let f = fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW).open(path).ok()?;
     if !f.metadata().is_ok_and(|m| m.is_file() && m.len() <= LARGEST) {
         return None;
@@ -229,7 +229,7 @@ fn read(path: &Path) -> Option<String> {
 
 /// Runs `f` with the rights of the owner of `home` when this process is root: a link the person's
 /// programs left in the folder leads root nowhere, and new files are the person's.
-fn as_owner<R: Send>(home: &Path, f: impl FnOnce() -> R + Send) -> io::Result<R> {
+pub(crate) fn as_owner<R: Send>(home: &Path, f: impl FnOnce() -> R + Send) -> io::Result<R> {
     // SAFETY: geteuid is always safe.
     if unsafe { libc::geteuid() } != 0 {
         return Ok(f());
@@ -260,7 +260,7 @@ fn as_owner<R: Send>(home: &Path, f: impl FnOnce() -> R + Send) -> io::Result<R>
     })
 }
 
-fn replace(path: &Path, data: &[u8], mode: u32) -> io::Result<()> {
+pub(crate) fn replace(path: &Path, data: &[u8], mode: u32) -> io::Result<()> {
     let new = path.with_extension(format!("new-{}", std::process::id()));
     let _ = fs::remove_file(&new);
     let done = fs::OpenOptions::new()
@@ -280,10 +280,10 @@ fn replace(path: &Path, data: &[u8], mode: u32) -> io::Result<()> {
 }
 
 /// Held while the file beside it is read and written again.
-struct Lock(#[allow(dead_code)] File);
+pub(crate) struct Lock(#[allow(dead_code)] File);
 
 impl Lock {
-    fn take(path: &Path) -> io::Result<Self> {
+    pub(crate) fn take(path: &Path) -> io::Result<Self> {
         let f = fs::OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path)?;
         // Nobody holds it for longer than a write; something stuck must not stop the desktop.
         for _ in 0..100 {

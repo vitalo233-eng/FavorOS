@@ -1,0 +1,110 @@
+// One-handed mode: what is seen above the lowered screen (`one_handed_tutorial.xml` of AOSP).
+import { Theme } from "@favor";
+
+export component OneHandWindow inherits Window {
+    // How far the screen has come down, and how far it goes.
+    in property <length> down;
+    in property <length> way: 320px;
+    out property <length> round: 24px;
+    // The words come on the last part of the way (`START_TRANSITION_FRACTION`).
+    property <float> told: clamp((root.down / max(root.way, 1px) - 0.6) / 0.4, 0.0, 1.0);
+    property <color> ground: Theme.window-solid.darker(Theme.dark ? 0.25 : 0.04);
+    property <float> lit: Theme.high-contrast ? 0 : clamp(root.down / max(root.way, 1px), 0.0, 1.0);
+    background: transparent;
+    no-frame: true;
+
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.down;
+        background: root.ground;
+        clip: true;
+        // The light of the accent opens over it as the screen goes down; it ends above the screen,
+        // whose corners have the plain ground beside them.
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: root.way * 0.42 - self.height / 2;
+            // Square: the light has faded to nothing before its edges.
+            width: self.height;
+            height: root.way * (0.7 + 0.4 * root.told);
+            opacity: root.lit;
+            background: @radial-gradient(circle, Theme.accent.with-alpha(Theme.dark ? 0.34 : 0.26) 0%, Theme.accent.with-alpha(0) 68%);
+        }
+    }
+    // The upper corners of the lowered screen are round.
+    Rectangle {
+        x: 0;
+        y: root.down;
+        width: root.width;
+        height: root.round;
+        clip: true;
+        Rectangle {
+            x: -root.round;
+            y: -root.round;
+            width: root.width + 2 * root.round;
+            height: 6 * root.round;
+            border-width: root.round;
+            border-radius: 2 * root.round;
+            border-color: root.ground;
+        }
+        // A bright rim along the edge of the screen.
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: 6 * root.round;
+            border-radius: root.round;
+            border-width: 1.5px;
+            border-color: Theme.accent.with-alpha(0.75);
+            opacity: root.lit;
+        }
+    }
+
+    VerticalLayout {
+        x: (root.width - self.width) / 2;
+        y: (root.way - self.preferred-height) / 2 - 12px * (1.0 - root.told);
+        width: min(root.width - 80px, 420px);
+        height: self.preferred-height;
+        spacing: 6px;
+        opacity: root.told;
+        // A phone with its lower part lit: that is what is in use.
+        Rectangle {
+            height: 52px;
+            Rectangle {
+                width: 30px;
+                height: 48px;
+                border-radius: 7px;
+                border-width: 2.5px;
+                border-color: Theme.text;
+                Rectangle {
+                    x: 5px;
+                    y: 42px - self.height;
+                    width: 20px;
+                    // The lit part comes down with the screen.
+                    height: 37px - 16px * root.told;
+                    border-radius: 4px;
+                    background: @linear-gradient(160deg, Theme.accent.mix(#FFFFFF, 0.8) 0%, Theme.accent 60%);
+                    drop-shadow-blur: 14px;
+                    drop-shadow-color: Theme.accent.with-alpha(0.7);
+                }
+                Rectangle { y: 7px; width: 10px; height: 2.5px; border-radius: 1.25px; background: Theme.text; }
+            }
+        }
+        Text {
+            text: @tr("Using one-handed mode");
+            color: Theme.text;
+            font-size: Theme.font-l;
+            font-weight: 600;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Text {
+            text: @tr("To exit, swipe up from the bottom of the screen or tap anywhere above the app");
+            color: Theme.text-dim;
+            font-size: Theme.font-m;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+}

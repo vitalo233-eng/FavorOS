@@ -20,6 +20,7 @@ pub mod image;
 pub mod image_trial;
 pub mod netconfig;
 pub mod netplaces;
+pub mod pen_link;
 pub mod power;
 pub mod printers;
 pub mod private_file;

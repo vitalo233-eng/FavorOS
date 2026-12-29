@@ -135,6 +135,7 @@ fn load(ui: &TextWindow, st: &mut State, path: &Path) {
             st.bom = bom;
             ui.set_encoding_name(encoding_label(enc, bom).into());
             ui.set_text(text.into());
+            ui.invoke_to_the_top();
             ui.set_modified(false);
             st.path = Some(path.to_path_buf());
             st.last_match = None;

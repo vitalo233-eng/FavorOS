@@ -560,7 +560,7 @@ impl ItemRc {
 
     /// Returns the clip rect that applies to this item (in window coordinates) as well as the
     /// item's (unclipped) geometry (also in window coordinates).
-    fn absolute_clip_rect_and_geometry(&self) -> (LogicalRect, LogicalRect) {
+    pub(crate) fn absolute_clip_rect_and_geometry(&self) -> (LogicalRect, LogicalRect) {
         let supports_transformations = self
             .window_adapter()
             .is_none_or(|adapter| adapter.renderer().supports_transformations());
@@ -1139,6 +1139,10 @@ impl ItemRc {
     /// Returns the transform to apply to children to map them into the local coordinate space of this item.
     /// Typically this is None, but rotation for example may return Some.
     pub fn children_transform(&self) -> Option<ItemTransform> {
+        if let Some(flick) = self.downcast::<crate::items::Flickable>() {
+            let (scale, offset) = flick.as_pin_ref().stretched(self.geometry().size)?;
+            return Some(ItemTransform::scale(scale.x, scale.y).then_translate(offset.cast().cast_unit()));
+        }
         self.downcast::<crate::items::Transform>().map(|transform_item| {
             let item = transform_item.as_pin_ref();
             let origin = item.transform_origin().to_euclid().to_vector().cast::<f32>();

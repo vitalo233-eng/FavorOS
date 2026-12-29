@@ -95,6 +95,9 @@
 7 days	7 დღე
 <not installed>	<არ არის დაყენებული>
 === PE analysis: {} ===	=== PE ანალიზი: {} ===
+Programs appear here once they have played something	პროგრამები აქ გამოჩნდება, როცა რამეს დაუკრავენ
+Programs in the player	პროგრამები დამკვრელში
+Turn off those whose music and video the player should not show	გამორთეთ ისინი, რომელთა მუსიკა და ვიდეო დამკვრელმა არ უნდა აჩვენოს
 [Preview] Checking {} selected disks and clearing old metadata...	[წინასწარი ნახვა] {} არჩეული დისკის შემოწმება და ძველი მეტამონაცემების გასუფთავება...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[წინასწარი ნახვა] FavorOS 0.5-ისა და პროფილის C:\\Users\\{} განლაგება (პაროლი: {}, ავტოშესვლა: {})
 [Preview] mdadm {}	[წინასწარი ნახვა] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	დამტენი გამოერთდა
 Charging	იტენება
 charging	იტენება
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	დატენვა ადრე ჩერდება, იქ, სადაც მწარმოებელმა გადაწყვიტა. ბატარეა მეტ წელს ძლებს.
+Chat	ჩატი
 Check	შემოწმება
 Check again	ხელახლა შემოწმება
 Check and connect missing system libraries to run natively on the host.	შეამოწმეთ და დააკავშირეთ დაკარგული სისტემური ბიბლიოთეკები ჰოსტზე ნატიური გასაშვებად.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	wpa_supplicant შეცდომა: {}
 Wrap	ხაზის გადატანა
 Write	ჩაწერა
 write	ჩაწერა
+Write a message…	დაწერეთ შეტყობინება…
 Write a message… Ctrl+Enter sends it	დაწერეთ შეტყობინება… Ctrl+Enter აგზავნის
 Write a reply	პასუხის დაწერა
 Write a tag	ტეგის ჩაწერა
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	ყველაფრის დატოვება
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	„{}“-ის გადატანა შეწყდა და საქაღალდე მას შემდეგ შეიცვალა. არაფერი წაშლილა; ასლები აქ არის: {}. დასასრულებლად: პარამეტრები → საცავი
 From another computer or an earlier system	სხვა კომპიუტერიდან ან წინა სისტემიდან
+Choose another app to use split screen	აირჩიეთ სხვა აპი ეკრანის გასაყოფად
+App info	აპის შესახებ
+Ring	დარეკვა
+Vibrate	ვიბრაცია
+Uninstall	დეინსტალაცია
+Item removed	ერთეული წაიშალა
+Touch & hold shortcut	შეხების დაamp; მოცდის მალსახმობი
+Left shortcut	მარცხენა მალსახმობი
+Right shortcut	მარჯვენა მალსახმობი
+Show media on lock screen	მედიის ჩაკეტილ ეკრანზე ჩვენება
+To quickly resume playback, media player stays open on lock screen	დაკვრის სწრაფად გასაგრძელებლად მედიადამკვრელი გახსნილი იქნება ჩაკეტილ ეკრანზე
+Silent	დადუმება
+Calls and notifications will ring ({})	ზარებისა და შეტყობინებების მიღებისას დაირეკება ({})
+Calls and notifications will be muted	ზარები და შეტყობინებები დადუმებული იქნება
+Calls and notifications will vibrate	ზარების და შეტყობინებების მიღებისას ვიბრაცია ჩაირთვება
+Video camera	ვიდეოკამერა
+Edit tiles	ფილების რედაქტირება
+Select tiles to rearrange and resize	აირჩიეთ მოზაიკის ფილები გადასაწყობად და ზომის შესაცვლელად
+Tap to position tile	შეეხეთ პარამეტრების ფილის პოზიციის შესაცვლელად
+Reset all tiles?	გსურთ ყველა ფილის გადაყენება?
+All Quick Settings tiles will reset to the device’s original settings	სწრაფი პარამეტრების ყველა ფილა გადაყენდება მოწყობილობის ორიგინალ პარამეტრებზე
+Connectivity	კავშირი
+App permissions	ნებართვები
+No permissions granted	ნებართვები არ არის გაცემული
+Show correction suggestions	კორექციის შეთავაზებების ჩვენება
+Display suggested words while typing	წერისას შეთავაზებული სიტყვების ჩვენება
+Auto-correction	ავტოკორექცია
+Spacebar and punctuation automatically correct mistyped words	შორისი და პუნქტუაცია ავტომატურად ასწორებს არასწორად აკრეფილ სიტყვებს
+Enable gesture typing	ჟესტებით წერის ჩართვა
+Input a word by sliding through the letters	სიტყვის შეყვანა ასო-ნიშნებზე გასრიალებით
+Digital clock	ციფრული საათი
+Analog clock	ისრებიანი საათი
+Touch & hold to move a widget.	შეხებით აირჩიეთ და გეჭიროთ ვიჯეტის გადასაადგილებლად.
+Nothing is playing	არაფერი უკრავს
+App is pinned	აპი ჩამაგრებულია
+This keeps it in view until you unpin. Swipe up & hold to unpin.	ამით ის დარჩება ხედში ჩამაგრების მოხსნამდე. აუსვით ზემოთ და დააყოვნეთ ჩამაგრების მოსახსნელად.
+Personal data may be accessible (such as contacts and email content).	შეიძლება მისაწვდომი გახდეს პერსონალური მონაცემები (მაგალითად, კონტაქტები და ელფოსტის კონტენტი).
+Pinned app may open other apps.	ჩამაგრებულმა აპმა შეიძლება სხვა აპები გახსნას.
+To unpin this app, swipe up & hold	ამ აპის ჩამაგრების მოსახსნელად გადაფურცლეთ ზემოთ და არ აუშვათ
+Got it	გასაგებია
+No thanks	არა, გმადლობთ
+App pinned	აპი ჩამაგრდა
+App unpinned	აპის ჩამაგრება გაუქმდა
+Pin	ჩამაგრება
+App pinning	აპის ჩამაგრება
+Lock device when unpinning	ჩამაგრების მოხსნიდან მოწყობილობის ჩაკეტვა
+Capture more	მეტის აღბეჭდვა
+Clipboard Editor	გაცვლის ბუფერის რედაქტორი
+Recent app use	აპის ბოლოდროინდელი გამოყენება
+See recent access	ბოლო წვდომის ნახვა
+Close this app	ამ აპის დახურვა
+{} closed	{} დახურულია
+In use by {}	იყენებს {}
+Recently used by {}	ახლახან გამოყენებულია {}-ის მიერ
+Pen with a Bluetooth button	კალამი Bluetooth ღილაკით
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	ჯერ დააწყვილეთ კალამი. ერთი დაჭერა ქვედა ღილაკია, ორი — ზედა. ეკრანიდან მოშორებით მართავს სლაიდებს, კამერასა და მუსიკას
+One-handed mode	ცალი ხელის რეჟიმი
+Swipe down to	გადაფურცვლა ქვემოთ, მიმართულებით:
+Pull screen into reach	ეკრანის მისაწვდომ სივრცეში გადატანა
+The top of the screen will move into reach of your thumb.	ეკრანის ზედა ნაწილი გადაინაცვლებს ისე, რომ თქვენი ცერისთვის მისაწვდომი გახდეს
+Notifications and settings will appear.	გამოჩნდება შეტყობინებები და პარამეტრები.
+Swipe down near the bottom edge of the screen	გადაფურცლეთ ქვემოთ ეკრანის ქვედა კიდესთან
+Using one-handed mode	ცალი ხელის რეჟიმის გამოყენება
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	გასასვლელად გადაფურცლეთ ეკრანის ქვედა კიდიდან ზემოთ ან შეეხეთ ნებისმიერ ადგილას აპის ზემოთ
+1.5	1,5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	ასეთ პროგრამებს 64-ბიტიანი Windows-იც არ უშვებს. მოძებნეთ უფრო ახალი ვერსია დეველოპერთან.
+A 16-bit program for old versions of Windows	16-ბიტიანი პროგრამა Windows-ის ძველი ვერსიებისთვის
+A program for DOS	DOS-ის პროგრამა
+Access	წვდომა
+Allow this program to change the system?	მიეცეს ამ პროგრამას სისტემის შეცვლის უფლება?
+Always allow	ყოველთვის დაშვება
+and {0} more	და კიდევ {0}
+Another installer ran at the same time, so it is not certain what belongs to which.	ერთდროულად სხვა დამყენებელიც მუშაობდა, ამიტომ დანამდვილებით არ ჩანს, რა რომელს ეკუთვნის.
+Asking the programs…	ვეკითხებით პროგრამებს…
+Built for a {0} processor	აწყობილია {0} პროცესორისთვის
+Download it again from the developer's site.	ხელახლა ჩამოტვირთეთ დეველოპერის საიტიდან.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	ჩამოტვირთეთ ვერსია ჩვეულებრივი კომპიუტერებისთვის: სახელში ხშირად წერია x64, x86-64 ან x86.
+Entries: {0}	ჩანაწერები: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	ის ითხოვს Windows-ის ადმინისტრატორის უფლებებს. FavorOS-ის ადმინისტრატორის უფლებებს ვერ მიიღებს.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	მას მოჰყვება Windows-ის ბირთვის დრაივერი. Linux ასეთ დრაივერებს არ ტვირთავს და მის გარეშე პროგრამამ შეიძლება არ იმუშაოს.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	ის თავისით არ ეშვება. მოწყობილობის დრაივერი ყენდება მის გვერდით მდებარე .inf ფაილიდან.
+Nothing for these files	ამ ფაილებისთვის არაფერია
+Nothing is left of it.	მისგან აღარაფერი დარჩა.
+Nothing was changed.	არაფერი შეცვლილა.
+Online play is not available	ონლაინ თამაში მიუწვდომელია
+Online play is not available, and FavorOS cannot change that. Single player may work.	ონლაინ თამაში მიუწვდომელია და FavorOS ამას ვერ შეცვლის. ერთმოთამაშიანი რეჟიმი შეიძლება მუშაობდეს.
+Only what the installer added and nobody changed since is removed.	წაიშლება მხოლოდ ის, რაც დამყენებელმა დაამატა და მას შემდეგ არავის შეუცვლია.
+Program folders on C:\\, the shared registry and Windows services	პროგრამების საქაღალდეები C:\\ დისკზე, საერთო რეესტრი და Windows-ის სერვისები
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	ასეთი პროგრამები მუშაობს DOS-ის ემულატორში, მაგალითად Favor Store-ის DOSBox-ში.
+Reason	მიზეზი
+Registry	რეესტრი
+Registry copy	რეესტრის ასლი
+Shortcuts	მალსახმობები
+Some files or entries are still in place. The files already removed are in the Trash.	ზოგი ფაილი ან ჩანაწერი ადგილზე დარჩა. უკვე წაშლილი ფაილები ურნაშია.
+Start anyway	მაინც გაშვება
+Start the program it belongs to.	გაუშვით პროგრამა, რომელსაც ის ეკუთვნის.
+Start without this window	ამ ფანჯრის გარეშე გაშვება
+Stays	რჩება
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	თამაშის დეველოპერს Easy Anti-Cheat-ში Linux-ის მხარდაჭერა არ ჩაურთავს
+The file is damaged or is not a Windows program	ფაილი დაზიანებულია ან არ არის Windows-ის პროგრამა
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	ფაილები ურნაში მოხვდება, რეესტრის ჩანაწერები კი ფაილში შეინახება, ამიტომ ორივეს აღდგენა შეიძლება.
+The installation cannot be undone	დაყენების გაუქმება შეუძლებელია
+The installation is not fully undone	დაყენება ბოლომდე არ გაუქმდა
+The installation is undone	დაყენება გაუქმდა
+The program closed with an error	პროგრამა შეცდომით დაიხურა
+The program is running. Close it and try again.	პროგრამა გაშვებულია. დახურეთ და სცადეთ თავიდან.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	Linux-ისთვის ის არ არსებობს, ამიტომ თამაში სავარაუდოდ არ გაეშვება ან ქსელში ვერ შევა. FavorOS ამას ვერ შეცვლის.
+This is a library, not a program	ეს ბიბლიოთეკაა და არა პროგრამა
+This is a Windows driver, not a program	ეს Windows-ის დრაივერია და არა პროგრამა
+This program cannot run	ამ პროგრამის გაშვება შეუძლებელია
+Undo installation	დაყენების გაუქმება
+Undo the installation of this program?	გაუქმდეს ამ პროგრამის დაყენება?
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	პროგრამის ფაილებს Windows Installer წაშლის და მათი ურნიდან აღდგენა შეუძლებელია.
+{0} uses its folder too.	მის საქაღალდეს {0}-იც იყენებს.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	{0} სისტემის შეცვლას აპირებს და ეს უნდა დაუშვათ. გახსენით ის სამუშაო მაგიდაზე.
+{0} works only in the kernel of Windows	{0} მუშაობს მხოლოდ Windows-ის ბირთვში
+The {0} module for Linux is not on this computer	ამ კომპიუტერზე არ არის {0}-ის მოდული Linux-ისთვის
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	ის უფასოა: Steam-ის ბიბლიოთეკაში ჩართეთ ხელსაწყოების ჩვენება და დააყენეთ „{0}“. ონლაინ თამაში მუშაობს მხოლოდ მაშინ, თუ თამაშის შემქმნელმა Linux დაუშვა.
+Dismiss	დახურვა
+Turn off	გამორთვა
+May ring or vibrate based on device settings	დარეკვა ან ვიბრაცია მოწყობილობის პარამეტრების მიხედვით
+No sound or vibration	ხმისა და ვიბრაციის გარეშე
+These notifications can't be modified.	ამ შეტყობინებების შეცვლა შეუძლებელია.
+All {} notifications	{}-ის ყველა შეტყობინება
+Snoozed for {}	ჩაჩუმებული იქნება {}
+Allow notification snoozing	შეტყობინებების ჩაჩუმების დაშვება
+Snooze	ჩაჩუმება
+15 minutes	15 წუთი
+30 minutes	30 წუთი
+Quickly open camera	კამერის სწრაფად გახსნა
+To quickly open camera, press the power button twice. Works from any screen.	კამერის სწრაფად გასახსნელად, დააჭირეთ ელკვების ღილაკს ორჯერ. მუშაობს ნებისმიერი ეკრანიდან.
+Clear all silent notifications	ყველა ჩუმი შეტყობინების გასუფთავება
+Double tap to turn off screen	ორმაგად შეეხეთ, რათა გამორთოთ ეკრანი
+Double tap an empty space on the home or lock screen to turn off the screen.	ორმაგად შეეხეთ ცარიელ ადგილს მთავარ ან ჩაკეტილ ეკრანზე მის გამოსართავად.
+Prevent ringing	ზარის აღკვეთა
+Press Power & Volume Up together to	ერთდროულად დააჭირეთ ჩართვისა და ხმის აწევის ღილაკს, რომ შესრულდეს
+Extra dim	დამატებითი დაბინდვა
+Dim screen beyond the minimum brightness	ეკრანის ჩაბნელება მინიმალური სიკაშკაშის მიღმა
+Colour inversion	ფერთა ინვერსია
+Color inversion turns light screens dark. It also turns dark screens light.	ფერთა ინვერსია ღია ეკრანს გაამუქებს. ის, ასევე, გაანათებს მუქ ეკრანს.
+Colour correction	ფერთა კორექცია
+Red-green, green weak	წითელ-მწვანე, მწვანე სუსტი
+Red-green, red weak	წითელ-მწვანე, წითელი სუსტი
+Blue-yellow	ლურჯი-ყვითელი
+Grayscale	ნაცრისფერი ტონები
+Intensity	ინტენსივობა
+Notification history	შეტყობინებების ისტორია
+Show recent and snoozed notifications	ბოლო და ჩაჩუმებული შეტყობინებების ჩვენება
+Use notification history	შეტყობინებების ისტორიის გამოყენება
+Notification history turned off	შეტყობინებების ისტორია გამორთულია
+Turn on notification history to see recent notifications and snoozed notifications	ბოლო შეტყობინებებისა და ჩაჩუმებული შეტყობინებების სანახავად ჩართეთ შეტყობინებების ისტორია
+No recent notifications	ბოლოდროინდელი შეტყობინებები არ არის
+Your recent and snoozed notifications will appear here	აქ გამოჩნდება თქვენი ბოლოდროინდელი და ჩაჩუმებული შეტყობინებები
+Snoozed	ჩაჩუმებული
+Recently dismissed	ახლახან დახურული
+Last 24 hours	ბოლო 24 საათი
+Lockdown	დაბლოკვა
+PIN is required after lockdown	დაბლოკვის შემდეგ საჭიროა PIN-კოდი
+Password is required after lockdown	დაბლოკვის შემდეგ საჭიროა პაროლი
+Pattern is required after lockdown	დაბლოკვის შემდეგ საჭიროა ნიმუში
+Entire screen	მთელი ეკრანი
+Single app	ერთი აპი
+App to record	ჩასაწერი აპი
+Single app (Open an app to choose)	ერთი აპი (ასარჩევად გახსენით აპი)
+Record device audio	მოწყობილობის აუდიოს ჩაწერა
+Record microphone	მიკროფონის ჩაწერა
+Can't change audio settings while recording	ჩაწერისას პარამეტრები ვერ შეიცვლება
+Show touches	შეხების ჩვენება
+Choose an app to record	აპის არჩევა ჩასაწერად
+Screen recording settings	ეკრანის ჩაწერის პარამეტრები
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	მთლიანი ეკრანის ჩაწერისას ჩაიწერება ყველაფერი, რაც თქვენს ეკრანზე გამოჩნდება. ამიტომ სიფრთხილე გამოიჩინეთ ისეთ ინფორმაციასთან, როგორიცაა პაროლები, გადახდის დეტალები, შეტყობინებები, ფოტოები, აუდიო და ვიდეო.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	აპის ჩაწერისას ჩაიწერება ყველაფერი, რაც ამ აპში გამოჩნდება ან დაიკვრება. ამიტომ სიფრთხილე გამოიჩინეთ ისეთ ინფორმაციასთან, როგორიცაა პაროლები, გადახდის დეტალები, შეტყობინებები, ფოტოები, აუდიო და ვიდეო.
+Turn on Battery Saver?	გსურთ ბატარეის დამზოგის ჩართვა?
+Pause	დაპაუზება
+Video saved	ვიდეო შენახულია
+Video deleted	ვიდეო წაშლილია
+Delete this recording?	წაიშალოს ეს ჩანაწერი?
+Playing {} on	უკრავს {}:
+Media will play on	მედია დაუკრავს:
+Other device	სხვა მოწყობილობა
+Media volume	მედიის ხმა
+Flashlight strength	ფარანის სიძლიერე
+Open app as a bubble	აპის გახსნა ბუშტის სახით
+Move to fullscreen	სრულეკრანიანი რეჟიმი
+Always show the dock	დოკის მუდამ ჩვენება
+Show selfie camera	სელფის კამერის ჩვენება
+Pinch, drag, and tap selfie to adjust	შეასრულეთ თითებით მასშტაბირება, ჩავლებით გადაიტანეთ და შეეხეთ სელფის კორექტირებისთვის

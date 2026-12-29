@@ -19,6 +19,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use favor_authenticode::{self as authenticode, Revocation, Trust, Verdict};
 use favor_fileops::trust::{self, About, Event, FileId, Origin, Stop, Store, System};
+use favor_fileops::remember::{self, What};
 use favor_fileops::trust_apps;
 
 use crate::ask_ui::{self, Facts, State};
@@ -30,19 +31,48 @@ const START: i32 = 0;
 const CANCEL: i32 = 10;
 const NO_WINDOW: i32 = 11;
 const CHANGED: i32 = 12;
+/// The person pressed "Run" in the window just now.
+const ASKED: i32 = 13;
+
+/// Whether the program wants to change what belongs to all programs: the folders of programs, the
+/// registry of the machine, services.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Admin {
+    No,
+    /// Said in the window about the first start, which then answers both.
+    Also,
+    /// The window is about this alone.
+    Only,
+}
+
+impl Admin {
+    fn word(self) -> &'static str {
+        match self {
+            Self::No => "no",
+            Self::Also => "also",
+            Self::Only => "only",
+        }
+    }
+
+    fn of(word: &str) -> Option<Self> {
+        [Self::No, Self::Also, Self::Only].into_iter().find(|a| a.word() == word)
+    }
+}
 
 /// The file the person agreed to start.
 pub struct Program {
     file: File,
     id: FileId,
     path: PathBuf,
+    /// The window about it was answered now, not some time before.
+    asked: bool,
 }
 
 impl Program {
     fn open(path: &Path) -> io::Result<Self> {
         let file = File::open(path)?;
         let id = FileId::of(&file.metadata()?);
-        Ok(Self { file, id, path: path.to_path_buf() })
+        Ok(Self { file, id, path: path.to_path_buf(), asked: false })
     }
 
     /// Neither written to nor replaced since it was checked.
@@ -97,14 +127,26 @@ fn subject(opened: &Path, target: &Path) -> Option<(PathBuf, Origin)> {
 }
 
 /// Asks about the file `opened` that is going to start `target` (the same, but for shortcuts).
-/// `runs` is the command of a shortcut.
-pub fn ask(opened: &Path, target: &Path, runs: &str) -> Answer {
+/// `runs` is the command of a shortcut; `admin`: the program wants to change the system.
+pub fn ask(opened: &Path, target: &Path, runs: &str, admin: bool) -> Answer {
     match subject(opened, target) {
         Some((path, from)) => {
             let runs = if path == opened && path != target { runs } else { "" };
-            question(&path, &from, System::Windows, runs)
+            question(&path, &from, System::Windows, runs, if admin { Admin::Also } else { Admin::No })
         }
         None => Answer::NotAsked,
+    }
+}
+
+/// Asks before a program changes the system, unless the window about its first start has just told
+/// of it. Without an answer it does not start.
+pub fn ask_admin(target: &Path, before: Option<Program>) -> Option<Program> {
+    if before.as_ref().is_some_and(|p| p.asked && p.same() && p.path == target) {
+        return before;
+    }
+    match question(target, &favor_fileops::scripts::origin(target), System::Windows, "", Admin::Only) {
+        Answer::Start(p) => Some(p),
+        _ => None,
     }
 }
 
@@ -113,23 +155,39 @@ fn about(path: &Path, from: &Origin, system: System) -> About {
     About { name, system, from: Some(from.clone()), publisher: String::new(), signature: trust::Signature::Unchecked }
 }
 
-fn question(path: &Path, from: &Origin, system: System, runs: &str) -> Answer {
+fn question(path: &Path, from: &Origin, system: System, runs: &str, admin: Admin) -> Answer {
     let store = Store::system();
     for _ in 0..3 {
-        let program = match Program::open(path) {
+        let mut program = match Program::open(path) {
             Ok(p) => p,
             Err(e) => {
                 eprintln!("favor-win: {}: {e}", path.display());
                 return Answer::Cancel;
             }
         };
-        if trust::is_known(&store, &program.id) {
+        let known = if admin == Admin::Only { remember::is_known(&store, What::Admin, &program.id) } else { trust::is_known(&store, &program.id) };
+        if known {
             return Answer::Start(program);
         }
-        match child(&program, from, system, runs) {
-            START if program.same() => return Answer::Start(program),
+        match child(&program, from, system, runs, admin) {
+            code @ (START | ASKED) if program.same() => {
+                program.asked = code == ASKED;
+                return Answer::Start(program);
+            }
             // Written to in the meantime: that is another file.
-            START | CHANGED => continue,
+            START | ASKED | CHANGED => continue,
+            NO_WINDOW if admin == Admin::Only => {
+                eprintln!(
+                    "{}",
+                    favor_config::tr!(
+                        "Программа {0} хочет менять систему, и это нужно разрешить. Откройте её на рабочем столе.",
+                        "{0} wants to change the system, which has to be allowed. Open it on the desktop.",
+                        "Програма {0} хоче змінювати систему, і це потрібно дозволити. Відкрийте її на робочому столі.",
+                        path.display()
+                    )
+                );
+                return Answer::Cancel;
+            }
             NO_WINDOW => {
                 trust::note(&store, Event::Unasked, &about(path, from, system), path);
                 eprintln!(
@@ -332,7 +390,7 @@ pub fn open_linux(path: &Path, choice: &str) -> i32 {
         Some((file, from)) => {
             let shortcut = file == path && apps::is_desktop_shortcut(path);
             let runs = if shortcut { apps::parse_desktop_shortcut(path, "en").map(|s| s.exec).unwrap_or_default() } else { String::new() };
-            match question(&file, &from, System::Linux, &runs) {
+            match question(&file, &from, System::Linux, &runs, Admin::No) {
                 Answer::Start(p) => Some(p),
                 Answer::NotAsked => None,
                 Answer::Cancel => return 1,
@@ -362,7 +420,7 @@ pub fn changed_text(path: &Path) -> String {
     )
 }
 
-fn child(program: &Program, from: &Origin, system: System, runs: &str) -> i32 {
+fn child(program: &Program, from: &Origin, system: System, runs: &str, admin: Admin) -> i32 {
     let (Ok(from), Ok(system)) = (serde_json::to_string(from), serde_json::to_string(&system)) else { return CANCEL };
     let Ok(me) = std::env::current_exe() else { return NO_WINDOW };
     // SAFETY: getuid is always safe.
@@ -375,7 +433,7 @@ fn child(program: &Program, from: &Origin, system: System, runs: &str) -> i32 {
     };
     let fd = program.file.as_raw_fd();
     cmd.arg("ask-first-start").arg(format!("--fd={fd}"));
-    cmd.arg(joined("--path=", program.path.as_os_str())).arg(format!("--from={from}")).arg(format!("--system={system}")).arg(format!("--runs={runs}"));
+    cmd.arg(joined("--path=", program.path.as_os_str())).arg(format!("--from={from}")).arg(format!("--system={system}")).arg(format!("--runs={runs}")).arg(format!("--admin={}", admin.word()));
     inherit(&mut cmd, fd);
     cmd.stdin(Stdio::null()).stdout(Stdio::null());
     cmd.status().ok().and_then(|s| s.code()).unwrap_or(NO_WINDOW)
@@ -399,8 +457,8 @@ pub(crate) enum News {
 }
 
 /// `favor-win ask-first-start`: the exit code is the answer.
-pub fn answer(fd: RawFd, path: &Path, from: &str, system: &str, runs: &str) -> i32 {
-    let (Ok(from), Ok(system)) = (serde_json::from_str::<Origin>(from), serde_json::from_str::<System>(system)) else { return CANCEL };
+pub fn answer(fd: RawFd, path: &Path, from: &str, system: &str, runs: &str, admin: &str) -> i32 {
+    let (Ok(from), Ok(system), Some(admin)) = (serde_json::from_str::<Origin>(from), serde_json::from_str::<System>(system), Admin::of(admin)) else { return CANCEL };
     if fd < 3 {
         return CANCEL;
     }
@@ -414,9 +472,11 @@ pub fn answer(fd: RawFd, path: &Path, from: &str, system: &str, runs: &str) -> i
     let Ok(meta) = file.metadata() else { return CANCEL };
     let id = FileId::of(&meta);
     let store = Store::system();
-    if trust::is_known(&store, &id) {
+    let only = admin == Admin::Only;
+    if !only && trust::is_known(&store, &id) {
         return START;
     }
+    let allowed = move |store: &Store, hash: &str| if only { remember::has(store, What::Admin, hash) } else { trust::is_allowed(store, hash) };
     let Ok(copy) = file.try_clone() else { return CANCEL };
     let news = start_check(copy, is_package(path), Trust::system());
     // A small file is checked before a window could open, and one allowed under another name or on
@@ -427,13 +487,14 @@ pub fn answer(fd: RawFd, path: &Path, from: &str, system: &str, runs: &str) -> i
         if !unchanged() {
             return CHANGED;
         }
-        if let Err(e) = trust::seen_again(&store, hash, id) {
+        let kept = if only { remember::keep(&store, What::Admin, path, hash, id) } else { trust::seen_again(&store, hash, id) };
+        if let Err(e) = kept {
             eprintln!("favor-win: {e}");
         }
         START
     };
     if let Some(Ok((hash, _))) = &first {
-        if trust::is_allowed(&store, hash) {
+        if allowed(&store, hash) {
             return again(hash);
         }
     }
@@ -445,19 +506,34 @@ pub fn answer(fd: RawFd, path: &Path, from: &str, system: &str, runs: &str) -> i
         from,
         runs: visible(runs),
         installer: has_ext(path, &["msi"]) || is_package(path),
-        blocked_before: trust::blocked_before(&store, path),
+        blocked_before: !only && trust::blocked_before(&store, path),
+        admin,
     };
     let known = store.clone();
-    let answer = ask_ui::show(facts, State::from_first(first), news, Box::new(move |hash| trust::is_allowed(&known, hash)));
+    let answer = ask_ui::show(facts, State::from_first(first), news, Box::new(move |hash| allowed(&known, hash)));
     let Some(answer) = answer else { return NO_WINDOW };
     if let ask_ui::Answer::Known(hash) = &answer {
         return again(hash);
+    }
+    if only {
+        // Here the third button is "Always allow".
+        return match answer {
+            ask_ui::Answer::Run { .. } | ask_ui::Answer::Always(_) if !unchanged() => CHANGED,
+            ask_ui::Answer::Run { .. } => ASKED,
+            ask_ui::Answer::Always(hash) => {
+                if let Err(e) = remember::keep(&store, What::Admin, path, &hash, id) {
+                    eprintln!("favor-win: {e}");
+                }
+                ASKED
+            }
+            _ => CANCEL,
+        };
     }
     let block = matches!(answer, ask_ui::Answer::Block { .. });
     let (hash, signature, publisher) = match answer {
         ask_ui::Answer::Run { hash, signature, publisher } => (Some(hash), signature, publisher),
         ask_ui::Answer::No { signature, publisher } | ask_ui::Answer::Block { signature, publisher } => (None, signature, publisher),
-        ask_ui::Answer::Known(_) => return CANCEL,
+        ask_ui::Answer::Known(_) | ask_ui::Answer::Always(_) => return CANCEL,
     };
     about.signature = signature;
     about.publisher = publisher;
@@ -478,7 +554,7 @@ pub fn answer(fd: RawFd, path: &Path, from: &str, system: &str, runs: &str) -> i
             if let Err(e) = trust::allow(&store, path, &hash, id, about) {
                 eprintln!("favor-win: {e}");
             }
-            START
+            ASKED
         }
     }
 }
@@ -588,7 +664,7 @@ mod tests {
         let (own, exe, msi) = (put("own.exe", ""), put("a.exe", "a.com"), put("b.MSI", "b.com"));
         let net = |s: &str| Origin::Internet(s.into());
         fs::set_permissions(&own, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-        assert!(matches!(ask(&own, &own, ""), Answer::NotAsked));
+        assert!(matches!(ask(&own, &own, "", false), Answer::NotAsked));
         assert_eq!(subject(&exe, &exe), Some((exe.clone(), net("a.com"))));
         assert_eq!(subject(&msi, &msi), Some((msi, net("b.com"))));
         // Nobody knows where it is from: asked too, but not behind a shortcut of an installer.

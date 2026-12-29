@@ -129,6 +129,45 @@ msgstr "비워 두면 시간대의 도시를 씁니다. 장소는 open-meteo.com
 msgid "Temperature"
 msgstr "온도"
 
+msgid "Back"
+msgstr "뒤로"
+
+msgid "Open"
+msgstr "열기"
+
+msgid "Remove"
+msgstr "제거"
+
+msgid "Close"
+msgstr "닫기"
+
+msgid "Cancel"
+msgstr "취소"
+
+msgid "Could not remove {}"
+msgstr "{}을(를) 제거할 수 없습니다"
+
+msgid "App permissions"
+msgstr "권한"
+
+msgid "No permissions granted"
+msgstr "부여된 권한 없음"
+
+msgid "Compatibility"
+msgstr "호환성"
+
+msgid "Move"
+msgstr "이동"
+
+msgid "Storage"
+msgstr "저장 공간"
+
+msgid "Calculating…"
+msgstr "계산 중…"
+
+msgid "Version {}"
+msgstr "버전 {}"
+
 msgid "Goes in now"
 msgstr "지금 적용"
 
@@ -194,9 +233,6 @@ msgstr "2초 동안 확인하는 중…"
 
 msgid "The computer is resting"
 msgstr "컴퓨터가 쉬는 중입니다"
-
-msgid "Back"
-msgstr "뒤로"
 
 msgid "Live captions"
 msgstr "실시간 자막"
@@ -335,9 +371,6 @@ msgstr "점을 4개 이상 연결하세요"
 
 msgid "From 4 to 16 digits"
 msgstr "숫자 4~16자리"
-
-msgid "Cancel"
-msgstr "취소"
 
 msgid "Next"
 msgstr "다음"
@@ -545,6 +578,15 @@ msgstr "다른 모니터의 독에서 프로그램 뒤에 표시할 항목"
 
 msgid "Drag to change the order, turn off what you do not need"
 msgstr "끌어서 순서를 바꾸고 필요 없는 항목은 끄세요"
+
+msgid "Programs in the player"
+msgstr "플레이어의 프로그램"
+
+msgid "Turn off those whose music and video the player should not show"
+msgstr "음악과 동영상을 플레이어에 표시하지 않을 프로그램을 끄세요"
+
+msgid "Programs appear here once they have played something"
+msgstr "무언가를 재생한 프로그램이 여기에 표시됩니다"
 
 msgid "Face"
 msgstr "얼굴"
@@ -1011,15 +1053,6 @@ msgstr "임시 파일"
 msgid "Free"
 msgstr "여유"
 
-msgid "Close"
-msgstr "닫기"
-
-msgid "Move"
-msgstr "이동"
-
-msgid "Storage"
-msgstr "저장 공간"
-
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "공간을 차지하는 것, 지울 수 있는 것, 새 항목을 둘 곳"
 
@@ -1040,9 +1073,6 @@ msgstr "지울 수 있는 것"
 
 msgid "Nothing is removed until you look through the list and agree."
 msgstr "목록을 살펴보고 동의하기 전에는 아무것도 지우지 않습니다."
-
-msgid "Calculating…"
-msgstr "계산 중…"
 
 msgid "Nothing here yet"
 msgstr "아직 항목이 없습니다"
@@ -1155,6 +1185,36 @@ msgstr "태그 및 기록"
 msgid "Write a tag, look at what was read"
 msgstr "태그 쓰기, 읽은 내용 보기"
 
+msgid "Notification history"
+msgstr "알림 기록"
+
+msgid "Show recent and snoozed notifications"
+msgstr "최근 알림 및 일시 중지된 알림 표시"
+
+msgid "Use notification history"
+msgstr "알림 기록 사용"
+
+msgid "No recent notifications"
+msgstr "최근 알림 없음"
+
+msgid "Notification history turned off"
+msgstr "알림 기록 사용 중지됨"
+
+msgid "Your recent and snoozed notifications will appear here"
+msgstr "최근 알림 및 일시 중지된 알림이 여기에 표시됩니다."
+
+msgid "Turn on notification history to see recent notifications and snoozed notifications"
+msgstr "최근 알림 및 일시 중지된 알림을 확인하려면 알림 기록을 사용 설정하세요."
+
+msgid "Snoozed"
+msgstr "일시 중지된 알림"
+
+msgid "Recently dismissed"
+msgstr "최근 닫은 알림"
+
+msgid "Last 24 hours"
+msgstr "지난 24시간"
+
 msgid "Privacy"
 msgstr "개인정보 보호"
 
@@ -1196,9 +1256,6 @@ msgstr "암호"
 
 msgid "Passwords, one-time codes, keys and notes under one master password"
 msgstr "암호, 일회용 코드, 키, 메모를 마스터 암호 하나로"
-
-msgid "Open"
-msgstr "열기"
 
 msgid "Time Capsule"
 msgstr "타임캡슐"
@@ -2154,15 +2211,6 @@ msgstr "여기에서 Flathub, Linux 배포판, Windows 앱을 제거합니다. F
 msgid "Search apps"
 msgstr "앱 검색"
 
-msgid "Could not remove {}"
-msgstr "{}을(를) 제거할 수 없습니다"
-
-msgid "Remove"
-msgstr "제거"
-
-msgid "Compatibility"
-msgstr "호환성"
-
 msgid "Default apps"
 msgstr "기본 앱"
 
@@ -2424,6 +2472,9 @@ msgstr "프로그램과 개수만"
 msgid "Everything with its text"
 msgstr "텍스트와 함께 모두"
 
+msgid "Allow notification snoozing"
+msgstr "다시 알림 허용"
+
 msgid "App notifications"
 msgstr "앱 알림"
 
@@ -2546,6 +2597,24 @@ msgstr "텍스트 입력란을 터치하면 키보드 표시"
 
 msgid "Comes up under the finger and leaves by itself; the window rises so that the text stays in sight"
 msgstr "손가락 아래에 나타났다가 저절로 사라지며, 텍스트가 보이도록 창이 올라갑니다"
+
+msgid "Show correction suggestions"
+msgstr "수정 제안 표시"
+
+msgid "Display suggested words while typing"
+msgstr "글자를 입력하는 동안 추천 단어 표시"
+
+msgid "Auto-correction"
+msgstr "자동 수정"
+
+msgid "Spacebar and punctuation automatically correct mistyped words"
+msgstr "스페이스바와 문장부호 키를 사용하면 오타가 자동으로 교정됩니다."
+
+msgid "Enable gesture typing"
+msgstr "제스처 타이핑 사용"
+
+msgid "Input a word by sliding through the letters"
+msgstr "문자를 슬라이드하여 단어 입력"
 
 msgid "Screen reader"
 msgstr "화면 읽기 프로그램"
@@ -2955,11 +3024,74 @@ msgstr "아래쪽 가장자리의 선"
 msgid "Shows where gestures begin"
 msgstr "제스처가 시작되는 위치를 표시합니다"
 
+msgid "One-handed mode"
+msgstr "한 손 사용 모드"
+
+msgid "Swipe down near the bottom edge of the screen"
+msgstr "화면의 하단 가장자리 근처에서 아래로 스와이프합니다"
+
+msgid "Swipe down to"
+msgstr "아래로 스와이프하여 실행할 작업"
+
+msgid "The top of the screen will move into reach of your thumb."
+msgstr "화면 상단이 엄지가 닿을 수 있는 영역으로 이동합니다."
+
+msgid "Notifications and settings will appear."
+msgstr "알림 및 설정이 표시됩니다."
+
+msgid "Pull screen into reach"
+msgstr "엄지가 닿는 영역으로 화면 크기 조정"
+
+msgid "App pinning"
+msgstr "앱 고정"
+
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "고정 해제할 때까지 계속 표시됩니다. 고정 해제하려면 위로 스와이프한 다음 탭한 상태를 유지하세요."
+
+msgid "Lock device when unpinning"
+msgstr "고정 해제 시 기기 잠금"
+
+msgid "Quickly open camera"
+msgstr "빠르게 카메라 열기"
+
+msgid "To quickly open camera, press the power button twice. Works from any screen."
+msgstr "카메라를 빨리 열려면 전원 버튼을 두 번 누릅니다. 어느 화면에서나 작동합니다."
+
+msgid "Prevent ringing"
+msgstr "벨 울림 방지"
+
+msgid "Press Power & Volume Up together to"
+msgstr "전원 및 볼륨 업 버튼을 함께 눌러 다음으로 변경"
+
+msgid "Vibrate"
+msgstr "진동"
+
+msgid "Silent"
+msgstr "음소거"
+
 msgid "Gestures"
 msgstr "제스처"
 
 msgid "Shows them one after another to try them out"
 msgstr "하나씩 표시하여 시험해 볼 수 있습니다"
+
+msgid "Left shortcut"
+msgstr "왼쪽 바로가기"
+
+msgid "Flashlight"
+msgstr "손전등"
+
+msgid "Video camera"
+msgstr "비디오 카메라"
+
+msgid "Right shortcut"
+msgstr "오른쪽 바로가기"
+
+msgid "Show media on lock screen"
+msgstr "잠금 화면에 미디어 표시"
+
+msgid "To quickly resume playback, media player stays open on lock screen"
+msgstr "재생을 빠르게 재개할 수 있도록 잠금 화면에 미디어 플레이어 계속 표시"
 
 msgid "Desktop"
 msgstr "바탕 화면"
@@ -3834,9 +3966,6 @@ msgstr "FavorOS {}이(가) 세 번 연속 시작되지 않아 이전 버전으�
 msgid "Roll back"
 msgstr "롤백"
 
-msgid "Version {}"
-msgstr "버전 {}"
-
 msgid "About"
 msgstr "시스템 정보"
 
@@ -4572,6 +4701,12 @@ msgstr "기본값은 그리기 앱으로 전달되거나 가운데 클릭이 됩
 msgid "Upper pen button preset"
 msgstr "위쪽 펜 버튼 프리셋"
 
+msgid "Pen with a Bluetooth button"
+msgstr "Bluetooth 버튼이 있는 펜"
+
+msgid "Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music"
+msgstr "먼저 펜을 페어링하세요. 한 번 누르면 아래쪽 버튼, 두 번 누르면 위쪽 버튼입니다. 화면에서 떨어져 있으면 슬라이드, 카메라, 음악을 제어합니다"
+
 msgid "Programs without pen support"
 msgstr "펜을 지원하지 않는 프로그램"
 
@@ -4761,6 +4896,39 @@ msgstr "iPhone 또는 iPad가 연결되어 있습니다. 이런 모드가 없어
 msgid "No Webcam in the list? That phone cannot do it: some makers leave it out. The microphone of the phone is not used. Without a cable this does not work yet."
 msgstr "목록에 “웹캠”이 없나요? 그 휴대폰은 지원하지 않습니다. 일부 제조사는 이 기능을 뺍니다. 휴대폰의 마이크는 사용하지 않습니다. 케이블 없이는 아직 작동하지 않습니다."
 
+msgid "Extra dim"
+msgstr "더 어둡게"
+
+msgid "Dim screen beyond the minimum brightness"
+msgstr "화면을 최소 밝기보다 더 어둡게 하기"
+
+msgid "Intensity"
+msgstr "강도"
+
+msgid "Colour inversion"
+msgstr "색상 반전"
+
+msgid "Color inversion turns light screens dark. It also turns dark screens light."
+msgstr "색상 반전은 밝은 색상을 어두운 색상으로, 어두운 색상을 밝은 색상으로 바꿉니다."
+
+msgid "Colour correction"
+msgstr "색상 보정"
+
+msgid "Red-green, green weak"
+msgstr "적녹색약, 녹색약"
+
+msgid "Red-green, red weak"
+msgstr "적녹색약, 적색약"
+
+msgid "Blue-yellow"
+msgstr "청황색약"
+
+msgid "Grayscale"
+msgstr "그레이 스케일"
+
+msgid "Mode"
+msgstr "모드"
+
 msgid "Taps and picking up"
 msgstr "탭과 들어 올리기"
 
@@ -4773,11 +4941,11 @@ msgstr "절전 모드에서도 작동"
 msgid "Double tap to wake"
 msgstr "두 번 탭하여 화면 켜기"
 
-msgid "Double tap on the desktop"
-msgstr "바탕 화면 두 번 탭"
+msgid "Double tap to turn off screen"
+msgstr "두 번 탭하여 화면 끄기"
 
-msgid "With a finger on an empty place. The screen locks too."
-msgstr "빈 곳을 손가락으로 탭합니다. 화면도 잠깁니다."
+msgid "Double tap an empty space on the home or lock screen to turn off the screen."
+msgstr "홈 화면 또는 잠금 화면의 빈 공간을 두 번 탭하여 화면을 끕니다."
 
 msgid "Widgets"
 msgstr "위젯"

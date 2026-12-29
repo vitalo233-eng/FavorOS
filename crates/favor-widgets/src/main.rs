@@ -174,6 +174,12 @@ fn main() {
                 println!("{name}={}", if card(&mut c, name) == Some(&mut true) { "on" } else { "off" });
             }
         }
+        // For the widgets of the home screen, which the shell draws itself.
+        ["--say"] => {
+            let mut s = Sampler::new(WidgetsConfig { show_clock: false, show_agenda: true, show_system_pulse: false, show_batteries: true, show_notes: true, on_desktop: false });
+            s.notes = favor_widgets::cards::read_notes();
+            print!("{}", favor_widgets::cards::said(&s.build(favor_calendar::now_unix_secs())));
+        }
         ["--card", name, on @ ("on" | "off")] => done(choose(name, on == "on").map_err(Into::into)),
         ["--screenshots", dir] => done(shots::render_all(Path::new(dir))),
         // The cards are chosen in Settings.

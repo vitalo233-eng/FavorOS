@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "neural.h"
+#include "network.h"
 #include "npu.h"
 #include "pool.h"
 #include "shaders.h"
@@ -26,44 +26,6 @@ namespace favor {
 namespace {
 
 std::string folder;
-
-std::string readFile(const std::string &name)
-{
-    std::ifstream f(folder + "/" + name, std::ios::binary);
-    return std::string(std::istreambuf_iterator<char>(f), {});
-}
-
-ncnn::Mat area(int w, int h, int c = 1)
-{
-    ncnn::Mat m;
-    m.w = w;
-    m.h = h;
-    m.c = c;
-    return m;
-}
-
-ncnn::vk_constant_type num(int v)
-{
-    ncnn::vk_constant_type c;
-    c.i = v;
-    return c;
-}
-ncnn::vk_constant_type num(float v)
-{
-    ncnn::vk_constant_type c;
-    c.f = v;
-    return c;
-}
-
-std::unique_ptr<ncnn::Pipeline> pipeline(const ncnn::VulkanDevice *dev, const char *code, const ncnn::Option &opt)
-{
-    std::vector<uint32_t> spirv;
-    if (ncnn::compile_spirv_module(code, int(strlen(code)), opt, spirv) != 0) return {};
-    auto p = std::make_unique<ncnn::Pipeline>(dev);
-    p->set_optimal_local_size_xyz(8, 8, 1);
-    if (p->create(spirv.data(), spirv.size() * 4, {}) != 0) return {};
-    return p;
-}
 
 /// Moves an image along the flow (a layer of the RIFE network).
 class Warp : public ncnn::Layer
@@ -99,28 +61,13 @@ private:
 };
 DEFINE_LAYER_CREATOR(Warp)
 
-/// A network on one card, with the programs that bring pictures in and out.
-struct Loaded {
-    ncnn::Net net;
-    std::unique_ptr<ncnn::Pipeline> load, store, fill;
-    int scale = 1;
-    std::vector<unsigned char> weights; // the network may point into it
-};
-
-void setup(Loaded &m, const Gpu &gpu)
-{
-    m.net.opt.use_vulkan_compute = true;
-    m.net.opt.num_threads = 1;
-    m.net.opt.use_fp16_packed = m.net.opt.use_fp16_storage = m.net.opt.use_fp16_arithmetic = true;
-    m.net.set_vulkan_device(gpu.index);
-}
-
 bool helpers(Loaded &m, const Gpu &gpu)
 {
     m.load = pipeline(gpu.device, shader_load, m.net.opt);
     m.store = pipeline(gpu.device, shader_store, m.net.opt);
     m.fill = pipeline(gpu.device, shader_fill, m.net.opt);
-    return m.load && m.store && m.fill;
+    m.lead = pipeline(gpu.device, shader_lead, m.net.opt);
+    return m.load && m.store && m.fill && m.lead;
 }
 
 float fromHalf(uint16_t v)
@@ -211,35 +158,6 @@ Loaded *interpolator(const Gpu &gpu)
 }
 
 /// Memory of a card for the time of one frame.
-struct Memory {
-    explicit Memory(const Gpu &gpu, const ncnn::Option &base)
-        : dev(gpu.device), blob(dev->acquire_blob_allocator()), staging(dev->acquire_staging_allocator()), opt(base)
-    {
-        opt.blob_vkallocator = opt.workspace_vkallocator = blob;
-        opt.staging_vkallocator = staging;
-    }
-    ~Memory()
-    {
-        dev->reclaim_blob_allocator(blob);
-        dev->reclaim_staging_allocator(staging);
-    }
-    const ncnn::VulkanDevice *dev;
-    ncnn::VkAllocator *blob, *staging;
-    ncnn::Option opt;
-};
-
-ncnn::Mat pixels(const uint8_t *data, int w, int h)
-{
-    return ncnn::Mat(w * h, const_cast<uint8_t *>(data), size_t(4), 1);
-}
-
-ncnn::VkMat planes(int w, int h, int c, const ncnn::Option &opt)
-{
-    ncnn::VkMat m;
-    m.create(w, h, c, opt.use_fp16_storage || opt.use_fp16_packed ? 2u : 4u, 1, opt.blob_vkallocator);
-    return m;
-}
-
 bool upscaleOn(Gpu &gpu, const uint8_t *in, int w, int h, uint8_t *out, int outW, int outH, Detail detail, float denoise, float strength)
 {
     Loaded *m = upscaler(gpu, detail, denoise);
@@ -308,12 +226,12 @@ bool betweenOn(Gpu &gpu, const uint8_t *a, const uint8_t *b, int w, int h, float
     Memory mem(gpu, m->net.opt);
     const int pw = (workW + 63) / 64 * 64, ph = (workH + 63) / 64 * 64;
     ncnn::VkCompute cmd(gpu.device);
-    ncnn::VkMat srcA, srcB, one = planes(pw, ph, 3, mem.opt), two = planes(pw, ph, 3, mem.opt), when = planes(pw, ph, 1, mem.opt), net, dst;
+    ncnn::VkMat srcA, srcB, one = planes(pw, ph, 3, mem.opt), two = planes(pw, ph, 3, mem.opt), when = planes(pw, ph, 1, mem.opt), flow, part, dst;
     cmd.record_clone(pixels(a, w, h), srcA, mem.opt);
     cmd.record_clone(pixels(b, w, h), srcB, mem.opt);
     dst.create(outW * outH, size_t(4), 1, mem.blob);
     if (srcA.empty() || srcB.empty() || one.empty() || two.empty() || when.empty() || dst.empty()) return false;
-    const float kx = float(w) / workW, ky = float(h) / workH;
+    const float kx = float(w) / workW, ky = float(h) / workH; // pixels of a source for one of the network
     for (int i = 0; i < 2; ++i) {
         const ncnn::VkMat &to = i ? two : one;
         cmd.record_pipeline(m->load.get(), {i ? srcB : srcA, to}, {},
@@ -327,17 +245,16 @@ bool betweenOn(Gpu &gpu, const uint8_t *a, const uint8_t *b, int w, int h, float
     ex.input("in0", one);
     ex.input("in1", two);
     ex.input("in2", when);
-    if (ex.extract("out0", net, cmd) != 0 || net.empty()) return false;
-    if (net.elempack != 1) {
+    // Not the picture the network drew, but the movement it found (to the first and to the second one) and how much of each is seen.
+    if (ex.extract("714", flow, cmd) != 0 || ex.extract("713", part, cmd) != 0 || flow.empty() || part.empty()) return false;
+    for (ncnn::VkMat *m : {&flow, &part}) {
+        if (m->elempack == 1) continue;
         ncnn::VkMat flat;
-        gpu.device->convert_packing(net, flat, 1, cmd, mem.opt);
-        net = flat;
+        gpu.device->convert_packing(*m, flat, 1, cmd, mem.opt);
+        *m = flat;
     }
-    // The padded part to the right and below is cut off by the scale: the source here is workW×workH.
-    cmd.record_pipeline(m->store.get(), {net, srcA, dst}, {},
-                        {num(net.w), num(net.h), num(int(net.cstep)), num(w), num(h), num(outW), num(outH), num(0), num(0), num(outW), num(outH), num(0.f), num(0.f), num(1.f),
-                         num(1.f / kx)},
-                        area(outW, outH));
+    cmd.record_pipeline(m->lead.get(), {srcA, srcB, flow, part, dst}, {},
+                        {num(flow.w), num(flow.h), num(int(flow.cstep)), num(int(part.cstep)), num(workW), num(workH), num(w), num(h), num(outW), num(outH)}, area(outW, outH));
     ncnn::Mat back;
     cmd.record_clone(dst, back, mem.opt);
     if (cmd.submit_and_wait() != 0 || back.empty()) return false;

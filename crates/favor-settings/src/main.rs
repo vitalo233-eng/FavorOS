@@ -44,7 +44,11 @@ mod pictures;
 mod power;
 mod processor;
 mod always_on;
+mod appfacts;
+mod appinfo;
 mod dock_parts;
+mod notes_log;
+mod vision;
 mod wake;
 mod face;
 mod code;
@@ -301,6 +305,14 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
     });
     ui.set_has_touch(favor_config::board::has_touch_screen());
     ui.set_gesture_hint(s.desktop.gesture_hint);
+    ui.set_app_pinning(s.desktop.app_pinning);
+    ui.set_power_camera(s.desktop.power_camera);
+    ui.set_one_hand(s.desktop.one_hand);
+    ui.set_one_hand_does(i32::from(s.desktop.one_hand_shade));
+    ui.set_pin_locks(s.desktop.pin_locks);
+    ui.set_lock_left(s.desktop.lock_left.index());
+    ui.set_lock_right(s.desktop.lock_right.index());
+    ui.set_lock_player(s.desktop.lock_player);
     ui.set_menu_style(i32::from(s.dock.menu == MenuStyle::Compact));
     ui.set_dock_window_previews(s.dock.window_previews);
     ui.set_show_seconds(s.panel.show_seconds);
@@ -408,6 +420,7 @@ fn load_into(ui: &SettingsWindow, s: &Settings) {
     power::load_config(ui, s);
     always_on::load_config(ui, s);
     wake::load_config(ui, s);
+    vision::load_config(ui, s);
     dock_parts::load_config(ui, s);
 }
 
@@ -466,6 +479,14 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     s.dock.tablet_always = ui.get_dock_tablet() == 0;
     s.desktop.tablet_auto = [TabletAuto::Never, TabletAuto::Ask, TabletAuto::Always][ui.get_tablet_auto().clamp(0, 2) as usize];
     s.desktop.gesture_hint = ui.get_gesture_hint();
+    s.desktop.app_pinning = ui.get_app_pinning();
+    s.desktop.power_camera = ui.get_power_camera();
+    s.desktop.one_hand = ui.get_one_hand();
+    s.desktop.one_hand_shade = ui.get_one_hand_does() == 1;
+    s.desktop.pin_locks = ui.get_pin_locks();
+    s.desktop.lock_left = favor_config::LockShortcut::at(ui.get_lock_left());
+    s.desktop.lock_right = favor_config::LockShortcut::at(ui.get_lock_right());
+    s.desktop.lock_player = ui.get_lock_player();
     s.dock.menu = if ui.get_menu_style() == 1 { MenuStyle::Compact } else { MenuStyle::Spacious };
     s.dock.window_previews = ui.get_dock_window_previews();
     s.panel.show_seconds = ui.get_show_seconds();
@@ -585,6 +606,7 @@ fn store_from(ui: &SettingsWindow, s: &mut Settings) {
     power::store_config(ui, s);
     always_on::store_config(ui, s);
     wake::store_config(ui, s);
+    vision::store_config(ui, s);
     dock_parts::store_config(ui, s);
     s.appearance.wallpaper_image = pictures::selected_path(ui);
 }
@@ -768,6 +790,7 @@ fn shown(ui: &SettingsWindow, page: i32) {
         return;
     }
     installed::shown(ui, page);
+    appinfo::shown(ui, page);
     graphics::shown(ui, page);
     extras::shown(ui, page);
     link::shown(ui, page);
@@ -959,6 +982,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     installed::wire(&ui);
+    appinfo::wire(&ui);
     android::wire(&ui);
     graphics::wire(&ui, settings.clone(), root.clone(), &args);
     users::wire(&ui, &root);
@@ -982,6 +1006,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     processor::wire(&ui);
     always_on::wire(&ui);
     wake::wire(&ui);
+    notes_log::wire(&ui);
     dock_parts::wire(&ui);
     fingerprint::wire(&ui, &root);
     code::wire(&ui, &root);
@@ -1088,11 +1113,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// What the command line names: a page, a drive to format, a program to remove, a file.
 fn open_asked(ui: &SettingsWindow, args: &[String]) {
     let after = |option: &str| args.iter().position(|a| a == option).and_then(|i| args.get(i + 1));
-    if ["--page", "--format", "--remove"].iter().any(|o| after(o).is_some()) {
+    if ["--page", "--format", "--remove", "--app"].iter().any(|o| after(o).is_some()) {
         ui.set_paged(true);
     }
     if let Some(page) = after("--page").and_then(|p| page_index(p)) {
         ui.set_section(page);
+    }
+    // `--of NAME`: the program of the page of notifications.
+    if let Some(name) = after("--of") {
+        ui.set_notify_opened(name.into());
+    }
+    if after("--page").is_some_and(|p| p == "notification-history") {
+        ui.global::<NotesLogUi>().set_open(true);
     }
     if let Some(tab) = after("--page").and_then(|p| sound_tab(p)) {
         ui.set_sound_tab(tab);
@@ -1108,6 +1140,12 @@ fn open_asked(ui: &SettingsWindow, args: &[String]) {
         if let Some(i) = installed::index_of(id) {
             ui.set_section(16);
             ui.set_app_confirm(i);
+        }
+    }
+    // `--app <desktop id> [name of its windows]` (menu of a card → App info).
+    if let Some(at) = args.iter().position(|a| a == "--app") {
+        if let Some(id) = args.get(at + 1) {
+            appinfo::open(ui, id, args.get(at + 2).map(String::as_str));
         }
     }
     if let Some(file) = args.iter().map(std::path::PathBuf::from).find(|a| a.extension().is_some_and(|e| e == favor_sync::EXTENSION) && a.is_file()) {
@@ -1149,7 +1187,7 @@ pub fn page_index(name: &str) -> Option<i32> {
         "processor" | "cpu" => 36,
         "always-on" => 32,
         "fans" | "cooling" => 34,
-        "notifications" => 15,
+        "notifications" | "notification-history" => 15,
         "apps" | "default-apps" => 16,
         "multitasking" => 17,
         "accessibility" | "a11y" => 18,
@@ -1503,6 +1541,8 @@ pub mod shots {
                 press(x, y);
                 let held = ui.get_page_drag_lock();
                 let_go(x, y);
+                // What the search has switched on its way.
+                load_into(&ui, &s);
                 held
             })
             .expect("a handle");
@@ -1534,7 +1574,8 @@ pub mod shots {
         ui.hide().unwrap();
     }
 
-    const PAGES: [(i32, &str); 29] = [
+    const PAGES: [(i32, &str); 31] = [
+        (37, "37-app-info"),
         (15, "22-notifications"),
         (4, "01-network"),
         (5, "02-bluetooth"),
@@ -1561,6 +1602,7 @@ pub mod shots {
         (28, "28-privacy"),
         (29, "29-profiles"),
         (30, "30-sync"),
+        (18, "23-accessibility"),
         (31, "31-captions"),
         (34, "34-fans"),
         (35, "35-storage"),
@@ -1700,6 +1742,7 @@ pub mod shots {
         if std::env::var_os("FAVOR_TOUCH").is_some() {
             ui.global::<Theme>().set_touch(true);
             ui.global::<Theme>().set_finger(1.0);
+            ui.set_tablet_mode(true);
         }
         // FAVOR_SHOTS_TEXT=1.5: with the largest text.
         if let Some(text) = std::env::var("FAVOR_SHOTS_TEXT").ok().and_then(|t| t.parse().ok()) {
@@ -1780,9 +1823,11 @@ pub mod shots {
         android::demo_data(&ui);
         always_on::demo_data(&ui, lang);
         wake::demo_data(&ui);
+        notes_log::demo_data(&ui);
         dock_parts::demo_data(&ui);
         fingerprint::demo_data(&ui);
         face::demo_data(&ui);
+        appinfo::demo_data(&ui);
         systems::demo_data(&ui);
         hotspot::demo_data(&ui);
         mobile::demo_data(&ui);
@@ -1795,6 +1840,13 @@ pub mod shots {
                 render_frame(&window, w, h, &dir.join(format!("{slug}-{suffix}.png")))?;
             }
         }
+        ui.set_section(15);
+        ui.global::<NotesLogUi>().set_open(true);
+        for dark in [true, false] {
+            ui.set_dark(dark);
+            render_frame(&window, w, h, &dir.join(format!("22-notification-history-{}.png", if dark { "dark" } else { "light" })))?;
+        }
+        ui.global::<NotesLogUi>().set_open(false);
         // Favor Trust, each part in full.
         for (state, slug, tall) in [(0, "blocked", 760u32), (1, "allowed", 820), (2, "journal", 1200), (3, "add", 860), (4, "empty", 760)] {
             window.set_size(slint::PhysicalSize::new(w, tall));
@@ -2108,7 +2160,7 @@ mod tests {
     /// widths. A text that needs its own width for its height stops the program then.
     #[test]
     fn every_page_can_be_the_first() {
-        shots::open_pages_first(0..35);
+        shots::open_pages_first(0..=37);
     }
 
     #[test]

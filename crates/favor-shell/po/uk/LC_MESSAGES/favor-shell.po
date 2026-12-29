@@ -45,6 +45,15 @@ msgstr "Сховати клавіші"
 msgid "End"
 msgstr "Завершити"
 
+msgid "Share"
+msgstr "Поділитися"
+
+msgid "Edit"
+msgstr "Змінити"
+
+msgid "Clipboard"
+msgstr "Буфер обміну"
+
 msgid "Write a reply"
 msgstr "Напишіть відповідь"
 
@@ -56,6 +65,15 @@ msgstr "Скасувати"
 
 msgid "Connect"
 msgstr "Під'єднати"
+
+msgid "Flashlight strength"
+msgstr "Інтенсивність світла ліхтарика"
+
+msgid "Turn off"
+msgstr "Вимкнути"
+
+msgid "Done"
+msgstr "Готово"
 
 msgid "Wired"
 msgstr "Дротова мережа"
@@ -116,6 +134,18 @@ msgstr "Точка доступу"
 
 msgid "Mobile data"
 msgstr "Мобільний інтернет"
+
+msgid "Extra dim"
+msgstr "Додаткове зменшення яскравості"
+
+msgid "Colour inversion"
+msgstr "Інверсія кольорів"
+
+msgid "Colour correction"
+msgstr "Корекція кольору"
+
+msgid "One-handed mode"
+msgstr "Режим керування однією рукою"
 
 msgid "VPN"
 msgstr "VPN"
@@ -201,6 +231,15 @@ msgstr "Динаміки ноутбука"
 msgid "Concert hall"
 msgstr "Концертна зала"
 
+msgid "Connectivity"
+msgstr "Обмін даними"
+
+msgid "Utilities"
+msgstr "Утиліти"
+
+msgid "Display"
+msgstr "Екран"
+
 msgid "Available networks"
 msgstr "Доступні мережі"
 
@@ -249,6 +288,21 @@ msgstr "Не в меню"
 msgid "Drag here what you do not need"
 msgstr "Перетягніть сюди зайве"
 
+msgid "Reset"
+msgstr "Скинути"
+
+msgid "Select tiles to rearrange and resize"
+msgstr "Виділіть плитки, щоб змінити їх порядок і розмір"
+
+msgid "Remove"
+msgstr "Прибрати"
+
+msgid "Edit tiles"
+msgstr "Редагувати плитки"
+
+msgid "Tap to position tile"
+msgstr "Натисніть, щоб розмістити плитку"
+
 msgid "Output device"
 msgstr "Пристрій виведення"
 
@@ -288,8 +342,11 @@ msgstr "≈ {} хв залишилось"
 msgid "As it was"
 msgstr "Повернути як було"
 
-msgid "Done"
-msgstr "Готово"
+msgid "Reset all tiles?"
+msgstr "Скинути всі плитки?"
+
+msgid "All Quick Settings tiles will reset to the device’s original settings"
+msgstr "Усі плитки швидких налаштувань буде скинуто до стандартних налаштувань пристрою"
 
 msgid "No notifications"
 msgstr "Немає сповіщень"
@@ -297,11 +354,26 @@ msgstr "Немає сповіщень"
 msgid "Show less"
 msgstr "Показати менше"
 
+msgid "Snooze"
+msgstr "Відкласти"
+
 msgid "Notifications"
 msgstr "Сповіщення"
 
+msgid "Notification history"
+msgstr "Історія сповіщень"
+
+msgid "Settings"
+msgstr "Налаштування"
+
 msgid "Clear"
 msgstr "Очистити"
+
+msgid "Silent"
+msgstr "Без звуку"
+
+msgid "Clear all silent notifications"
+msgstr "Очистити всі беззвучні сповіщення"
 
 msgid "Good morning, {}"
 msgstr "Доброго ранку, {}"
@@ -317,6 +389,42 @@ msgstr "Доброї ночі, {}"
 
 msgid "Delete permanently"
 msgstr "Видалити назавжди"
+
+msgid "Digital clock"
+msgstr "Цифровий годинник"
+
+msgid "Analog clock"
+msgstr "Аналоговий годинник"
+
+msgid "Calendar"
+msgstr "Календар"
+
+msgid "Batteries"
+msgstr "Батареї"
+
+msgid "Notes"
+msgstr "Нотатки"
+
+msgid "Nothing is playing"
+msgstr "Нічого не грає"
+
+msgid "Widgets"
+msgstr "Віджети"
+
+msgid "Touch & hold to move a widget."
+msgstr "Натисніть і втримуйте, щоб перемістити віджет."
+
+msgid "Add"
+msgstr "Додати"
+
+msgid "Uninstall"
+msgstr "Видалити додаток"
+
+msgid "Item removed"
+msgstr "Об’єкт вилучено"
+
+msgid "Undo"
+msgstr "Скасувати"
 
 msgid "Network name"
 msgstr "Ім'я мережі"
@@ -335,12 +443,6 @@ msgstr "Ще програм: {}"
 
 msgid "Other users"
 msgstr "Інші користувачі"
-
-msgid "Swipe up to unlock"
-msgstr "Проведіть угору, щоб розблокувати"
-
-msgid "Click to unlock"
-msgstr "Натисніть, щоб увійти"
 
 msgid "Checking…"
 msgstr "Перевірка…"
@@ -363,11 +465,29 @@ msgstr "Неправильний графічний ключ. Спробуйте
 msgid "Wrong password. Try again."
 msgstr "Неправильний пароль. Спробуйте ще раз."
 
+msgid "Touch & hold shortcut"
+msgstr "Натисніть і утримуйте ярлик"
+
+msgid "Swipe up to unlock"
+msgstr "Проведіть угору, щоб розблокувати"
+
+msgid "Click to unlock"
+msgstr "Натисніть, щоб увійти"
+
 msgid "Swipe up to sign in"
 msgstr "Проведіть угору, щоб увійти"
 
 msgid "Click to sign in"
 msgstr "Натисніть, щоб увійти"
+
+msgid "PIN is required after lockdown"
+msgstr "Після блокування входу потрібно ввести PIN-код"
+
+msgid "Pattern is required after lockdown"
+msgstr "Після блокування входу потрібно намалювати ключ"
+
+msgid "Password is required after lockdown"
+msgstr "Після блокування входу потрібно ввести пароль"
 
 msgid "PIN"
 msgstr "PIN-код"
@@ -432,8 +552,47 @@ msgstr "Розплющіть очі"
 msgid "After a restart, the password is needed once"
 msgstr "Після перезавантаження один раз потрібен пароль"
 
-msgid "Settings"
-msgstr "Налаштування"
+msgid "15 minutes"
+msgstr "15 хвилин"
+
+msgid "30 minutes"
+msgstr "30 хвилин"
+
+msgid "2 hours"
+msgstr "2 год"
+
+msgid "1 hour"
+msgstr "1 година"
+
+msgid "These notifications can't be modified."
+msgstr "Ці сповіщення не можна змінити."
+
+msgid "Default"
+msgstr "За замовчуванням"
+
+msgid "May ring or vibrate based on device settings"
+msgstr "Дзвінок або вібрація залежно від налаштувань пристрою"
+
+msgid "No sound or vibration"
+msgstr "Без звуку чи вібрації"
+
+msgid "Dismiss"
+msgstr "Закрити"
+
+msgid "Apply"
+msgstr "Застосувати"
+
+msgid "All {} notifications"
+msgstr "Усі сповіщення від додатка {}"
+
+msgid "Snoozed for {}"
+msgstr "Відкладено на {}"
+
+msgid "Using one-handed mode"
+msgstr "Як користуватися режимом керування однією рукою"
+
+msgid "To exit, swipe up from the bottom of the screen or tap anywhere above the app"
+msgstr "Щоб вийти, проведіть пальцем по екрану знизу вгору або торкніться екрана над додатком"
 
 msgid "Type to search apps and files"
 msgstr "Почніть вводити для пошуку програм і файлів"
@@ -452,6 +611,9 @@ msgstr "На цьому робочому столі немає вікон"
 
 msgid "Nothing found"
 msgstr "Нічого не знайдено"
+
+msgid "Choose another app to use split screen"
+msgstr "Щоб розділити екран, виберіть ще один додаток"
 
 msgid "Close all"
 msgstr "Закрити всі"
@@ -498,8 +660,14 @@ msgstr "Зберегти"
 msgid "Again"
 msgstr "Заново"
 
-msgid "What do you want to do?"
-msgstr "Що ви хочете зробити?"
+msgid "Not now"
+msgstr "Не зараз"
+
+msgid "Try again"
+msgstr "Повторити"
+
+msgid "Lockdown"
+msgstr "Блокування"
 
 msgid "Lock"
 msgstr "Замкнути"
@@ -519,8 +687,92 @@ msgstr "Перезавантажити"
 msgid "Shut down"
 msgstr "Вимкнути"
 
+msgid "What do you want to do?"
+msgstr "Що ви хочете зробити?"
+
 msgid "Press Esc to cancel"
 msgstr "Натисніть Esc, щоб скасувати"
+
+msgid "In use now"
+msgstr "Використовуються зараз"
+
+msgid "Camera"
+msgstr "Камера"
+
+msgid "Screen"
+msgstr "Екран"
+
+msgid "{} closed"
+msgstr "Додаток {} закрито"
+
+msgid "In use by {}"
+msgstr "Використовується додатком {}"
+
+msgid "Recently used by {}"
+msgstr "Нещодавно використано додатком {}"
+
+msgid "Close this app"
+msgstr "Закрити цей додаток"
+
+msgid "Privacy"
+msgstr "Приватність"
+
+msgid "Recent app use"
+msgstr "Нещодавнє використання додатками"
+
+msgid "See recent access"
+msgstr "Переглянути нещодавній доступ"
+
+msgid "Pinch, drag, and tap selfie to adjust"
+msgstr "Натисніть селфі, перетягніть його або зведіть чи розведіть пальці, щоб налаштувати кадр на екрані"
+
+msgid "Close"
+msgstr "Закрити"
+
+msgid "Screen recording settings"
+msgstr "Налаштування запису відео з екрана"
+
+msgid "Stop"
+msgstr "Зупинити"
+
+msgid "Start"
+msgstr "Запустити"
+
+msgid "Single app"
+msgstr "Один додаток"
+
+msgid "Entire screen"
+msgstr "Увесь екран"
+
+msgid "App to record"
+msgstr "Додаток для запису"
+
+msgid "Record device audio"
+msgstr "Записувати звук пристрою"
+
+msgid "Record microphone"
+msgstr "Записувати з мікрофона"
+
+msgid "Show selfie camera"
+msgstr "Показувати селфі-камеру"
+
+msgid "Show touches"
+msgstr "Показувати дотики"
+
+msgid "When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "Коли ви записуєте додаток, на відео потрапляє все, що відображається або відтворюється в ньому. Тому будьте уважні з паролями, повідомленнями, фотографіями, аудіо, відео, платіжною інформацією тощо."
+
+msgid "When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "Коли ви записуєте вміст усього екрана, на відео потрапляє все, що на ньому відображається. Тому будьте уважні з паролями, повідомленнями, фотографіями, аудіо, відео, платіжною інформацією тощо."
+
+msgid "Single app (Open an app to choose)"
+msgstr "Один додаток (відкрийте потрібний)"
+
+msgid "Back"
+msgstr "Назад"
+
+msgid "Choose an app to record"
+msgstr "Виберіть додаток для запису"
 
 msgid "No open windows"
 msgstr "Немає відкритих вікон"
@@ -528,17 +780,23 @@ msgstr "Немає відкритих вікон"
 msgid "Selection"
 msgstr "Область"
 
-msgid "Screen"
-msgstr "Екран"
-
 msgid "Window"
 msgstr "Вікно"
 
 msgid "Show pointer"
 msgstr "Показувати курсор"
 
+msgid "Copy"
+msgstr "Копіювати"
+
 msgid "Open"
 msgstr "Відкрити"
+
+msgid "Delete"
+msgstr "Видалити"
+
+msgid "Capture more"
+msgstr "Включити більше деталей"
 
 msgid "Run"
 msgstr "Запустити"
@@ -585,9 +843,6 @@ msgstr "Відкрити за допомогою"
 msgid "Cut"
 msgstr "Вирізати"
 
-msgid "Copy"
-msgstr "Копіювати"
-
 msgid "Duplicate"
 msgstr "Дублювати"
 
@@ -611,6 +866,12 @@ msgstr "Перемістити до кошика"
 
 msgid "Properties"
 msgstr "Властивості"
+
+msgid "App info"
+msgstr "Про додаток"
+
+msgid "Split the screen"
+msgstr "Розділити екран"
 
 msgid "Create"
 msgstr "Створити"
@@ -732,8 +993,11 @@ msgstr "Брандмауер"
 msgid "New window"
 msgstr "Нове вікно"
 
-msgid "Split the screen"
-msgstr "Розділити екран"
+msgid "Always show the dock"
+msgstr "Завжди показувати док"
+
+msgid "Dock and top bar"
+msgstr "Док і верхня панель"
 
 msgid "Pin to dock"
 msgstr "Закріпити"
@@ -777,11 +1041,38 @@ msgstr "Розформувати теку"
 msgid "Sort alphabetically"
 msgstr "Упорядкувати за абеткою"
 
+msgid "Calls and notifications will ring ({})"
+msgstr "Для викликів і сповіщень налаштовано звуковий сигнал ({})"
+
+msgid "Calls and notifications will be muted"
+msgstr "Звуковий сигнал для викликів і сповіщень вимкнено"
+
+msgid "Calls and notifications will vibrate"
+msgstr "Вібросигнал для викликів і сповіщень увімкнено"
+
 msgid "Restart now"
 msgstr "Перезавантажити зараз"
 
 msgid "Later"
 msgstr "Пізніше"
+
+msgid "Playing {} on"
+msgstr "Де відтворюється {}:"
+
+msgid "Media will play on"
+msgstr "Де гратиме медіа"
+
+msgid "Other device"
+msgstr "Інший пристрій"
+
+msgid "Media volume"
+msgstr "Гучність медіа"
+
+msgid "Volume"
+msgstr "Гучність"
+
+msgid "App is pinned"
+msgstr "Додаток закріплено"
 
 msgid "Swipe up from the bottom edge"
 msgstr "Проведіть угору від нижнього краю"
@@ -807,6 +1098,9 @@ msgstr "Затримайте палець на значку в доку"
 msgid "That is all"
 msgstr "Це все"
 
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Ви бачитимете цей екран, доки не відкріпите його. Для цього проведіть пальцем угору й утримуйте екран."
+
 msgid "All programs come up after the finger. Over a program, a short swipe from the edge brings the dock."
 msgstr "Усі програми піднімаються за пальцем. У програмі короткий рух від краю показує док."
 
@@ -831,5 +1125,26 @@ msgstr "Відкриється його меню. Ведіть далі, і зн
 msgid "The mouse does the same: press the left button and drag. Settings show the gestures again."
 msgstr "Мишею так само: натисніть ліву кнопку й ведіть. Повторити жести можна в Налаштуваннях."
 
+msgid "Personal data may be accessible (such as contacts and email content)."
+msgstr "Закріплений додаток може отримувати доступ до персональних даних (наприклад, до контактів або електронних листів)."
+
+msgid "Pinned app may open other apps."
+msgstr "Закріплений додаток може відкривати інші додатки."
+
+msgid "No thanks"
+msgstr "Ні, дякую"
+
+msgid "Got it"
+msgstr "OK"
+
 msgid "Skip"
 msgstr "Пропустити"
+
+msgid "Ring"
+msgstr "Дзвінок"
+
+msgid "Mute"
+msgstr "Вимкнути"
+
+msgid "Vibrate"
+msgstr "Вібросигнал"

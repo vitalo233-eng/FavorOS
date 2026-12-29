@@ -35,6 +35,26 @@ pub struct Sensors {
     pub screen: bool,
 }
 
+/// One program using the camera, the microphone or the screen, as the feed names it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Usage {
+    pub sensor: String,
+    pub app: String,
+    /// The name of the file it runs.
+    pub program: String,
+}
+
+/// Who uses them now.
+pub fn uses_now(feed: &Path) -> Vec<Usage> {
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Uses {
+        uses: Vec<Usage>,
+    }
+    std::fs::read_to_string(feed).ok().and_then(|t| toml::from_str::<Uses>(&t).ok()).unwrap_or_default().uses
+}
+
 /// What is in use now; nothing when the daemon does not run.
 pub fn sensors_now(feed: &Path) -> Sensors {
     std::fs::read_to_string(feed).ok().and_then(|t| toml::from_str(&t).ok()).unwrap_or_default()

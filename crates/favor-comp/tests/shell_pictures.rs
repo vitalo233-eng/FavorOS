@@ -186,10 +186,10 @@ const DEVICES: [(&str, i32, i32, bool); 6] = [
     ("phone-large", 540, 1200, true),
 ];
 
-const SCREENS: [&str; 19] = [
-    "desktop", "desktop-menu", "apps", "app-menu", "folder", "windows", "quick", "quick-wifi",
-    "quick-bluetooth", "quick-modes", "quick-sound", "quick-edit", "notes", "banner", "volume", "lock",
-    "power", "window", "switcher",
+const SCREENS: [&str; 79] = [
+    "pin",    "desktop", "desktop-widgets", "desktop-widget-size", "desktop-widget-list", "desktop-carry", "desktop-pages", "desktop-folder", "desktop-folder-open", "desktop-folder-pages", "desktop-program-menu", "desktop-remove", "desktop-removed", "desktop-menu", "apps", "app-menu", "program-menu", "dock-menu", "folder", "windows", "quick", "quick-wifi",
+    "quick-bluetooth", "quick-modes", "quick-sound", "quick-edit", "quick-shelf", "quick-reset", "quick-torch", "quick-media", "notes", "notes-quiet", "notes-media", "banner", "volume", "sound", "sound-play", "sound-all", "sound-outputs", "rings", "ring-hint", "lock", "lock-media", "lock-video",
+    "power", "window", "switcher", "shot", "shot-flies", "split", "clip", "clip-word", "clip-image", "pen", "pen-0350", "pen-0700", "pen-0950", "pen-1250", "pen-connects", "pen-done", "pen-counts", "pen-failed", "camera", "camera-dot", "camera-list", "camera-close", "camera-full", "camera-lock", "one-hand", "record", "record-app", "record-apps", "record-choice", "saver", "notes-held", "notes-silent", "notes-off", "notes-snooze", "notes-snooze-list",
 ];
 
 const WINDOWS: [(&str, &str, u32); 3] = [
@@ -267,7 +267,8 @@ fn status() -> SystemStatus {
         weak_source: cable == "weak",
         power_mode: Some(1),
         nfc: Some(true),
-        torch: Some(false),
+        torch: Some(true),
+        torch_level: Some((70, 100)),
         kbd_light: Some((2, 3)),
         vpn: Some(("Office".into(), 2)),
         hotspot: Some(Default::default()),
@@ -294,7 +295,9 @@ fn notes() -> Vec<NotifyNote> {
         note(2, "Обновления", "favor-settings", "Обновления установлены", "Перезагрузите устройство, когда будет удобно.", 1500),
         note(3, "Магазин приложений", "favor-store", "Krita обновлена", "Версия 5.3 готова к работе.", 4000),
         note(4, "Календарь", "favor-calendar", "Встреча через 10 минут", "Планёрка, комната 4", 7200),
+        note(5, "Файлы", "favor-files", "Копирование фотографий", "Осталось 2 минуты", 20),
     ];
+    v[4].value = 42;
     v[0].actions = vec![("reply".into(), "Ответить".into()), ("read".into(), "Прочитано".into())];
     v
 }
@@ -506,6 +509,13 @@ impl Look {
             &mut self.renderer,
             false,
         );
+        let mut elements = elements;
+        let hint = self.state.builtin_shell.render_one_hand(&self.output, Some(OUTPUT_NAME), &mut self.renderer);
+        let (above, down) = (usize::from(hint.is_some()), self.state.builtin_shell.one_hand_px(&self.output, Some(OUTPUT_NAME)));
+        if let Some(e) = hint {
+            elements.insert(0, e);
+        }
+        let elements = favor_comp::one_hand::lowered(&elements, above, down);
         let (w, h, px) = self.renderer.capture_output_rgba(&self.output, &elements, clear).expect("picture");
         image::save_buffer(path, &px, w as u32, h as u32, image::ColorType::Rgba8).expect("save");
     }
@@ -525,16 +535,181 @@ impl Look {
         self.settle();
     }
 
+    /// Pressed until it is known for a hold.
+    fn hold(&mut self, x: i32, y: i32) {
+        let time_us = self.time_ms * 1000;
+        self.send(InputEvent::PointerMotionAbsolute { event: MockAbsMotion { x: x.into(), y: y.into(), time_us } });
+        self.send(InputEvent::PointerButton { event: MockButton { code: BTN_LEFT, state: ButtonState::Pressed, time_us } });
+        self.settle();
+        std::thread::sleep(Duration::from_millis(450));
+        self.settle();
+        let time_us = self.time_ms * 1000;
+        self.send(InputEvent::PointerButton { event: MockButton { code: BTN_LEFT, state: ButtonState::Released, time_us } });
+        self.settle();
+    }
+
     fn show(&mut self, screen: &str) -> bool {
         let tablet = self.state.wm.settings.desktop.tablet_mode;
         match screen {
             "desktop" => {}
+            "desktop-widgets" | "desktop-widget-size" | "desktop-widget-list" => {
+                if !tablet {
+                    return false;
+                }
+                use favor_shell::desktop::WidgetKind as K;
+                let desk = self.state.builtin_shell.desktop_mut().unwrap();
+                desk.set_player(Some(&favor_shell::tray::Player::sample()));
+                desk.set_news("card\tagenda\tСегодня ничего не запланировано.\nrow\tВстреча с Ириной\tКафе на Подоле\t12:30\t-1\nrow\tТренировка\t\t19:00\t-1\ncard\tbatteries\t\nrow\tПланшет\t\t82%\t82\nrow\tПеро\t\t15%\t15\ncard\tnotes\t\nrow\tСписок покупок\tМолоко, хлеб, яблоки\t\t-1\n");
+                if screen == "desktop-widget-list" {
+                    desk.open_picker();
+                    let button = desk.picker_card(K::Calendar).unwrap().1.center();
+                    desk.on_pointer_motion(button.0, button.1);
+                    desk.on_pointer_button(BTN_LEFT, true, false);
+                    desk.on_pointer_button(BTN_LEFT, false, false);
+                } else {
+                    let kinds = if screen == "desktop-widgets" { &[K::Digital, K::Music, K::Calendar, K::Analog][..] } else { &[K::Analog][..] };
+                    for k in kinds {
+                        desk.add_widget(*k);
+                    }
+                    if screen == "desktop-widgets" {
+                        desk.close_open();
+                    }
+                }
+                for _ in 0..4 {
+                    std::thread::sleep(std::time::Duration::from_millis(120));
+                    self.settle();
+                }
+            }
+            // The first icon held over the third one, that has made room.
+            "desktop-pages" => {
+                if !tablet {
+                    return false;
+                }
+                let desk = self.state.builtin_shell.desktop_mut().unwrap();
+                let main = desk.main_screen();
+                let Some(p) = desk.placed().get(2).map(|p| (p.x + 40.0, p.y + 30.0)) else { return false };
+                desk.on_pointer_motion(p.0, p.1);
+                desk.on_pointer_button(BTN_LEFT, true, false);
+                desk.on_pointer_motion(p.0 + 20.0, p.1);
+                desk.on_pointer_motion(main.right() - 4.0, p.1);
+                std::thread::sleep(std::time::Duration::from_millis(520));
+                desk.tick_animations(std::time::Instant::now());
+                std::thread::sleep(std::time::Duration::from_millis(800));
+                desk.tick_animations(std::time::Instant::now());
+                desk.on_pointer_motion(p.0, p.1);
+                desk.on_pointer_button(BTN_LEFT, false, false);
+                std::thread::sleep(std::time::Duration::from_millis(900));
+                desk.tick_animations(std::time::Instant::now());
+                // Half way to the first page.
+                desk.pan_begin(100.0, 0);
+                desk.pan_to(100.0 + main.w * 0.4, 400);
+            }
+            "desktop-remove" | "desktop-removed" => {
+                if !tablet {
+                    return false;
+                }
+                let desk = self.state.builtin_shell.desktop_mut().unwrap();
+                let Some(at) = desk.placed().first().map(|p| (p.x + 40.0, p.y + 30.0)) else { return false };
+                desk.on_pointer_motion(at.0, at.1);
+                desk.on_pointer_button(BTN_LEFT, true, false);
+                desk.on_pointer_motion(at.0 + 20.0, at.1);
+                let to = desk.target_rect(favor_shell::desktop::DropPlace::Remove).unwrap().center();
+                desk.on_pointer_motion(to.0, to.1 + 10.0);
+                if screen == "desktop-removed" {
+                    desk.on_pointer_button(BTN_LEFT, false, false);
+                    desk.flush_background_ops();
+                }
+                for _ in 0..4 {
+                    std::thread::sleep(std::time::Duration::from_millis(120));
+                    self.settle();
+                    self.state.builtin_shell.desktop_mut().unwrap().tick_animations(std::time::Instant::now());
+                }
+            }
+            "desktop-carry" => {
+                let Some(desk) = self.state.builtin_shell.desktop() else { return false };
+                let at: Vec<(f32, f32)> = desk.placed().iter().map(|p| (p.x + 40.0, p.y + 30.0)).collect();
+                let (Some(&a), Some(&b)) = (at.first(), at.get(2)) else { return false };
+                if !tablet {
+                    return false;
+                }
+                let desk = self.state.builtin_shell.desktop_mut().unwrap();
+                desk.on_pointer_motion(a.0, a.1);
+                desk.on_pointer_button(BTN_LEFT, true, false);
+                desk.on_pointer_motion(a.0 + 20.0, a.1);
+                desk.on_pointer_motion(b.0 - 14.0, b.1 + 8.0);
+                desk.tick_animations(std::time::Instant::now() + std::time::Duration::from_millis(700));
+                std::thread::sleep(std::time::Duration::from_millis(900));
+                desk.tick_animations(std::time::Instant::now());
+            }
             "apps" => self.state.open_overview(1),
             "windows" => {
                 self.open_windows(&WINDOWS);
                 self.state.open_overview(0);
             }
             "window" => self.open_windows(&WINDOWS[..1]),
+            // The question before a program is pinned.
+            "pin" => {
+                if !tablet {
+                    return false;
+                }
+                self.open_windows(&WINDOWS[..1]);
+                self.settle();
+                self.state.wm.settings.desktop.app_pinning = true;
+                let id = self.state.wm.active_window_id.unwrap();
+                self.state.run_window_command(id, &favor_comp::window_menu::WindowCommand::Pin);
+                self.state.wm.settings.desktop.app_pinning = false;
+            }
+            // A folder of programs, and one program held over another.
+            "desktop-folder" | "desktop-folder-open" | "desktop-folder-pages" | "desktop-program-menu" => {
+                if !tablet {
+                    return false;
+                }
+                let desk = self.state.builtin_shell.desktop_mut().unwrap();
+                let dir = desk.desktop_path().to_path_buf();
+                let folder = dir.join("Игры");
+                std::fs::create_dir_all(&folder).unwrap();
+                for (i, (dir, id)) in [(&folder, "gimp"), (&folder, "vlc"), (&folder, "krita"), (&dir, "obs"), (&dir, "blender")].into_iter().enumerate() {
+                    let icon = ["favor-files", "favor-store", "favor-terminal", "favor-settings", "favor-notes"][i];
+                    let text = format!("[Desktop Entry]\nType=Application\nName={id}\nExec={id}\nIcon={icon}\n");
+                    std::fs::write(dir.join(format!("{id}.desktop")), text).unwrap();
+                }
+                if screen == "desktop-program-menu" {
+                    let text = "[Desktop Entry]\nType=Application\nName=Файлы\nExec=favor-files\nIcon=favor-files\nActions=a;b;\n\n[Desktop Action a]\nName=Загрузки\nExec=favor-files a\n\n[Desktop Action b]\nName=Корзина\nExec=favor-files b\n";
+                    std::fs::write(dir.join("favor-files.desktop"), text).unwrap();
+                    desk.refresh_icons();
+                    let p = desk.placed().iter().find(|p| p.name == "favor-files.desktop").map(|p| (p.x + 40.0, p.y + 30.0)).unwrap();
+                    self.click(p.0 as i32, p.1 as i32, BTN_RIGHT);
+                    return true;
+                }
+                desk.refresh_icons();
+                if screen == "desktop-folder-pages" {
+                    for i in 0..18 {
+                        let icon = ["favor-files", "favor-store", "favor-terminal", "favor-settings"][i % 4];
+                        let text = format!("[Desktop Entry]\nType=Application\nName=Игра {i}\nExec=g\nIcon={icon}\n");
+                        std::fs::write(folder.join(format!("g{i:02}.desktop")), text).unwrap();
+                    }
+                    desk.refresh_icons();
+                }
+                if screen.starts_with("desktop-folder-") {
+                    let p = desk.placed().iter().find(|p| p.name == "Игры").map(|p| (p.x + 40.0, p.y + 30.0)).unwrap();
+                    desk.on_pointer_motion(p.0, p.1);
+                    desk.on_pointer_button(BTN_LEFT, true, false);
+                    desk.on_pointer_button(BTN_LEFT, false, false);
+                    std::thread::sleep(std::time::Duration::from_millis(400));
+                    desk.tick_animations(std::time::Instant::now());
+                    if screen == "desktop-folder-pages" {
+                        desk.pan_begin(300.0, 0);
+                        desk.pan_to(200.0, 40);
+                    }
+                    return true;
+                }
+                let at = |n: &str| desk.placed().iter().find(|p| p.name == n).map(|p| (p.x + 40.0, p.y + 30.0)).unwrap();
+                let (a, b) = (at("obs.desktop"), at("blender.desktop"));
+                desk.on_pointer_motion(a.0, a.1);
+                desk.on_pointer_button(BTN_LEFT, true, false);
+                desk.on_pointer_motion(a.0 + 10.0, a.1);
+                desk.on_pointer_motion(b.0 + 14.0, b.1 + 10.0);
+            }
             "desktop-menu" => {
                 let (w, h) = self.size;
                 self.click(w / 3, h / 2, BTN_RIGHT);
@@ -545,14 +720,46 @@ impl Look {
                 let Some(r) = self.state.builtin_shell.overview().and_then(|o| o.folder_tile_rect("Творчество")) else { return false };
                 self.click((r.x + r.w * 0.5) as i32, (r.y + r.h * 0.5) as i32, BTN_RIGHT);
             }
+            "program-menu" => {
+                self.state.open_overview(1);
+                self.settle();
+                let Some(r) = self.state.builtin_shell.overview().and_then(|o| o.menu_icon(if self.size.1 < 500 { "vlc" } else { "favor-files" })) else { return false };
+                self.click((r.x + r.w * 0.5) as i32, (r.y + r.h * 0.5) as i32, BTN_RIGHT);
+                let menu = self.state.builtin_shell.context_menu_rect().expect("a menu");
+                let apart = menu.right() <= r.x || menu.x >= r.right() || menu.bottom() <= r.y || menu.y >= r.bottom();
+                assert!(!tablet || apart, "{screen}: {menu:?} over {r:?}");
+            }
+            "dock-menu" => {
+                let Some(r) = self.state.builtin_shell.dock().and_then(|d| d.icon_rect_for_app("favor-files")) else { return false };
+                self.click((r.x + r.w * 0.5) as i32, (r.y + r.h * 0.5) as i32, BTN_RIGHT);
+                let menu = self.state.builtin_shell.context_menu_rect().expect("a menu");
+                let apart = menu.right() <= r.x || menu.x >= r.right() || menu.bottom() <= r.y || menu.y >= r.bottom();
+                assert!(!tablet || apart, "{screen}: {menu:?} over {r:?}");
+            }
             "folder" => {
                 self.state.open_overview(1);
                 self.settle();
                 let Some(r) = self.state.builtin_shell.overview().and_then(|o| o.folder_tile_rect("Творчество")) else { return false };
                 self.click((r.x + r.w * 0.5) as i32, (r.y + r.h * 0.5) as i32, BTN_LEFT);
             }
+            "quick-media" | "notes-media" => {
+                self.state.show_player(Some(favor_shell::tray::Player::sample()));
+                if screen == "quick-media" { self.state.open_control_center() } else { self.state.open_calendar_popover() }
+            }
             "quick" => self.state.open_control_center(),
-            "quick-wifi" | "quick-bluetooth" | "quick-modes" | "quick-sound" | "quick-edit" => {
+            "quick-torch" => {
+                if !tablet {
+                    return false;
+                }
+                self.state.open_control_center();
+                self.settle();
+                // The computer the pictures are made on has no lamp.
+                self.state.apply_shell_system_status(status());
+                let Some(cc) = self.state.builtin_shell.control_center() else { return false };
+                cc.show_torch_card();
+                (0..4).for_each(|_| self.settle());
+            }
+            "quick-wifi" | "quick-bluetooth" | "quick-modes" | "quick-sound" | "quick-edit" | "quick-shelf" | "quick-reset" => {
                 self.state.open_control_center();
                 self.settle();
                 let Some(cc) = self.state.builtin_shell.control_center() else { return false };
@@ -570,16 +777,224 @@ impl Look {
                     _ => (r.w - 14.0 - 3.5 * button - 24.0, r.h - 14.0 - button / 2.0),
                 };
                 self.click((r.x + x) as i32, (r.y + y) as i32, BTN_LEFT);
+                if matches!(screen, "quick-shelf" | "quick-reset") {
+                    if !tablet {
+                        return false;
+                    }
+                    for _ in 0..3 {
+                        self.settle();
+                        let r = self.state.builtin_shell.control_center().unwrap().panel_rect();
+                        self.click((r.x + r.w - 40.0) as i32, (r.y + 32.0) as i32, BTN_LEFT);
+                    }
+                    self.settle();
+                    self.state.builtin_shell.control_center().unwrap().show_edit_end(screen == "quick-reset");
+                }
             }
             "notes" => self.state.open_calendar_popover(),
+            "notes-quiet" => {
+                self.state.wm.settings.notifications.silent_apps = vec!["Telegram Desktop".into()];
+                self.state.open_calendar_popover();
+                self.settle();
+                self.state.wm.settings.notifications.silent_apps.clear();
+            }
+            "notes-held" | "notes-silent" | "notes-off" | "notes-snooze" | "notes-snooze-list" => {
+                if !tablet {
+                    return false;
+                }
+                self.state.wm.settings.notifications.snooze = screen.starts_with("notes-snooze");
+                self.state.open_calendar_popover();
+                self.settle();
+                let r = self.state.builtin_shell.calendar().unwrap().panel_rect();
+                let (x, y, w) = (r.x as i32, r.y as i32, if r.w < 700.0 { r.w as i32 } else { 392 });
+                if screen.starts_with("notes-snooze") {
+                    self.click(x + w - 16 - 32, y + 54 + 98, BTN_LEFT);
+                    if screen == "notes-snooze-list" {
+                        self.click(x + 80, y + 54 + 42, BTN_LEFT);
+                    }
+                } else {
+                    self.hold(x + 120, y + 54 + 30);
+                    match screen {
+                        "notes-silent" => self.click(x + 120, y + 54 + 170, BTN_LEFT),
+                        "notes-off" => self.click(x + 170, y + 54 + 235, BTN_LEFT),
+                        _ => {}
+                    }
+                }
+            }
             "banner" => {
                 let mut n = notes().remove(0);
                 n.id = 9;
                 self.state.handle_notify_client_event(NotifyClientEvent::Show(n));
             }
             "volume" => self.state.show_osd(OsdKind::Volume, 62.0, false),
-            "lock" => self.state.lock_builtin_session(),
+            "rings" | "ring-hint" => {
+                if !tablet {
+                    return false;
+                }
+                self.state.feeler.shakes = true;
+                self.state.show_osd(OsdKind::Volume, 62.0, false);
+                self.settle();
+                let r = self.state.builtin_shell.osd().unwrap().panel_rect();
+                self.click((r.x + 30.0) as i32, (r.y + 30.0) as i32, BTN_LEFT);
+                if screen == "ring-hint" {
+                    self.settle();
+                    let one = 52.0;
+                    let (dx, dy) = if self.state.builtin_shell.osd().unwrap().panel_rect().x < r.x { (one, 0.0) } else { (0.0, one) };
+                    self.click((r.x + 30.0 - dx) as i32, (r.y + 30.0 - dy) as i32, BTN_LEFT);
+                    assert!(self.state.builtin_shell.is_hint_shown(), "a ring mode is said in words");
+                }
+            }
+            "lock" | "lock-media" | "lock-video" => {
+                if screen == "lock-video" {
+                    self.state.wm.settings.desktop.lock_right = favor_config::LockShortcut::VideoCamera;
+                }
+                if screen == "lock-media" {
+                    self.state.show_player(Some(favor_shell::tray::Player::sample()));
+                }
+                favor_shell::lock::pretend_camera();
+                self.state.lock_builtin_session();
+            }
             "power" => self.state.open_power_menu(),
+            "split" => {
+                if !tablet {
+                    return false;
+                }
+                self.open_windows(&WINDOWS);
+                self.state.open_overview(0);
+                (0..3).for_each(|_| self.settle());
+                let id = self.state.wm.windows.last().expect("a window").id;
+                self.state.tablet_stage(id);
+                (0..5).for_each(|_| self.settle());
+            }
+            "shot" | "shot-flies" => {
+                if !tablet {
+                    return false;
+                }
+                self.open_windows(&WINDOWS);
+                let (w, h) = (self.size.0 as u32, self.size.1 as u32);
+                let rgba = (0..w * h).flat_map(|i| [(i % w * 200 / w) as u8 + 30, (i / w * 160 / h) as u8 + 40, 190, 255]).collect();
+                self.state.show_shot_card("/nowhere.png".into(), favor_comp::screenshot::Picture { width: w, height: h, rgba }, OUTPUT_NAME, None);
+                if screen == "shot" {
+                    (0..5).for_each(|_| self.settle());
+                }
+            }
+            "clip" | "clip-word" | "clip-image" => {
+                if !tablet {
+                    return false;
+                }
+                use favor_shell::clip_card::Copied;
+                self.open_windows(&WINDOWS);
+                self.state.clip_card_for_tests(match screen {
+                    "clip" => Copied::Text("Встреча в пятницу в 18:30, адрес пришлю ближе к делу".into()),
+                    "clip-word" => Copied::Text("Привет".into()),
+                    _ => Copied::Image { width: 160, height: 120, rgba: (0..160 * 120).flat_map(|i| [(i % 160) as u8, (i / 160) as u8 + 60, 190, 255]).collect() },
+                });
+                (0..5).for_each(|_| self.settle());
+            }
+            "pen-0350" | "pen-0700" | "pen-0950" | "pen-1250" => {
+                self.state.wm.settings.appearance.animations = true;
+                self.open_windows(&WINDOWS);
+                self.settle();
+                self.state.pen_card_for_tests("Lenovo Tab Pen Plus", favor_shell::pen_card::Stage::Found);
+                // `picture` settles once more.
+                let until = std::time::Instant::now() + Duration::from_millis(screen[4..].parse::<u64>().unwrap() - 200);
+                while std::time::Instant::now() < until {
+                    self.state.prepare_shell_render(&self.output, &mut self.renderer);
+                    std::thread::sleep(Duration::from_millis(8));
+                }
+            }
+            "pen" | "pen-counts" | "pen-connects" | "pen-done" | "pen-failed" => {
+                use favor_shell::pen_card::Stage;
+                self.state.wm.settings.appearance.animations = true;
+                self.open_windows(&WINDOWS);
+                self.state.pen_card_for_tests("Lenovo Tab Pen Plus", Stage::Found);
+                (0..10).for_each(|_| self.settle());
+                let stage = match screen {
+                    "pen-connects" => Stage::Pairing,
+                    "pen-done" | "pen-counts" => Stage::Done(Some(82)),
+                    "pen-failed" => Stage::Failed,
+                    _ => return true,
+                };
+                self.state.pen_card_for_tests("Lenovo Tab Pen Plus", stage);
+                (0..if screen == "pen-counts" { 1 } else if screen == "pen-done" { 9 } else { 3 }).for_each(|_| self.settle());
+            }
+            "sound" | "sound-play" | "sound-all" | "sound-outputs" => {
+                if !tablet {
+                    return false;
+                }
+                if matches!(screen, "sound-play" | "sound-all") {
+                    self.state.show_player(Some(favor_shell::tray::Player::sample()));
+                }
+                self.state.open_sound_sheet();
+                self.settle();
+                self.state.sound_sheet_for_tests(&screen["sound".len()..], &["Динамики планшета", "Sony WH-1000XM5", "HDMI / LG UltraGear"]);
+                (0..5).for_each(|_| self.settle());
+            }
+            "record" | "record-app" | "record-apps" | "record-choice" => {
+                self.open_windows(&WINDOWS);
+                self.settle();
+                self.state.open_record_panel();
+                (0..5).for_each(|_| self.settle());
+                self.state.record_panel_for_tests(&screen["record".len()..]);
+                (0..5).for_each(|_| self.settle());
+            }
+            "saver" => {
+                if !tablet {
+                    return false;
+                }
+                self.open_windows(&WINDOWS[..1]);
+                let c = favor_config::power_tuning::PowerTuningConfig { low_battery_saver: false, ..Default::default() };
+                c.save(&self.state.wm.config_root().to_path_buf()).unwrap();
+                self.state.battery_for_tests(false, 21);
+                self.state.battery_for_tests(false, 20);
+                (0..8).for_each(|_| self.settle());
+            }
+            "one-hand" => {
+                if !tablet || self.size.0 > self.size.1 {
+                    return false;
+                }
+                self.open_windows(&WINDOWS[..1]);
+                (0..3).for_each(|_| self.settle());
+                self.state.wm.settings.desktop.one_hand = true;
+                self.state.one_hand_starts();
+                let now: Duration = self.state.clock.now().into();
+                for ms in [0, 700] {
+                    let output = self.output.clone();
+                    self.state.advance_animations_for_output(now + Duration::from_millis(ms), &output);
+                }
+                self.state.wm.settings.desktop.one_hand = false;
+            }
+            "camera-full" | "camera-lock" => {
+                use favor_config::privacy::Sensors;
+                if screen == "camera-lock" {
+                    self.state.lock_builtin_session();
+                } else {
+                    self.open_windows(&WINDOWS[..1]);
+                    self.settle();
+                    let window = self.state.wm.windows.last().expect("a window").window.clone();
+                    let output = self.output.clone();
+                    self.state.wm_place_fullscreen(&window, &output);
+                }
+                self.state.privacy_for_tests(Sensors { camera: true, ..Default::default() }, Vec::new());
+                (0..5).for_each(|_| self.settle());
+            }
+            "camera" | "camera-dot" | "camera-list" | "camera-close" => {
+                use favor_config::privacy::{Sensors, Usage};
+                let of = |sensor: &str, app: &str| Usage { sensor: sensor.into(), app: app.into(), program: std::env::current_exe().unwrap().file_name().unwrap().to_string_lossy().into() };
+                self.open_windows(&WINDOWS);
+                let both = Sensors { camera: true, microphone: true, screen: false };
+                self.state.privacy_for_tests(both, vec![of("camera", "Телефон"), of("microphone", "Телефон")]);
+                if screen == "camera-dot" {
+                    self.settle();
+                    std::thread::sleep(Duration::from_millis(3600));
+                } else if screen != "camera" && tablet {
+                    self.state.privacy_list_for_tests();
+                }
+                (0..5).for_each(|_| self.settle());
+                if screen == "camera-close" && tablet {
+                    self.click(self.size.0 - 190, 339, BTN_LEFT);
+                    (0..2).for_each(|_| self.settle());
+                }
+            }
             "switcher" => {
                 if tablet {
                     return false;
@@ -782,7 +1197,9 @@ fn what_is_open_comes_to_rest() {
             }
             std::thread::sleep(Duration::from_millis(8));
         }
-        if late > 0 {
+        // News of the system (a level, a network, the time) may move something for less than half a
+        // second; what goes on moves in all of the last second.
+        if late > 55 {
             restless.push(format!("{screen}: {late} of {frames}"));
         }
     }

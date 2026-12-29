@@ -45,6 +45,15 @@ msgstr "Toetsen verbergen"
 msgid "End"
 msgstr "Beëindigen"
 
+msgid "Share"
+msgstr "Delen"
+
+msgid "Edit"
+msgstr "Bewerken"
+
+msgid "Clipboard"
+msgstr "Klembord"
+
 msgid "Write a reply"
 msgstr "Schrijf een antwoord"
 
@@ -56,6 +65,15 @@ msgstr "Annuleren"
 
 msgid "Connect"
 msgstr "Verbinden"
+
+msgid "Flashlight strength"
+msgstr "Zaklampsterkte"
+
+msgid "Turn off"
+msgstr "Uitzetten"
+
+msgid "Done"
+msgstr "Klaar"
 
 msgid "Wired"
 msgstr "Bekabeld"
@@ -116,6 +134,18 @@ msgstr "Hotspot"
 
 msgid "Mobile data"
 msgstr "Mobiele data"
+
+msgid "Extra dim"
+msgstr "Extra dimmen"
+
+msgid "Colour inversion"
+msgstr "Kleurinversie"
+
+msgid "Colour correction"
+msgstr "Kleurcorrectie"
+
+msgid "One-handed mode"
+msgstr "Bediening met 1 hand"
 
 msgid "VPN"
 msgstr "VPN"
@@ -201,6 +231,15 @@ msgstr "Laptopspeakers"
 msgid "Concert hall"
 msgstr "Concertzaal"
 
+msgid "Connectivity"
+msgstr "Connectiviteit"
+
+msgid "Utilities"
+msgstr "Hulpprogramma’s"
+
+msgid "Display"
+msgstr "Beeldscherm"
+
 msgid "Available networks"
 msgstr "Beschikbare netwerken"
 
@@ -249,6 +288,21 @@ msgstr "Niet in het menu"
 msgid "Drag here what you do not need"
 msgstr "Sleep hierheen wat je niet nodig hebt"
 
+msgid "Reset"
+msgstr "Herstellen"
+
+msgid "Select tiles to rearrange and resize"
+msgstr "Selecteer tegels om de volgorde en het formaat te wijzigen"
+
+msgid "Remove"
+msgstr "Verwijderen"
+
+msgid "Edit tiles"
+msgstr "Tegels bewerken"
+
+msgid "Tap to position tile"
+msgstr "Tik om de tegel te positioneren"
+
 msgid "Output device"
 msgstr "Uitvoerapparaat"
 
@@ -288,8 +342,11 @@ msgstr "nog ong. {} min"
 msgid "As it was"
 msgstr "Zoals het was"
 
-msgid "Done"
-msgstr "Klaar"
+msgid "Reset all tiles?"
+msgstr "Alle tegels resetten?"
+
+msgid "All Quick Settings tiles will reset to the device’s original settings"
+msgstr "Alle tegels voor Snelle instellingen worden teruggezet naar de oorspronkelijke instellingen van het apparaat"
 
 msgid "No notifications"
 msgstr "Geen meldingen"
@@ -297,11 +354,26 @@ msgstr "Geen meldingen"
 msgid "Show less"
 msgstr "Minder tonen"
 
+msgid "Snooze"
+msgstr "Snoozen"
+
 msgid "Notifications"
 msgstr "Meldingen"
 
+msgid "Notification history"
+msgstr "Meldingsgeschiedenis"
+
+msgid "Settings"
+msgstr "Instellingen"
+
 msgid "Clear"
 msgstr "Wissen"
+
+msgid "Silent"
+msgstr "Geluid staat uit"
+
+msgid "Clear all silent notifications"
+msgstr "Alle stille meldingen wissen"
 
 msgid "Good morning, {}"
 msgstr "Goedemorgen, {}"
@@ -317,6 +389,42 @@ msgstr "Goedenacht, {}"
 
 msgid "Delete permanently"
 msgstr "Definitief verwijderen"
+
+msgid "Digital clock"
+msgstr "Digitale klok"
+
+msgid "Analog clock"
+msgstr "Analoge klok"
+
+msgid "Calendar"
+msgstr "Agenda"
+
+msgid "Batteries"
+msgstr "Batterijen"
+
+msgid "Notes"
+msgstr "Notities"
+
+msgid "Nothing is playing"
+msgstr "Er wordt niets afgespeeld"
+
+msgid "Widgets"
+msgstr "Widgets"
+
+msgid "Touch & hold to move a widget."
+msgstr "Tik en houd vast om een widget te verplaatsen."
+
+msgid "Add"
+msgstr "Toevoegen"
+
+msgid "Uninstall"
+msgstr "Deïnstalleren"
+
+msgid "Item removed"
+msgstr "Item verwijderd"
+
+msgid "Undo"
+msgstr "Ongedaan maken"
 
 msgid "Network name"
 msgstr "Netwerknaam"
@@ -335,12 +443,6 @@ msgstr "Meer programma’s: {}"
 
 msgid "Other users"
 msgstr "Andere gebruikers"
-
-msgid "Swipe up to unlock"
-msgstr "Veeg omhoog om te ontgrendelen"
-
-msgid "Click to unlock"
-msgstr "Klik om te ontgrendelen"
 
 msgid "Checking…"
 msgstr "Controleren…"
@@ -363,11 +465,29 @@ msgstr "Onjuist patroon. Probeer het opnieuw."
 msgid "Wrong password. Try again."
 msgstr "Onjuist wachtwoord. Probeer het opnieuw."
 
+msgid "Touch & hold shortcut"
+msgstr "Houd de sneltoets ingedrukt"
+
+msgid "Swipe up to unlock"
+msgstr "Veeg omhoog om te ontgrendelen"
+
+msgid "Click to unlock"
+msgstr "Klik om te ontgrendelen"
+
 msgid "Swipe up to sign in"
 msgstr "Veeg omhoog om aan te melden"
 
 msgid "Click to sign in"
 msgstr "Klik om aan te melden"
+
+msgid "PIN is required after lockdown"
+msgstr "Na lockdown is de pincode vereist"
+
+msgid "Pattern is required after lockdown"
+msgstr "Na lockdown is het patroon vereist"
+
+msgid "Password is required after lockdown"
+msgstr "Na lockdown is het wachtwoord vereist"
 
 msgid "PIN"
 msgstr "Pincode"
@@ -432,8 +552,47 @@ msgstr "Open uw ogen"
 msgid "After a restart, the password is needed once"
 msgstr "Na een herstart is het wachtwoord eenmaal nodig"
 
-msgid "Settings"
-msgstr "Instellingen"
+msgid "15 minutes"
+msgstr "15 minuten"
+
+msgid "30 minutes"
+msgstr "30 minuten"
+
+msgid "2 hours"
+msgstr "2 uur"
+
+msgid "1 hour"
+msgstr "1 uur"
+
+msgid "These notifications can't be modified."
+msgstr "Deze meldingen kunnen niet worden aangepast."
+
+msgid "Default"
+msgstr "Standaard"
+
+msgid "May ring or vibrate based on device settings"
+msgstr "Kan overgaan of trillen op basis van de apparaatinstellingen"
+
+msgid "No sound or vibration"
+msgstr "Geen geluid of trilling"
+
+msgid "Dismiss"
+msgstr "Sluiten"
+
+msgid "Apply"
+msgstr "Toepassen"
+
+msgid "All {} notifications"
+msgstr "Alle meldingen van {}"
+
+msgid "Snoozed for {}"
+msgstr "Snoozefunctie {} actief"
+
+msgid "Using one-handed mode"
+msgstr "Bediening met 1 hand gebruiken"
+
+msgid "To exit, swipe up from the bottom of the screen or tap anywhere above the app"
+msgstr "Als je wilt afsluiten, swipe je omhoog vanaf de onderkant van het scherm of tik je ergens boven de app"
 
 msgid "Type to search apps and files"
 msgstr "Typ om apps en bestanden te zoeken"
@@ -452,6 +611,9 @@ msgstr "Geen vensters op dit werkblad"
 
 msgid "Nothing found"
 msgstr "Niets gevonden"
+
+msgid "Choose another app to use split screen"
+msgstr "Kies een andere app om gesplitst scherm te gebruiken"
 
 msgid "Close all"
 msgstr "Alles sluiten"
@@ -498,8 +660,14 @@ msgstr "Opslaan"
 msgid "Again"
 msgstr "Opnieuw"
 
-msgid "What do you want to do?"
-msgstr "Wat wil je doen?"
+msgid "Not now"
+msgstr "Niet nu"
+
+msgid "Try again"
+msgstr "Opnieuw proberen"
+
+msgid "Lockdown"
+msgstr "Lockdown"
 
 msgid "Lock"
 msgstr "Vergrendelen"
@@ -519,8 +687,92 @@ msgstr "Herstarten"
 msgid "Shut down"
 msgstr "Uitschakelen"
 
+msgid "What do you want to do?"
+msgstr "Wat wil je doen?"
+
 msgid "Press Esc to cancel"
 msgstr "Druk op Esc om te annuleren"
+
+msgid "In use now"
+msgstr "Nu in gebruik"
+
+msgid "Camera"
+msgstr "Camera"
+
+msgid "Screen"
+msgstr "Scherm"
+
+msgid "{} closed"
+msgstr "{} gesloten"
+
+msgid "In use by {}"
+msgstr "Gebruikt door {}"
+
+msgid "Recently used by {}"
+msgstr "Recent gebruikt door {}"
+
+msgid "Close this app"
+msgstr "Deze app sluiten"
+
+msgid "Privacy"
+msgstr "Privacy"
+
+msgid "Recent app use"
+msgstr "Recent app-gebruik"
+
+msgid "See recent access"
+msgstr "Recente toegang bekijken"
+
+msgid "Pinch, drag, and tap selfie to adjust"
+msgstr "Knijp, sleep en tik op de selfie om deze aan te passen"
+
+msgid "Close"
+msgstr "Sluiten"
+
+msgid "Screen recording settings"
+msgstr "Instellingen voor schermopname"
+
+msgid "Stop"
+msgstr "Stoppen"
+
+msgid "Start"
+msgstr "Starten"
+
+msgid "Single app"
+msgstr "Eén app"
+
+msgid "Entire screen"
+msgstr "Hele scherm"
+
+msgid "App to record"
+msgstr "App om op te nemen"
+
+msgid "Record device audio"
+msgstr "Audio van apparaat opnemen"
+
+msgid "Record microphone"
+msgstr "Microfoon opnemen"
+
+msgid "Show selfie camera"
+msgstr "Selfiecamera tonen"
+
+msgid "Show touches"
+msgstr "Aanraakbewerkingen tonen"
+
+msgid "When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "Als je een app opneemt, wordt alles opgenomen wat wordt getoond of afgespeeld in die app. Wees daarom voorzichtig met bijvoorbeeld wachtwoorden, betalingsgegevens, berichten, foto's, en audio en video."
+
+msgid "When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "Als je het hele scherm opneemt, wordt alles opgenomen wat op het scherm wordt getoond. Wees daarom voorzichtig met bijvoorbeeld wachtwoorden, betalingsgegevens, berichten, foto's, en audio en video."
+
+msgid "Single app (Open an app to choose)"
+msgstr "Eén app (open een app om te kiezen)"
+
+msgid "Back"
+msgstr "Terug"
+
+msgid "Choose an app to record"
+msgstr "Kies een app om op te nemen"
 
 msgid "No open windows"
 msgstr "Geen geopende vensters"
@@ -528,17 +780,23 @@ msgstr "Geen geopende vensters"
 msgid "Selection"
 msgstr "Selectie"
 
-msgid "Screen"
-msgstr "Scherm"
-
 msgid "Window"
 msgstr "Venster"
 
 msgid "Show pointer"
 msgstr "Aanwijzer tonen"
 
+msgid "Copy"
+msgstr "Kopiëren"
+
 msgid "Open"
 msgstr "Openen"
+
+msgid "Delete"
+msgstr "Verwijderen"
+
+msgid "Capture more"
+msgstr "Meer vastleggen"
 
 msgid "Run"
 msgstr "Uitvoeren"
@@ -585,9 +843,6 @@ msgstr "Openen met"
 msgid "Cut"
 msgstr "Knippen"
 
-msgid "Copy"
-msgstr "Kopiëren"
-
 msgid "Duplicate"
 msgstr "Dupliceren"
 
@@ -611,6 +866,12 @@ msgstr "Verplaatsen naar prullenbak"
 
 msgid "Properties"
 msgstr "Eigenschappen"
+
+msgid "App info"
+msgstr "App-info"
+
+msgid "Split the screen"
+msgstr "Scherm splitsen"
 
 msgid "Create"
 msgstr "Aanmaken"
@@ -732,8 +993,11 @@ msgstr "Firewall"
 msgid "New window"
 msgstr "Nieuw venster"
 
-msgid "Split the screen"
-msgstr "Scherm splitsen"
+msgid "Always show the dock"
+msgstr "Dock altijd tonen"
+
+msgid "Dock and top bar"
+msgstr "Dock en bovenbalk"
 
 msgid "Pin to dock"
 msgstr "Vastmaken aan Dock"
@@ -777,11 +1041,38 @@ msgstr "Map opheffen"
 msgid "Sort alphabetically"
 msgstr "Alfabetisch sorteren"
 
+msgid "Calls and notifications will ring ({})"
+msgstr "Geluid bij gesprekken en meldingen ({})"
+
+msgid "Calls and notifications will be muted"
+msgstr "Geluid van gesprekken en meldingen wordt uitgezet"
+
+msgid "Calls and notifications will vibrate"
+msgstr "Trillen bij gesprekken en meldingen"
+
 msgid "Restart now"
 msgstr "Nu herstarten"
 
 msgid "Later"
 msgstr "Later"
+
+msgid "Playing {} on"
+msgstr "{} wordt afgespeeld op"
+
+msgid "Media will play on"
+msgstr "Media speelt af op"
+
+msgid "Other device"
+msgstr "Ander apparaat"
+
+msgid "Media volume"
+msgstr "Mediavolume"
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "App is pinned"
+msgstr "App is vastgezet"
 
 msgid "Swipe up from the bottom edge"
 msgstr "Veeg omhoog vanaf de onderrand"
@@ -807,6 +1098,9 @@ msgstr "Leg een vinger op een pictogram van het dock"
 msgid "That is all"
 msgstr "Dat was het"
 
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Zo blijft het scherm zichtbaar totdat je het losmaakt. Swipe omhoog en houd vast om los te maken."
+
 msgid "All programs come up after the finger. Over a program, a short swipe from the edge brings the dock."
 msgstr "Alle programma’s komen met de vinger mee omhoog. Boven een programma haalt een korte veeg vanaf de rand het dock tevoorschijn."
 
@@ -831,5 +1125,26 @@ msgstr "Het menu opent. Blijf bewegen, en het pictogram gaat mee."
 msgid "The mouse does the same: press the left button and drag. Settings show the gestures again."
 msgstr "De muis doet hetzelfde: houd de linkerknop ingedrukt en sleep. In Instellingen zie je de gebaren opnieuw."
 
+msgid "Personal data may be accessible (such as contacts and email content)."
+msgstr "Persoonsgegevens kunnen toegankelijk zijn (zoals contacten en e-mails)."
+
+msgid "Pinned app may open other apps."
+msgstr "De vastgezette app kan andere apps openen."
+
+msgid "No thanks"
+msgstr "Nee, bedankt"
+
+msgid "Got it"
+msgstr "Ik snap het"
+
 msgid "Skip"
 msgstr "Overslaan"
+
+msgid "Ring"
+msgstr "Beltoon"
+
+msgid "Mute"
+msgstr "Dempen"
+
+msgid "Vibrate"
+msgstr "Trillen"

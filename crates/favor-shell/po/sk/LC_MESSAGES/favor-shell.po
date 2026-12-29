@@ -45,6 +45,15 @@ msgstr "Skryť klávesnicu"
 msgid "End"
 msgstr "Ukončiť"
 
+msgid "Share"
+msgstr "Zdieľať"
+
+msgid "Edit"
+msgstr "Upraviť"
+
+msgid "Clipboard"
+msgstr "Schránka"
+
 msgid "Write a reply"
 msgstr "Napísať odpoveď"
 
@@ -56,6 +65,15 @@ msgstr "Zrušiť"
 
 msgid "Connect"
 msgstr "Pripojiť"
+
+msgid "Flashlight strength"
+msgstr "Intenzita baterky"
+
+msgid "Turn off"
+msgstr "Vypnúť"
+
+msgid "Done"
+msgstr "Hotovo"
 
 msgid "Wired"
 msgstr "Káblové"
@@ -116,6 +134,18 @@ msgstr "Hotspot"
 
 msgid "Mobile data"
 msgstr "Mobilné dáta"
+
+msgid "Extra dim"
+msgstr "Mimoriadne stmavenie"
+
+msgid "Colour inversion"
+msgstr "Inverzia farieb"
+
+msgid "Colour correction"
+msgstr "Úprava farieb"
+
+msgid "One-handed mode"
+msgstr "Režim jednej ruky"
 
 msgid "VPN"
 msgstr "VPN"
@@ -201,6 +231,15 @@ msgstr "Reproduktory notebooku"
 msgid "Concert hall"
 msgstr "Koncertná sála"
 
+msgid "Connectivity"
+msgstr "Pripojenie"
+
+msgid "Utilities"
+msgstr "Nástroje"
+
+msgid "Display"
+msgstr "Displej"
+
 msgid "Available networks"
 msgstr "Dostupné siete"
 
@@ -249,6 +288,21 @@ msgstr "Nie je v ponuke"
 msgid "Drag here what you do not need"
 msgstr "Presuňte sem, čo nepotrebujete"
 
+msgid "Reset"
+msgstr "Obnoviť pôvodné"
+
+msgid "Select tiles to rearrange and resize"
+msgstr "Vyberte karty, ktorých veľkosť alebo pozíciu chcete zmeniť"
+
+msgid "Remove"
+msgstr "Odstrániť"
+
+msgid "Edit tiles"
+msgstr "Úprava kariet"
+
+msgid "Tap to position tile"
+msgstr "Klepnutím umiestnite kartu"
+
 msgid "Output device"
 msgstr "Výstupné zariadenie"
 
@@ -288,8 +342,11 @@ msgstr "zostáva asi {} min"
 msgid "As it was"
 msgstr "Ako to bolo"
 
-msgid "Done"
-msgstr "Hotovo"
+msgid "Reset all tiles?"
+msgstr "Chcete resetovať všetky karty?"
+
+msgid "All Quick Settings tiles will reset to the device’s original settings"
+msgstr "Všetky karty rýchlych nastavení sa resetujú na pôvodné nastavenia zariadenia"
 
 msgid "No notifications"
 msgstr "Žiadne upozornenia"
@@ -297,11 +354,26 @@ msgstr "Žiadne upozornenia"
 msgid "Show less"
 msgstr "Zobraziť menej"
 
+msgid "Snooze"
+msgstr "Odložiť"
+
 msgid "Notifications"
 msgstr "Upozornenia"
 
+msgid "Notification history"
+msgstr "História upozornení"
+
+msgid "Settings"
+msgstr "Nastavenia"
+
 msgid "Clear"
 msgstr "Vymazať"
+
+msgid "Silent"
+msgstr "Vypnúť zvuk"
+
+msgid "Clear all silent notifications"
+msgstr "Vymazať všetky tiché upozornenia"
 
 msgid "Good morning, {}"
 msgstr "Dobré ráno, {}"
@@ -317,6 +389,42 @@ msgstr "Dobrú noc, {}"
 
 msgid "Delete permanently"
 msgstr "Natrvalo odstrániť"
+
+msgid "Digital clock"
+msgstr "Digitálne hodiny"
+
+msgid "Analog clock"
+msgstr "Analógové hodiny"
+
+msgid "Calendar"
+msgstr "Kalendár"
+
+msgid "Batteries"
+msgstr "Batérie"
+
+msgid "Notes"
+msgstr "Poznámky"
+
+msgid "Nothing is playing"
+msgstr "Nič sa neprehráva"
+
+msgid "Widgets"
+msgstr "Widgety"
+
+msgid "Touch & hold to move a widget."
+msgstr "Pridržaním presuňte miniaplikáciu."
+
+msgid "Add"
+msgstr "Pridať"
+
+msgid "Uninstall"
+msgstr "Odinštalovať"
+
+msgid "Item removed"
+msgstr "Položka odstránená"
+
+msgid "Undo"
+msgstr "Späť"
 
 msgid "Network name"
 msgstr "Názov siete"
@@ -335,12 +443,6 @@ msgstr "Ďalšie programy: {}"
 
 msgid "Other users"
 msgstr "Ostatní používatelia"
-
-msgid "Swipe up to unlock"
-msgstr "Potiahnutím nahor odomknete"
-
-msgid "Click to unlock"
-msgstr "Kliknite na odomknutie"
 
 msgid "Checking…"
 msgstr "Kontrola…"
@@ -363,11 +465,29 @@ msgstr "Nesprávny vzor. Skúste to znova."
 msgid "Wrong password. Try again."
 msgstr "Nesprávne heslo. Skúste to znova."
 
+msgid "Touch & hold shortcut"
+msgstr "Pridržte skratku"
+
+msgid "Swipe up to unlock"
+msgstr "Potiahnutím nahor odomknete"
+
+msgid "Click to unlock"
+msgstr "Kliknite na odomknutie"
+
 msgid "Swipe up to sign in"
 msgstr "Potiahnutím nahor sa prihlásite"
 
 msgid "Click to sign in"
 msgstr "Kliknite na prihlásenie"
+
+msgid "PIN is required after lockdown"
+msgstr "Po silnej zámke sa vyžaduje PIN"
+
+msgid "Pattern is required after lockdown"
+msgstr "Po silnej zámke sa vyžaduje vzor"
+
+msgid "Password is required after lockdown"
+msgstr "Po silnej zámke sa vyžaduje heslo"
 
 msgid "PIN"
 msgstr "PIN"
@@ -432,8 +552,47 @@ msgstr "Otvorte oči"
 msgid "After a restart, the password is needed once"
 msgstr "Po reštarte je heslo potrebné raz"
 
-msgid "Settings"
-msgstr "Nastavenia"
+msgid "15 minutes"
+msgstr "15 minút"
+
+msgid "30 minutes"
+msgstr "30 minút"
+
+msgid "2 hours"
+msgstr "2 hodiny"
+
+msgid "1 hour"
+msgstr "1 hodina"
+
+msgid "These notifications can't be modified."
+msgstr "Tieto upozornenia sa nedajú upraviť."
+
+msgid "Default"
+msgstr "Predvolené"
+
+msgid "May ring or vibrate based on device settings"
+msgstr "Môže zvoniť či vibrovať podľa nastavení v zariadení"
+
+msgid "No sound or vibration"
+msgstr "Žiadny zvuk ani vibrácie"
+
+msgid "Dismiss"
+msgstr "Zavrieť"
+
+msgid "Apply"
+msgstr "Použiť"
+
+msgid "All {} notifications"
+msgstr "Všetky upozornenia aplikácie {}"
+
+msgid "Snoozed for {}"
+msgstr "Stlmené na {}"
+
+msgid "Using one-handed mode"
+msgstr "Používanie režimu jednej ruky"
+
+msgid "To exit, swipe up from the bottom of the screen or tap anywhere above the app"
+msgstr "Režim ukončíte potiahnutím z dolnej časti obrazovky nahor alebo klepnutím kdekoľvek nad aplikáciu"
 
 msgid "Type to search apps and files"
 msgstr "Píšte na vyhľadanie aplikácií a súborov"
@@ -452,6 +611,9 @@ msgstr "Na tejto ploche nie sú žiadne okná"
 
 msgid "Nothing found"
 msgstr "Nič sa nenašlo"
+
+msgid "Choose another app to use split screen"
+msgstr "Na použitie rozdelenej obrazovky vyberte ďalšiu aplikáciu"
 
 msgid "Close all"
 msgstr "Zatvoriť všetko"
@@ -498,8 +660,14 @@ msgstr "Uložiť"
 msgid "Again"
 msgstr "Znova"
 
-msgid "What do you want to do?"
-msgstr "Čo chcete urobiť?"
+msgid "Not now"
+msgstr "Teraz nie"
+
+msgid "Try again"
+msgstr "Skúsiť znova"
+
+msgid "Lockdown"
+msgstr "Uzamknúť"
 
 msgid "Lock"
 msgstr "Uzamknúť"
@@ -519,8 +687,92 @@ msgstr "Reštartovať"
 msgid "Shut down"
 msgstr "Vypnúť"
 
+msgid "What do you want to do?"
+msgstr "Čo chcete urobiť?"
+
 msgid "Press Esc to cancel"
 msgstr "Stlačením Esc zrušíte"
+
+msgid "In use now"
+msgstr "Práve sa používajú"
+
+msgid "Camera"
+msgstr "Kamera"
+
+msgid "Screen"
+msgstr "Obrazovka"
+
+msgid "{} closed"
+msgstr "Aplikácia {} je zatvorená"
+
+msgid "In use by {}"
+msgstr "Používa aplikácia {}"
+
+msgid "Recently used by {}"
+msgstr "Nedávno využila aplikácia {}"
+
+msgid "Close this app"
+msgstr "Zavrieť túto aplikáciu"
+
+msgid "Privacy"
+msgstr "Súkromie"
+
+msgid "Recent app use"
+msgstr "Nedávne použitie aplikáciami"
+
+msgid "See recent access"
+msgstr "Zobraziť nedávne prístupy"
+
+msgid "Pinch, drag, and tap selfie to adjust"
+msgstr "Na úpravu selfie, stiahnite či roztiahnite prsty, presuňte ho a klepnite naň"
+
+msgid "Close"
+msgstr "Zavrieť"
+
+msgid "Screen recording settings"
+msgstr "Nastavenia nahrávania obrazovky"
+
+msgid "Stop"
+msgstr "Zastaviť"
+
+msgid "Start"
+msgstr "Začať"
+
+msgid "Single app"
+msgstr "Jedna aplikácia"
+
+msgid "Entire screen"
+msgstr "Celá obrazovka"
+
+msgid "App to record"
+msgstr "Nahrávať túto aplikáciu"
+
+msgid "Record device audio"
+msgstr "Nahrávať zvuk zariadenia"
+
+msgid "Record microphone"
+msgstr "Nahrávať mikrofón"
+
+msgid "Show selfie camera"
+msgstr "Zobrazovať selfie kameru"
+
+msgid "Show touches"
+msgstr "Zobrazovať klepnutia"
+
+msgid "When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "Pri nahrávaní aplikácie sa zaznamená všetko, čo sa v nej zobrazuje alebo prehráva. Preto venujte pozornosť položkám, ako sú heslá, platobné údaje, správy, fotky a zvuk či video."
+
+msgid "When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "Pri nahrávaní celej obrazovky sa zaznamená všetko, čo sa na nej zobrazuje. Preto venujte pozornosť položkám, ako sú heslá, platobné údaje, správy, fotky a zvuk či video."
+
+msgid "Single app (Open an app to choose)"
+msgstr "Jedna aplikácia (vyberte aplikáciu tak, že ju otvoríte)"
+
+msgid "Back"
+msgstr "Späť"
+
+msgid "Choose an app to record"
+msgstr "Vyberte aplikáciu na nahrávanie"
 
 msgid "No open windows"
 msgstr "Žiadne otvorené okná"
@@ -528,17 +780,23 @@ msgstr "Žiadne otvorené okná"
 msgid "Selection"
 msgstr "Výber"
 
-msgid "Screen"
-msgstr "Obrazovka"
-
 msgid "Window"
 msgstr "Okno"
 
 msgid "Show pointer"
 msgstr "Zobraziť ukazovateľ"
 
+msgid "Copy"
+msgstr "Kopírovať"
+
 msgid "Open"
 msgstr "Otvoriť"
+
+msgid "Delete"
+msgstr "Odstrániť"
+
+msgid "Capture more"
+msgstr "Zachytiť viac"
 
 msgid "Run"
 msgstr "Spustiť"
@@ -585,9 +843,6 @@ msgstr "Otvoriť pomocou"
 msgid "Cut"
 msgstr "Vystrihnúť"
 
-msgid "Copy"
-msgstr "Kopírovať"
-
 msgid "Duplicate"
 msgstr "Duplikovať"
 
@@ -611,6 +866,12 @@ msgstr "Presunúť do Koša"
 
 msgid "Properties"
 msgstr "Vlastnosti"
+
+msgid "App info"
+msgstr "Info o aplikácii"
+
+msgid "Split the screen"
+msgstr "Rozdeliť obrazovku"
 
 msgid "Create"
 msgstr "Vytvoriť"
@@ -732,8 +993,11 @@ msgstr "Firewall"
 msgid "New window"
 msgstr "Nové okno"
 
-msgid "Split the screen"
-msgstr "Rozdeliť obrazovku"
+msgid "Always show the dock"
+msgstr "Vždy zobrazovať dok"
+
+msgid "Dock and top bar"
+msgstr "Dok a horná lišta"
 
 msgid "Pin to dock"
 msgstr "Pripnúť do doku"
@@ -777,11 +1041,38 @@ msgstr "Zrušiť zoskupenie priečinka"
 msgid "Sort alphabetically"
 msgstr "Zoradiť abecedne"
 
+msgid "Calls and notifications will ring ({})"
+msgstr "Hovory a upozornenia budú vyzváňať ({})"
+
+msgid "Calls and notifications will be muted"
+msgstr "Hovory a upozornenia budú stlmené"
+
+msgid "Calls and notifications will vibrate"
+msgstr "Hovory a upozornenia budú vibrovať"
+
 msgid "Restart now"
 msgstr "Reštartovať teraz"
 
 msgid "Later"
 msgstr "Neskôr"
+
+msgid "Playing {} on"
+msgstr "{} sa prehráva v:"
+
+msgid "Media will play on"
+msgstr "Výstup médií:"
+
+msgid "Other device"
+msgstr "Iné zariadenie"
+
+msgid "Media volume"
+msgstr "Hlasitosť médií"
+
+msgid "Volume"
+msgstr "Hlasitosť"
+
+msgid "App is pinned"
+msgstr "Aplikácia je pripnutá"
 
 msgid "Swipe up from the bottom edge"
 msgstr "Potiahnite nahor od dolného okraja"
@@ -807,6 +1098,9 @@ msgstr "Položte prst na ikonu v doku"
 msgid "That is all"
 msgstr "To je všetko"
 
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Táto možnosť ponechá položku v zobrazení, dokým ju neodopnete potiahnutím nahor a pridržaním."
+
 msgid "All programs come up after the finger. Over a program, a short swipe from the edge brings the dock."
 msgstr "Všetky programy vyjdú za prstom. Nad programom krátke potiahnutie od okraja ukáže dok."
 
@@ -831,5 +1125,26 @@ msgstr "Otvorí sa jeho ponuka. Pohybujte sa ďalej a ikona sa potiahne s vami."
 msgid "The mouse does the same: press the left button and drag. Settings show the gestures again."
 msgstr "Myš robí to isté: stlačte ľavé tlačidlo a ťahajte. Nastavenia znova ukážu gestá."
 
+msgid "Personal data may be accessible (such as contacts and email content)."
+msgstr "Môže mať prístup k osobným údajom (napríklad kontaktom a obsahu správ)."
+
+msgid "Pinned app may open other apps."
+msgstr "Pripnutá aplikácia môže otvoriť iné aplikácie."
+
+msgid "No thanks"
+msgstr "Nie, vďaka"
+
+msgid "Got it"
+msgstr "Dobre"
+
 msgid "Skip"
 msgstr "Preskočiť"
+
+msgid "Ring"
+msgstr "Prezvoniť"
+
+msgid "Mute"
+msgstr "Stlmiť"
+
+msgid "Vibrate"
+msgstr "Vibrovať"

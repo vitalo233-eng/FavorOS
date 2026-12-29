@@ -219,6 +219,8 @@ component Entry inherits Rectangle {
         animate y, font-size { duration: Theme.fast; easing: ease-out; }
     }
     input := TextInput {
+        selection-background-color: Theme.accent;
+        selection-foreground-color: Theme.text-on-accent;
         x: 54px;
         y: 25px;
         width: parent.width - 54px - (root.password ? 52px : 18px);

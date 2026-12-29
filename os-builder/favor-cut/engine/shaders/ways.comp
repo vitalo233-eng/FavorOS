@@ -1,0 +1,223 @@
+#version 450
+#if NCNN_fp16_storage
+#extension GL_EXT_shader_16bit_storage: require
+#endif
+#if NCNN_fp16_arithmetic
+#extension GL_EXT_shader_explicit_arithmetic_types_float16: require
+#endif
+// From one shot into the next.
+layout (binding = 0) readonly buffer a_blob { uint a[]; };
+layout (binding = 1) readonly buffer b_blob { uint b[]; };
+layout (binding = 2) readonly buffer fa_blob { float fa[]; };   // how near everything is in the first one
+layout (binding = 3) readonly buffer fb_blob { float fb[]; };   // and in the second
+layout (binding = 4) readonly buffer cut_blob { uint cut[]; };  // the people of the first one
+layout (binding = 5) writeonly buffer dst_blob { uint dst[]; };
+layout (push_constant) uniform parameter { int w; int h; int kind; int deep; float t; float angle; float amount; float r; float g; float b; int ow; int oh; } p;
+const float PI = 3.14159265;
+vec2 size = vec2(p.w, p.h);
+float shape = float(p.w) / float(p.h);
+
+ivec2 fold(ivec2 q) // beyond the edge the picture goes on as in a mirror
+{
+    ivec2 s = ivec2(p.w, p.h), m = ivec2(mod(vec2(q), vec2(2 * s)));
+    return clamp(min(m, 2 * s - 1 - m), ivec2(0), s - 1);
+}
+vec4 texel(int which, ivec2 q)
+{
+    q = fold(q);
+    int i = q.y * p.w + q.x;
+    vec4 v = unpackUnorm4x8(which == 0 ? a[i] : which == 1 ? b[i] : cut[i]);
+    return vec4(v.rgb * v.rgb, v.a);
+}
+vec4 full(int which, vec2 uv)
+{
+    vec2 q = uv * size - 0.5, o = floor(q), f = q - o;
+    ivec2 i = ivec2(o);
+    return mix(mix(texel(which, i), texel(which, i + ivec2(1, 0)), f.x), mix(texel(which, i + ivec2(0, 1)), texel(which, i + ivec2(1, 1)), f.x), f.y);
+}
+vec3 look(int which, vec2 uv) { return full(which, uv).rgb; }
+// Among many samples of a wide blur the nearest points will do.
+vec3 pick(int which, vec2 uv, bool rough) { return rough ? texel(which, ivec2(floor(uv * size))).rgb : look(which, uv); }
+float near(int which, vec2 uv)
+{
+    ivec2 q = clamp(ivec2(uv * size), ivec2(0), ivec2(p.w - 1, p.h - 1));
+    int i = q.y * p.w + q.x;
+    return which == 0 ? fa[i] : fb[i];
+}
+float softNear(int which, vec2 uv) // without steps: a picture bent by it does not tear
+{
+    float s = near(which, uv) * 2.0;
+    for (int i = 0; i < 20; ++i) {
+        float r = sqrt((float(i) + 0.5) / 20.0) * 0.045, g = float(i) * 2.39996323;
+        s += near(which, uv + r * vec2(cos(g) / shape, sin(g)));
+    }
+    return s / 22.0;
+}
+float hash(vec2 q) { q = fract(q * vec2(0.1031, 0.1030)); q += dot(q, q.yx + 33.33); return fract((q.x + q.y) * q.x * 7.13); }
+float noise(vec2 q)
+{
+    vec2 o = floor(q), f = q - o;
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(o), hash(o + vec2(1, 0)), f.x), mix(hash(o + vec2(0, 1)), hash(o + vec2(1, 1)), f.x), f.y);
+}
+float cloud(vec2 q)
+{
+    float s = 0.0, k = 0.5;
+    for (int i = 0; i < 5; ++i) { s += noise(q) * k; q = mat2(1.6, 1.2, -1.2, 1.6) * q + 7.3; k *= 0.5; }
+    return s / 0.97;
+}
+float both(float t) { return t < 0.5 ? 4.0 * t * t * t : 1.0 - pow(2.0 - 2.0 * t, 3.0) / 2.0; } // slow, fast, slow
+float pace(float t) { float u = t < 0.5 ? t : 1.0 - t; return 12.0 * u * u; }
+float grain(vec2 d) { return fract(52.9829189 * fract(dot(d, vec2(0.06711056, 0.00583715)))); }
+
+void main()
+{
+    ivec2 d = ivec2(gl_GlobalInvocationID.xy);
+    if (d.x >= p.ow || d.y >= p.oh) return;
+    vec2 uv = (vec2(d) + 0.5) / vec2(p.ow, p.oh), c = uv - 0.5;
+    float t = p.t, k = both(t), v = pace(t), dither = grain(vec2(d));
+    vec3 tint = vec3(p.r, p.g, p.b) * vec3(p.r, p.g, p.b), o = vec3(0);
+    float swap = smoothstep(0.44, 0.56, t);
+    vec2 dir = vec2(cos(p.angle), sin(p.angle));
+
+    if (p.kind == 100) { // a small one made large again
+        vec4 v = full(0, uv);
+        dst[d.y * p.ow + d.x] = packUnorm4x8(vec4(sqrt(v.rgb), v.a));
+        return;
+    }
+    if (p.kind == 0) { // whip
+        float far_ = 1.0 + 2.5 * p.amount, wide = v * far_ * 0.045;
+        vec2 step = dir * vec2(1.0 / max(1.0, shape), 1.0);
+        bool rough = v * (1.0 + 2.5 * p.amount) * 0.045 * size.x > 28.0;
+        for (int i = 0; i < 28; ++i) {
+            float s = (float(i) + dither) / 28.0 - 0.5;
+            if (swap < 1.0) o += (1.0 - swap) * pick(0, uv + step * (k * far_ + s * wide), rough);
+            if (swap > 0.0) o += swap * pick(1, uv - step * ((1.0 - k) * far_ - s * wide), rough);
+        }
+        o /= 28.0;
+    } else if (p.kind == 1) { // zoom: the angle tells in or out
+        float way = dir.x >= 0.0 ? 1.0 : -1.0, far_ = 1.0 + 2.2 * p.amount;
+        float sa = pow(1.0 + far_, -k * way), sb = pow(1.0 + far_, (1.0 - k) * way), wide = v * 0.10 * far_ * 0.35;
+        bool rough = wide * size.x * 0.5 > 40.0;
+        for (int i = 0; i < 28; ++i) {
+            float s = 1.0 + ((float(i) + dither) / 28.0 - 0.5) * wide;
+            if (swap < 1.0) o += (1.0 - swap) * pick(0, 0.5 + c * sa * s, rough);
+            if (swap > 0.0) o += swap * pick(1, 0.5 + c * sb * s, rough);
+        }
+        o /= 28.0;
+    } else if (p.kind == 2) { // turn
+        float way = dir.x >= 0.0 ? 1.0 : -1.0, all = PI * (0.35 + 0.65 * p.amount), wide = v * all * 0.05;
+        float closer = 1.0 - 0.35 * sin(PI * t);
+        bool rough = wide * size.x * 0.5 > 40.0;
+        for (int i = 0; i < 28; ++i) {
+            float s = ((float(i) + dither) / 28.0 - 0.5) * wide, x = way * (k * all + s), y = way * (-(1.0 - k) * all + s);
+            vec2 q = c * vec2(shape, 1.0) * closer;
+            vec2 qa = mat2(cos(x), sin(x), -sin(x), cos(x)) * q / vec2(shape, 1.0), qb = mat2(cos(y), sin(y), -sin(y), cos(y)) * q / vec2(shape, 1.0);
+            if (swap < 1.0) o += (1.0 - swap) * pick(0, 0.5 + qa, rough);
+            if (swap > 0.0) o += swap * pick(1, 0.5 + qb, rough);
+        }
+        o /= 28.0;
+    } else if (p.kind == 3) { // from the farthest thing to the nearest
+        float n = near(0, uv), order = clamp(n * 0.74 + 0.26 * smoothstep(0.2, 0.8, cloud(uv * vec2(shape, 1.0) * 5.0)), 0.0, 1.0);
+        float e = smoothstep(0.0, 1.0, t) * 1.24 - 0.12, soft = 0.035;
+        float m = 1.0 - smoothstep(e - soft, e + soft, order);
+        float edge = exp(-pow((order - e) / 0.035, 2.0)) * smoothstep(0.0, 0.08, t) * smoothstep(1.0, 0.9, t);
+        o = mix(look(0, uv), look(1, uv), m);
+        o = 1.0 - (1.0 - o) * exp(-(tint * edge * 1.5 + vec3(0.8) * pow(edge, 6.0)) * p.amount * 1.4);
+    } else if (p.kind == 4) { // through the picture
+        float e = t * t * (3.0 - 2.0 * t), far_ = 0.5 + 2.2 * p.amount;
+        vec2 q = uv;
+        for (int i = 0; i < 6; ++i) q = mix(q, 0.5 + c / (1.0 + e * far_ * (0.25 + 1.5 * softNear(0, q))), 0.8);
+        float n = mix(near(0, q), softNear(0, q), 0.4), gone = smoothstep(1.0 - e * 1.3, 1.22 - e * 1.3, n * 0.8 + 0.2 * cloud(q * 5.0));
+        vec3 x = vec3(0);
+        float wide = e * (1.0 - e) * 0.25 * (0.3 + n) * p.amount;
+        for (int i = 0; i < 12; ++i) x += look(0, 0.5 + (q - 0.5) * (1.0 + ((float(i) + dither) / 12.0 - 0.5) * wide));
+        // The second one is still coming nearer.
+        vec2 z = uv;
+        for (int i = 0; i < 4; ++i) z = 0.5 + c / (1.0 - (1.0 - e) * 0.22 * (0.35 + near(1, z)));
+        o = mix(x / 12.0, look(1, 0.5 + (z - 0.5) * 0.999), max(gone, smoothstep(0.8, 1.0, t)));
+    } else if (p.kind == 5) { // the focus is drawn off one and onto the other
+        float e = sin(PI * t), wide = (0.012 + 0.05 * p.amount) * e;
+        float na = abs(near(0, uv) - 1.0), nb = abs(near(1, uv) - 1.0);
+        float ra = wide * mix(0.55 + 0.6 * na, 1.0, t), rb = wide * mix(1.0, 0.55 + 0.6 * nb, t);
+        float m = smoothstep(0.3, 0.7, t);
+        vec3 x = vec3(0), y = vec3(0);
+        float sx = 0.0, sy = 0.0;
+        bool rough = wide * size.y > 14.0;
+        for (int i = 0; i < 90; ++i) {
+            float r = sqrt((float(i) + 0.5) / 90.0), g = float(i) * 2.39996323 + dither * 0.6;
+            vec2 q = r * vec2(cos(g), sin(g)) * vec2(1.0 / shape, 1.0);
+            if (m < 1.0) { vec3 s = pick(0, uv + q * ra, rough); float w = 1.0 + 2.5 * e * pow(max(s.r, max(s.g, s.b)), 3.0); x += s * w; sx += w; }
+            if (m > 0.0) { vec3 s = pick(1, uv + q * rb, rough); float w = 1.0 + 2.5 * e * pow(max(s.r, max(s.g, s.b)), 3.0); y += s * w; sy += w; }
+        }
+        o = mix(x / max(sx, 1e-3), y / max(sy, 1e-3), m);
+    } else if (p.kind == 6) { // the place changes first, the person last
+        float e = smoothstep(0.0, 0.55, t), l = smoothstep(0.55, 1.0, t);
+        float order = 0.75 * uv.x + 0.25 * cloud(uv * vec2(shape, 1.0) * 5.0);
+        if (dir.x < 0.0) order = 1.0 - order;
+        float m = 1.0 - smoothstep(e * 1.3 - 0.3, e * 1.3, order);
+        vec3 back = mix(look(0, uv), look(1, 0.5 + c * (1.0 - 0.08 * (1.0 - smoothstep(0.0, 1.0, t)))), t >= 0.55 ? 1.0 : m);
+        float bigger = 1.0 + 0.12 * p.amount * l * l;
+        vec4 who = full(2, 0.5 + c / bigger);
+        // A little light of the new place around the person.
+        float edge = who.a * (1.0 - who.a) * 4.0;
+        float stay = who.a * (1.0 - l) ;
+        o = mix(back, who.rgb + back * edge * 0.25 * e, stay);
+    } else if (p.kind == 7) { // light falls into the camera
+        float e = sin(PI * t);
+        vec2 q = uv * vec2(shape, 1.0);
+        float x = cloud(q * 0.9 + vec2(t * 2.4, 0.3)), y = cloud(q * 1.7 - vec2(t * 1.5, t * 0.8) + 9.0);
+        float beam = smoothstep(0.62, 1.42, x + 0.3 * y + 0.62 * exp(-pow((dot(c, dir) + 0.8 - 1.6 * t) * 2.1, 2.0)));
+        float m = smoothstep(0.3, 0.7, t + (beam - 0.4) * 0.25);
+        vec3 warm = mix(tint * vec3(1.0, 0.55, 0.45), mix(tint, vec3(1.0, 0.8, 0.45), 0.55), smoothstep(0.3, 0.75, y));
+        vec3 light = (warm * beam * 1.5 + vec3(1.0, 0.9, 0.72) * pow(beam, 4.0) * 0.9) * smoothstep(0.0, 0.7, e) * (0.4 + p.amount);
+        o = mix(look(0, uv), look(1, uv), clamp(m, 0.0, 1.0));
+        o = 1.0 - (1.0 - o) * exp(-light * 1.5);
+    } else if (p.kind == 8) { // a bad signal
+        float e = sin(PI * t), beat = floor(t * 22.0), power = e * (0.35 + 0.9 * p.amount);
+        float row = floor(uv.y * (8.0 + 22.0 * hash(vec2(beat, 3.0)))), jump = hash(vec2(row, beat));
+        vec2 off = vec2((jump > 0.72 - 0.3 * power ? (hash(vec2(row + 9.0, beat)) - 0.5) * 0.35 : 0.0) * power, 0.0);
+        vec2 cell = floor(uv * vec2(10.0, 7.0) + hash(vec2(beat, 1.0)) * 5.0);
+        if (hash(cell + beat * 1.7) > 1.0 - 0.22 * power) off += (vec2(hash(cell + beat), hash(cell + beat + 5.0)) - 0.5) * 0.3 * power;
+        float turn = t + (hash(cell * 1.3 + beat) - 0.5) * 0.55 * e;
+        int which = turn > 0.5 ? 1 : 0;
+        float split = 0.018 * power * (0.4 + hash(vec2(beat, 8.0)));
+        o = vec3(look(which, uv + off + vec2(split, 0.0)).r, look(which, uv + off).g, look(which, uv + off - vec2(split, 0.0)).b);
+        o *= 1.0 - 0.28 * power * step(0.5, fract(float(d.y) / max(2.0, float(p.h) / 240.0) * 0.5));
+        o += (hash(vec2(d) + beat * 31.0) - 0.5) * 0.12 * power;
+    } else if (p.kind == 9) { // a flash
+        float e = t < 0.42 ? pow(t / 0.42, 3.0) : pow(1.0 - (t - 0.42) / 0.58, 2.4);
+        vec3 x = look(t < 0.42 ? 0 : 1, 0.5 + c * (t < 0.42 ? 1.0 - 0.06 * p.amount * e : 1.0 - 0.10 * p.amount * e)), glow = vec3(0);
+        for (int i = 0; i < 36; ++i) {
+            float r = sqrt((float(i) + dither) / 36.0) * 0.10 * e, g = float(i) * 2.39996323;
+            glow += pick(t < 0.42 ? 0 : 1, uv + r * vec2(cos(g) / shape, sin(g)), true);
+        }
+        o = mix(x, glow / 36.0, min(0.7, e));
+        o = o * (1.0 + 7.0 * e * p.amount) + mix(vec3(1.0), tint, 0.35) * pow(e, 1.6) * 1.15;
+    } else if (p.kind == 10) { // ink runs over the picture
+        vec2 q = uv * vec2(shape, 1.0) * (1.6 + 1.2 * p.amount);
+        vec2 bend = vec2(cloud(q + 3.0 + t * 0.5), cloud(q + 11.0 - t * 0.4)) - 0.5;
+        float order = clamp(cloud(q + bend * 1.8) * 0.75 + 0.25 * length(c * vec2(shape, 1.0)), 0.0, 1.0);
+        order = smoothstep(0.22, 0.72, order);
+        float e = t * 1.16 - 0.08, m = 1.0 - smoothstep(e - 0.03, e + 0.03, order);
+        float edge = exp(-pow((order - e) / 0.055, 2.0)) * smoothstep(0.0, 0.1, t) * smoothstep(1.0, 0.9, t);
+        o = mix(look(0, uv + bend * 0.05 * edge), look(1, uv - bend * 0.05 * edge), m);
+        o = mix(o, o * 0.25, edge * 0.6) + tint * edge * edge * 1.1;
+    } else { // a prism
+        float e = sin(PI * t), m = smoothstep(0.25, 0.75, t);
+        vec3 sum = vec3(0);
+        for (int i = 0; i < 24; ++i) {
+            float s = (float(i) + dither) / 24.0;
+            vec3 colour = clamp(vec3(1.5 - abs(4.0 * s - 0.6), 1.5 - abs(4.0 * s - 2.0), 1.5 - abs(4.0 * s - 3.4)), 0.0, 1.0);
+            float z = 1.0 + (s - 0.5) * 0.42 * e * p.amount * (0.35 + length(c));
+            vec2 q = 0.5 + c * z + dir * (s - 0.5) * 0.09 * e * p.amount;
+            o += colour * mix(look(0, q), look(1, q), m);
+            sum += colour;
+        }
+        o /= sum;
+        o *= 1.0 + 0.35 * e * p.amount;
+    }
+    o = clamp(o, 0.0, 1.0);
+    float alpha = mix(full(0, uv).a, full(1, uv).a, t);
+    dst[d.y * p.ow + d.x] = packUnorm4x8(vec4(sqrt(o), alpha));
+}

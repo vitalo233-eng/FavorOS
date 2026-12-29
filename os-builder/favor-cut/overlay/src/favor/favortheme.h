@@ -29,6 +29,8 @@ QFont smallFont();
 QFont digitsFont(double more = 0);
 /// One line in a narrow place: a long word of another language gets smaller first, and is cut only after that.
 void fitText(QPainter &p, const QRectF &r, int flags, const QString &text);
+/// A folder in the middle of a tile; `up` from 0 to 1 opens it a little.
+void paintFolder(QPainter &p, const QRectF &tile, double up);
 /// Before the first window: colour scheme, font, style.
 void apply(QApplication &app);
 }

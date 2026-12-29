@@ -2,7 +2,9 @@
 # Lenovo Legion Y700 Gen 5 (TB323FU): what the common arm64 image needs besides → build/devices/tb323fu
 # (a root tree), and what its boot_a is made of → build/phones/tb323fu.
 #   TB323FU_FIRMWARE  a folder with lib/firmware as read from a tablet: ath12k/WCN7860, qca, novatek,
-#                     qcom/gen80200_*, qcom/kaanapali/lenovo/baldur/*.mbn|*.jsn, aw882xx_acf.bin
+#                     qcom/gen80200_*, qcom/kaanapali/lenovo/baldur/*.mbn|*.jsn, aw882xx_acf.bin;
+#                     and sensors/{dsp/adsp,sensors/config,sensors/sns_reg.conf}: what the sensor
+#                     processor asks for, without the calibration of a tablet
 # The firmware belongs to Lenovo, Qualcomm and others: it is not in git. Images and updates on our
 # own server carry it; a GitHub release refuses such an image (usr/share/favoros/not-redistributable).
 set -euo pipefail
@@ -53,6 +55,15 @@ mv "${OUT}/lib/firmware/ath12k" "${OUT}/lib/firmware/tb323fu/"
 install -m 0644 "${HERE}/10-tb323fu-wlan.rules" "${OUT}/etc/udev/rules.d/"
 install -m 0755 "${HERE}/wlan-firmware" "${OUT}/usr/libexec/tb323fu/"
 find "${OUT}/lib/firmware" \( -name '*.orig' -o -name 'regulatory.db*' \) -delete  # the image has the rules of the air
+# Sensors: settings their processor asks for (favor-init, sensor_hub.rs). Its calibration comes from
+# `persist` of each tablet. They are served by the program of the Pad 8 Pro: this processor, too,
+# stops when it cannot write to its registry.
+S="${OUT}/usr/share/favoros/sensors/lenovo,baldur"
+mkdir -p "$S/sensors"
+cp "${HERE}/sensors/hub" "$S/"; cp -r "${HERE}/sensors/socinfo" "$S/"
+[[ ! -e "${TB323FU_FIRMWARE}/sensors/sensors/registry" ]] || { echo "ERROR: ${TB323FU_FIRMWARE}/sensors has the calibration of one tablet" >&2; exit 1; }
+cp -r "${TB323FU_FIRMWARE}/sensors/dsp" "$S/"
+cp -r "${TB323FU_FIRMWARE}/sensors/sensors/config" "${TB323FU_FIRMWARE}/sensors/sensors/sns_reg.conf" "$S/sensors/"
 # The device tree asks for the GPU's one in Lenovo/, for the rest in lenovo/.
 K="${OUT}/lib/firmware/qcom/kaanapali"
 if ! ls "$K" | grep -qx Lenovo; then

@@ -1,0 +1,254 @@
+// The page after a screen recording of touch mode, after `SmallScreenPostRecordingActivity`,
+// `DefaultVideoPlayerControls` and `ScreenCaptureSnackbar` of Android 17 (Copyright The Android Open
+// Source Project, Apache License 2.0).
+import { Theme, Icons } from "@favor";
+
+component PageButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> filled;
+    in property <bool> enabled: true;
+    // Three in a row on a phone.
+    in property <bool> tight;
+    callback clicked();
+    horizontal-stretch: 1;
+    min-width: 0;
+    preferred-width: 0;
+    height: root.filled ? 56px : 48px;
+    border-radius: self.height / 2;
+    border-width: root.filled ? 0px : 1px;
+    border-color: Theme.border;
+    background: root.filled ? (ta.pressed ? Theme.accent.darker(0.15) : Theme.accent) : ta.pressed ? Theme.surface-hover : transparent;
+    animate background { duration: Theme.fast; }
+    opacity: root.enabled ? 1 : 0.4;
+    clip: true;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    property <color> ink: root.filled ? Theme.text-on-accent : Theme.accent;
+    HorizontalLayout {
+        alignment: center;
+        padding-left: root.tight ? 4px : 8px;
+        padding-right: self.padding-left;
+        spacing: root.tight ? 5px : 8px;
+        VerticalLayout { alignment: center; Image { width: root.tight ? 18px : 20px; height: self.width; source: root.icon; colorize: root.ink; } }
+        Text { text: root.label; color: root.ink; font-size: root.tight ? Theme.font-s : Theme.font-m; font-weight: 600; vertical-alignment: center; overflow: elide; min-width: 0; }
+    }
+    ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+component PlayerButton inherits TouchArea {
+    in property <image> icon;
+    in property <string> label;
+    width: 48px;
+    height: 48px;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Rectangle { width: 40px; height: 40px; border-radius: 20px; background: root.pressed ? #FFFFFF33 : transparent; animate background { duration: Theme.fast; } }
+    Image { width: 24px; height: 24px; source: root.icon; colorize: #FFFFFF; }
+}
+
+component Snackbar inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <string> action;
+    in property <length> room;
+    callback acted();
+    property <float> t: 0;
+    animate t { duration: Theme.animations ? 200ms : 0ms; easing: ease-out; }
+    init => { self.t = 1; }
+    opacity: root.t;
+    width: min(root.room, row.preferred-width);
+    height: 48px;
+    border-radius: 24px;
+    background: Theme.dark ? #E8EDF5 : #1D2433;
+    property <color> ink: Theme.dark ? #1D2433 : #F1F5FB;
+    TouchArea { }
+    row := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle { width: 24px; height: 24px; border-radius: 12px; background: root.ink; Image { width: 16px; height: 16px; source: root.icon; colorize: root.background; } }
+        }
+        Text { text: root.label; color: root.ink; font-size: Theme.font-m; vertical-alignment: center; overflow: elide; min-width: 0; }
+        if root.action != "": Rectangle {
+            width: act.preferred-width + 16px;
+            accessible-role: button;
+            accessible-label: root.action;
+            accessible-action-default => { root.acted(); }
+            act := Text { text: root.action; color: root.ink; font-size: Theme.font-m; font-weight: 700; opacity: act-ta.pressed ? 0.6 : 1; }
+            act-ta := TouchArea { clicked => { root.acted(); } }
+        }
+    }
+}
+
+export component RecordedWindow inherits Window {
+    in property <image> frame;
+    in property <string> error;
+    in property <float> position;
+    in property <float> duration;
+    in property <string> times;
+    in property <bool> playing;
+    in property <bool> muted;
+    in property <bool> can-edit;
+    in property <bool> deleted;
+    in-out property <bool> asking;
+    in-out property <bool> saved-note: true;
+    in-out property <bool> controls: true;
+    callback act(string);
+    callback seek(float);
+    callback seek-ends();
+    callback frame-wanted();
+    callback size-changed(length, length);
+    out property <string> t-cannot-play: @tr("Cannot play this file");
+
+    title: @tr("Screen recording");
+    background: Theme.window-solid;
+    min-width: 280px;
+    min-height: 240px;
+    preferred-width: 420px;
+    preferred-height: 820px;
+    property <bool> low: root.height < 480px;
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape || e.text == Key.Back {
+                if root.asking { root.asking = false; } else { root.act("close"); }
+                return accept;
+            }
+            if e.text == " " { root.act("play"); return accept; }
+            reject
+        }
+    }
+
+    VerticalLayout {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        opacity: root.deleted ? 0 : 1;
+        animate opacity { duration: Theme.animations ? 200ms : 0ms; }
+        padding-top: root.low ? 8px : 50px;
+        film := Rectangle {
+            vertical-stretch: 1;
+            changed width => { root.size-changed(self.width, self.height); }
+            changed height => { root.size-changed(self.width, self.height); }
+            clip: true;
+            if root.error == "": Image { width: 100%; height: 100%; source: root.frame; image-fit: contain; }
+            if root.error != "": Text { width: parent.width - 128px; text: root.error; color: Theme.text; font-size: Theme.font-m; wrap: word-wrap; horizontal-alignment: center; }
+            TouchArea { clicked => { root.controls = !root.controls; } }
+            if root.error == "": Rectangle {
+                y: parent.height - self.height;
+                height: min(164px, parent.height);
+                opacity: root.controls ? 1 : 0;
+                visible: self.opacity > 0;
+                animate opacity { duration: Theme.animations ? 200ms : 0ms; }
+                background: @linear-gradient(180deg, #00000000 0%, #00000080 100%);
+                VerticalLayout {
+                    alignment: end;
+                    HorizontalLayout {
+                        padding-left: 4px;
+                        padding-right: 4px;
+                        PlayerButton { icon: root.playing ? Icons.pause : Icons.play; label: root.playing ? @tr("Pause") : @tr("Play"); clicked => { root.act("play"); } }
+                        Text { horizontal-stretch: 1; text: root.times; color: #FFFFFF; font-size: Theme.font-s; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; }
+                        PlayerButton { icon: root.muted ? Icons.volume-mute : Icons.volume; label: root.muted ? @tr("Unmute") : @tr("Mute"); clicked => { root.act("mute"); } }
+                    }
+                    Rectangle {
+                        height: 56px;
+                        // `Slider` of the page: white, a bar for a thumb.
+                        line := Rectangle {
+                            x: 18px;
+                            width: parent.width - 36px;
+                            height: 48px;
+                            property <float> frac: root.duration > 0 ? max(0, min(1, root.position / root.duration)) : 0;
+                            Rectangle { x: 0; width: max(0px, parent.width * parent.frac - 8px); height: 12px; border-radius: 6px; background: #FFFFFF; }
+                            Rectangle { x: min(parent.width, parent.width * parent.frac + 8px); width: parent.width - self.x; height: 12px; border-radius: 6px; background: #FFFFFF61; }
+                            Rectangle { x: parent.width * parent.frac - 2px; width: 4px; height: slide.pressed ? 40px : 32px; border-radius: 2px; background: #FFFFFF; animate height { duration: Theme.fast; } }
+                            slide := TouchArea {
+                                accessible-role: slider;
+                                accessible-value: root.times;
+                                function go() { root.seek(max(0, min(1, self.mouse-x / self.width)) * root.duration); }
+                                pointer-event(e) => {
+                                    if e.kind == PointerEventKind.down { self.go(); }
+                                    if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { root.seek-ends(); }
+                                }
+                                moved => { self.go(); }
+                            }
+                        }
+                    }
+                }
+            }
+            if root.saved-note && root.error == "": Snackbar {
+                y: 16px;
+                room: parent.width - 32px;
+                icon: Icons.check;
+                label: @tr("Video saved");
+            }
+            Timer { interval: 4s; running: root.saved-note; triggered => { root.saved-note = false; } }
+        }
+        Rectangle { height: root.low ? 12px : 32px; }
+        HorizontalLayout {
+            padding-left: 24px;
+            padding-right: 24px;
+            padding-bottom: root.low ? 12px : 0px;
+            spacing: root.width < 480px ? 8px : 16px;
+            PageButton { tight: root.width < 480px; icon: Icons.back; label: @tr("New"); clicked => { root.act("new"); } }
+            PageButton { tight: root.width < 480px; icon: Icons.edit; label: @tr("Edit"); enabled: root.can-edit; clicked => { root.act("edit"); } }
+            PageButton { tight: root.width < 480px; icon: Icons.trash; label: @tr("Delete"); clicked => { root.act("pause"); root.asking = true; } }
+            if root.low: PageButton { icon: Icons.share; label: @tr("Share"); filled: true; height: 48px; clicked => { root.act("share"); } }
+        }
+        if !root.low: HorizontalLayout {
+            padding-left: 24px;
+            padding-right: 24px;
+            padding-top: 16px;
+            padding-bottom: 16px;
+            PageButton { icon: Icons.share; label: @tr("Share"); filled: true; clicked => { root.act("share"); } }
+        }
+    }
+
+    // `ConfirmDeletionDialogs`
+    if root.asking: Rectangle {
+        property <float> t: 0;
+        animate t { duration: Theme.animations ? 200ms : 0ms; easing: ease-out; }
+        init => { self.t = 1; }
+        opacity: self.t;
+        background: #00000052;
+        TouchArea { clicked => { root.asking = false; } }
+        Rectangle {
+            width: min(parent.width - 48px, 400px);
+            height: box.preferred-height;
+            border-radius: 28px;
+            background: Theme.window-solid;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: #00000066;
+            TouchArea { }
+            box := VerticalLayout {
+                padding: 24px;
+                spacing: 16px;
+                Text { text: @tr("Delete this recording?"); color: Theme.text; font-size: Theme.font-l; font-weight: 600; wrap: word-wrap; }
+                Text { text: @tr("Items in Trash can be restored or permanently removed."); color: Theme.text-dim; font-size: Theme.font-m; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 12px;
+                    PageButton { label: @tr("Cancel"); icon: Icons.close; clicked => { root.asking = false; } }
+                    PageButton { label: @tr("Delete"); icon: Icons.trash; filled: true; height: 48px; clicked => { root.asking = false; root.act("delete"); } }
+                }
+            }
+        }
+    }
+
+    if root.deleted: Snackbar {
+        y: parent.height - 48px - 32px;
+        room: parent.width - 32px;
+        icon: Icons.trash;
+        label: @tr("Video deleted");
+        action: @tr("Undo");
+        acted => { root.act("undo"); }
+    }
+    Timer { interval: 4s; running: root.deleted; triggered => { root.act("close"); } }
+}

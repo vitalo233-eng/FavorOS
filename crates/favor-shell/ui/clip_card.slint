@@ -1,0 +1,163 @@
+// What was just copied, in the corner of tablet mode. Sizes and movements of `clipboard_overlay.xml`
+// and `ClipboardOverlayView` of SystemUI (Android Open Source Project, Apache License 2.0).
+import { Theme, Icons, GlassPane } from "@favor";
+import { Chip, CornerCard } from "corner_card.slint";
+
+// One size of the words, tried out.
+component Try inherits Text {
+    in property <length> room;
+    in property <bool> one-word;
+    visible: false;
+    width: self.room;
+    wrap: root.one-word ? no-wrap : word-wrap;
+    font-weight: 500;
+    out property <bool> fits: root.one-word ? self.preferred-width <= self.room : self.preferred-height <= self.room;
+}
+
+export component ClipCardWindow inherits Window {
+    // "text", "image" or "hidden".
+    in property <string> kind;
+    in property <string> text;
+    in property <bool> one-word;
+    in property <image> picture;
+    in property <length> pic-h: 80px;
+    in property <bool> can-share;
+    in property <bool> can-edit;
+    // The keyboard is there: only a sign that opens into the card.
+    in-out property <bool> small;
+    // The lower edge of the card.
+    in property <length> bottom;
+    in property <bool> shown;
+    in-out property <bool> leaving;
+    in-out property <bool> fading;
+    out property <bool> held <=> hand.held;
+    out property <length> row-width: row.width;
+    callback act(string);
+    callback gone();
+
+    background: transparent;
+
+    public function leave(v: float) {
+        if !Theme.animations { root.gone(); } else if v == 0 { root.fading = true; } else { hand.leave(v); }
+    }
+    Timer { interval: 416ms; running: root.fading; triggered => { root.gone(); } }
+
+    property <color> ground: Theme.accent.mix(Theme.dark ? Theme.glass-dark : #33415C, 0.35);
+    // The way in and out, of the sizes and of what is on it.
+    property <float> grown: root.shown && !root.fading ? 1 : 0;
+    property <float> clear: root.shown && !root.fading ? 1 : 0;
+    property <float> whole: root.fading ? 0 : 1;
+    animate grown { duration: !Theme.animations ? 0ms : root.fading ? 250ms : 333ms; easing: root.fading ? cubic-bezier(0.3, 0.0, 1.0, 1.0) : cubic-bezier(0.22, 1.12, 0.36, 1.0); }
+    animate clear { duration: !Theme.animations ? 0ms : root.fading ? 166ms : 283ms; delay: !Theme.animations || root.fading ? 0ms : 50ms; easing: linear; }
+    animate whole { duration: Theme.animations ? 100ms : 0ms; delay: Theme.animations ? 316ms : 0ms; easing: linear; }
+
+    hand := CornerCard {
+        width: 100%;
+        height: 100%;
+        fading: root.fading;
+        leaving <=> root.leaving;
+        gone => { root.gone(); }
+
+        body := Rectangle {
+            x: hand.shift;
+            width: 100%;
+            height: 100%;
+            opacity: hand.seen * root.whole;
+
+            row := GlassPane {
+                density: 0.92;
+                t: root.clear;
+                x: 12px;
+                y: root.bottom - 64px;
+                width: 108px + (root.can-share ? 56px : 0px);
+                height: 64px;
+                visible: !root.small && root.can-share;
+                opacity: root.clear;
+                border-radius: 20px;
+                transform-scale-x: (root.fading ? 0.8 : 0.7) + (root.fading ? 0.2 : 0.3) * root.grown;
+                transform-scale-y: 0.9 + 0.1 * root.grown;
+                transform-origin: { x: 52px, y: self.height / 2 };
+                Chip {
+                    x: 108px;
+                    y: 8px;
+                    width: 48px;
+                    primary: true;
+                    icon: Icons.share;
+                    accessible-role: button;
+                    accessible-label: @tr("Share");
+                    clicked => { root.act("share"); }
+                }
+            }
+            if !root.small: GlassPane {
+                density: 0.92;
+                t: root.clear;
+                x: 20px;
+                y: root.bottom - 8px - self.height;
+                width: 88px;
+                height: root.pic-h + 8px;
+                border-radius: 16px;
+                opacity: root.clear;
+                transform-scale: 0.9 + 0.1 * root.grown;
+                Rectangle {
+                    x: 4px;
+                    y: 4px;
+                    width: 80px;
+                    height: root.pic-h;
+                    border-radius: 12px;
+                    clip: true;
+                    background: root.kind == "image" ? transparent : root.ground;
+                    if root.kind == "image": Image { width: 100%; height: 100%; source: root.picture; image-fit: fill; }
+                    if root.kind != "image": Rectangle {
+                        t50 := Try { text: root.text; one-word: root.one-word; room: 64px; font-size: 46px; }
+                        t38 := Try { text: root.text; one-word: root.one-word; room: 64px; font-size: 38px; }
+                        t30 := Try { text: root.text; one-word: root.one-word; room: 64px; font-size: 30px; }
+                        t24 := Try { text: root.text; one-word: root.one-word; room: 64px; font-size: 24px; }
+                        t20 := Try { text: root.text; one-word: root.one-word; room: 64px; font-size: 20px; }
+                        t16 := Try { text: root.text; one-word: root.one-word; room: 64px; font-size: 16px; }
+                        t13 := Try { text: root.text; one-word: root.one-word; room: 64px; font-size: 13px; }
+                        Text {
+                            x: 8px;
+                            y: 8px;
+                            width: 64px;
+                            height: 64px;
+                            text: root.text;
+                            color: white;
+                            font-weight: 500;
+                            wrap: word-wrap;
+                            overflow: elide;
+                            vertical-alignment: root.kind == "hidden" || t13.fits ? center : top;
+                            horizontal-alignment: root.one-word || root.kind == "hidden" ? center : left;
+                            font-size: root.kind == "hidden" ? 14px : t50.fits ? 46px : t38.fits ? 38px : t30.fits ? 30px : t24.fits ? 24px : t20.fits ? 20px : t16.fits ? 16px : t13.fits ? 13px : 10px;
+                        }
+                    }
+                }
+                TouchArea {
+                    enabled: root.can-edit;
+                    accessible-role: button;
+                    accessible-label: @tr("Edit");
+                    clicked => { root.act("edit"); }
+                }
+            }
+            if root.small: Rectangle {
+                x: 8px;
+                y: root.bottom - 6px - self.height;
+                width: 68px;
+                height: 48px;
+                border-radius: 16px;
+                opacity: root.clear;
+                background: ta.pressed ? root.ground.brighter(20%) : root.ground;
+                drop-shadow-blur: 10px;
+                drop-shadow-offset-y: 3px;
+                drop-shadow-color: #00000059;
+                transform-scale: 0.9 + 0.1 * root.grown;
+                Image { x: 12px; y: 12px; width: 24px; height: 24px; source: Icons.paste; colorize: white; }
+                Image { x: 36px; y: 14px; width: 20px; height: 20px; source: Icons.chevron-right; colorize: white; }
+                ta := TouchArea {
+                    accessible-role: button;
+                    accessible-label: @tr("Clipboard");
+                    clicked => { root.act("open"); }
+                }
+            }
+        }
+    }
+}

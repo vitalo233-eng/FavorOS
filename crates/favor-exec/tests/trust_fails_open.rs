@@ -49,8 +49,8 @@ impl Place {
     }
 
     fn ran(&self) -> bool {
-        // xdg-open starts in the background.
-        let end = Instant::now() + Duration::from_secs(2);
+        // xdg-open starts in the background; where crashes are reported, each of two takes a second.
+        let end = Instant::now() + Duration::from_secs(5);
         while Instant::now() < end {
             if fs::remove_file(self.dir.join("ran")).is_ok() {
                 return true;

@@ -95,6 +95,9 @@
 7 days	7 أيام
 <not installed>	<غير مثبّت>
 === PE analysis: {} ===	=== تحليل PE: {} ===
+Programs appear here once they have played something	تظهر البرامج هنا بعد أن تشغّل شيئًا
+Programs in the player	البرامج في المشغّل
+Turn off those whose music and video the player should not show	أوقف البرامج التي لا ينبغي للمشغّل عرض موسيقاها ومقاطعها
 [Preview] Checking {} selected disks and clearing old metadata...	[معاينة] فحص {} أقراص محددة ومسح البيانات الوصفية القديمة...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[معاينة] نشر FavorOS 0.5 والملف الشخصي C:\\Users\\{} (كلمة المرور: {}، الدخول التلقائي: {})
 [Preview] mdadm {}	[معاينة] mdadm {}
@@ -622,6 +625,7 @@ Charger disconnected	تم فصل الشاحن
 Charging	جارٍ الشحن
 charging	قيد الشحن
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	يتوقف الشحن مبكراً عند الحد الذي حدّده المصنّع. تدوم البطارية سنوات أكثر.
+Chat	محادثة
 Check	فحص
 Check again	التحقق مرة أخرى
 Check and connect missing system libraries to run natively on the host.	فحص مكتبات النظام الناقصة وربطها للتشغيل الأصلي على المضيف.
@@ -4664,6 +4668,7 @@ wpa_supplicant error: {}	خطأ wpa_supplicant: {}
 Wrap	التفاف
 Write	كتابة
 write	كتابة
+Write a message…	اكتب رسالة…
 Write a message… Ctrl+Enter sends it	اكتب رسالة… Ctrl+Enter للإرسال
 Write a reply	اكتب رداً
 Write a tag	الكتابة على علامة
@@ -5304,3 +5309,190 @@ A move was interrupted, and the folder has changed since. Nothing was deleted. C
 Keep everything	الاحتفاظ بكل شيء
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	انقطع نقل «{}» وتغيّر المجلد منذ ذلك الحين. لم يُحذف شيء؛ النسخ هنا: {}. للإنهاء: الإعدادات → التخزين
 From another computer or an earlier system	من حاسوب آخر أو نظام سابق
+Choose another app to use split screen	اختَر تطبيقًا آخر لاستخدام "وضع تقسيم الشاشة"
+App info	معلومات التطبيق
+Ring	استصدار رنين
+Vibrate	اهتزاز
+Uninstall	إلغاء التثبيت
+Item removed	تمّت إزالة العنصر
+Touch & hold shortcut	انقر مع الاستمرار على الاختصار
+Left shortcut	اختصار اليمين
+Right shortcut	اختصار اليسار
+Show media on lock screen	إظهار الوسائط على شاشة القفل
+To quickly resume playback, media player stays open on lock screen	لاستئناف التشغيل بسرعة، يظل مشغِّل الوسائط مفتوحًا في شاشة القفل
+Silent	كتم الصوت
+Calls and notifications will ring ({})	سيصدر الهاتف رنينًا عند تلقي المكالمات والإشعارات ({}).
+Calls and notifications will be muted	سيتم كتم صوت الهاتف عند تلقي المكالمات والإشعارات.
+Calls and notifications will vibrate	سيهتز الهاتف عند تلقّي المكالمات والإشعارات.
+Video camera	كاميرا فيديو
+Edit tiles	تعديل المربّعات
+Select tiles to rearrange and resize	يمكنك اختيار المربّعات لإعادة ترتيبها وتغيير حجمها
+Tap to position tile	عليك النقر لتحديد موضع المربّع
+Reset all tiles?	ضبط كل المربّعات؟
+All Quick Settings tiles will reset to the device’s original settings	ستتم إعادة ضبط جميع مربّعات \"الإعدادات السريعة\" إلى الإعدادات الأصلية للجهاز
+Connectivity	إمكانية الاتصال
+App permissions	الأذونات
+No permissions granted	لم يتم منح أي أذونات
+Show correction suggestions	عرض اقتراحات التصحيح
+Display suggested words while typing	عرض الكلمات المقترحة أثناء الكتابة
+Auto-correction	التصحيح التلقائي
+Spacebar and punctuation automatically correct mistyped words	تؤدي المسافة والترقيم إلى تصحيح الكلمات المكتوبة بشكل غير صحيح
+Enable gesture typing	تفعيل الكتابة بالإيماءة
+Input a word by sliding through the letters	إدخال كلمة من خلال التمرير على الأحرف
+Digital clock	ساعة رقمية
+Analog clock	ساعة عادية
+Touch & hold to move a widget.	انقر مع الاستمرار لنقل تطبيق مصغَّر.
+Nothing is playing	لا يتم تشغيل أي شيء
+App is pinned	تم تثبيت الشاشة على التطبيق
+This keeps it in view until you unpin. Swipe up & hold to unpin.	يؤدي هذا الإجراء إلى استمرار عرض الشاشة المُختارة إلى أن تتم إزالة تثبيتها. لإلغاء تثبيت الشاشة على هذا التطبيق، اسحب بسرعة للأعلى مع إبقاء الإصبع على الشاشة.
+Personal data may be accessible (such as contacts and email content).	يمكن الوصول إلى البيانات الشخصية (مثلاً جهات الاتصال ومحتوى الرسائل الإلكترونية).
+Pinned app may open other apps.	عند تثبيت الشاشة على تطبيق معيّن، سيظل بإمكان التطبيق فتح تطبيقات أخرى.
+To unpin this app, swipe up & hold	لإلغاء تثبيت الشاشة على هذا التطبيق، اسحب بسرعة للأعلى مع إبقاء الإصبع على الشاشة
+Got it	حسنًا
+No thanks	لا، شكرًا
+App pinned	تم تثبيت الشاشة على التطبيق
+App unpinned	تم إلغاء تثبيت الشاشة
+Pin	تثبيت
+App pinning	تثبيت الشاشة على تطبيق معيّن
+Lock device when unpinning	إقفال الجهاز عند إزالة التثبيت
+Capture more	التقاط المزيد من المحتوى
+Clipboard Editor	محرِّر الحافظة
+Recent app use	آخر استخدام في التطبيقات
+See recent access	عرض آخر استخدام في التطبيقات
+Close this app	إغلاق هذا التطبيق
+{} closed	تم إغلاق "{}"
+In use by {}	قيد الاستخدام بواسطة "{}"
+Recently used by {}	تم الاستخدام مؤخرًا بواسطة "{}"
+Pen with a Bluetooth button	قلم بزر Bluetooth
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	أقرن القلم أولاً. ضغطة واحدة هي الزر السفلي، وضغطتان هما الزر العلوي. بعيدًا عن الشاشة يتحكم في الشرائح والكاميرا والموسيقى
+One-handed mode	وضع "التصفح بيد واحدة"
+Swipe down to	مرِّر للأسفل من أجل
+Pull screen into reach	سحب الشاشة لتكون في المتناول
+The top of the screen will move into reach of your thumb.	سيتم نقل الجزء العلوي من الشاشة ليكون في متناول الإبهام.
+Notifications and settings will appear.	ستظهر الإشعارات والإعدادات.
+Swipe down near the bottom edge of the screen	مرِّر سريعًا للأسفل بالقرب من الحافة السفلى للشاشة
+Using one-handed mode	استخدام وضع "التصفح بيد واحدة"
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	للخروج، مرِّر سريعًا من أسفل الشاشة إلى أعلاها أو انقر في أي مكان فوق التطبيق
+1.5	1.5
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	لا يشغّل Windows بإصدار 64 بت مثل هذه البرامج أيضًا. ابحث عن إصدار أحدث لدى المطوّر.
+A 16-bit program for old versions of Windows	برنامج 16 بت لإصدارات Windows القديمة
+A program for DOS	برنامج لنظام DOS
+Access	الوصول
+Allow this program to change the system?	هل تسمح لهذا البرنامج بتغيير النظام؟
+Always allow	السماح دائمًا
+and {0} more	و{0} أخرى
+Another installer ran at the same time, so it is not certain what belongs to which.	كان برنامج تثبيت آخر يعمل في الوقت نفسه، لذا ليس من المؤكد ما الذي يخص كلًا منهما.
+Asking the programs…	جارٍ سؤال البرامج…
+Built for a {0} processor	مُعدّ لمعالج {0}
+Download it again from the developer's site.	نزّله مجددًا من موقع المطوّر.
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	نزّل الإصدار المخصص لأجهزة الكمبيوتر العادية: غالبًا ما يحتوي اسمه على x64 أو x86-64 أو x86.
+Entries: {0}	الإدخالات: {0}
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	يطلب صلاحيات مسؤول Windows. لا يحصل على صلاحيات المسؤول في FavorOS.
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	يأتي معه برنامج تشغيل لنواة Windows. لا يحمّل Linux مثل هذه البرامج، وقد لا يعمل البرنامج من دونه.
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	لا يعمل بمفرده. يُثبَّت برنامج تشغيل الجهاز من ملف ‎.inf الموجود بجانبه.
+Nothing for these files	لا شيء لهذه الملفات
+Nothing is left of it.	لم يبقَ منه شيء.
+Nothing was changed.	لم يتغير شيء.
+Online play is not available	اللعب عبر الإنترنت غير متاح
+Online play is not available, and FavorOS cannot change that. Single player may work.	اللعب عبر الإنترنت غير متاح، ولا يستطيع FavorOS تغيير ذلك. قد يعمل اللعب الفردي.
+Only what the installer added and nobody changed since is removed.	لا يُزال إلا ما أضافه برنامج التثبيت ولم يغيّره أحد منذ ذلك الحين.
+Program folders on C:\\, the shared registry and Windows services	مجلدات البرامج على C:\\ والسجل المشترك وخدمات Windows
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	تعمل مثل هذه البرامج في محاكي DOS، مثل DOSBox من Favor Store.
+Reason	السبب
+Registry	السجل
+Registry copy	نسخة السجل
+Shortcuts	الاختصارات
+Some files or entries are still in place. The files already removed are in the Trash.	بعض الملفات أو الإدخالات ما زالت في مكانها. الملفات التي أُزيلت موجودة في المهملات.
+Start anyway	التشغيل على أي حال
+Start the program it belongs to.	شغّل البرنامج الذي تنتمي إليه.
+Start without this window	التشغيل من دون هذه النافذة
+Stays	يبقى
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	لم يفعّل مطوّر اللعبة دعم Linux في Easy Anti-Cheat
+The file is damaged or is not a Windows program	الملف تالف أو ليس برنامج Windows
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	تُنقل الملفات إلى المهملات وتُحفظ إدخالات السجل في ملف، لذا يمكن استعادتهما.
+The installation cannot be undone	لا يمكن التراجع عن التثبيت
+The installation is not fully undone	لم يكتمل التراجع عن التثبيت
+The installation is undone	تم التراجع عن التثبيت
+The program closed with an error	أُغلق البرنامج بسبب خطأ
+The program is running. Close it and try again.	البرنامج قيد التشغيل. أغلقه وحاول مجددًا.
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	لا يوجد إصدار منه لنظام Linux، لذا من المرجح ألا تبدأ اللعبة أو ألا تتصل بالإنترنت. لا يستطيع FavorOS تغيير ذلك.
+This is a library, not a program	هذه مكتبة وليست برنامجًا
+This is a Windows driver, not a program	هذا برنامج تشغيل لنظام Windows وليس تطبيقًا
+This program cannot run	لا يمكن تشغيل هذا البرنامج
+Undo installation	التراجع عن التثبيت
+Undo the installation of this program?	هل تريد التراجع عن تثبيت هذا البرنامج؟
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	يحذف Windows Installer ملفات البرنامج، ولا يمكن استعادتها من المهملات.
+{0} uses its folder too.	يستخدم {0} مجلده أيضًا.
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	يريد {0} تغيير النظام، ويجب السماح بذلك. افتحه على سطح المكتب.
+{0} works only in the kernel of Windows	يعمل {0} في نواة Windows فقط
+The {0} module for Linux is not on this computer	وحدة {0} لنظام Linux غير موجودة على هذا الكمبيوتر
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	إنها مجانية: في مكتبة Steam أظهر الأدوات وثبّت «{0}». لا يعمل اللعب عبر الإنترنت إلا إذا سمح مطوّر اللعبة بنظام Linux.
+Dismiss	إغلاق
+Turn off	إيقاف
+May ring or vibrate based on device settings	قد يرنّ الجهاز أو يهتزّ حسب إعداداته
+No sound or vibration	بدون صوت أو اهتزاز
+These notifications can't be modified.	يتعذّر تعديل هذه الإشعارات.
+All {} notifications	جميع إشعارات {}
+Snoozed for {}	تم تأجيل الإشعار لمدة {}
+Allow notification snoozing	السماح بتأجيل الإشعارات
+Snooze	غفوة
+15 minutes	15 دقيقةً
+30 minutes	30 دقيقةً
+Quickly open camera	فتح الكاميرا بسرعة
+To quickly open camera, press the power button twice. Works from any screen.	لفتح الكاميرا سريعًا، يمكنك الضغط على زر التشغيل مرتين. ويعمل ذلك في أي شاشة.
+Clear all silent notifications	محو جميع الإشعارات الصامتة
+Double tap to turn off screen	النقر مرّتين لإطفاء الشاشة
+Double tap an empty space on the home or lock screen to turn off the screen.	يُرجى النقر مرّتين على مساحة فارغة على الشاشة الرئيسية أو شاشة القفل لإطفاء الشاشة.
+Prevent ringing	منع الرنين
+Press Power & Volume Up together to	اضغط على زر التشغيل وزر رفع الصوت معًا لتفعيل
+Extra dim	زيادة تعتيم الشاشة
+Dim screen beyond the minimum brightness	تعتيم الشاشة إلى مستوى أقلّ من الحد الأدنى للسطوع
+Colour inversion	قلب الألوان
+Color inversion turns light screens dark. It also turns dark screens light.	يحوّل خيار "قلب الألوان" الشاشات المضيئة إلى شاشات معتمة. ويحوّل أيضًا الشاشات المعتمة إلى شاشات مضيئة.
+Colour correction	تصحيح الألوان
+Red-green, green weak	الصعوبة في تمييز الأحمر من الأخضر، عمى الأخضر
+Red-green, red weak	الصعوبة في تمييز الأحمر من الأخضر، عمى الأحمر
+Blue-yellow	الصعوبة في تمييز الأزرق من الأصفر
+Grayscale	تدرّج الرمادي
+Intensity	كثافة اللون
+Notification history	سجلّ الإشعارات
+Show recent and snoozed notifications	عرض الإشعارات الحديثة والمؤجلة
+Use notification history	استخدام سجلّ الإشعارات
+Notification history turned off	سجلّ الإشعارات غير مفعّل
+Turn on notification history to see recent notifications and snoozed notifications	يجب تفعيل سجلّ الإشعارات لعرض الإشعارات الحديثة والمؤجلة
+No recent notifications	ما مِن إشعارات حديثة
+Your recent and snoozed notifications will appear here	ستظهر هنا الإشعارات الحديثة والمؤجلة
+Snoozed	المؤجلة
+Recently dismissed	الإشعارات التي تجاهلتها مؤخرًا
+Last 24 hours	‏آخر 24 ساعة
+Lockdown	إلغاء الفتح الذكي
+PIN is required after lockdown	يجب إدخال رقم التعريف الشخصي بعد إلغاء الفتح الذكي.
+Password is required after lockdown	يجب إدخال كلمة المرور بعد إلغاء الفتح الذكي.
+Pattern is required after lockdown	يجب رسم النقش بعد إلغاء الفتح الذكي.
+Entire screen	الشاشة بكاملها
+Single app	تطبيق واحد
+App to record	التطبيق التي سيتم تسجيل شاشته
+Single app (Open an app to choose)	تطبيق واحد (يُرجى فتح أي تطبيق لاختياره)
+Record device audio	تسجيل صوت الجهاز
+Record microphone	التسجيل من الميكروفون
+Can't change audio settings while recording	لا يمكن تغيير إعدادات الصوت أثناء التسجيل
+Show touches	عرض أماكن اللمس
+Choose an app to record	يُرجى اختيار تطبيق لتسجيل محتوى شاشته
+Screen recording settings	إعدادات تسجيل الشاشة
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	سيتم تسجيل كل المحتوى المعروض أو المشغّل على الشاشة بكاملها، لذا يُرجى توخي الحذر بشأن المعلومات الظاهرة، مثل كلمات المرور وتفاصيل الدفع والرسائل والصور والصوت والفيديوهات.
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	سيتم تسجيل كل المحتوى المعروض أو المشغَّل على شاشة التطبيق، لذا يُرجى توخي الحذر بشأن المعلومات الظاهرة، مثل كلمات المرور وتفاصيل الدفع والرسائل والصور والمقاطع الصوتية والفيديوهات.
+Turn on Battery Saver?	هل تريد تفعيل ميزة "توفير شحن البطارية"؟
+Pause	إيقاف مؤقت
+Video saved	تم حفظ الفيديو
+Video deleted	تم حذف الفيديو
+Delete this recording?	حذف هذا التسجيل؟
+Playing {} on	تشغيل {} على
+Media will play on	سيتم تشغيل الوسائط على
+Other device	جهاز آخر
+Media volume	مستوى صوت الوسائط
+Flashlight strength	قوة ضوء الفلاش
+Open app as a bubble	فتح التطبيق كفقاعة
+Move to fullscreen	الانتقال إلى وضع ملء الشاشة
+Always show the dock	إظهار شريط الإرساء دائمًا
+Show selfie camera	عرض كاميرا السيلفي
+Pinch, drag, and tap selfie to adjust	يمكنك ضبط صورة السيلفي من خلال تصغيرها أو تكبيرها بإصبعيك أو سحبها أو النقر عليها

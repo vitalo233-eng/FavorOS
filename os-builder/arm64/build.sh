@@ -40,7 +40,9 @@ for s in "${STEPS[@]}"; do
                 if [[ -n "${CUPID_DUMP:-}" ]]; then "${A}/devices/cupid/pack.sh"
                 else echo "  - cupid: CUPID_DUMP is not set"; fi
                 if [[ -n "${TB323FU_FIRMWARE:-}" ]]; then "${A}/devices/tb323fu/pack.sh"
-                else echo "  - tb323fu: TB323FU_FIRMWARE is not set"; fi ;;
+                else echo "  - tb323fu: TB323FU_FIRMWARE is not set"; fi
+                if [[ -n "${TB321FU_FIRMWARE:-}" && -n "${TB321FU_GPU:-}" ]]; then "${A}/devices/tb321fu/pack.sh"
+                else echo "  - tb321fu: TB321FU_FIRMWARE and TB321FU_GPU are not set"; fi ;;
         image)  FAVOR_PREBUILT="${B}/target-arm64/aarch64-unknown-linux-gnu/release" \
                     enter os-builder/build-image.sh ;;
         iso)    enter os-builder/build-iso.sh ;;

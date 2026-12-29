@@ -129,6 +129,45 @@ msgstr "Tyhjä: aikavyöhykkeesi kaupunki. Paikka lähetetään osoitteeseen ope
 msgid "Temperature"
 msgstr "Lämpötila"
 
+msgid "Back"
+msgstr "Takaisin"
+
+msgid "Open"
+msgstr "Avaa"
+
+msgid "Remove"
+msgstr "Poista"
+
+msgid "Close"
+msgstr "Sulje"
+
+msgid "Cancel"
+msgstr "Peruuta"
+
+msgid "Could not remove {}"
+msgstr "Kohdetta {} ei voitu poistaa"
+
+msgid "App permissions"
+msgstr "Luvat"
+
+msgid "No permissions granted"
+msgstr "Käyttöoikeuksia ei ole myönnetty"
+
+msgid "Compatibility"
+msgstr "Yhteensopivuus"
+
+msgid "Move"
+msgstr "Siirrä"
+
+msgid "Storage"
+msgstr "Tallennustila"
+
+msgid "Calculating…"
+msgstr "Lasketaan…"
+
+msgid "Version {}"
+msgstr "Versio {}"
+
 msgid "Goes in now"
 msgstr "Latautuu nyt"
 
@@ -194,9 +233,6 @@ msgstr "Katsotaan kaksi sekuntia…"
 
 msgid "The computer is resting"
 msgstr "Tietokone lepää"
-
-msgid "Back"
-msgstr "Takaisin"
 
 msgid "Live captions"
 msgstr "Reaaliaikainen tekstitys"
@@ -335,9 +371,6 @@ msgstr "Yhdistä vähintään 4 pistettä"
 
 msgid "From 4 to 16 digits"
 msgstr "4–16 numeroa"
-
-msgid "Cancel"
-msgstr "Peruuta"
 
 msgid "Next"
 msgstr "Seuraava"
@@ -545,6 +578,15 @@ msgstr "Mitä muiden näyttöjen telakat näyttävät ohjelmien jälkeen"
 
 msgid "Drag to change the order, turn off what you do not need"
 msgstr "Muuta järjestystä vetämällä, poista tarpeettomat käytöstä"
+
+msgid "Programs in the player"
+msgstr "Soittimen ohjelmat"
+
+msgid "Turn off those whose music and video the player should not show"
+msgstr "Poista käytöstä ne, joiden musiikkia ja videoita soittimen ei pidä näyttää"
+
+msgid "Programs appear here once they have played something"
+msgstr "Ohjelmat näkyvät täällä, kun ne ovat toistaneet jotain"
 
 msgid "Face"
 msgstr "Kasvot"
@@ -1011,15 +1053,6 @@ msgstr "Väliaikaiset tiedostot"
 msgid "Free"
 msgstr "Vapaana"
 
-msgid "Close"
-msgstr "Sulje"
-
-msgid "Move"
-msgstr "Siirrä"
-
-msgid "Storage"
-msgstr "Tallennustila"
-
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Mikä vie tilaa, mitä voi poistaa ja missä uudet asiat pidetään"
 
@@ -1040,9 +1073,6 @@ msgstr "Mitä voi poistaa"
 
 msgid "Nothing is removed until you look through the list and agree."
 msgstr "Mitään ei poisteta, ennen kuin katsot luettelon läpi ja hyväksyt."
-
-msgid "Calculating…"
-msgstr "Lasketaan…"
 
 msgid "Nothing here yet"
 msgstr "Täällä ei ole vielä mitään"
@@ -1155,6 +1185,36 @@ msgstr "Tunnisteet ja historia"
 msgid "Write a tag, look at what was read"
 msgstr "Kirjoita tunniste, katso luettuja"
 
+msgid "Notification history"
+msgstr "Ilmoitushistoria"
+
+msgid "Show recent and snoozed notifications"
+msgstr "Näytä viimeaikaiset ja myöhemmäksi siirretyt ilmoitukset"
+
+msgid "Use notification history"
+msgstr "Käytä ilmoitushistoriaa"
+
+msgid "No recent notifications"
+msgstr "Ei viimeaikaisia ilmoituksia"
+
+msgid "Notification history turned off"
+msgstr "Ilmoitushistoria on pois päältä"
+
+msgid "Your recent and snoozed notifications will appear here"
+msgstr "Viimeaikaiset ja myöhemmäksi siirretyt ilmoitukset näkyvät täällä"
+
+msgid "Turn on notification history to see recent notifications and snoozed notifications"
+msgstr "Laita ilmoitushistoria päälle, niin voit nähdä aiemmat ja myöhemmäksi siirretyt ilmoitukset"
+
+msgid "Snoozed"
+msgstr "Torkutettu"
+
+msgid "Recently dismissed"
+msgstr "Äskettäin hylätyt"
+
+msgid "Last 24 hours"
+msgstr "24 viime tuntia"
+
 msgid "Privacy"
 msgstr "Yksityisyys"
 
@@ -1196,9 +1256,6 @@ msgstr "Salasanat"
 
 msgid "Passwords, one-time codes, keys and notes under one master password"
 msgstr "Salasanat, kertakäyttökoodit, avaimet ja muistiinpanot yhden pääsalasanan alla"
-
-msgid "Open"
-msgstr "Avaa"
 
 msgid "Time Capsule"
 msgstr "Aikakapseli"
@@ -2154,15 +2211,6 @@ msgstr "Täällä poistetaan Flathubin, Linux-jakeluiden ja Windowsin sovelluksi
 msgid "Search apps"
 msgstr "Hae sovelluksia"
 
-msgid "Could not remove {}"
-msgstr "Kohdetta {} ei voitu poistaa"
-
-msgid "Remove"
-msgstr "Poista"
-
-msgid "Compatibility"
-msgstr "Yhteensopivuus"
-
 msgid "Default apps"
 msgstr "Oletussovellukset"
 
@@ -2424,6 +2472,9 @@ msgstr "Vain ohjelma ja määrä"
 msgid "Everything with its text"
 msgstr "Kaikki tekstin kanssa"
 
+msgid "Allow notification snoozing"
+msgstr "Salli ilmoitusten torkuttaminen"
+
 msgid "App notifications"
 msgstr "Sovellusilmoitukset"
 
@@ -2546,6 +2597,24 @@ msgstr "Näytä näppäimistö, kun tekstikenttää kosketetaan"
 
 msgid "Comes up under the finger and leaves by itself; the window rises so that the text stays in sight"
 msgstr "Tulee sormen alle ja poistuu itsestään; ikkuna nousee niin, että teksti pysyy näkyvissä"
+
+msgid "Show correction suggestions"
+msgstr "Näytä korjausehdotukset"
+
+msgid "Display suggested words while typing"
+msgstr "Näytä sanaehdotukset kirjoitettaessa."
+
+msgid "Auto-correction"
+msgstr "Autom. korjaus"
+
+msgid "Spacebar and punctuation automatically correct mistyped words"
+msgstr "Välilyönti ja -merkit korjaavat väärinkirjoitetut sanat"
+
+msgid "Enable gesture typing"
+msgstr "Ota piirtokirjoitus käyttöön"
+
+msgid "Input a word by sliding through the letters"
+msgstr "Syötä sana piirtämällä kirjaimet sormellasi."
 
 msgid "Screen reader"
 msgstr "Näytönlukija"
@@ -2955,11 +3024,74 @@ msgstr "Viiva alareunassa"
 msgid "Shows where gestures begin"
 msgstr "Näyttää, mistä eleet alkavat"
 
+msgid "One-handed mode"
+msgstr "Yhden käden moodi"
+
+msgid "Swipe down near the bottom edge of the screen"
+msgstr "Pyyhkäise alas näytön alareunasta"
+
+msgid "Swipe down to"
+msgstr "Pyyhkäise alas:"
+
+msgid "The top of the screen will move into reach of your thumb."
+msgstr "Näytön yläreuna siirtyy peukalosi ulottuville."
+
+msgid "Notifications and settings will appear."
+msgstr "Ilmoitukset ja asetukset tulevat näkyviin."
+
+msgid "Pull screen into reach"
+msgstr "Vedä näyttö ulottuvillesi"
+
+msgid "App pinning"
+msgstr "Sovellusten kiinnitys"
+
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Pysyy näkyvissä, kunnes irrotat sen. Irrota pyyhkäisemällä ylös ja painamalla pitkään."
+
+msgid "Lock device when unpinning"
+msgstr "Lukitse laite irrotuksen aikana"
+
+msgid "Quickly open camera"
+msgstr "Avaa kamera nopeasti"
+
+msgid "To quickly open camera, press the power button twice. Works from any screen."
+msgstr "Avaa kamera nopeasti painamalla virtapainiketta kahdesti. Tämä toimii miltä tahansa näytöltä."
+
+msgid "Prevent ringing"
+msgstr "Estä soittoääni"
+
+msgid "Press Power & Volume Up together to"
+msgstr "Paina virta- ja äänenvoimakkuuden lisäyspainikkeita yhtä aikaa:"
+
+msgid "Vibrate"
+msgstr "Värinä"
+
+msgid "Silent"
+msgstr "Äänetön"
+
 msgid "Gestures"
 msgstr "Eleet"
 
 msgid "Shows them one after another to try them out"
 msgstr "Näyttää ne yksi kerrallaan kokeiltavaksi"
+
+msgid "Left shortcut"
+msgstr "Vasen pikakuvake"
+
+msgid "Flashlight"
+msgstr "Taskulamppu"
+
+msgid "Video camera"
+msgstr "Videokamera"
+
+msgid "Right shortcut"
+msgstr "Oikea pikakuvake"
+
+msgid "Show media on lock screen"
+msgstr "Näytä media lukitusnäytöllä"
+
+msgid "To quickly resume playback, media player stays open on lock screen"
+msgstr "Mediasoitin pysyy auki lukitusnäytöllä, jotta toistoa voi jatkaa nopeasti"
 
 msgid "Desktop"
 msgstr "Työpöytä"
@@ -3834,9 +3966,6 @@ msgstr "FavorOS {} ei käynnistynyt kolmella peräkkäisellä kerralla, joten ed
 msgid "Roll back"
 msgstr "Palauta edellinen"
 
-msgid "Version {}"
-msgstr "Versio {}"
-
 msgid "About"
 msgstr "Tietoja"
 
@@ -4572,6 +4701,12 @@ msgstr "Oletus välittää piirtosovelluksille tai keskinapsautukselle"
 msgid "Upper pen button preset"
 msgstr "Ylemmän kynän painikkeen esiasetus"
 
+msgid "Pen with a Bluetooth button"
+msgstr "Kynä, jossa on Bluetooth-painike"
+
+msgid "Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music"
+msgstr "Muodosta ensin pari kynän kanssa. Yksi painallus on alapainike, kaksi yläpainike. Kaukana näytöstä se ohjaa dioja, kameraa ja musiikkia"
+
 msgid "Programs without pen support"
 msgstr "Ohjelmat ilman kynätukea"
 
@@ -4761,6 +4896,39 @@ msgstr "iPhone tai iPad on yhdistetty. Siinä ei ole tällaista tilaa, eikä se 
 msgid "No Webcam in the list? That phone cannot do it: some makers leave it out. The microphone of the phone is not used. Without a cable this does not work yet."
 msgstr "Eikö luettelossa ole Web-kameraa? Silloin puhelin ei osaa sitä: jotkin valmistajat jättävät sen pois. Puhelimen mikrofonia ei käytetä. Ilman kaapelia tämä ei vielä toimi."
 
+msgid "Extra dim"
+msgstr "Erittäin himmeä"
+
+msgid "Dim screen beyond the minimum brightness"
+msgstr "Himmennä näyttöä vähimmäiskirkkautta himmeämmäksi"
+
+msgid "Intensity"
+msgstr "Voimakkuus"
+
+msgid "Colour inversion"
+msgstr "Käänteiset värit"
+
+msgid "Color inversion turns light screens dark. It also turns dark screens light."
+msgstr "Käänteiset värit tekevät kirkkaista näytöistä tummia. Myös tummista näytöistä tulee kirkkaita."
+
+msgid "Colour correction"
+msgstr "Värinkorjaus"
+
+msgid "Red-green, green weak"
+msgstr "Puna-vihersokeus, viherheikkous"
+
+msgid "Red-green, red weak"
+msgstr "Puna-vihersokeus, punaheikkous"
+
+msgid "Blue-yellow"
+msgstr "Sini-keltasokeus"
+
+msgid "Grayscale"
+msgstr "Harmaasävy"
+
+msgid "Mode"
+msgstr "Tila"
+
 msgid "Taps and picking up"
 msgstr "Napautukset ja nostaminen"
 
@@ -4773,11 +4941,11 @@ msgstr "Toimii myös lepotilassa"
 msgid "Double tap to wake"
 msgstr "Herätä kaksoisnapauttamalla"
 
-msgid "Double tap on the desktop"
-msgstr "Työpöydän kaksoisnapautus"
+msgid "Double tap to turn off screen"
+msgstr "Sammuta näyttö kaksoisnapauttamalla"
 
-msgid "With a finger on an empty place. The screen locks too."
-msgstr "Sormella tyhjään kohtaan. Näyttö myös lukitaan."
+msgid "Double tap an empty space on the home or lock screen to turn off the screen."
+msgstr "Sammuta näyttö kaksoisnapauttamalla tyhjää kohtaa aloitus- tai lukitusnäytöllä."
 
 msgid "Widgets"
 msgstr "Widgetit"

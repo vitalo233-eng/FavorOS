@@ -218,7 +218,10 @@ impl<B: GraphicsBackend> FemtoVGRenderer<B> {
                     // be undefined.
                     let clear_color =
                         if let Some(Brush::SolidColor(clear_color)) = &window_background_brush {
-                            Some(self::itemrenderer::to_femtovg_color(clear_color))
+                            // FavorOS: the window is given premultiplied, and a clear is not blended.
+                            // Else a light see-through window only adds light to what is under it.
+                            let c = self::itemrenderer::to_femtovg_color(clear_color);
+                            Some(femtovg::Color::rgbaf(c.r * c.a, c.g * c.a, c.b * c.a, c.a))
                         } else if window_background_brush.as_ref().is_some_and(|b| !b.is_opaque()) {
                             Some(femtovg::Color::rgba(0, 0, 0, 0))
                         } else {

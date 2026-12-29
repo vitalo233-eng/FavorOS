@@ -381,20 +381,25 @@ pub struct TouchMoveSurfaceGrab<BackendData: Backend + 'static> {
     pub initial_window_location: Point<i32, Logical>,
     pub pending_unsnap: bool,
     pub last_location: Point<f64, Logical>,
+    /// Another finger on a picture: both resize it.
+    pub second: Option<(smithay::backend::input::TouchSlot, Point<f64, Logical>)>,
 }
 
 impl<BackendData: Backend> TouchGrab<FavorState<BackendData>> for TouchMoveSurfaceGrab<BackendData> {
     fn down(
         &mut self,
-        _data: &mut FavorState<BackendData>,
+        data: &mut FavorState<BackendData>,
         _handle: &mut smithay::input::touch::TouchInnerHandle<'_, FavorState<BackendData>>,
         _focus: Option<(
             <FavorState<BackendData> as smithay::input::SeatHandler>::TouchFocus,
             Point<f64, Logical>,
         )>,
-        _event: &smithay::input::touch::DownEvent,
+        event: &smithay::input::touch::DownEvent,
         _seq: Serial,
     ) {
+        if self.second.is_none() && event.slot != self.start_data.slot && data.pip_pinch_begins(&self.window, [self.last_location, event.location]) {
+            self.second = Some((event.slot, event.location));
+        }
     }
 
     fn up(
@@ -404,6 +409,12 @@ impl<BackendData: Backend> TouchGrab<FavorState<BackendData>> for TouchMoveSurfa
         event: &smithay::input::touch::UpEvent,
         seq: Serial,
     ) {
+        if self.second.is_some_and(|(slot, _)| slot == event.slot || event.slot == self.start_data.slot) {
+            handle.up(data, event, seq);
+            handle.unset_grab(self, data);
+            data.pip_pinch_ends(&self.window);
+            return;
+        }
         if event.slot != self.start_data.slot {
             return;
         }
@@ -425,11 +436,20 @@ impl<BackendData: Backend> TouchGrab<FavorState<BackendData>> for TouchMoveSurfa
         event: &smithay::input::touch::MotionEvent,
         _seq: Serial,
     ) {
+        if let Some((slot, at)) = self.second.as_mut().filter(|(slot, _)| *slot == event.slot) {
+            (*slot, *at) = (event.slot, event.location);
+            data.pip_pinch_moves(&self.window, [self.last_location, event.location]);
+            return;
+        }
         if event.slot != self.start_data.slot {
             return;
         }
 
         self.last_location = event.location;
+        if let Some((_, at)) = self.second {
+            data.pip_pinch_moves(&self.window, [event.location, at]);
+            return;
+        }
         if !drag_begins(data, &self.window, event.location, &mut self.start_data.location, &mut self.initial_window_location, &mut self.pending_unsnap) {
             return;
         }
@@ -453,6 +473,9 @@ impl<BackendData: Backend> TouchGrab<FavorState<BackendData>> for TouchMoveSurfa
     ) {
         handle.cancel(data, seq);
         handle.unset_grab(self, data);
+        if self.second.is_some() {
+            data.pip_pinch_ends(&self.window);
+        }
     }
 
     fn shape(

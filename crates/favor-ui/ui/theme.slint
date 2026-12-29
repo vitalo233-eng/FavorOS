@@ -22,8 +22,8 @@ export global Theme {
     // `favor_config::window_bg_opacity` (checked by a test in favor-ui).
     in-out property <int> window-transparency: 0;
     out property <float> window-opacity: high-contrast || window-transparency <= 0 ? 1.0
-        : window-transparency == 1 ? (dark ? 0.72 : 0.78)
-        : (dark ? 0.45 : 0.52);
+        : window-transparency == 1 ? (dark ? 0.72 : 0.84)
+        : (dark ? 0.45 : 0.66);
     out property <bool> glass: window-opacity < 0.999;
 
     // Surfaces (window background → cards → raised elements), toned by the accent colour: a
@@ -31,8 +31,16 @@ export global Theme {
     // `mix(accent, f)` keeps `f` of the base; the default ocean accent stays close to the classic navy.
     // `window-solid` is always opaque (dialogs, popovers); `window-bg` is the window's own
     // background and turns translucent with window transparency.
-    out property <color> window-solid: high-contrast ? (dark ? #000000 : #FFFFFF) : dark ? #090D19.mix(accent, 0.93) : #F4F6FB.mix(accent, 0.95);
+    out property <color> window-solid: high-contrast ? (dark ? #000000 : #FFFFFF) : dark ? #090D19.mix(accent, 0.88) : #F4F6FB.mix(accent, 0.92);
     out property <color> window-bg: window-solid.with-alpha(window-opacity);
+    // The glass of the shell's panels before its opacity: the same tone, a little lighter.
+    // `glass-dark` and `glass-light` for what is dark or light whatever the theme.
+    out property <color> glass-dark: high-contrast ? #000000 : #0B1222.mix(accent, 0.86);
+    out property <color> glass-light: high-contrast ? #FFFFFF : #F8FAFF.mix(accent, 0.90);
+    out property <color> glass-base: dark ? glass-dark : glass-light;
+    // How dense the cards and sheets of the shell are.
+    out property <float> pane-opacity: high-contrast || window-transparency <= 0 ? 1.0
+        : window-transparency == 1 ? (dark ? 0.62 : 0.68) : (dark ? 0.38 : 0.46);
     // Sidebars over glass: a little denser than the main area (macOS-style); clear when opaque.
     out property <color> sidebar-bg: glass ? window-solid.with-alpha(dark ? 0.30 : 0.34) : transparent;
     // Translucent: the bokeh of the window background glows through cards, menus and popups.

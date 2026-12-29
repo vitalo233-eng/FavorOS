@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use favor_config::{normalize_tablet_name, tablet_label, TabletAction, TabletProfile};
 use smithay::wayland::seat::WaylandFocus;
 use smithay::{
-    backend::input::{ButtonState, KeyState, TabletToolType},
+    backend::input::{ButtonState, KeyState, TabletToolDescriptor, TabletToolType},
     input::pointer::CursorImageStatus,
     reexports::wayland_server::protocol::{wl_pointer, wl_surface::WlSurface},
     utils::{Logical, Point, Rectangle, Size, Transform},
@@ -117,6 +117,8 @@ pub struct TabletRuntimeState {
     pub tip_swallowed: bool,
     /// The tip is down as a finger.
     pub tip_is_finger: bool,
+    /// The pen at the screen: the id of its tablet and what it is.
+    pub tool_near: Option<(String, TabletToolDescriptor)>,
     /// Pens that write on the screen itself, by normalized name.
     pub on_screen: HashMap<String, bool>,
     /// The program the pen was over last, and whether it draws.
@@ -150,6 +152,7 @@ impl TabletRuntimeState {
 
     pub fn unregister_device(&mut self, id: &str) {
         self.device_names.remove(id);
+        self.tool_near.take_if(|(d, _)| d == id);
         self.device_sizes_mm.remove(id);
         self.relative_last.remove(id);
         self.smoothed_pos.remove(id);
@@ -409,6 +412,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             } else {
                 cur
             };
+            self.one_hand_pen_at(next);
             return Some((next, transform));
         }
 
@@ -431,7 +435,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         // `touch_location_transformed` so rotated pen displays map 1:1 without aspect distortion).
         let aspect = self.tablet_aspects.get(device_id).copied();
         let local = place_on_area(&profile, sfx, sfy, aspect, area.size, transform);
-        let loc = area.loc.to_f64() + local;
+        let loc = self.one_hand_pen(area.loc.to_f64() + local);
         Some((self.clamp_coords(loc), transform))
     }
 

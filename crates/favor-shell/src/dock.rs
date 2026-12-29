@@ -1615,6 +1615,12 @@ impl DockLayer {
         None
     }
 
+    /// The program of a window as the dock knows it, and whether it always lies in the dock.
+    pub fn program_of_window(&self, window_id: u64, app_id: &str) -> Option<(&str, bool)> {
+        let item = self.items.get(self.item_index_for_window(Some(window_id), app_id)?)?;
+        Some((item.id.as_str(), item.pinned))
+    }
+
     /// Output-local logical rectangle of the dock icon associated with `window_id` / `app_id`.
     pub fn icon_rect_for_window(&self, window_id: u64, app_id: &str) -> Option<RectF> {
         let idx = self.item_index_for_window(Some(window_id), app_id)?;
@@ -3060,6 +3066,51 @@ impl DockLayer {
         slint::Model::iter(&*self.model).find(|a| a.id == app_id).map(|a| a.icon)
     }
 
+    pub fn flying(&self) -> String {
+        self.component.get_flying_id().into()
+    }
+
+    /// The icon of this window's program flies here: its place is empty until it lands.
+    pub fn set_flying(&mut self, window: Option<(u64, &str)>) {
+        let id = window
+            .and_then(|(id, app)| self.item_index_for_window(Some(id), app))
+            .and_then(|i| self.items.get(i))
+            .map(|i| i.id.clone())
+            .unwrap_or_default();
+        if self.component.get_flying_id().as_str() != id.as_str() {
+            self.component.set_flying_id(id.as_str().into());
+        }
+    }
+
+    /// The icon of a window's program, when it has a picture.
+    pub fn icon_picture_for_window(&self, window_id: u64, app_id: &str) -> Option<slint::Image> {
+        let idx = self.item_index_for_window(Some(window_id), app_id)?;
+        let id = self.items.get(idx)?.id.clone();
+        self.icon_picture(&id).filter(|i| i.size().width > 0)
+    }
+
+    /// The menu of the dock itself (`TaskbarDividerPopupView`): whether it is always there, and
+    /// the page of its settings.
+    pub fn own_menu_items(&self) -> Vec<MenuItem> {
+        let icons = self.component.global::<Icons>();
+        vec![
+            MenuItem {
+                title: self.component.get_tr_always_shown(),
+                icon: icons.get_eye(),
+                checked: self.visibility == DockVisibility::Always,
+                enabled: true,
+                ..Default::default()
+            },
+            MenuItem {
+                title: self.component.get_tr_dock_settings(),
+                icon: icons.get_settings(),
+                separator_before: true,
+                enabled: true,
+                ..Default::default()
+            },
+        ]
+    }
+
     /// Tablet mode: the program takes a half of the screen.
     pub fn split_item(&self, app_id: &str) -> Option<MenuItem> {
         let item = self.item_by_id(app_id)?;
@@ -3070,6 +3121,36 @@ impl DockLayer {
             enabled: true,
             ..Default::default()
         })
+    }
+
+    /// The program goes into a circle at the edge; `title` in the words of the window menu.
+    pub fn bubble_item(&self, app_id: &str, title: &str, separator_before: bool) -> Option<MenuItem> {
+        let item = self.item_by_id(app_id)?;
+        (app_id != LAUNCHER_APP_ID && (item.running || !item.exec.is_empty())).then(|| MenuItem {
+            title: title.into(),
+            icon: self.component.global::<Icons>().get_bubble(),
+            separator_before,
+            enabled: true,
+            ..Default::default()
+        })
+    }
+
+    /// The counter on the icon of a window's program.
+    pub fn badge_for_window(&self, window_id: u64, app_id: &str) -> u32 {
+        self.item_index_for_window(Some(window_id), app_id).and_then(|i| self.items.get(i)).map_or(0, |i| self.badge_of(i))
+    }
+
+    /// "App info" for a finger, with the desktop id of the program.
+    pub fn info_item(&self, app_id: &str) -> Option<(MenuItem, String)> {
+        let item = self.item_by_id(app_id).filter(|_| app_id != LAUNCHER_APP_ID)?;
+        let row = MenuItem {
+            title: self.component.get_tr_app_info(),
+            icon: self.component.global::<Icons>().get_info(),
+            enabled: true,
+            ..Default::default()
+        };
+        let id = if item.pin_key.is_empty() { &item.id } else { &item.pin_key };
+        Some((row, id.clone()))
     }
 
     pub fn admin_item(&self, app_id: &str, separator_before: bool) -> Option<MenuItem> {

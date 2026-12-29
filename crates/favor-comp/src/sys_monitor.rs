@@ -836,6 +836,7 @@ fn refresh_power_and_backlight(status: &mut SystemStatus, backlight_path: &mut O
     status.tablet_battery = read_wireless_tablet_battery();
     status.kbd_light = favor_sys::hardware::read_kbd_backlight();
     status.torch = favor_sys::torch::torch();
+    status.torch_level = favor_sys::torch::level();
 
     if let Some((pct, path)) = favor_sys::hardware::read_backlight() {
         status.has_backlight = path.is_some();

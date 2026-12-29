@@ -500,7 +500,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return;
         };
         let last_location = start_data.location;
-        let grab = TouchMoveSurfaceGrab { start_data, window, initial_window_location, pending_unsnap, last_location };
+        let grab = TouchMoveSurfaceGrab { start_data, window, initial_window_location, pending_unsnap, last_location, second: None };
         touch.set_grab(self, grab, serial);
         self.mark_dirty();
     }

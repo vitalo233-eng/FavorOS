@@ -28,7 +28,82 @@ use smithay::{
     utils::{Buffer as BufferCoord, Logical, Rectangle, Scale, Size, Transform},
 };
 
-pub type CaptureResult = (PathBuf, Result<(), String>);
+/// A taken screenshot, not yet in its file.
+pub type CaptureResult = (PathBuf, Result<Shot, String>);
+/// One that is in its file, or could not be written.
+pub type SavedShot = (PathBuf, Result<Option<Picture>, String>);
+
+/// RGBA pixels of a screenshot, and what it looks like.
+#[derive(Clone)]
+pub struct Shot {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: std::sync::Arc<Vec<u8>>,
+    pub picture: Option<Picture>,
+}
+
+impl std::fmt::Debug for Shot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Shot({}x{})", self.width, self.height)
+    }
+}
+
+impl Shot {
+    pub fn new(width: u32, height: u32, rgba: Vec<u8>) -> Self {
+        Self { width, height, picture: Picture::of(width, height, &rgba), rgba: std::sync::Arc::new(rgba) }
+    }
+
+    pub fn save(self, path: &Path) -> Result<Option<Picture>, String> {
+        save_rgba_png(path, self.width, self.height, &self.rgba).map(|()| self.picture)
+    }
+}
+
+/// A saved screenshot, small enough to be shown on the screen: RGBA, its colours multiplied by the
+/// alpha.
+#[derive(Clone)]
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+impl std::fmt::Debug for Picture {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Picture({}x{})", self.width, self.height)
+    }
+}
+
+impl Picture {
+    /// Its longer side is at most so long.
+    const SIDE: u32 = 1280;
+
+    /// Whole pixels go together: quick, and even.
+    pub fn of(width: u32, height: u32, rgba: &[u8]) -> Option<Self> {
+        let k = width.max(height).div_ceil(Self::SIDE).max(1);
+        let (w, h) = (width / k, height / k);
+        if w == 0 || h == 0 || rgba.len() < width as usize * height as usize * 4 {
+            return None;
+        }
+        let mut out = Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                let mut sum = [0u32; 4];
+                for dy in 0..k {
+                    let from = (((y * k + dy) * width + x * k) * 4) as usize;
+                    for p in rgba[from..from + (k * 4) as usize].chunks_exact(4) {
+                        let a = u32::from(p[3]);
+                        for c in 0..3 {
+                            sum[c] += u32::from(p[c]) * a / 255;
+                        }
+                        sum[3] += a;
+                    }
+                }
+                out.extend(sum.map(|v| (v / (k * k)) as u8));
+            }
+        }
+        Some(Self { width: w, height: h, rgba: out })
+    }
+}
 
 /// One pending output capture target (full output, cropped logical region, or standalone window).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +122,9 @@ pub struct CompletedUserCapture {
     pub output_name: String,
     pub path: PathBuf,
     pub flash_rect: Option<Rectangle<i32, Logical>>,
+    pub picture: Option<Picture>,
+    /// It has been on the screen already.
+    pub shown: bool,
     pub result: Result<(), String>,
 }
 
@@ -58,6 +136,10 @@ struct OutputCapture {
     window_id: Option<u64>,
     include_pointer: bool,
     flash_rect: Option<Rectangle<i32, Logical>>,
+    picture: Option<Picture>,
+    /// Taken; its file is being written.
+    taken: bool,
+    shown: bool,
     result: Option<Result<(), String>>,
 }
 
@@ -98,7 +180,7 @@ impl PictureAsker {
 }
 
 /// A new name in the programs' folder, old pictures cleared away.
-fn program_shot_path() -> Option<PathBuf> {
+pub(crate) fn program_shot_path() -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
     let dir = Path::new(PROGRAM_SHOTS);
@@ -249,12 +331,20 @@ impl ScreenshotQueue {
                 window_id,
                 include_pointer,
                 flash_rect,
+                picture: None,
+                taken: false,
+                shown: false,
                 result: None,
             })
             .collect();
 
         self.pending.push(PendingScreenshot { client_id, targets });
         Ok(())
+    }
+
+    /// Nobody waits for the picture at `path` any more.
+    pub(crate) fn forget(&mut self, path: &Path) {
+        self.pending.retain(|req| req.targets.iter().all(|t| t.path != path));
     }
 
     pub fn has_any_pending(&self) -> bool {
@@ -265,7 +355,7 @@ impl ScreenshotQueue {
         self.pending.iter().any(|req| {
             req.targets
                 .iter()
-                .any(|t| t.output_name == output_name && t.result.is_none())
+                .any(|t| t.output_name == output_name && t.result.is_none() && !t.taken)
         })
     }
 
@@ -280,7 +370,7 @@ impl ScreenshotQueue {
         let mut targets = Vec::new();
         for req in &self.pending {
             for target in &req.targets {
-                if target.output_name == output_name && target.result.is_none() {
+                if target.output_name == output_name && target.result.is_none() && !target.taken {
                     let entry = CaptureTarget {
                         path: target.path.clone(),
                         crop: target.crop,
@@ -296,19 +386,36 @@ impl ScreenshotQueue {
         targets
     }
 
+    /// Those of `output_name` at `paths` are taken and on their way into their files. The person's
+    /// own ones, with what of the screen they are; `shown`: they are shown now.
+    pub fn note_taken(&mut self, output_name: &str, paths: &[PathBuf], shown: bool) -> Vec<(PathBuf, Option<Rectangle<i32, Logical>>)> {
+        let mut own = Vec::new();
+        for req in &mut self.pending {
+            for t in req.targets.iter_mut().filter(|t| t.output_name == output_name && t.result.is_none() && paths.contains(&t.path)) {
+                t.taken = true;
+                if req.client_id.is_none() {
+                    t.shown = shown;
+                    own.push((t.path.clone(), t.flash_rect));
+                }
+            }
+        }
+        own
+    }
+
     /// Record capture results for `output_name` and return `(client_id, response)` pairs
     /// for all IPC requests that are now complete. User captures are queued for
     /// [`Self::take_completed_user_captures`].
     pub fn record_output_results(
         &mut self,
         output_name: &str,
-        results: &[CaptureResult],
+        results: &[SavedShot],
     ) -> Vec<(u64, String)> {
         for req in &mut self.pending {
             for target in &mut req.targets {
                 if target.output_name == output_name && target.result.is_none() {
                     if let Some((_, res)) = results.iter().find(|(path, _)| path == &target.path) {
-                        target.result = Some(res.clone());
+                        target.picture = res.as_ref().ok().cloned().flatten();
+                        target.result = Some(res.as_ref().map(|_| ()).map_err(Clone::clone));
                     }
                 }
             }
@@ -325,7 +432,7 @@ impl ScreenshotQueue {
     pub fn remove_output(&mut self, output_name: &str) -> Vec<(u64, String)> {
         for req in &mut self.pending {
             for target in &mut req.targets {
-                if target.output_name == output_name && target.result.is_none() {
+                if target.output_name == output_name && target.result.is_none() && !target.taken {
                     target.result = Some(Err(format!("output {output_name} disconnected")));
                 }
             }
@@ -370,6 +477,8 @@ impl ScreenshotQueue {
                                 output_name: target.output_name,
                                 path: target.path,
                                 flash_rect: target.flash_rect,
+                                picture: target.picture,
+                                shown: target.shown,
                                 result: res,
                             });
                         }
@@ -414,18 +523,36 @@ pub enum RecordCapturePlan {
     Defer(Duration),
 }
 
+/// What is heard on a recording.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RecordSound {
+    pub microphone: bool,
+    pub device: bool,
+}
+
 /// Active screen recording session owned by `FavorState`.
 #[derive(Debug)]
 pub struct ActiveRecording {
     pub recorder: favor_record::ScreenRecorder,
     pub target: RecordTarget,
     pub include_pointer: bool,
+    pub sound: RecordSound,
     pub fps: u32,
     pub started_at: Instant,
     pub last_capture: Option<Instant>,
     pub frame_timer: Option<RegistrationToken>,
     pub elapsed_timer: Option<RegistrationToken>,
     pub force_capture: bool,
+}
+
+impl ActiveRecording {
+    /// The window that alone is recorded.
+    pub fn window(&self) -> Option<u64> {
+        match self.target {
+            RecordTarget::Window { window_id, .. } => Some(window_id),
+            _ => None,
+        }
+    }
 }
 
 /// Compositor-side screen recording state machine and frame pacer.
@@ -844,7 +971,9 @@ where
 {
     let scale = output.current_scale().fractional_scale();
     match renderer.capture_output_rgba(output, elements, clear_color) {
-        Ok((width, height, rgba)) => targets
+        Ok((width, height, rgba)) => {
+            let whole = std::cell::OnceCell::new();
+            targets
             .iter()
             .map(|target| {
                 let res = match target.crop {
@@ -852,15 +981,16 @@ where
                         let (px, py, pw, ph) =
                             logical_rect_to_physical_crop(logical_crop, scale, width, height);
                         match crop_rgba(&rgba, width, height, px, py, pw, ph) {
-                            Some((cw, ch, cropped)) => save_rgba_png(&target.path, cw, ch, &cropped),
+                            Some((cw, ch, cropped)) => Ok(Shot::new(cw, ch, cropped)),
                             None => Err("empty screenshot crop region".to_string()),
                         }
                     }
-                    None => save_rgba_png(&target.path, width, height, &rgba),
+                    None => Ok(whole.get_or_init(|| Shot::new(width, height, rgba.clone())).clone()),
                 };
                 (target.path.clone(), res)
             })
-            .collect(),
+            .collect()
+        }
         Err(err) => targets
             .iter()
             .map(|target| (target.path.clone(), Err(err.clone())))
@@ -899,7 +1029,7 @@ pub fn capture_output_to_paths<R, E>(
     elements: &[E],
     clear_color: Color32F,
     paths: &[PathBuf],
-) -> Vec<CaptureResult>
+) -> Vec<SavedShot>
 where
     R: ScreenshotRenderer,
     E: RenderElement<R>,
@@ -914,6 +1044,12 @@ where
         })
         .collect();
     capture_output_to_targets(renderer, output, elements, clear_color, &targets)
+        .into_iter()
+        .map(|(path, shot)| {
+            let saved = shot.and_then(|s| s.save(&path));
+            (path, saved)
+        })
+        .collect()
 }
 
 /// Crop an RGBA8 image buffer to `(x, y, w, h)` clamped within `(src_w, src_h)`.
@@ -1135,14 +1271,14 @@ mod tests {
         assert!(queue.has_pending_for_output("DP-1"));
         assert!(queue.has_pending_for_output("HDMI-A-1"));
 
-        let done = queue.record_output_results("DP-1", &[(PathBuf::from("/tmp/shot-DP-1.png"), Ok(()))]);
+        let done = queue.record_output_results("DP-1", &[(PathBuf::from("/tmp/shot-DP-1.png"), Ok(None))]);
         assert!(done.is_empty());
         assert!(!queue.has_pending_for_output("DP-1"));
         assert!(queue.has_pending_for_output("HDMI-A-1"));
 
         let done = queue.record_output_results(
             "HDMI-A-1",
-            &[(PathBuf::from("/tmp/shot-HDMI-A-1.png"), Ok(()))],
+            &[(PathBuf::from("/tmp/shot-HDMI-A-1.png"), Ok(None))],
         );
         assert_eq!(
             done,
@@ -1307,6 +1443,17 @@ mod tests {
             format_screenshot_filename("uk", 2026, 12, 7, 20, 15, 3),
             "Знімок екрана з 2026-12-07 20-15-03.png"
         );
+    }
+
+    #[test]
+    fn a_large_picture_is_made_small_evenly() {
+        let (w, h) = (2600, 1300);
+        let rgba: Vec<u8> = (0..w * h).flat_map(|i| [if i % 2 == 0 { 100 } else { 200 }, 50, 0, 255]).collect();
+        let p = Picture::of(w, h, &rgba).unwrap();
+        assert!(p.width <= 1280 && p.width * 3 <= w && p.rgba.len() == (p.width * p.height * 4) as usize);
+        assert!((130..=170).contains(&p.rgba[0]) && p.rgba[1] == 50 && p.rgba[3] == 255);
+        assert!(Picture::of(0, 5, &[]).is_none());
+        assert_eq!(Picture::of(1, 1, &[200, 100, 0, 51]).unwrap().rgba, [40, 20, 0, 51]);
     }
 
     #[test]

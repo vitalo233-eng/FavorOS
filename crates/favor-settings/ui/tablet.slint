@@ -774,6 +774,11 @@ export component GraphicsTabletPage inherits VerticalLayout {
             popup-width: 260px;
             selected => { root.changed(); }
         }
+        Row {
+            title: @tr("Pen with a Bluetooth button");
+            subtitle: @tr("Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music");
+            divider: !root.finger;
+        }
         if !root.finger: Row {
             title: @tr("Programs without pen support");
             subtitle: @tr("The pen works as a mouse: a touch clicks, the lower button is the right button, the upper one the middle button");

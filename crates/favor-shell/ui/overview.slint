@@ -3,7 +3,8 @@
 // window textures there, this layer adds titles, hover frames and close buttons. In the
 // preview (no compositor) `thumb` images or placeholders stand in for the windows.
 import { Theme, Icons, SearchField } from "@favor";
-import { AppTile } from "common.slint";
+import { Glass, AppTile } from "common.slint";
+import { FolderTile } from "folder_tile.slint";
 
 export struct OverviewWindow {
     id: int,
@@ -20,6 +21,24 @@ export struct OverviewWindow {
     // Fades as it is swiped away; `held`: it follows the finger, no easing of its own.
     alpha: float,
     held: bool,
+}
+
+component RowButton inherits Rectangle {
+    in property <string> text <=> cat.text;
+    in property <image> icon;
+    in property <float> look: 1.0;
+    callback clicked <=> cata.clicked;
+    width: cat.preferred-width + 42px + Theme.icon-s;
+    height: Theme.tall(40px, 44px);
+    border-radius: self.height / 2;
+    opacity: root.look;
+    background: cata.pressed ? #FFFFFF3D : cata.has-hover ? #FFFFFF2E : #FFFFFF1C;
+    border-width: 1px;
+    border-color: #FFFFFF2A;
+    animate background { duration: Theme.fast; }
+    Image { x: 16px; source: root.icon; width: Theme.icon-s; height: Theme.icon-s; colorize: #FFFFFF; }
+    cat := Text { x: 24px + Theme.icon-s; color: #FFFFFF; font-size: Theme.font-m; font-weight: 650; }
+    cata := TouchArea { enabled: root.look > 0.5; mouse-cursor: pointer; }
 }
 
 export struct WorkspaceThumb {
@@ -54,32 +73,13 @@ export struct LauncherApp {
     drop-hover: bool,
 }
 
-// Folder tile: frosted square with a 2×2 preview of its apps.
-component FolderTile inherits Rectangle {
-    in property <[image]> minis;
-    in property <bool> hot;
-    border-radius: self.width * 0.26;
-    background: #FFFFFF26;
-    border-width: 1px;
-    border-color: hot ? Theme.accent : #FFFFFF40;
-    drop-shadow-blur: hot ? 22px : 10px;
-    drop-shadow-color: hot ? Theme.accent.transparentize(0.35) : #00000050;
-    animate border-color, drop-shadow-blur {
-        duration: Theme.fast;
-        enabled: Theme.animations;
-        easing: ease-out;
-    }
-    property <length> cell: (self.width - 3 * self.width * 0.1) / 2;
-    for m[i] in root.minis: Image {
-        x: root.width * 0.1 + mod(i, 2) * (root.cell + root.width * 0.1);
-        y: root.width * 0.1 + floor(i / 2) * (root.cell + root.width * 0.1);
-        width: root.cell;
-        height: root.cell;
-        source: m;
-        image-fit: contain;
-        // A program without an icon of its own.
-        if m.width == 0: AppTile { width: parent.width; height: parent.height; glyph: Icons.apps; }
-    }
+// The first program of a pair to be, at the edge of the screen (`FloatingTaskView` of Android 17).
+export struct StagedCard {
+    on: bool,
+    x: length, y: length, w: length, h: length,
+    icon-x: length, icon-y: length,
+    cover: float, icon-alpha: float, words: float, unfold: float,
+    icon: image, glyph: image, color-a: color, color-b: color,
 }
 
 component WindowCard inherits Rectangle {
@@ -129,12 +129,18 @@ component WindowCard inherits Rectangle {
         animate border-color { duration: Theme.fast; }
     }
     ta := TouchArea { clicked => { root.activate(); } }
-    if root.tablet: HorizontalLayout {
+    // The chip of Android 17 (`IconAppChipView`): a touch of it opens the menu of the card.
+    if root.tablet: Rectangle {
         x: (parent.width - self.width) / 2;
-        y: -12px - self.height;
-        width: min(parent.width, self.preferred-width);
-        height: root.head;
-        spacing: 9px;
+        y: -10px - self.height;
+        width: min(parent.width, chip.preferred-width);
+        height: root.head + 8px;
+        border-radius: self.height / 2;
+        background: Theme.glass-dark.with-alpha(0.60);
+        chip := HorizontalLayout {
+        padding: 4px;
+        padding-right: 10px;
+        spacing: 8px;
         AppTile {
             width: root.head;
             height: root.head;
@@ -151,6 +157,11 @@ component WindowCard inherits Rectangle {
             vertical-alignment: center;
             overflow: elide;
         }
+        VerticalLayout {
+            alignment: center;
+            Image { source: Icons.chevron-down; width: Theme.icon-s; height: Theme.icon-s; colorize: #FFFFFFC0; }
+        }
+        }
     }
     // Title pill under the window.
     if !root.tablet: Rectangle {
@@ -159,7 +170,7 @@ component WindowCard inherits Rectangle {
         width: min(parent.width, title.preferred-width + 24px);
         height: max(26px, Theme.font-s * 1.9);
         border-radius: self.height / 2;
-        background: ta.has-hover ? Theme.accent : #0B1222CC;
+        background: ta.has-hover ? Theme.accent : Theme.glass-dark.with-alpha(0.80);
         animate background { duration: Theme.fast; }
         title := Text {
             width: parent.width - 20px;
@@ -180,7 +191,7 @@ component WindowCard inherits Rectangle {
         width: 28px;
         height: 28px;
         border-radius: 14px;
-        background: cta.has-hover ? Theme.danger : #0B1222E6;
+        background: cta.has-hover ? Theme.danger : Theme.glass-dark.with-alpha(0.90);
         border-width: 1px;
         border-color: #FFFFFF30;
         Image { source: Icons.close; width: Theme.icon-s; height: Theme.icon-s; colorize: #FFFFFF; }
@@ -360,6 +371,12 @@ export component Overview inherits Rectangle {
     in property <int> dragging-window-id: -1;
     // Applications grid: scroll offset, dragged app («lifted» tile under the pointer), folder.
     in property <length> grid-scroll: 0px;
+    // The bar beside the programs; its thumb and the letter shown while a finger holds it.
+    in property <length> fast-top;
+    in property <length> fast-height;
+    in property <length> fast-thumb: -1px;
+    in property <bool> fast-held;
+    in property <string> fast-letter;
     in property <bool> drag-active;
     in property <bool> drag-outside;
     in property <length> drag-x;
@@ -464,7 +481,19 @@ export component Overview inherits Rectangle {
     callback close-window(int);
     // Tablet mode: a button that closes every program shown.
     in property <bool> can-close-all: false;
+    // A card of the row is pulled to the whole screen, 0..1: what is not a card goes.
+    in property <float> row-near;
+    in property <StagedCard> staged;
+    callback split-cancelled();
     callback close-all();
+    /// The card in the middle is to be a screenshot.
+    callback shot-card();
+    /// Where the button at the end of the row is, and how much a card is in the middle.
+    in property <length> clear-x: -1000px;
+    in property <length> clear-y;
+    in property <float> card-near: 1.0;
+    out property <length> clear-w: clear-size.width;
+    private property <float> row-look: root.progress * (1.0 - root.apps-progress) * max(0.0, 1.0 - root.row-near * 2.5);
     callback switch-workspace(int);
     callback add-workspace();
     callback launch(string);
@@ -485,7 +514,7 @@ export component Overview inherits Rectangle {
         height: root.ch;
         opacity: root.progress;
         border-radius: 22px;
-        background: Theme.dark ? #0B1222EB : #F8FAFFF0;
+        background: Theme.dark ? Theme.glass-dark.with-alpha(0.92) : Theme.glass-light.with-alpha(0.94);
         border-width: 1px;
         border-color: Theme.dark ? #FFFFFF1C : #0F172A14;
         drop-shadow-blur: 40px;
@@ -533,7 +562,7 @@ export component Overview inherits Rectangle {
         height: root.height - root.sheet-top + 40px;
         opacity: root.sheet-shown;
         border-radius: 24px;
-        background: Theme.dark ? #0B1222F2 : #F4F7FDF5;
+        background: Theme.dark ? Theme.glass-dark.with-alpha(0.95) : #F4F7FDF5;
         border-width: 1px;
         border-color: Theme.dark ? #FFFFFF1F : #0F172A14;
         drop-shadow-blur: 36px;
@@ -685,7 +714,7 @@ export component Overview inherits Rectangle {
                 width: 24px;
                 height: 24px;
                 border-radius: 12px;
-                background: i == root.current-workspace ? Theme.accent : #0B122299;
+                background: i == root.current-workspace ? Theme.accent : Theme.glass-dark.with-alpha(0.60);
                 Text {
                     text: i + 1;
                     color: i == root.current-workspace ? Theme.text-on-accent : #FFFFFF;
@@ -719,7 +748,7 @@ export component Overview inherits Rectangle {
             activate => { root.activate-window(w.id); }
             close => { root.close-window(w.id); }
         }
-        if root.windows.length == 0: Text {
+        if root.windows.length == 0 && !root.staged.on: Text {
             y: parent.height / 2;
             x: (parent.width - self.width) / 2;
             text: @tr("No windows on this desktop");
@@ -772,20 +801,138 @@ export component Overview inherits Rectangle {
             font-size: Theme.font-l;
         }
     }
-    if root.can-close-all && root.windows.length > 0 && root.apps-progress < 0.999: Rectangle {
+    // `RecyclerViewFastScroller`.
+    if root.sheet && root.fast-thumb >= 0px && root.apps-progress > 0.001: Rectangle {
+        property <length> thick: root.fast-held ? 8px : 6px;
+        animate thick { duration: 150ms; }
+        x: root.sheet-x + root.sheet-w - 38px;
+        y: root.fast-top;
+        width: 38px;
+        height: root.fast-height;
+        opacity: root.progress * root.apps-progress * root.drag-grid-opacity * root.sheet-shown * (1.0 - root.folder-t);
+        Rectangle {
+            x: parent.width - 6px - self.width / 2;
+            width: parent.thick;
+            border-radius: self.width / 2;
+            background: Theme.text;
+            opacity: 0.12;
+        }
+        Rectangle {
+            x: parent.width - 6px - self.width / 2;
+            y: root.fast-thumb;
+            width: parent.thick + 2px;
+            height: 52px;
+            border-radius: self.width / 2;
+            background: Theme.accent;
+        }
+        // The letter: a drop with its point to the bar (`FastScrollThumbDrawable`).
+        if root.fast-letter != "": Rectangle {
+            x: -62px;
+            y: clamp(root.fast-thumb - 5px, 0px, parent.height - self.height);
+            width: 75px;
+            height: 62px;
+            opacity: root.fast-held ? 1 : 0;
+            animate opacity { duration: root.fast-held ? 200ms : 150ms; }
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 75;
+                viewbox-height: 62;
+                fill: Theme.accent;
+                commands: "M 31 0 A 31 31 0 1 0 31 62 C 45 62 53 54 60 46 L 72 34 Q 75 31 72 28 L 60 16 C 53 8 45 0 31 0 Z";
+            }
+            Text {
+                width: 62px;
+                height: 100%;
+                text: root.fast-letter;
+                color: Theme.text-on-accent;
+                font-size: 32px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+    if root.staged.on: Rectangle {
+        width: 100%;
+        height: 100%;
+        opacity: root.progress;
+        Rectangle {
+            x: root.staged.x;
+            y: root.staged.y;
+            width: root.staged.w;
+            height: root.staged.h;
+            border-radius: 16px;
+            background: Theme.window-bg;
+            opacity: root.staged.cover;
+        }
+        AppTile {
+            width: 44px;
+            height: 44px;
+            x: root.staged.icon-x - 22px;
+            y: root.staged.icon-y - 22px;
+            opacity: root.staged.icon-alpha;
+            glyph: root.staged.glyph;
+            icon: root.staged.icon;
+            color-a: root.staged.color-a;
+            color-b: root.staged.color-b;
+        }
+        // `SplitInstructionsView`: it unfolds from the middle.
+        if root.staged.words > 0.0: Rectangle {
+            property <length> whole: min(parent.width - 32px, say.preferred-width);
+            width: self.whole * root.staged.unfold;
+            height: max(44px, say.preferred-height);
+            x: (parent.width - self.width) / 2;
+            y: min(root.row-bottom + 20px, parent.height - 150px * Theme.elements);
+            border-radius: 22px;
+            background: Theme.accent;
+            opacity: root.staged.words;
+            clip: true;
+            say := HorizontalLayout {
+                x: (parent.width - self.width) / 2;
+                width: parent.whole;
+                padding-left: 20px;
+                padding-top: 10px;
+                padding-bottom: 10px;
+                spacing: 4px;
+                Text {
+                    text: @tr("Choose another app to use split screen");
+                    color: Theme.text-on-accent;
+                    font-size: Theme.font-m;
+                    font-weight: 500;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Rectangle {
+                    width: no.preferred-width + 32px;
+                    no := Text {
+                        text: @tr("Cancel");
+                        color: Theme.text-on-accent;
+                        font-size: Theme.font-m;
+                        font-weight: 700;
+                    }
+                    TouchArea { clicked => { root.split-cancelled(); } }
+                }
+            }
+        }
+    }
+    // `OverviewActionsView`: under the card in the middle. `ClearAllButton`: beyond the last card.
+    if root.can-close-all && !root.staged.on && root.windows.length > 0 && root.apps-progress < 0.999: RowButton {
         x: (parent.width - self.width) / 2;
         y: root.row-bottom + 20px;
-        width: cat.preferred-width + 42px + Theme.icon-s;
-        height: Theme.tall(40px, 44px);
-        border-radius: self.height / 2;
-        opacity: root.progress * (1.0 - root.apps-progress);
-        background: cata.pressed ? #FFFFFF3D : cata.has-hover ? #FFFFFF2E : #FFFFFF1C;
-        border-width: 1px;
-        border-color: #FFFFFF2A;
-        animate background { duration: Theme.fast; }
-        Image { x: 16px; source: Icons.close; width: Theme.icon-s; height: Theme.icon-s; colorize: #FFFFFF; }
-        cat := Text { x: 24px + Theme.icon-s; text: @tr("Close all"); color: #FFFFFF; font-size: Theme.font-m; font-weight: 650; }
-        cata := TouchArea { mouse-cursor: pointer; clicked => { root.close-all(); } }
+        look: root.row-look * root.card-near;
+        text: @tr("Screenshot");
+        icon: Icons.screenshot;
+        clicked => { root.shot-card(); }
+    }
+    clear-size := RowButton { visible: false; text: @tr("Close all"); icon: Icons.close; }
+    if root.can-close-all && !root.staged.on && root.windows.length > 0 && root.apps-progress < 0.999: RowButton {
+        x: root.clear-x;
+        y: root.clear-y - self.height / 2;
+        look: root.row-look;
+        text: @tr("Close all");
+        icon: Icons.close;
+        clicked => { root.close-all(); }
     }
     // Mode switcher
     if !root.on-card && !root.tablet: HorizontalLayout {
@@ -905,6 +1052,8 @@ export component Overview inherits Rectangle {
             if root.folder-open: TouchArea { }
 
             name-input := TextInput {
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.text-on-accent;
                 x: 24px;
                 y: 38px - self.height / 2 + (1.0 - folder-panel.title-alpha) * 8px;
                 width: max(1px, parent.width - 48px);
@@ -989,7 +1138,7 @@ export component Overview inherits Rectangle {
         height: 26px;
         border-radius: 13px;
         opacity: root.drag-lift-p;
-        background: Theme.dark ? #0B1222DC : #F8FAFFEC;
+        background: Theme.dark ? Theme.glass-dark.with-alpha(0.86) : Theme.glass-light.with-alpha(0.93);
         border-width: 1px;
         border-color: Theme.border-strong;
         drop-shadow-blur: 14px;
@@ -1085,16 +1234,14 @@ export struct SwitcherItem {
 }
 
 // Alt+Tab: recent windows in a row; the compositor moves `current` and activates on Alt release.
-export component WindowSwitcher inherits Rectangle {
+export component WindowSwitcher inherits Glass {
+    follow-transparency: true;
     in property <[SwitcherItem]> items;
     in property <int> current;
     callback picked(int);
     width: min(row.preferred-width + 40px, 1400px);
     height: 236px;
     border-radius: 26px;
-    background: Theme.dark ? #0B1222E6 : #F8FAFFEE;
-    border-width: 1px;
-    border-color: Theme.dark ? #FFFFFF1F : #0F172A1A;
     drop-shadow-blur: 40px;
     drop-shadow-offset-y: 12px;
     drop-shadow-color: #00000066;

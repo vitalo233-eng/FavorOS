@@ -20,6 +20,9 @@ use crate::{
     state::{Backend, FavorState},
 };
 
+#[path = "pip_touch.rs"]
+pub mod touch;
+
 const MARGIN: i32 = 16;
 /// Between pictures in one corner.
 const GAP: i32 = 12;
@@ -71,7 +74,49 @@ pub struct Pip {
     speed: Point<f64, Logical>,
     clicked: Option<u32>,
     tap: u64,
+    /// Under a finger (`touch`): the share of the largest size (none is the first one) and the one
+    /// the person gave it.
+    scale: Option<f64>,
+    own_scale: Option<f64>,
+    /// How far down the edge it is, 0..1; behind the edge, with a strip to be seen.
+    down: f64,
+    hidden: bool,
+    /// Pressed and not yet moved; whether soon after another press.
+    tapped: Option<bool>,
+    pinch: Option<touch::Pinch>,
+    /// The circle that closes it: there, with the picture in it, and where.
+    pub circle: Spring1D,
+    pub near: Spring1D,
+    pub circle_at: Point<f64, Logical>,
+    held: bool,
+    leaving: bool,
+    /// The face of the person over a recording: it has no buttons, stands where it is put and a
+    /// tap changes its shape.
+    pub selfie: Option<Selfie>,
     pub ids: Vec<Id>,
+}
+
+/// The window of the camera over a recording (`ScreenCaptureCameraTransformationViewModel` of
+/// Android 17).
+pub const SELFIE_APP: &str = "favor-selfie";
+
+#[derive(Debug)]
+pub struct Selfie {
+    /// 1 is a circle, 0 a square with round corners.
+    pub round: Spring1D,
+    /// Its middle, from the corner of the monitor; at first it is in a corner.
+    at: Option<Point<f64, Logical>>,
+}
+
+/// Its first size, of the largest.
+const SELFIE_FIRST: f64 = 0.28;
+
+impl Selfie {
+    /// Radius of its corners, of its width.
+    pub fn corner(&self) -> f64 {
+        const SQUARE: f64 = 0.22;
+        SQUARE + (0.5 - SQUARE) * self.round.value().clamp(0.0, 1.0)
+    }
 }
 
 impl Pip {
@@ -178,7 +223,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     pub fn wm_make_pip(&mut self, id: u64) {
-        if self.wm_is_pip(id) || !self.wm_pip_allowed(id) || self.is_session_locked() {
+        if self.pinned.window() == Some(id) || self.wm_is_pip(id) || !self.wm_pip_allowed(id) || self.is_session_locked() {
             return;
         }
         self.tablet_split_without(id);
@@ -191,7 +236,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let area = self.work_area_for_output(&output);
         let now: Duration = self.clock.now().into();
         let animate = self.wm.animations_enabled();
+        let by_finger = self.tablet_mode.is_on();
         let Some(entry) = self.wm.window_by_id_mut(id) else { return };
+        let selfie = entry.window.app_id_and_title().0 == SELFIE_APP;
+        // It grows where it stands, as every new window.
+        let animate = animate && !selfie;
+        entry.skip_taskbar |= selfie;
         let (layer, sticky) = (entry.layer, entry.sticky);
         let bar = entry.window.is_ssd().then_some(true);
         entry.pip = Some(Box::new(Pip {
@@ -213,12 +263,24 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             speed: Point::default(),
             clicked: None,
             tap: 0,
+            scale: selfie.then_some(SELFIE_FIRST),
+            own_scale: None,
+            down: 1.0,
+            hidden: false,
+            tapped: None,
+            pinch: None,
+            circle: Spring1D::settled(0.0, SpringParams::ui()),
+            near: Spring1D::settled(0.0, SpringParams::ui()),
+            circle_at: Point::default(),
+            held: false,
+            leaving: false,
+            selfie: selfie.then(|| Selfie { round: Spring1D::settled(1.0, SpringParams::ui()), at: None }),
             ids: (0..8).map(|_| Id::new()).collect(),
         }));
         entry.snap_state = WindowSnapState::Floating;
         // The title bar fades away with the last picture of the window as it was.
         let content = Size::from((frame.size.w, (frame.size.h - if bar.is_some() { crate::decorations::HEADER_BAR_HEIGHT } else { 0 }).max(1)));
-        let size = fit(content, room(area, SHARE));
+        let size = fit(content, if by_finger { touch::room(area.size, content, None) } else { room(area, SHARE) });
         if animate && frame.size.w > 0 {
             let target = Rectangle::new(place_in(area, Corner { right: true, bottom: true }, size, 0), size);
             start_geometry_animation(entry, now, vis, target, 1.0, if bar.is_some() { frame.size } else { size });
@@ -241,7 +303,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// The window returns to where and what it was.
     pub fn wm_pip_return(&mut self, id: u64) {
         self.wm.sync_locations_from_space(&self.space);
-        let Some(entry) = self.wm.window_by_id(id).filter(|w| w.pip.is_some()) else { return };
+        let Some(entry) = self.wm.window_by_id(id).filter(|w| w.pip.as_ref().is_some_and(|p| p.selfie.is_none())) else { return };
         let (vis, small) = (self.wm_window_transform(entry), entry.frame_rect().size);
         let window = entry.window.clone();
         let minimized = entry.minimized;
@@ -337,6 +399,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         }
         let now: Duration = self.clock.now().into();
         let mut taken: Vec<(String, Corner, i32)> = Vec::new();
+        let by_finger = self.tablet_mode.is_on();
+        let mut standing: Vec<(String, Rectangle<i32, Logical>)> = Vec::new();
         let mut ids = ids;
         ids.sort_unstable();
         let mut changed = false;
@@ -348,19 +412,42 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             let output = self.space.outputs().find(|o| o.name() == pip.output).or_else(|| self.space.outputs().next()).cloned();
             let Some(output) = output else { continue };
             let area = self.work_area_for_output(&output);
-            let (corner, share, dragged) = (pip.corner, pip.share, pip.dragged);
-            let room = room(area, share);
+            let (corner, share, dragged) = (pip.corner, pip.share, pip.dragged || pip.held || pip.leaving);
+            let (scale, down, hidden) = (pip.scale, pip.down, pip.hidden);
+            let own_place = pip.selfie.as_ref().and_then(|s| s.at);
             let content = SpaceElement::geometry(&entry.window).size;
             // The title bar is on its way out: the picture is without it.
             let bar = if entry.bare_after_snapshot == Some(true) && entry.window.is_ssd() { crate::decorations::HEADER_BAR_HEIGHT } else { 0 };
-            let size = fit(Size::from((content.w, (content.h - bar).max(1))), room);
+            let content = Size::from((content.w, (content.h - bar).max(1)));
+            let room = if by_finger { touch::room(area.size, content, scale) } else { room(area, share) };
+            let size = fit(content, room);
             let before = taken.iter().filter(|(o, c, _)| *o == output.name() && *c == corner).map(|(_, _, h)| h + GAP).sum();
             taken.push((output.name(), corner, size.h));
-            let target = Rectangle::new(place_in(area, corner, size, before), size);
+            let target = if let Some(at) = own_place {
+                let screen = self.space.output_geometry(&output).unwrap_or(area).loc.to_f64();
+                let (lo, hi) = (area.loc.to_f64(), (area.loc + area.size).to_f64());
+                let c = ((screen.x + at.x).clamp(lo.x, hi.x), (screen.y + at.y).clamp(lo.y, hi.y));
+                Rectangle::new(((c.0 - f64::from(size.w) / 2.0).round() as i32, (c.1 - f64::from(size.h) / 2.0).round() as i32).into(), size)
+            } else if by_finger {
+                let screen = self.space.output_geometry(&output).unwrap_or(area);
+                let area = self.pip_area(&output);
+                let mut to = Rectangle::new(touch::place(area, screen, corner.right, down, hidden, size), size);
+                // Over the one that stands there already, or under it.
+                for (_, r) in standing.iter().filter(|(o, _)| *o == output.name()) {
+                    if to.overlaps(*r) {
+                        let up = r.loc.y - GAP - size.h;
+                        to.loc.y = if up >= area.loc.y { up } else { r.loc.y + r.size.h + GAP };
+                    }
+                }
+                standing.push((output.name(), to));
+                to
+            } else {
+                Rectangle::new(place_in(area, corner, size, before), size)
+            };
             let window = entry.window.clone();
             let shown = !entry.minimized;
             let Some(entry) = self.wm.window_by_id_mut(id) else { continue };
-            if let Some(pip) = entry.pip.as_mut() {
+            if let Some(pip) = entry.pip.as_mut().filter(|_| !dragged) {
                 pip.room = room;
                 pip.output = output.name();
             }
@@ -430,6 +517,11 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             pip.last = Some((now, at));
         }
         let loc = (initial.to_f64() + delta).to_i32_round();
+        pip.tapped = None;
+        if self.tablet_mode.is_on() && self.pip_near_circle(window.id(), at, loc) {
+            return true;
+        }
+        let Some(entry) = self.wm.window_by_id_mut(window.id()) else { return true };
         entry.location = loc;
         if let Some(anim) = entry.anim.as_mut() {
             anim.update_drag_target_loc(loc);
@@ -458,21 +550,57 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if moved {
             // Held still before it was let go: not a throw.
             let speed = if last.is_some_and(|(t, _)| now.saturating_sub(t) < Duration::from_millis(80)) { speed } else { Point::default() };
+            if self.tablet_mode.is_on() {
+                self.pip_let_go(id, at, speed);
+                self.schedule_pointer_focus_refresh();
+                self.mark_dirty();
+                return true;
+            }
             if let (Some(o), Some(area)) = (output, area) {
                 pip.output = o.name();
                 let center = rect.loc + Point::from((rect.size.w / 2.0, rect.size.h / 2.0));
+                if pip.selfie.is_some() {
+                    let screen = self.space.output_geometry(&o).map(|g| g.loc.to_f64()).unwrap_or_default();
+                    self.selfie_stands(id, center - screen);
+                    self.schedule_pointer_focus_refresh();
+                    return true;
+                }
                 pip.corner = corner_for(area, center, speed);
             }
             self.wm_settle_pips(animate);
+        } else if self.tablet_mode.is_on() {
+            self.pip_tapped(id, false);
+        } else {
+            self.selfie_tapped(id);
         }
         self.schedule_pointer_focus_refresh();
         self.mark_dirty();
         true
     }
 
+    /// Its middle, from the corner of its monitor.
+    pub(super) fn selfie_stands(&mut self, id: u64, at: Point<f64, Logical>) {
+        if let Some(s) = self.wm.window_by_id_mut(id).and_then(|w| w.pip.as_mut()).and_then(|p| p.selfie.as_mut()) {
+            s.at = Some(at);
+        }
+        let animate = self.wm.animations_enabled();
+        self.wm_settle_pips(animate);
+        self.mark_dirty();
+    }
+
+    /// A tap changes its shape. False when it is another picture.
+    pub(super) fn selfie_tapped(&mut self, id: u64) -> bool {
+        let animate = self.wm.animations_enabled();
+        let Some(s) = self.wm.window_by_id_mut(id).and_then(|w| w.pip.as_mut()).and_then(|p| p.selfie.as_mut()) else { return false };
+        s.round.set_target(1.0 - s.round.target().round(), animate);
+        self.feel(crate::feel::Feel::Point);
+        self.mark_dirty();
+        true
+    }
+
     fn pip_show(&mut self, id: u64, on: bool) {
         let animate = self.wm.animations_enabled();
-        if let Some(pip) = self.wm.window_by_id_mut(id).and_then(|w| w.pip.as_mut()) {
+        if let Some(pip) = self.wm.window_by_id_mut(id).and_then(|w| w.pip.as_mut()).filter(|p| p.selfie.is_none()) {
             pip.shown.set_target(if on { 1.0 } else { 0.0 }, animate);
             if !on {
                 pip.over = None;
@@ -488,14 +616,23 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         const LEFT: u32 = 0x110;
         const RIGHT: u32 = 0x111;
         let id = window.id();
+        let by_finger = self.tablet_mode.is_on();
         let Some(entry) = self.wm.window_by_id_mut(id) else { return false };
         let size = entry.frame_rect().size;
         let Some(pip) = entry.pip.as_mut() else { return false };
+        let selfie = pip.selfie.is_some();
+        if selfie {
+            // Two taps are two taps.
+            pip.clicked = None;
+        }
+        let part_at = |size, at, slack| part_at(size, at, slack).filter(|_| !selfie);
         match input {
             PipInput::Enter(at) | PipInput::Motion(at) => {
                 let over = part_at(size, at, 2.0);
                 let hidden = pip.shown.target() < 0.5;
-                if hidden || over != pip.over {
+                if pip.hidden {
+                    // Behind the edge it has no buttons.
+                } else if !selfie && (hidden || over != pip.over) {
                     pip.over = over;
                     self.pip_show(id, true);
                 }
@@ -511,7 +648,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 pip.pressed = pip.over;
                 if pip.pressed.is_none() {
                     let twice = pip.clicked.take().is_some_and(|t| time.wrapping_sub(t) <= DOUBLE_CLICK_MS);
-                    if twice {
+                    if by_finger {
+                        pip.tapped = Some(twice);
+                        pip.clicked = (!twice).then_some(time);
+                        pip.tap += 1;
+                        let window = window.clone();
+                        self.handle.insert_idle(move |s| s.pip_grab(window));
+                    } else if twice {
                         self.pip_come_back(id);
                     } else {
                         pip.clicked = Some(time);
@@ -526,7 +669,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 let hit = pressed.filter(|p| Some(*p) == pip.over);
                 self.pip_press(id, hit);
             }
-            PipInput::Press { button: RIGHT, .. } => {
+            PipInput::Press { button: RIGHT, .. } if !selfie => {
                 self.handle.insert_idle(move |s| {
                     let at = s.pointer.current_location();
                     s.open_window_menu(id, Some(at));
@@ -534,6 +677,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             }
             PipInput::Press { .. } | PipInput::Release { .. } => {}
             PipInput::Wheel(steps) => {
+                if by_finger {
+                    let to = (pip.scale.unwrap_or(0.6) * 1.1_f64.powf(steps)).clamp(0.5, 1.0);
+                    (pip.scale, pip.own_scale) = (Some(to), Some(to));
+                    let animate = self.wm.animations_enabled();
+                    self.wm_settle_pips(animate);
+                    self.schedule_pointer_focus_refresh();
+                    return true;
+                }
                 let share = (pip.share * 1.1_f64.powf(steps)).clamp(SHARE_MIN, SHARE_MAX);
                 if (share - pip.share).abs() > 1e-4 {
                     pip.share = share;
@@ -546,7 +697,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 // Only a button the person sees is a button.
                 pip.pressed = part_at(size, at, 8.0).filter(|_| pip.shown.value() > 0.5);
                 pip.over = pip.pressed;
-                if pip.pressed.is_none() {
+                if pip.pressed.is_none() && by_finger {
+                    let twice = pip.clicked.take().is_some_and(|t| time.wrapping_sub(t) <= DOUBLE_CLICK_MS);
+                    pip.tapped = Some(twice);
+                    pip.clicked = (!twice).then_some(time);
+                    pip.tap += 1;
+                    let window = window.clone();
+                    self.handle.insert_idle(move |s| s.pip_grab_touch(window));
+                } else if pip.pressed.is_none() {
                     if pip.clicked.take().is_some_and(|t| time.wrapping_sub(t) <= DOUBLE_CLICK_MS) {
                         self.pip_come_back(id);
                         return true;
@@ -567,6 +725,10 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             PipInput::TouchUp => {
                 let pressed = pip.pressed.take();
                 pip.over = None;
+                if by_finger && pressed.is_none() && !pip.moved {
+                    self.pip_tapped(id, true);
+                    return true;
+                }
                 self.pip_press(id, pressed);
             }
         }
@@ -594,7 +756,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     }
 
     fn pip_hide_later(&mut self, id: u64, tap: u64) {
-        let _ = self.handle.insert_source(Timer::from_duration(AFTER_TAP), move |_, _, s| {
+        let _ = self.handle.insert_source(Timer::from_duration(if self.tablet_mode.is_on() { touch::MENU } else { AFTER_TAP }), move |_, _, s| {
             let same = s.wm.window_by_id(id).and_then(|w| w.pip.as_ref()).is_some_and(|p| p.tap == tap && p.over.is_none());
             if same {
                 s.pip_show(id, false);
@@ -618,7 +780,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let Some(start_data) = touch.grab_start_data() else { return };
         let Some(initial_window_location) = self.wm.window_by_id(window.id()).map(|w| w.location) else { return };
         let last_location = start_data.location;
-        let grab = TouchMoveSurfaceGrab { start_data, window, initial_window_location, pending_unsnap: false, last_location };
+        let grab = TouchMoveSurfaceGrab { start_data, window, initial_window_location, pending_unsnap: false, last_location, second: None };
         touch.set_grab(self, grab, SERIAL_COUNTER.next_serial());
     }
 }

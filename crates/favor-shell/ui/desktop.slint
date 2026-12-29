@@ -2,6 +2,8 @@
 // rubber-band selection, drag badge, in-place F2 rename box, and permanent-delete confirmation.
 import { Theme, Icons } from "@favor";
 import { Glass } from "common.slint";
+import { FolderTile } from "folder_tile.slint";
+import { DesktopWidget, WidgetView, WidgetFrame } from "desktop_widgets.slint";
 
 export global Greeting {
     // 0 night, 1 morning, 2 day, 3 evening — the compositor updates it on the hour.
@@ -62,7 +64,9 @@ export struct DesktopItem {
     is-cut: bool,
     is-shortcut: bool,
     drop-target: bool,
+    carried: bool,      // under the finger or on the way from it: keeps its size
     dragging: bool,
+    flying: bool,       // its picture comes with a window: the place is empty until it lands
     is-renaming: bool,
     hidden-progress: float, // 0.0 = fully visible, 1.0 = fully hidden (appear/disappear animation)
     tag-count: int,
@@ -70,6 +74,16 @@ export struct DesktopItem {
     tag-c2: color,
     tag-c3: color,
     badge-count: int,
+    minis: [image],     // Tablet mode: the first programs of a folder that holds nothing else.
+}
+
+// The place where the carried icon will lie.
+export struct DesktopFrame {
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+    alpha: float,
 }
 
 export global DeskKinds {
@@ -151,7 +165,23 @@ export global DeskKinds {
 // Desktop icons with configurable cell size, thumbnails, tags, badges, rubber-band,
 // drag badge, in-place F2 rename editor, and permanent-delete confirmation sheet.
 export component DesktopIcons inherits Rectangle {
+    in property <float> page-scale: 1.0;
+    in property <length> grab-x;
+    in property <length> grab-y;
     in property <[DesktopItem]> items;
+    in property <[DesktopFrame]> frames;
+    in property <[DesktopWidget]> widgets;
+    in property <bool> wframe-shown;
+    in property <length> wframe-x;
+    in property <length> wframe-y;
+    in property <length> wframe-w;
+    in property <length> wframe-h;
+    in property <int> wframe-held-x;
+    in property <int> wframe-held-y;
+    in property <int> wframe-button-x;
+    in property <int> wframe-button-y;
+    in property <bool> wframe-grows;
+    in property <bool> wframe-shrinks;
     in property <bool> light-wallpaper;
     in property <length> cell-w: 96px;
     in property <length> cell-h: 104px;
@@ -201,8 +231,30 @@ export component DesktopIcons inherits Rectangle {
     callback activated(int);
     callback context(int, length, length);
 
+    for f in root.frames: Rectangle {
+        x: f.x + 3px;
+        y: f.y + 3px;
+        width: f.w - 6px;
+        height: f.h - 6px;
+        border-radius: 16px;
+        border-width: 3px;
+        border-color: Theme.accent;
+        opacity: f.alpha;
+    }
+
+    for w in root.widgets: WidgetView {
+        x: w.x + 4px;
+        y: w.y + 4px;
+        width: w.w - 8px;
+        height: w.h - 8px;
+        opacity: w.carried ? 0.88 : 1;
+        kind: w.kind;
+        ink: root.light-wallpaper ? #0F172A : #FFFFFF;
+    }
     for it[i] in root.items: Rectangle {
-        private property <bool> is-hov: it.hovered || ta.has-hover;
+        transform-scale: it.carried ? 1.0 / root.page-scale : 1.0;
+        transform-origin: { x: root.grab-x, y: root.grab-y };
+        private property <bool> is-hov: (it.hovered || ta.has-hover) && !(it.dragging && Theme.touch);
         private property <float> base-alpha: (1.0 - it.hidden-progress) * (it.is-cut ? 0.46 : it.dragging ? 0.88 : 1.0);
         x: it.x;
         y: it.y;
@@ -210,14 +262,14 @@ export component DesktopIcons inherits Rectangle {
         height: root.cell-h;
         opacity: base-alpha;
         border-radius: 13px;
-        background: it.drop-target
+        background: it.drop-target && !Theme.touch
             ? Theme.accent.transparentize(0.62)
             : it.selected
                 ? Theme.accent.transparentize(0.72)
                 : is-hov
                     ? (root.light-wallpaper ? #0F172A14 : #FFFFFF1A)
                     : transparent;
-        border-width: it.drop-target ? 2px : it.selected ? 1.5px : is-hov ? 1px : 0px;
+        border-width: it.drop-target ? (Theme.touch ? 0px : 2px) : it.selected ? 1.5px : is-hov ? 1px : 0px;
         border-color: it.drop-target || it.selected
             ? Theme.accent
             : (root.light-wallpaper ? #0F172A24 : #FFFFFF26);
@@ -231,19 +283,39 @@ export component DesktopIcons inherits Rectangle {
             // Icon / Thumbnail container.
             Rectangle {
                 height: root.icon-box;
+                opacity: it.flying ? 0 : 1;
                 Rectangle {
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
-                    width: it.drop-target ? root.icon-box + 4px : root.icon-box;
+                    width: it.drop-target ? root.icon-box + 4px : it.dragging && Theme.touch ? root.icon-box + 6px : root.icon-box;
                     height: self.width;
                     animate width, height { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
 
+                    // The folder that will be here when the finger lets go.
+                    if it.drop-target && Theme.touch: Rectangle {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: root.icon-box * 1.2;
+                        height: self.width;
+                        border-radius: self.width * 0.26;
+                        background: root.light-wallpaper ? #FFFFFFB0 : #FFFFFF40;
+                        border-width: 1.5px;
+                        border-color: Theme.accent;
+                    }
+
+                    if it.minis.length > 0: FolderTile {
+                        width: parent.width;
+                        height: parent.height;
+                        minis: it.minis;
+                        hot: it.drop-target;
+                    }
+
                     // Real thumbnail or .desktop app icon.
-                    if it.thumb.width > 0: Rectangle {
+                    if it.thumb.width > 0 && it.minis.length == 0: Rectangle {
                         width: parent.width;
                         height: parent.height;
                         border-radius: root.icon-box * 0.2;
-                        background: root.light-wallpaper ? #FFFFFFCC : #0B1222A8;
+                        background: root.light-wallpaper ? #FFFFFFCC : Theme.glass-dark.with-alpha(0.66);
                         border-width: 1px;
                         border-color: it.drop-target
                             ? Theme.accent
@@ -263,7 +335,7 @@ export component DesktopIcons inherits Rectangle {
                     }
 
                     // Frosted squircle glyph icon.
-                    if it.thumb.width == 0: Rectangle {
+                    if it.thumb.width == 0 && it.minis.length == 0: Rectangle {
                         width: parent.width - 2px;
                         height: parent.height - 2px;
                         x: 1px;
@@ -346,14 +418,14 @@ export component DesktopIcons inherits Rectangle {
             }
 
             // Label pill + optional Finder tag dots.
-            if !it.is-renaming: Rectangle {
+            if !it.is-renaming && !(it.dragging && Theme.touch): Rectangle {
                 height: label-row.preferred-height + 2px;
                 width: min(root.cell-w - 2px, label-row.preferred-width + 8px);
                 x: (parent.width - self.width) / 2;
                 border-radius: 7px;
-                background: it.selected || it.drop-target
+                background: it.selected || (it.drop-target && !Theme.touch)
                     ? Theme.accent.transparentize(0.08)
-                    : root.light-wallpaper ? #FFFFFFC8.with-alpha(0.78 - 0.33 * Theme.finger) : #0B1222.with-alpha(0.43 - 0.21 * Theme.finger);
+                    : root.light-wallpaper ? #FFFFFFC8.with-alpha(0.78 - 0.33 * Theme.finger) : Theme.glass-dark.with-alpha(0.43 - 0.21 * Theme.finger);
                 border-width: it.selected || it.drop-target ? 0px : (root.light-wallpaper ? 1px : 0px);
                 border-color: #0F172A18;
 
@@ -400,7 +472,7 @@ export component DesktopIcons inherits Rectangle {
                     Text {
                         max-width: root.cell-w - (it.tag-count > 0 ? 26px : 12px);
                         text: it.name;
-                        color: it.selected || it.drop-target
+                        color: it.selected || (it.drop-target && !Theme.touch)
                             ? Theme.text-on-accent
                             : (root.light-wallpaper ? #0F172A : #FFFFFF);
                         font-size: root.font-size;
@@ -458,6 +530,19 @@ export component DesktopIcons inherits Rectangle {
                 wrap: word-wrap;
             }
         }
+    }
+
+    if root.wframe-shown: WidgetFrame {
+        x: root.wframe-x + 2px;
+        y: root.wframe-y + 2px;
+        width: root.wframe-w - 4px;
+        height: root.wframe-h - 4px;
+        held-x: root.wframe-held-x;
+        held-y: root.wframe-held-y;
+        button-x: root.wframe-button-x;
+        button-y: root.wframe-button-y;
+        grows: root.wframe-grows;
+        shrinks: root.wframe-shrinks;
     }
 
     // Rubber-band selection box.

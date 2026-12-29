@@ -45,6 +45,15 @@ msgstr "ซ่อนปุ่มกด"
 msgid "End"
 msgstr "สิ้นสุด"
 
+msgid "Share"
+msgstr "แชร์"
+
+msgid "Edit"
+msgstr "แก้ไข"
+
+msgid "Clipboard"
+msgstr "คลิปบอร์ด"
+
 msgid "Write a reply"
 msgstr "เขียนตอบกลับ"
 
@@ -56,6 +65,15 @@ msgstr "ยกเลิก"
 
 msgid "Connect"
 msgstr "เชื่อมต่อ"
+
+msgid "Flashlight strength"
+msgstr "ความสว่างของไฟฉาย"
+
+msgid "Turn off"
+msgstr "ปิดการแจ้งเตือน"
+
+msgid "Done"
+msgstr "เสร็จสิ้น"
 
 msgid "Wired"
 msgstr "ใช้สาย"
@@ -116,6 +134,18 @@ msgstr "ฮอตสปอต"
 
 msgid "Mobile data"
 msgstr "อินเทอร์เน็ตมือถือ"
+
+msgid "Extra dim"
+msgstr "หรี่แสงเพิ่มเติม"
+
+msgid "Colour inversion"
+msgstr "การกลับสี"
+
+msgid "Colour correction"
+msgstr "การแก้สี"
+
+msgid "One-handed mode"
+msgstr "โหมดมือเดียว"
 
 msgid "VPN"
 msgstr "VPN"
@@ -201,6 +231,15 @@ msgstr "ลำโพงแล็ปท็อป"
 msgid "Concert hall"
 msgstr "ฮอลล์คอนเสิร์ต"
 
+msgid "Connectivity"
+msgstr "การเชื่อมต่อ"
+
+msgid "Utilities"
+msgstr "ยูทิลิตี"
+
+msgid "Display"
+msgstr "จอแสดงผล"
+
 msgid "Available networks"
 msgstr "เครือข่ายที่พร้อมใช้งาน"
 
@@ -249,6 +288,21 @@ msgstr "ไม่อยู่ในเมนู"
 msgid "Drag here what you do not need"
 msgstr "ลากสิ่งที่ไม่ต้องการมาที่นี่"
 
+msgid "Reset"
+msgstr "รีเซ็ต"
+
+msgid "Select tiles to rearrange and resize"
+msgstr "เลือกการ์ดเพื่อจัดเรียงใหม่และปรับขนาด"
+
+msgid "Remove"
+msgstr "ลบออก"
+
+msgid "Edit tiles"
+msgstr "แก้ไขการ์ด"
+
+msgid "Tap to position tile"
+msgstr "แตะเพื่อกำหนดตำแหน่งการ์ด"
+
 msgid "Output device"
 msgstr "อุปกรณ์ส่งออกเสียง"
 
@@ -288,8 +342,11 @@ msgstr "เหลือประมาณ {} นาที"
 msgid "As it was"
 msgstr "ตามเดิม"
 
-msgid "Done"
-msgstr "เสร็จสิ้น"
+msgid "Reset all tiles?"
+msgstr "รีเซ็ตการ์ดทั้งหมดใช่ไหม"
+
+msgid "All Quick Settings tiles will reset to the device’s original settings"
+msgstr "การ์ดการตั้งค่าด่วนทั้งหมดจะรีเซ็ตเป็นการตั้งค่าเดิมของอุปกรณ์"
 
 msgid "No notifications"
 msgstr "ไม่มีการแจ้งเตือน"
@@ -297,11 +354,26 @@ msgstr "ไม่มีการแจ้งเตือน"
 msgid "Show less"
 msgstr "แสดงน้อยลง"
 
+msgid "Snooze"
+msgstr "ปิดเสียงเตือนชั่วคราว"
+
 msgid "Notifications"
 msgstr "การแจ้งเตือน"
 
+msgid "Notification history"
+msgstr "ประวัติการแจ้งเตือน"
+
+msgid "Settings"
+msgstr "การตั้งค่า"
+
 msgid "Clear"
 msgstr "ล้าง"
+
+msgid "Silent"
+msgstr "ปิดเสียง"
+
+msgid "Clear all silent notifications"
+msgstr "ล้างการแจ้งเตือนแบบไม่มีเสียงทั้งหมด"
 
 msgid "Good morning, {}"
 msgstr "สวัสดีตอนเช้า {}"
@@ -317,6 +389,42 @@ msgstr "ราตรีสวัสดิ์ {}"
 
 msgid "Delete permanently"
 msgstr "ลบอย่างถาวร"
+
+msgid "Digital clock"
+msgstr "นาฬิกาดิจิทัล"
+
+msgid "Analog clock"
+msgstr "นาฬิกาแอนะล็อก"
+
+msgid "Calendar"
+msgstr "ปฏิทิน"
+
+msgid "Batteries"
+msgstr "แบตเตอรี่"
+
+msgid "Notes"
+msgstr "บันทึก"
+
+msgid "Nothing is playing"
+msgstr "ไม่มีอะไรกำลังเล่น"
+
+msgid "Widgets"
+msgstr "วิดเจ็ต"
+
+msgid "Touch & hold to move a widget."
+msgstr "แตะค้างไว้เพื่อย้ายวิดเจ็ต"
+
+msgid "Add"
+msgstr "เพิ่ม"
+
+msgid "Uninstall"
+msgstr "ถอนการติดตั้ง"
+
+msgid "Item removed"
+msgstr "นำรายการออกแล้ว"
+
+msgid "Undo"
+msgstr "เลิกทำ"
 
 msgid "Network name"
 msgstr "ชื่อเครือข่าย"
@@ -335,12 +443,6 @@ msgstr "โปรแกรมเพิ่มเติม: {}"
 
 msgid "Other users"
 msgstr "ผู้ใช้อื่น"
-
-msgid "Swipe up to unlock"
-msgstr "ปัดขึ้นเพื่อปลดล็อก"
-
-msgid "Click to unlock"
-msgstr "คลิกเพื่อปลดล็อก"
 
 msgid "Checking…"
 msgstr "กำลังตรวจสอบ…"
@@ -363,11 +465,29 @@ msgstr "รูปแบบไม่ถูกต้อง ลองอีกค�
 msgid "Wrong password. Try again."
 msgstr "รหัสผ่านไม่ถูกต้อง ลองอีกครั้ง"
 
+msgid "Touch & hold shortcut"
+msgstr "แตะทางลัดค้างไว้"
+
+msgid "Swipe up to unlock"
+msgstr "ปัดขึ้นเพื่อปลดล็อก"
+
+msgid "Click to unlock"
+msgstr "คลิกเพื่อปลดล็อก"
+
 msgid "Swipe up to sign in"
 msgstr "ปัดขึ้นเพื่อลงชื่อเข้าใช้"
 
 msgid "Click to sign in"
 msgstr "คลิกเพื่อลงชื่อเข้าใช้"
+
+msgid "PIN is required after lockdown"
+msgstr "ต้องป้อน PIN หลังจากการปิดล็อก"
+
+msgid "Pattern is required after lockdown"
+msgstr "ต้องวาดรูปแบบหลังจากการปิดล็อก"
+
+msgid "Password is required after lockdown"
+msgstr "ต้องป้อนรหัสผ่านหลังจากการปิดล็อก"
 
 msgid "PIN"
 msgstr "PIN"
@@ -432,8 +552,47 @@ msgstr "ลืมตา"
 msgid "After a restart, the password is needed once"
 msgstr "หลังรีสตาร์ทต้องใส่รหัสผ่านหนึ่งครั้ง"
 
-msgid "Settings"
-msgstr "การตั้งค่า"
+msgid "15 minutes"
+msgstr "15 นาที"
+
+msgid "30 minutes"
+msgstr "30 นาที"
+
+msgid "2 hours"
+msgstr "2 ชั่วโมง"
+
+msgid "1 hour"
+msgstr "1 ชั่วโมง"
+
+msgid "These notifications can't be modified."
+msgstr "แก้ไขการแจ้งเตือนเหล่านี้ไม่ได้"
+
+msgid "Default"
+msgstr "ค่าเริ่มต้น"
+
+msgid "May ring or vibrate based on device settings"
+msgstr "อาจส่งเสียงหรือสั่นโดยขึ้นอยู่กับการตั้งค่าอุปกรณ์"
+
+msgid "No sound or vibration"
+msgstr "ไม่มีเสียงหรือการสั่น"
+
+msgid "Dismiss"
+msgstr "ปิด"
+
+msgid "Apply"
+msgstr "ใช้"
+
+msgid "All {} notifications"
+msgstr "การแจ้งเตือนทั้งหมดของ {}"
+
+msgid "Snoozed for {}"
+msgstr "ปิดเสียงเตือนชั่วคราวไว้เป็นเวลา {}"
+
+msgid "Using one-handed mode"
+msgstr "การใช้โหมดมือเดียว"
+
+msgid "To exit, swipe up from the bottom of the screen or tap anywhere above the app"
+msgstr "หากต้องการออก ให้ปัดขึ้นจากด้านล่างของหน้าจอหรือแตะที่ใดก็ได้เหนือแอป"
 
 msgid "Type to search apps and files"
 msgstr "พิมพ์เพื่อค้นหาแอปและไฟล์"
@@ -452,6 +611,9 @@ msgstr "ไม่มีหน้าต่างบนเดสก์ท็อป
 
 msgid "Nothing found"
 msgstr "ไม่พบสิ่งใด"
+
+msgid "Choose another app to use split screen"
+msgstr "เลือกแอปอื่นเพื่อใช้การแยกหน้าจอ"
 
 msgid "Close all"
 msgstr "ปิดทั้งหมด"
@@ -498,8 +660,14 @@ msgstr "บันทึก"
 msgid "Again"
 msgstr "อีกครั้ง"
 
-msgid "What do you want to do?"
-msgstr "คุณต้องการทำอะไร?"
+msgid "Not now"
+msgstr "ไว้ทีหลัง"
+
+msgid "Try again"
+msgstr "ลองอีกครั้ง"
+
+msgid "Lockdown"
+msgstr "ปิดล็อก"
 
 msgid "Lock"
 msgstr "ล็อก"
@@ -519,8 +687,92 @@ msgstr "รีสตาร์ต"
 msgid "Shut down"
 msgstr "ปิดเครื่อง"
 
+msgid "What do you want to do?"
+msgstr "คุณต้องการทำอะไร?"
+
 msgid "Press Esc to cancel"
 msgstr "กด Esc เพื่อยกเลิก"
+
+msgid "In use now"
+msgstr "กำลังใช้งานอยู่"
+
+msgid "Camera"
+msgstr "กล้อง"
+
+msgid "Screen"
+msgstr "หน้าจอ"
+
+msgid "{} closed"
+msgstr "{} ปิดแล้ว"
+
+msgid "In use by {}"
+msgstr "ใช้อยู่โดย {}"
+
+msgid "Recently used by {}"
+msgstr "ใช้ล่าสุดโดย {}"
+
+msgid "Close this app"
+msgstr "ปิดแอปนี้"
+
+msgid "Privacy"
+msgstr "ความเป็นส่วนตัว"
+
+msgid "Recent app use"
+msgstr "การใช้แอปครั้งล่าสุด"
+
+msgid "See recent access"
+msgstr "ดูการเข้าถึงล่าสุด"
+
+msgid "Pinch, drag, and tap selfie to adjust"
+msgstr "บีบ ลาก และแตะเซลฟีเพื่อปรับ"
+
+msgid "Close"
+msgstr "ปิด"
+
+msgid "Screen recording settings"
+msgstr "การตั้งค่าการบันทึกหน้าจอ"
+
+msgid "Stop"
+msgstr "หยุด"
+
+msgid "Start"
+msgstr "เริ่มต้น"
+
+msgid "Single app"
+msgstr "แอปเดียว"
+
+msgid "Entire screen"
+msgstr "ทั้งหน้าจอ"
+
+msgid "App to record"
+msgstr "แอปที่จะบันทึก"
+
+msgid "Record device audio"
+msgstr "บันทึกเสียงจากอุปกรณ์"
+
+msgid "Record microphone"
+msgstr "บันทึกเสียงจากไมโครโฟน"
+
+msgid "Show selfie camera"
+msgstr "แสดงกล้องเซลฟี"
+
+msgid "Show touches"
+msgstr "แสดงการแตะ"
+
+msgid "When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "ขณะบันทึกแอป ระบบจะบันทึกทุกสิ่งที่แสดงหรือเล่นอยู่ในแอปดังกล่าว ดังนั้นโปรดระวังสิ่งต่างๆ อย่างเช่นรหัสผ่าน รายละเอียดการชำระเงิน ข้อความ รูปภาพ รวมถึงเสียงและวิดีโอ"
+
+msgid "When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video."
+msgstr "ขณะบันทึกทั้งหน้าจอ ระบบจะบันทึกทุกสิ่งที่แสดงอยู่บนหน้าจอ ดังนั้นโปรดระวังเมื่อใช้ข้อมูลต่างๆ เช่น รหัสผ่าน รายละเอียดการชำระเงิน ข้อความ รูปภาพ รวมถึงเสียงและวิดีโอ"
+
+msgid "Single app (Open an app to choose)"
+msgstr "แอปเดียว (เปิดแอปเพื่อเลือก)"
+
+msgid "Back"
+msgstr "ย้อนกลับ"
+
+msgid "Choose an app to record"
+msgstr "เลือกแอปเพื่อบันทึก"
 
 msgid "No open windows"
 msgstr "ไม่มีหน้าต่างที่เปิดอยู่"
@@ -528,17 +780,23 @@ msgstr "ไม่มีหน้าต่างที่เปิดอยู่
 msgid "Selection"
 msgstr "พื้นที่ที่เลือก"
 
-msgid "Screen"
-msgstr "หน้าจอ"
-
 msgid "Window"
 msgstr "หน้าต่าง"
 
 msgid "Show pointer"
 msgstr "แสดงตัวชี้"
 
+msgid "Copy"
+msgstr "คัดลอก"
+
 msgid "Open"
 msgstr "เปิด"
+
+msgid "Delete"
+msgstr "ลบ"
+
+msgid "Capture more"
+msgstr "จับภาพได้มากขึ้น"
 
 msgid "Run"
 msgstr "เรียกใช้"
@@ -585,9 +843,6 @@ msgstr "เปิดด้วย"
 msgid "Cut"
 msgstr "ตัด"
 
-msgid "Copy"
-msgstr "คัดลอก"
-
 msgid "Duplicate"
 msgstr "ทำสำเนา"
 
@@ -611,6 +866,12 @@ msgstr "ย้ายไปที่ถังขยะ"
 
 msgid "Properties"
 msgstr "คุณสมบัติ"
+
+msgid "App info"
+msgstr "ข้อมูลแอป"
+
+msgid "Split the screen"
+msgstr "แบ่งหน้าจอ"
 
 msgid "Create"
 msgstr "สร้าง"
@@ -732,8 +993,11 @@ msgstr "ไฟร์วอลล์"
 msgid "New window"
 msgstr "หน้าต่างใหม่"
 
-msgid "Split the screen"
-msgstr "แบ่งหน้าจอ"
+msgid "Always show the dock"
+msgstr "แสดงด็อกเสมอ"
+
+msgid "Dock and top bar"
+msgstr "ด็อกและแถบด้านบน"
 
 msgid "Pin to dock"
 msgstr "ปักหมุดไว้ที่ด็อก"
@@ -777,11 +1041,38 @@ msgstr "ยกเลิกการจัดกลุ่มโฟลเดอร
 msgid "Sort alphabetically"
 msgstr "เรียงตามตัวอักษร"
 
+msgid "Calls and notifications will ring ({})"
+msgstr "สายเรียกเข้าและการแจ้งเตือนจะส่งเสียง ({})"
+
+msgid "Calls and notifications will be muted"
+msgstr "สายเรียกเข้าและการแจ้งเตือนจะไม่ส่งเสียง"
+
+msgid "Calls and notifications will vibrate"
+msgstr "สายเรียกเข้าและการแจ้งเตือนจะสั่น"
+
 msgid "Restart now"
 msgstr "รีสตาร์ตทันที"
 
 msgid "Later"
 msgstr "ภายหลัง"
+
+msgid "Playing {} on"
+msgstr "กำลังเล่น {} ใน"
+
+msgid "Media will play on"
+msgstr "สื่อจะเล่นใน"
+
+msgid "Other device"
+msgstr "อุปกรณ์อื่น"
+
+msgid "Media volume"
+msgstr "ระดับเสียงของสื่อ"
+
+msgid "Volume"
+msgstr "ระดับเสียง"
+
+msgid "App is pinned"
+msgstr "ปักหมุดแอปอยู่"
 
 msgid "Swipe up from the bottom edge"
 msgstr "ปัดขึ้นจากขอบล่าง"
@@ -807,6 +1098,9 @@ msgstr "วางนิ้วค้างไว้บนไอคอนของ
 msgid "That is all"
 msgstr "เท่านี้ครับ"
 
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "วิธีนี้ช่วยให้เห็นแอปบนหน้าจอตลอดจนกว่าจะเลิกปักหมุด ปัดขึ้นค้างไว้เพื่อเลิกปักหมุด"
+
 msgid "All programs come up after the finger. Over a program, a short swipe from the edge brings the dock."
 msgstr "โปรแกรมทั้งหมดจะเลื่อนขึ้นตามนิ้ว เมื่ออยู่ในโปรแกรม ปัดสั้น ๆ จากขอบจะเรียกด็อกขึ้นมา"
 
@@ -831,5 +1125,26 @@ msgstr "เมนูของมันจะเปิด เลื่อนต�
 msgid "The mouse does the same: press the left button and drag. Settings show the gestures again."
 msgstr "เมาส์ทำได้เหมือนกัน: กดปุ่มซ้ายค้างแล้วลาก การตั้งค่าจะแสดงท่าทางสัมผัสอีกครั้ง"
 
+msgid "Personal data may be accessible (such as contacts and email content)."
+msgstr "อาจมีการเข้าถึงข้อมูลส่วนตัว (เช่น รายชื่อติดต่อและเนื้อหาในอีเมล)"
+
+msgid "Pinned app may open other apps."
+msgstr "แอปที่ปักหมุดไว้อาจเปิดแอปอื่นๆ"
+
+msgid "No thanks"
+msgstr "ไม่เป็นไร ขอบคุณ"
+
+msgid "Got it"
+msgstr "รับทราบ"
+
 msgid "Skip"
 msgstr "ข้าม"
+
+msgid "Ring"
+msgstr "ทำให้ส่งเสียง"
+
+msgid "Mute"
+msgstr "ปิดเสียง"
+
+msgid "Vibrate"
+msgstr "สั่น"

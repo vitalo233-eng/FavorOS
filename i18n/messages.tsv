@@ -63,13 +63,15 @@
 .rpm package (Fedora / Red Hat)	favor-pkg:rust
 /s	favor-files:ui, favor-monitor:ui
 1 day	favor-calendar:rust
-1 hour	favor-calendar:rust, favor-settings:ui, favor-vault:ui
+1 hour	favor-calendar:rust, favor-settings:ui, favor-shell:ui, favor-vault:ui
 1 min	favor-settings:ui, favor-vault:ui
+1.5	favor-exec:rust
 10 min	favor-settings:ui
 10 s	favor-vault:ui
 15 min	favor-calendar:rust, favor-settings:ui, favor-vault:ui
+15 minutes	favor-shell:ui
 16 GB or more are needed	favor-rescue:rust
-2 hours	favor-settings:ui
+2 hours	favor-settings:ui, favor-shell:ui
 2 min	favor-settings:ui
 20 min	favor-settings:ui
 24-hour clock	favor-settings:ui
@@ -78,6 +80,7 @@
 3 min	favor-vault:ui
 30 days	favor-files:ui
 30 min	favor-settings:ui
+30 minutes	favor-shell:ui
 30 s	favor-vault:ui
 3D	favor-monitor:ui
 3D Objects	favor-files:ui
@@ -86,6 +89,7 @@
 5 GHz is faster, 2.4 GHz reaches farther and suits old devices	favor-settings:ui
 5 min	favor-calendar:rust, favor-settings:ui, favor-vault:ui
 60 seconds	favor-monitor:ui
+64-bit Windows does not run such programs either. Look for a newer version from the developer.	favor-exec:rust
 7 days	favor-files:ui
 <b>Default Project Profile</b>	favor-cut
 <h3>Welcome to Favor Cut Quick Setup</h3>	favor-cut
@@ -104,6 +108,7 @@
 \"{}\" is in one place only or not installed	favor-box:rust
 \n=== FavorOS auto profile (no manual setup) ===	favor-exec:rust
 \nPress Enter to close the window…	favor-box:rust
+A 16-bit program for old versions of Windows	favor-exec:rust
 A backup holds all your files and is not locked with a password. Keep it where nobody else takes it.	favor-rescue:ui
 A backup was not fully restored	favor-rescue:ui
 A bank card, a travel card, a pass or a phone. The system does not read such cards.	favor-nfc:rust
@@ -141,6 +146,7 @@ A PIN or a pattern in place of the password at sign-in and on the lock screen. A
 A premium system that is free and works for you, not for corporations.	favor-install:ui
 A profile changes several things at once. Turn it off, and everything is as it was.	favor-settings:ui
 A program	favor-portal:rust
+A program for DOS	favor-exec:rust
 A program from this list always starts on its card. For one start, right-click a program and pick “Run on graphics card”.	favor-settings:ui
 A program is still running in this terminal. Closing will terminate it.	favor-terminal:ui
 A program or a script	favor-settings:rust
@@ -172,6 +178,7 @@ Absolute maps the tablet directly to the screen; relative moves like a mouse	fav
 Accent colour	favor-settings:ui
 Accept	favor-gamebar:ui, favor-link:rust, favor-link:ui
 Accept connection requests automatically	favor-support:ui
+Access	favor-exec:rust
 Access point	favor-settings:ui
 Access to display, keyboard and mouse	favor-monitor:ui
 Access to the device is needed	favor-boot-installer:rust
@@ -189,7 +196,7 @@ Active time	favor-monitor:ui
 active via binfmt_misc	favor-exec:rust
 Adapter	favor-monitor:ui
 ADB debugging	favor-settings:ui
-Add	favor-calendar:ui, favor-firewall:ui, favor-phone:ui, favor-portal:rust, favor-settings:rust, favor-settings:ui, favor-vault:ui
+Add	favor-calendar:ui, favor-firewall:ui, favor-phone:ui, favor-portal:rust, favor-settings:rust, favor-settings:ui, favor-shell:ui, favor-vault:ui
 Add a button below and drag it onto the game's own one	favor-gamebar:ui
 Add a clock	favor-calendar:ui
 Add a drive to RAID	favor-settings:rust
@@ -280,16 +287,20 @@ All notes	favor-notes:ui
 All open programs are shown. A card swiped up closes its program.	favor-help:ui, favor-shell:ui
 All programs come up after the finger. Over a program, a short swipe from the edge brings the dock.	favor-shell:ui
 All programs, photos and files in its memory will be deleted. This cannot be undone.	favor-rescue:ui
+All Quick Settings tiles will reset to the device’s original settings	favor-shell:ui
 All screens	favor-settings:rust
 All Settings…	favor-cut
 All Windows processes stopped.	favor-exec:rust, favor-settings:rust
 All your games in one place	menu
-Allow	favor-comp:rust, favor-firewall:ui, favor-fwcore:rust, favor-portal:ui, favor-settings:ui, favor-shell:rust, favor-support:ui
+All {} notifications	favor-shell:ui
+Allow	favor-comp:rust, favor-exec:rust, favor-firewall:ui, favor-fwcore:rust, favor-portal:ui, favor-settings:ui, favor-shell:rust, favor-support:ui
 Allow (Accept)	favor-fwcore:rust
 Allow access	favor-boot-installer:rust
+Allow notification snoozing	favor-settings:ui
 Allow password sign-in	favor-settings:ui
 Allow running as administrator	favor-settings:ui
 Allow the administrator console too	favor-support:ui
+Allow this program to change the system?	favor-exec:rust
 Allowed	favor-firewall:ui, favor-settings:ui
 Allowed by you	favor-settings:rust
 Allowed files	favor-settings:ui
@@ -297,9 +308,11 @@ Also calling you	favor-shell:ui
 Also delete their files	favor-settings:ui
 Also the passwords, still encrypted. Caches are left out.	favor-timecapsule:ui
 Always	favor-comp:rust, favor-settings:ui
+Always allow	favor-exec:rust
 Always for this program…	favor-files:ui
 Always on the screen; windows make room for it	favor-settings:ui
 Always on top	favor-comp:rust
+Always show the dock	favor-shell:ui
 Always the highest	favor-settings:rust
 Always the lowest	favor-settings:rust
 Always Use Dark Color Theme	favor-cut
@@ -312,9 +325,11 @@ An even voice level, whether you whisper or shout.	favor-settings:ui
 An iPhone or iPad is connected. It has no such mode and cannot be a camera here.	favor-settings:ui
 An item with this name already exists	favor-portal:rust, favor-shell:ui
 An open network without a password	favor-nfc:rust
+Analog clock	favor-shell:ui
 Analyze	favor-settings:rust
 Analyzing FavorOS {} changes…	favor-settings:rust
 and type this code	favor-rescue:ui
+and {0} more	favor-exec:rust
 and {} more	favor-migrate:ui, favor-settings:ui
 Android	favor-settings:ui
 Android app	favor-nfc:ui
@@ -335,6 +350,7 @@ Another device	favor-boot-installer:rust, favor-fileops:rust
 Another device answers at this address.	favor-link:rust
 Another disk…	favor-timecapsule:ui
 Another game lives in the same folder	favor-place:rust
+Another installer ran at the same time, so it is not certain what belongs to which.	favor-exec:rust
 Another move is going on	favor-place:rust
 Another program changed this file. Your text is kept as a separate note.	favor-notes:rust
 Another program is using the camera	favor-camera:ui, favor-install:rust, favor-settings:rust
@@ -353,14 +369,21 @@ any or 192.168.1.0/24	favor-firewall:ui
 Any phone model, processor and video card	favor-settings:ui
 Any time	favor-files:ui
 Anyone who holds a phone to this tag will learn the password.	favor-nfc:ui
+App info	favor-comp:rust, favor-shell:ui
+App is pinned	favor-shell:ui
 App not found in Windows catalogue	favor-store:rust
 App notifications	favor-settings:ui
+App permissions	favor-settings:ui
+App pinned	favor-comp:rust
+App pinning	favor-settings:ui
 App Store	favor-fileops:rust, favor-help:ui, favor-migrate:ui, favor-shell:ui, favor-store:ui, menu
+App to record	favor-shell:ui
+App unpinned	favor-comp:rust
 Appear at the top of the screen	favor-settings:ui
 Appearance	favor-install:ui, favor-settings:ui, favor-spotlight:rust
 Applications	favor-settings:ui, favor-shell:ui
 Applies the next time Android starts	favor-settings:ui
-Apply	favor-firewall:ui, favor-settings:ui
+Apply	favor-firewall:ui, favor-settings:ui, favor-shell:ui
 Apply to all	favor-files:ui
 Applying…	favor-firewall:ui
 Apps	favor-monitor:ui, favor-settings:ui
@@ -400,6 +423,7 @@ Ask to confirm	favor-settings:ui
 Asked	favor-settings:ui
 Asked before the first start	favor-settings:rust
 Asked: the origin is not known	favor-settings:rust
+Asking the programs…	favor-files:ui
 Asking the server…	favor-rescue:ui
 Asks for the administrator's password, now and to lift the block.	favor-settings:ui
 Assemble	favor-settings:rust
@@ -421,6 +445,7 @@ Author	favor-pkg:rust
 Auto	favor-camera:ui, favor-exec:rust, favor-install:ui, favor-settings:ui
 Auto brightness	favor-rescue:ui, favor-settings:ui, favor-shell:ui
 Auto-arrange	favor-settings:ui
+Auto-correction	favor-settings:ui
 Auto-hide	favor-settings:ui
 Auto-rotate	favor-shell:ui
 Autofire	favor-gamebar:ui
@@ -444,10 +469,10 @@ Available networks	favor-settings:ui, favor-shell:ui
 Average frame time	favor-monitor:ui
 Away	favor-gamebar:rust
 Azerbaijani	favor-settings:rust
-B	favor-config:rust, favor-files:ui, favor-link:rust, favor-monitor:ui, favor-settings:rust, favor-store:ui
+B	favor-config:rust, favor-exec:rust, favor-files:ui, favor-link:rust, favor-monitor:ui, favor-settings:rust, favor-store:ui
 B/s	favor-settings:rust
 back	favor-gamebar:ui
-Back	favor-help:ui, favor-install:ui, favor-link:ui, favor-migrate:ui, favor-rescue:ui, favor-settings:ui, favor-store:ui, favor-support:ui
+Back	favor-help:ui, favor-install:ui, favor-link:ui, favor-migrate:ui, favor-rescue:ui, favor-settings:ui, favor-shell:ui, favor-store:ui, favor-support:ui
 Back, home, open programs, a menu under a resting finger, switches	favor-settings:ui
 Background	favor-settings:ui
 Background blur	favor-camera:ui
@@ -470,7 +495,7 @@ Bass	favor-settings:rust, favor-settings:ui, favor-shell:ui
 Bass boost	favor-settings:ui
 Batch rename	favor-files:ui
 Batch rename…	favor-files:ui
-Batteries	favor-settings:ui, favor-widgets:rust
+Batteries	favor-settings:ui, favor-shell:ui, favor-widgets:rust
 Battery	favor-comp:rust, favor-monitor:ui, favor-settings:ui
 Battery charge	favor-boot-installer:rust
 Battery health	favor-monitor:ui
@@ -500,6 +525,7 @@ Blocked by you	favor-settings:rust
 Blocked programs	favor-settings:ui
 Bloom	favor-settings:ui
 Blue	favor-files:ui
+Blue-yellow	favor-settings:ui
 Bluetooth	favor-monitor:ui, favor-settings:ui, favor-shell:ui
 Bluetooth is off	favor-shell:ui
 Bluetooth pairing	favor-settings:ui
@@ -536,6 +562,7 @@ Brush larger (])	favor-config:rust, favor-settings:rust
 Brush size	favor-config:rust
 Brush smaller ([)	favor-config:rust, favor-settings:rust
 Buffers	favor-monitor:ui
+Built for a {0} processor	favor-exec:rust
 Built into the processor	favor-cut
 Built-in	favor-settings:rust
 Built-in display	favor-comp:rust
@@ -569,7 +596,7 @@ Cache memory	favor-settings:ui
 Cached	favor-monitor:ui
 Calculating…	favor-files:ui, favor-settings:rust, favor-settings:ui
 Calculator	favor-calc:ui, favor-spotlight:ui, menu
-Calendar	favor-calendar:ui, menu
+Calendar	favor-calendar:ui, favor-settings:rust, favor-shell:ui, menu
 Calendar could not be read: {}	favor-widgets:rust
 Calibrate	favor-settings:ui
 Call	favor-phone:ui
@@ -579,14 +606,18 @@ Call the emergency service?	favor-phone:ui
 Calling…	favor-shell:ui
 Calls	favor-phone:ui
 Calls and contacts	menu
+Calls and notifications will be muted	favor-shell:ui
+Calls and notifications will ring ({})	favor-shell:ui
+Calls and notifications will vibrate	favor-shell:ui
 Calls you make and get will be listed here, on this device only.	favor-phone:ui
 Calls, messages and files of your phone on this screen	favor-oobe:ui
 Calls, music and search	favor-link:ui
-Camera	favor-camera:ui, favor-settings:ui, menu
+Camera	favor-camera:ui, favor-settings:rust, favor-settings:ui, favor-shell:ui, menu
 Camera and microphone	favor-settings:ui
 Camera, microphone, passwords and backups	favor-settings:ui
 Cameras are turned off	favor-settings:ui
 Can be written	favor-nfc:ui
+Can't change audio settings while recording	favor-comp:rust
 Cancel	favor-boot-installer:rust, favor-box:rust, favor-calendar:ui, favor-capture:ui, favor-droid:rust, favor-exec:rust, favor-files:ui, favor-firewall:ui, favor-gamebar:ui, favor-gamesync:ui, favor-install:ui, favor-link:ui, favor-media:ui, favor-migrate:ui, favor-monitor:ui, favor-nfc:ui, favor-pdf:ui, favor-phone:ui, favor-pkg:ui, favor-portal:rust, favor-portal:ui, favor-print:ui, favor-rescue:ui, favor-settings:ui, favor-share:ui, favor-shelf:ui, favor-shell:rust, favor-shell:ui, favor-terminal:ui, favor-text:ui, favor-timecapsule:ui, favor-vault:ui
 Cancel jobs	favor-settings:ui
 Cancel the update	favor-settings:ui
@@ -608,6 +639,7 @@ Caps Lock key	favor-settings:ui
 Captions	favor-captions:rust
 Captions cannot work without it. After the system update that brings it, they can be turned on here.	favor-settings:ui
 Capture	favor-gamebar:ui
+Capture more	favor-capture:ui, favor-comp:rust, favor-shell:ui
 Card	favor-nfc:rust
 Card not found	favor-settings:rust, favor-settings:ui
 Carry settings between your devices	menu
@@ -640,6 +672,7 @@ Charger disconnected	favor-settings:ui
 Charging	favor-monitor:ui, favor-settings:rust, favor-settings:ui
 charging	favor-widgets:rust
 Charging stops early, where the manufacturer decided. The battery lasts for more years.	favor-settings:ui
+Chat	favor-support:ui
 Check	favor-settings:rust, favor-settings:ui
 Check again	favor-boot-installer:rust
 Check and connect missing system libraries to run natively on the host.	favor-pkg:rust
@@ -679,9 +712,11 @@ Choose a partition for drive C: and a boot (EFI) partition. Free space can be us
 Choose a picture for the lock screen and the sign-in screen	favor-settings:ui
 Choose a PIN	favor-settings:ui
 Choose a user	favor-shell:ui
+Choose an app to record	favor-shell:ui
 Choose an entry on the left	favor-vault:ui
 Choose an icon	favor-files:ui, favor-shell:ui
 Choose another	favor-droid:rust
+Choose another app to use split screen	favor-shell:ui
 Choose at least {} drives or partitions.	favor-settings:rust
 Choose driver…	favor-settings:ui
 Choose files	favor-link:rust, favor-shelf:ui
@@ -707,6 +742,7 @@ Clean Up	favor-cut
 Clean voice in calls, games and recordings: every program hears the processed microphone.	favor-settings:ui
 Clear	favor-files:ui, favor-install:ui, favor-nfc:ui, favor-phone:ui, favor-settings:ui, favor-shelf:ui, favor-shell:ui, favor-spotlight:ui, favor-terminal:ui
 Clear all	favor-clip:ui, favor-gamebar:ui
+Clear all silent notifications	favor-shell:ui
 Clear canvas	favor-settings:ui
 Clear History of Recent Profiles	favor-cut
 Clear History of Recent Projects	favor-cut
@@ -732,11 +768,12 @@ Click to unlock	favor-shell:ui
 Clip not saved: {}	favor-gamebar:rust
 Clip saved	favor-gamebar:rust
 Clip saved ({:.0} s): {}	favor-gamebar:rust
-Clipboard	favor-clip:ui, favor-spotlight:ui
+Clipboard	favor-clip:ui, favor-shell:ui, favor-spotlight:ui
 Clipboard and emoji	favor-clip:ui
+Clipboard Editor	favor-clip:ui
 Clipboard history	favor-clip:ui, favor-input:rust, favor-settings:ui
 Clock, tray and quick settings at the top of the screen	favor-settings:ui
-Close	favor-comp:rust, favor-exec:rust, favor-files:ui, favor-phone:ui, favor-pkg:ui, favor-print:ui, favor-rescue:ui, favor-settings:ui, favor-terminal:ui
+Close	favor-comp:rust, favor-exec:rust, favor-files:ui, favor-phone:ui, favor-pkg:ui, favor-print:ui, favor-rescue:ui, favor-settings:ui, favor-shell:ui, favor-terminal:ui
 close	favor-spotlight:ui
 Close all	favor-shell:ui
 Close all windows	favor-shell:ui
@@ -749,6 +786,7 @@ Close terminal?	favor-terminal:ui
 Close the page	favor-link:ui
 Close the picture without them?	favor-capture:ui
 Close the window	favor-help:ui
+Close this app	favor-shell:ui
 Close window	favor-input:rust, favor-settings:ui
 Closed	favor-support:ui
 Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	favor-settings:ui
@@ -761,8 +799,11 @@ Code on the device's screen	favor-rescue:rust
 Collect files from different folders here, then copy, pack or send them together. Copy files in Files and press “Paste”.	favor-shelf:ui
 Collecting the system log…	favor-support:rust
 Color	favor-cut
+Color inversion turns light screens dark. It also turns dark screens light.	favor-settings:ui
 Color Wheels	favor-cut
 Colour	favor-capture:ui, favor-oobe:ui, favor-print:ui
+Colour correction	favor-settings:ui, favor-shell:ui
+Colour inversion	favor-settings:ui, favor-shell:ui
 Colour of the light	favor-settings:ui
 Colour warmth	favor-settings:ui
 Colours, live wallpaper, effects, chosen icons	favor-settings:ui
@@ -846,13 +887,14 @@ Connecting libraries to the host system…	favor-box:rust
 Connecting…	favor-camera:ui, favor-files:ui, favor-rescue:ui, favor-settings:ui, favor-shell:ui
 Connection	favor-settings:rust
 Connection timed out.	favor-files:ui
+Connectivity	favor-shell:ui
 Constant	favor-settings:rust
 Constant speed	favor-settings:rust, favor-settings:ui
 Contact	favor-nfc:ui
 Contact the developers	favor-support:ui
 Contact the FavorOS developers	menu
 Contacting the server…	favor-boot-installer:rust
-Contacts	favor-files:ui
+Contacts	favor-files:ui, favor-settings:rust
 Contacts added: {0}	favor-phone:rust
 Container {0} is no longer needed — removed	favor-box:rust
 Container {0} removed	favor-box:rust
@@ -870,7 +912,7 @@ Controlled via power-profiles-daemon	favor-settings:ui
 Controls	favor-gamebar:ui
 Cool	favor-camera:ui
 Coolant	favor-settings:rust
-Copied	favor-camera:ui, favor-link:rust, favor-nfc:rust, favor-phone:rust
+Copied	favor-camera:ui, favor-link:rust, favor-nfc:rust, favor-phone:rust, favor-shell:rust
 Copied text is on all devices. Passwords from password managers are not shared.	favor-settings:ui
 Copied text is on both devices. Passwords from password managers are not shared.	favor-link:ui
 Copied to “{}”	favor-files:ui
@@ -882,7 +924,7 @@ Copies	favor-print:ui
 Copies of your files on another disk, by themselves	favor-settings:ui
 Copies to look at	favor-settings:ui
 Copies: every drive holds the same data. Survives all but one failed drive.	favor-settings:ui
-Copy	favor-camera:ui, favor-comp:rust, favor-files:ui, favor-link:rust, favor-link:ui, favor-migrate:ui, favor-nfc:ui, favor-settings:ui, favor-share:ui, favor-shelf:ui, favor-shell:ui, favor-terminal:ui
+Copy	favor-camera:ui, favor-comp:rust, favor-files:ui, favor-link:rust, favor-link:ui, favor-migrate:ui, favor-nfc:ui, favor-settings:ui, favor-share:ui, favor-shelf:ui, favor-shell:ui, favor-terminal:ui, favor-ui:rust
 Copy ID	favor-settings:ui
 Copy path	favor-files:ui
 Copy text or a picture — it will show up here so you can paste it again later.	favor-clip:ui
@@ -1014,7 +1056,7 @@ Curve	favor-settings:ui
 Custom	favor-cut
 Custom app ID	favor-settings:ui
 Custom pressure curve	favor-settings:ui
-Cut	favor-files:ui, favor-shell:ui
+Cut	favor-files:ui, favor-shell:ui, favor-ui:rust
 Cut, color and export videos	menu
 Cycle dial mode	favor-settings:rust
 Czech	favor-settings:rust
@@ -1045,7 +1087,7 @@ Decision	favor-settings:rust, favor-settings:ui
 Decline	favor-gamebar:ui, favor-link:rust, favor-link:ui, favor-shell:ui, favor-support:ui
 Declined	favor-phone:rust
 Deep, full bass, also on small speakers.	favor-settings:ui
-Default	favor-config:rust, favor-files:ui, favor-settings:rust, favor-settings:ui
+Default	favor-config:rust, favor-files:ui, favor-settings:rust, favor-settings:ui, favor-shell:ui
 Default (all tablets)	favor-settings:rust
 Default apps	favor-settings:ui
 Default device	favor-settings:ui
@@ -1055,7 +1097,7 @@ Default programs	favor-spotlight:rust
 DefaultInstall section completed.	favor-exec:rust
 Degraded	favor-settings:rust
 Degraded — a disk failed	favor-monitor:ui
-Delete	favor-calendar:ui, favor-files:ui, favor-firewall:ui, favor-install:ui, favor-phone:ui, favor-rescue:ui, favor-settings:rust, favor-settings:ui, favor-timecapsule:ui, favor-vault:ui
+Delete	favor-calendar:ui, favor-files:ui, favor-firewall:ui, favor-install:ui, favor-media:ui, favor-phone:ui, favor-rescue:ui, favor-settings:rust, favor-settings:ui, favor-shell:ui, favor-timecapsule:ui, favor-vault:ui
 Delete all	favor-calendar:ui
 Delete everything in the trash forever?	favor-files:ui
 Delete forever	favor-files:ui, favor-settings:ui
@@ -1075,6 +1117,7 @@ Delete this backup?	favor-rescue:ui
 Delete this contact?	favor-phone:ui
 Delete this conversation?	favor-phone:ui
 Delete this one	favor-calendar:ui
+Delete this recording?	favor-media:ui
 Delete “{}”?	favor-settings:ui, favor-vault:ui
 Deleted	favor-files:ui
 Deleted.	favor-vault:rust
@@ -1117,7 +1160,7 @@ Device profile	favor-settings:ui
 Device without a name	favor-settings:rust
 Device {0} was switched back to its Linux driver after repeated crashes.	favor-init:rust
 Device {} can now be safely removed.	favor-files:ui
-Devices	favor-settings:ui, favor-shell:ui
+Devices	favor-settings:rust, favor-settings:ui, favor-shell:ui
 Devices connected: {}	favor-link:rust, favor-shell:ui
 Devices did not appear: {}	favor-install:rust
 Devices in different networks meet at the FavorOS server, which cannot read what they send. An account is needed.	favor-settings:ui
@@ -1127,7 +1170,9 @@ Dial	favor-comp:rust
 Dial mode	favor-settings:ui
 Did not work: {}	favor-settings:rust
 Different cores have different limits now	favor-settings:rust
+Digital clock	favor-shell:ui
 Digits	favor-vault:ui
+Dim screen beyond the minimum brightness	favor-settings:ui
 Dimensions	favor-files:ui
 Direction	favor-cut
 Disable the service “{0}” at start-up?	favor-shell:rust
@@ -1150,11 +1195,13 @@ Disks	favor-comp:rust, favor-install:ui, favor-settings:ui, favor-spotlight:rust
 Disks and USB drives	favor-monitor:ui
 Disks in Settings	favor-migrate:ui
 Disks work together, no protection from a disk failure	favor-install:ui
-Display	favor-settings:rust, favor-settings:ui, favor-spotlight:rust
+Dismiss	favor-shell:ui
+Display	favor-settings:rust, favor-settings:ui, favor-shell:ui, favor-spotlight:rust
 Display arrangement	favor-settings:ui
 Display charge percentage next to the battery icon in the top bar	favor-settings:ui
 Display driver	favor-exec:rust
 Display settings are not available	favor-settings:ui
+Display suggested words while typing	favor-settings:ui
 DNS	favor-settings:ui
 DNS servers must be IP addresses, e.g. 1.1.1.1.	favor-settings:ui
 Do not ask about this file again	favor-terminal:ui
@@ -1166,7 +1213,7 @@ Do not switch the device off. It is better to keep it on a charger.	favor-rescue
 Do not unplug the cable or switch the device off.	favor-boot-installer:rust
 Do nothing	favor-settings:ui
 Dock	favor-help:ui, favor-settings:ui
-Dock and top bar	favor-settings:ui, favor-spotlight:rust
+Dock and top bar	favor-settings:ui, favor-shell:ui, favor-spotlight:rust
 Dock and what is pinned in it, panel, folders of programs	favor-settings:ui
 Dock on every monitor	favor-settings:ui
 Dock position, size and behaviour, top bar clock	favor-settings:ui
@@ -1177,7 +1224,7 @@ Domain	favor-files:ui
 Don't allow	favor-portal:ui
 Don't save	favor-text:ui
 Donate…	favor-cut
-Done	favor-exec:rust, favor-files:ui, favor-gamebar:ui, favor-migrate:rust, favor-migrate:ui, favor-nfc:ui, favor-notes:ui, favor-rescue:ui, favor-settings:rust, favor-settings:ui, favor-shell:ui, favor-terminal:ui, favor-timecapsule:ui
+Done	favor-clip:ui, favor-exec:rust, favor-files:ui, favor-gamebar:ui, favor-migrate:rust, favor-migrate:ui, favor-nfc:ui, favor-notes:ui, favor-rescue:ui, favor-settings:rust, favor-settings:ui, favor-shell:ui, favor-terminal:ui, favor-timecapsule:ui
 Done! (Preview mode: the host's real disks were not changed. In Live FavorOS: {})	favor-install:rust
 Done, but not everything	favor-migrate:rust
 Done.	favor-box:rust, favor-install:rust, favor-settings:rust
@@ -1187,14 +1234,17 @@ Done. The numbers are the best of the runs.	favor-settings:rust
 Done. The passwords are added when you open the program Passwords.	favor-settings:rust
 Done: {}. On the other device open this file with “Bring here”.	favor-settings:rust
 Double parity: survives two failed drives.	favor-settings:ui
-Double tap on the desktop	favor-settings:ui
+Double tap an empty space on the home or lock screen to turn off the screen.	favor-settings:ui
+Double tap to turn off screen	favor-settings:ui
 Double tap to wake	favor-settings:ui
 Double-click a .exe file to run it. Games and programs are kept on drive C:, like in Windows.	favor-help:ui
 Download	favor-settings:ui
 Download and install	favor-settings:ui
 Download error {}: {}	favor-sys:rust
+Download it again from the developer's site.	favor-exec:rust
 Download now	favor-settings:ui
 Download the current installer from the FavorOS site.	favor-boot-installer:rust
+Download the version for ordinary computers: its name often has x64, x86-64 or x86.	favor-exec:rust
 Downloaded file {} is not a valid SquashFS image (corrupted or an HTML response).	favor-sys:rust
 Downloaded from	favor-exec:rust, favor-pkg:rust
 Downloaded from the internet	favor-terminal:ui
@@ -1240,7 +1290,7 @@ Drive C:	favor-install:rust, favor-install:ui
 Drive C: needs at least 16 GB.	favor-install:rust
 drive C: {}	favor-install:ui
 Drive {}	favor-settings:rust
-Driver	favor-monitor:ui, favor-settings:rust
+Driver	favor-exec:rust, favor-monitor:ui, favor-settings:rust
 Driver installed ({0}). You can now select it in Settings → USB devices.	favor-exec:rust
 Drives	favor-files:ui, favor-settings:ui
 Drives and partitions	favor-settings:ui
@@ -1270,9 +1320,10 @@ Echo cancellation	favor-settings:ui
 Eco (30 fps)	favor-settings:ui
 Economical	favor-cut
 Economical cores	favor-cut
-Edit	favor-comp:rust, favor-cut, favor-settings:ui, favor-vault:ui
+Edit	favor-capture:ui, favor-comp:rust, favor-cut, favor-media:ui, favor-settings:ui, favor-shell:ui, favor-vault:ui
 Edit event	favor-calendar:ui
 Edit the contact	favor-phone:ui
+Edit tiles	favor-shell:ui
 Effects	favor-settings:ui, favor-shell:ui
 Efficient cores	favor-settings:rust
 Either computer can make the other one ring.	favor-link:ui
@@ -1293,6 +1344,7 @@ Empty: the city of your time zone. The place is sent to open-meteo.com.	favor-se
 en	favor-boot-installer:rust, favor-settings:rust
 en {}	favor-config:rust
 Enable Favor Game Bar	favor-settings:ui
+Enable gesture typing	favor-settings:ui
 Enable Instant Replay buffer	favor-settings:ui
 Enable intermediate 125%, 150% and 175% scale steps	favor-settings:ui
 Enable the service “{0}” at start-up?	favor-shell:rust
@@ -1330,6 +1382,8 @@ Enter the password to extract it	favor-files:ui
 Enter the PIN or passkey for {}:	favor-settings:ui
 Enter this code on {}:	favor-settings:ui
 Enter your name.	favor-install:ui
+Entire screen	favor-shell:ui
+Entries: {0}	favor-exec:rust
 EnvironmentFile {} not found	favor-svc:rust
 Equalizer	favor-settings:ui, favor-spotlight:rust
 Equalizer and sound settings	favor-shell:ui
@@ -1392,6 +1446,7 @@ Export…	favor-settings:ui
 ExpressKeys	favor-settings:ui
 Extend	favor-settings:ui
 Extra Ctrl	favor-settings:ui
+Extra dim	favor-settings:ui, favor-shell:ui
 Extract	favor-files:ui
 Extract here	favor-files:ui, favor-shell:ui
 Extract to	favor-files:ui
@@ -1485,7 +1540,7 @@ File operations	favor-files:ui
 File source	favor-exec:rust, favor-pkg:rust, favor-settings:rust
 File system	favor-settings:ui
 File system errors	favor-comp:rust
-Files	favor-files:ui, favor-help:ui, favor-settings:ui, favor-shelf:rust, favor-shell:ui, favor-spotlight:ui, menu
+Files	favor-exec:rust, favor-files:ui, favor-help:ui, favor-settings:rust, favor-settings:ui, favor-shelf:rust, favor-shell:ui, favor-spotlight:ui, menu
 Files added later are not touched.	favor-timecapsule:rust
 Files and settings stay. The present version stays too, you can return to it.	favor-rescue:ui
 Files are received at once, the clipboard and notifications are shared.	favor-link:ui
@@ -1540,7 +1595,8 @@ First steps in the system	menu
 First the backup is read and checked. Then everything on the device is replaced by it, what is newer is lost.	favor-rescue:ui
 Fixed	favor-cut
 Flash	favor-camera:ui
-Flashlight	favor-shell:ui
+Flashlight	favor-settings:ui, favor-shell:ui
+Flashlight strength	favor-shell:ui
 Flat	favor-settings:rust, favor-settings:ui, favor-shell:ui
 Flatpak is not installed in this system.	favor-store:ui
 Flicker of lamps	favor-camera:ui
@@ -1549,7 +1605,7 @@ Floating	favor-settings:ui
 Focus	favor-camera:ui
 Folder	favor-files:ui, favor-share:rust, favor-shell:ui
 Folder not found	favor-files:ui
-Folders	favor-files:ui, favor-settings:ui, favor-timecapsule:ui
+Folders	favor-exec:rust, favor-files:ui, favor-settings:ui, favor-timecapsule:ui
 Folders first	favor-files:ui
 Folders that cannot be read: {}.	favor-migrate:rust
 Folders without a program here	favor-settings:ui
@@ -1651,7 +1707,7 @@ Gaming Accounts	favor-settings:ui
 Gamma	favor-cut
 Gateway	favor-settings:ui
 gateway	favor-settings:ui
-GB	favor-config:rust, favor-files:ui, favor-gamebar:rust, favor-link:rust, favor-monitor:ui, favor-settings:rust, favor-store:ui
+GB	favor-config:rust, favor-exec:rust, favor-files:ui, favor-gamebar:rust, favor-link:rust, favor-monitor:ui, favor-settings:rust, favor-store:ui
 Gbit/s	favor-monitor:ui
 General	favor-settings:ui
 Genie	favor-settings:ui
@@ -1690,6 +1746,7 @@ Google Play is installed, it is in the menu.	favor-settings:rust
 Google Play is removed in Settings → Program environments → Android.	favor-droid:rust
 Google Play is removed.	favor-settings:rust
 Google's store and services for Android programs	favor-settings:ui
+Got it	favor-shell:ui
 GPT for modern computers, MBR for old ones.	favor-settings:rust
 GPU	favor-gamebar:rust, favor-monitor:ui
 GPU clock	favor-monitor:ui, favor-settings:rust
@@ -1709,6 +1766,7 @@ Graphics cards of this computer and which one programs use	favor-settings:ui
 Graphics mode	favor-exec:rust
 Graphics tablet	favor-comp:rust, favor-settings:ui, favor-spotlight:rust
 Gray	favor-files:ui
+Grayscale	favor-settings:ui
 Greek	favor-settings:rust
 Green	favor-files:ui
 Greeting	favor-settings:ui
@@ -1843,7 +1901,8 @@ In the interface and ordinary programs. In programs for drawing it is always a p
 In the networks of other operators the internet may cost a lot	favor-settings:ui
 In this country the Wi-Fi card may not share on any channel. Check the Wi-Fi country.	favor-hotspot:rust
 In use	favor-monitor:ui
-In use now	favor-settings:ui
+In use by {}	favor-shell:ui
+In use now	favor-settings:ui, favor-shell:ui
 Include extension	favor-files:ui
 Incoming	favor-firewall:ui, favor-fwcore:rust
 Incoming call	favor-shell:ui
@@ -1857,6 +1916,7 @@ Information	favor-settings:ui
 Initialization error: {0}	favor-exec:rust
 Initializing unified drive C:\\ (casefold, user {})...	favor-install:rust
 Input	favor-settings:ui
+Input a word by sliding through the letters	favor-settings:ui
 Input device	favor-settings:ui
 Input level	favor-settings:ui
 Input sources	favor-settings:ui
@@ -1905,11 +1965,12 @@ Instruction sets	favor-settings:ui
 Intact, the same as that of the installed program.	favor-pkg:rust
 Intact: the package has not changed since it was signed.	favor-pkg:rust
 Integrated	favor-settings:ui
+Intensity	favor-settings:ui
 Interface language	favor-settings:ui
 Interface language, clock and time zone	favor-settings:ui
 Interlaced	favor-cut
 internal error	favor-svc:rust
-Internet	favor-store:ui
+Internet	favor-settings:rust, favor-store:ui
 Internet from	favor-settings:ui
 internet over the SIM card	favor-settings:rust
 Internet over the SIM card when there is no Wi-Fi	favor-settings:ui
@@ -1944,6 +2005,8 @@ iPhone and others	favor-link:ui
 IPv4 address	favor-monitor:ui
 IPv6 address	favor-monitor:ui
 Is the same number on “{}”?	favor-link:ui
+It asks for the rights of a Windows administrator. It does not get administrator rights in FavorOS.	favor-exec:rust
+It brings a driver for the kernel of Windows. Linux does not load such drivers, and the program may not work without it.	favor-exec:rust
 It can be read, but not changed any more.	favor-nfc:ui
 It can only send files, and you are asked about each one.	favor-link:ui
 It cannot be brought back.	favor-settings:ui
@@ -1956,10 +2019,12 @@ It did not work. Try again.	favor-install:rust, favor-support:rust
 It did not work. What was downloaded is kept, you can go on.	favor-settings:rust
 It did not work: {}	favor-shelf:rust
 It does not open: {}	favor-share:rust, favor-shelf:rust
+It does not start by itself. The driver of a device is installed from the .inf file beside it.	favor-exec:rust
 It helps when a file is deleted or spoiled, not when the disk breaks.	favor-timecapsule:ui
 It is busy now. Try a little later.	favor-link:rust
 it is empty	favor-capture:rust
 It is encrypted, and FavorOS cannot open such disks yet.	favor-migrate:ui
+It is free: in the library of Steam show the tools and install “{0}”. Online play works only if the developer of the game has allowed Linux.	favor-exec:rust
 It is not known where this file came from	favor-terminal:ui
 It is opened for the first time. You will not be asked about it again.	favor-exec:rust
 It is set up on the Graphics page	favor-settings:ui
@@ -1982,7 +2047,8 @@ It was declined.	favor-link:rust
 It was downloaded from the internet and is opened for the first time. You will not be asked about it again.	favor-exec:rust
 It will open with volume up and power	favor-rescue:ui
 Italian	favor-settings:rust
-Items in Trash can be restored or permanently removed.	favor-files:ui
+Item removed	favor-shell:ui
+Items in Trash can be restored or permanently removed.	favor-files:ui, favor-media:ui
 Its menu opens. Keep moving, and the icon comes along.	favor-shell:ui
 Its own sound	favor-profiles:rust
 Its own wallpaper	favor-profiles:rust
@@ -1996,7 +2062,7 @@ Just a moment…	favor-settings:ui, favor-vault:ui
 just now	favor-gamehub:rust, favor-settings:rust
 Just pressed	favor-settings:ui
 Kazakh	favor-settings:rust
-KB	favor-config:rust, favor-files:ui, favor-link:rust, favor-monitor:ui, favor-settings:rust, favor-store:ui
+KB	favor-config:rust, favor-exec:rust, favor-files:ui, favor-link:rust, favor-monitor:ui, favor-settings:rust, favor-store:ui
 KB/s	favor-settings:rust
 kbit/s	favor-monitor:ui
 Keep	favor-settings:ui
@@ -2046,6 +2112,7 @@ Laptop speakers	favor-settings:rust, favor-settings:ui, favor-shell:ui
 Large	favor-settings:ui, favor-shell:ui
 Large icons	favor-settings:ui
 Larger	favor-capture:ui
+Last 24 hours	favor-settings:ui
 Last checked	favor-settings:rust
 Last day (empty: one day)	favor-calendar:ui
 Last pressed button	favor-settings:ui
@@ -2072,6 +2139,7 @@ Leave without saving?	favor-vault:ui
 Left	favor-gamebar:ui, favor-settings:ui
 Left / Right	favor-cut
 Left click	favor-settings:rust
+Left shortcut	favor-settings:ui
 Left {}%	favor-settings:ui
 Length	favor-gamebar:ui, favor-vault:ui
 Let connected devices use shared folders and other services of this computer, not only the internet	favor-settings:ui
@@ -2129,12 +2197,14 @@ Loading…	favor-notes:ui
 Local disk	favor-volumed:rust
 Local disk (C:)	favor-files:ui
 Local network discovery	favor-firewall:ui
-Location	favor-files:ui, favor-settings:ui
+Location	favor-files:ui, favor-settings:rust, favor-settings:ui
 Lock	favor-settings:ui, favor-shell:ui, favor-vault:ui
+Lock device when unpinning	favor-settings:ui
 Lock screen	favor-input:rust, favor-settings:rust, favor-settings:ui
 Lock the screen	favor-help:ui
 Lock the screen after	favor-settings:ui
 Lock when nobody touches the window for	favor-vault:ui
+Lockdown	favor-shell:ui
 Locked to background because these apps run in the background:	favor-settings:ui
 Locking and clipboard	favor-vault:ui
 Locking and clipboard…	favor-vault:ui
@@ -2219,7 +2289,8 @@ Maximum	favor-settings:ui
 Maximum isolation, stealth mode, extended logging of all blocked packets	favor-fwcore:rust
 Maximum isolation: stealth mode and every blocked packet is logged.	favor-firewall:ui
 Maximum speed	favor-install:rust, favor-monitor:ui, favor-settings:rust
-MB	favor-config:rust, favor-files:ui, favor-link:rust, favor-monitor:ui, favor-settings:rust, favor-store:ui
+May ring or vibrate based on device settings	favor-shell:ui
+MB	favor-config:rust, favor-exec:rust, favor-files:ui, favor-link:rust, favor-monitor:ui, favor-settings:rust, favor-store:ui
 MB/s	favor-settings:rust
 Mbit/s	favor-monitor:ui
 mDNS, printers and file sharing in the home network.	favor-firewall:ui
@@ -2228,6 +2299,8 @@ measuring…	favor-settings:rust
 Measuring…	favor-cut
 Media	favor-cut, favor-media:ui
 Media Player	favor-fileops:rust, menu
+Media volume	favor-shell:ui
+Media will play on	favor-shell:ui
 Medium	favor-cut, favor-monitor:ui, favor-settings:ui, favor-shell:ui
 Medium icons	favor-settings:ui
 Members	favor-monitor:ui
@@ -2246,11 +2319,10 @@ Menu of programs	favor-settings:ui
 Merge the entries from this .reg file into the Windows registry?	favor-exec:rust
 Message	favor-phone:ui, favor-settings:ui
 Message bus between programs	favor-monitor:ui
-Message: {}	favor-support:rust
 Messages	favor-comp:rust, favor-phone:ui, favor-settings:ui, menu
 MHz	favor-monitor:ui, favor-settings:rust
 Microcode	favor-settings:rust
-Microphone	favor-gamebar:ui, favor-settings:ui, favor-shell:ui, favor-spotlight:rust
+Microphone	favor-gamebar:ui, favor-settings:rust, favor-settings:ui, favor-shell:ui, favor-spotlight:rust
 Microphone muted	favor-gamebar:ui
 Microphone on	favor-gamebar:ui
 Middle click	favor-settings:rust
@@ -2270,7 +2342,7 @@ Mobile	favor-phone:rust
 Mobile data	favor-settings:ui, favor-shell:ui
 Mobile data when roaming	favor-settings:ui
 Mobile network	favor-hotspot:rust, favor-settings:ui
-Mode	favor-monitor:ui
+Mode	favor-monitor:ui, favor-settings:ui
 Model	favor-monitor:ui
 Modes	favor-settings:ui, favor-shell:ui
 Modified	favor-files:ui, favor-portal:ui
@@ -2300,6 +2372,7 @@ Move only all together	favor-settings:ui
 Move the picture	favor-capture:ui
 Move them to a new device from one you already have.	favor-install:ui
 Move to	favor-files:ui
+Move to fullscreen	favor-comp:rust
 Move to new window	favor-files:ui
 Move to Trash	favor-files:ui, favor-settings:ui, favor-shell:ui
 Move to “%1”	favor-shell:ui
@@ -2320,7 +2393,7 @@ MT/s	favor-monitor:ui
 Multitasking	favor-settings:ui, favor-spotlight:rust
 Music	favor-files:ui, favor-migrate:ui, favor-portal:ui, favor-settings:rust, favor-settings:ui, favor-shelf:rust, favor-shell:ui, favor-text:ui, favor-vault:rust
 Music and video	favor-store:ui
-Mute	favor-gamebar:ui
+Mute	favor-gamebar:ui, favor-media:ui, favor-shell:ui
 Muted	favor-settings:ui
 Muted for all programs	favor-gamebar:ui
 Muted programs, large text, contrast	favor-settings:ui
@@ -2351,7 +2424,7 @@ Natural	favor-camera:ui
 Natural scrolling	favor-settings:ui
 Natural stereo without fatigue: each ear hears a little of the other side, as from speakers.	favor-settings:ui
 Nearby	favor-link:ui
-Nearby devices	favor-settings:ui
+Nearby devices	favor-settings:rust, favor-settings:ui
 Needs blur to be on	favor-settings:ui
 Needs live wallpaper animation to be on	favor-settings:ui
 Needs {} disks	favor-install:ui
@@ -2374,7 +2447,7 @@ Neural effects run on this card.	favor-cut
 Neural Module	favor-cut
 Never	favor-calendar:rust, favor-calendar:ui, favor-settings:rust, favor-settings:ui
 never	favor-settings:rust
-New	favor-phone:ui, favor-support:ui
+New	favor-media:ui, favor-phone:ui, favor-support:ui
 New and later changed entries are added to the vault here, nothing is deleted	favor-settings:ui
 new build	favor-sys:rust
 New contact	favor-phone:ui
@@ -2400,7 +2473,6 @@ New profile	favor-settings:ui
 New Project…	favor-cut
 New RAID	favor-settings:rust
 New request	favor-support:ui
-New request: {}	favor-support:rust
 New rule	favor-firewall:ui
 New sign-in	favor-vault:ui
 New SSH key	favor-vault:ui
@@ -2493,6 +2565,7 @@ No notifications	favor-shell:ui
 No open windows	favor-shell:ui
 No paired devices	favor-settings:ui, favor-shell:ui
 No partition selected for \"{}\".	favor-install:rust
+No permissions granted	favor-settings:ui
 No pictures here	favor-viewer:ui
 No printers are set up yet.	favor-print:ui
 No printers yet	favor-settings:ui
@@ -2503,6 +2576,7 @@ No program on this computer uses them. If the disk also serves another computer,
 No program sees the camera until it is turned on again. Works for USB cameras and those built into laptops	favor-settings:ui
 No programs are listening for connections.	favor-firewall:ui
 No RAID arrays yet.	favor-settings:ui
+No recent notifications	favor-settings:ui
 No recent servers	favor-files:ui
 No reminders.	favor-calendar:ui
 No requests yet	favor-support:ui
@@ -2511,12 +2585,14 @@ No RootFS image (*.sqsh) found in the GitHub release.	favor-sys:rust
 No RT_GROUP_ICON icon group found in the file.	favor-exec:rust
 No rules yet.	favor-firewall:ui
 No SIM card	favor-shell:ui
+No sound or vibration	favor-shell:ui
 No sound output found.	favor-settings:ui
 No startup apps. Apps added to startup in their settings, and programs in the Windows Startup folder, appear here.	favor-monitor:ui
 No suitable apps	favor-settings:ui
 No system files were found. Connect a USB stick or a memory card with a .sqsh file.	favor-rescue:ui
 No system is installed	favor-rescue:ui
 No text is seen in the picture.	favor-capture:rust
+No thanks	favor-comp:rust, favor-shell:ui
 no time: it will not ring	favor-calendar:ui
 No USB devices connected	favor-settings:ui
 No VPN connections	favor-settings:ui
@@ -2584,7 +2660,7 @@ not loaded (run: modprobe ntsync)	favor-exec:rust
 not loaded (using user-space fallback)	favor-exec:rust
 Not measured	favor-monitor:ui
 Not mounted	favor-files:ui
-Not now	favor-exec:rust, favor-portal:ui
+Not now	favor-exec:rust, favor-portal:ui, favor-shell:ui
 Not opened for three months; go to the Trash	favor-settings:ui
 Not opened for two months or longer	favor-settings:ui
 Not packed: {}	favor-share:rust
@@ -2614,30 +2690,37 @@ Not there now	favor-shelf:ui, favor-timecapsule:ui
 Note	favor-phone:ui
 Note deleted	favor-notes:rust
 Note: \"{0}\" is run as \"{1}\".	favor-svc:rust
-Notes	favor-calendar:ui, favor-notes:ui, favor-settings:ui, favor-vault:ui, favor-widgets:rust, menu
+Notes	favor-calendar:ui, favor-notes:ui, favor-settings:ui, favor-shell:ui, favor-vault:ui, favor-widgets:rust, menu
 Nothing	favor-settings:ui
 Nothing changed since the last copy.	favor-timecapsule:rust
+Nothing for these files	favor-files:ui
 Nothing found	favor-install:ui, favor-notes:ui, favor-portal:ui, favor-settings:ui, favor-shell:ui, favor-store:ui, favor-timecapsule:ui, favor-vault:ui
 Nothing found.	favor-gamehub:rust
 Nothing has been read yet	favor-nfc:ui
 Nothing here yet	favor-clip:ui, favor-settings:ui, favor-vault:ui
 Nothing is blocked	favor-settings:ui
 Nothing is chosen	favor-share:ui
+Nothing is left of it.	favor-exec:rust
+Nothing is playing	favor-shell:ui
 Nothing is removed until you look through the list and agree.	favor-settings:ui
 Nothing more is received from it or sent to it. Files that are on the way stop. To use it again, connect it anew.	favor-link:ui
 Nothing of this kind yet	favor-vault:ui
 Nothing planned for this day.	favor-calendar:ui
 Nothing planned for today.	favor-widgets:rust
 Nothing was blocked recently.	favor-firewall:ui
+Nothing was changed.	favor-exec:rust
 Nothing was found	favor-spotlight:ui
 Nothing was written to it.	favor-boot-installer:rust
 Nothing was written to it. Check the cable and try again.	favor-boot-installer:rust
 Nothing yet	favor-settings:ui
 Notification	favor-settings:ui
 Notification center	favor-input:rust
+Notification history	favor-settings:ui, favor-shell:ui
+Notification history turned off	favor-settings:ui
 Notifications	favor-monitor:ui, favor-settings:ui, favor-shell:ui, favor-spotlight:rust, favor-support:ui
 Notifications and accessibility	favor-settings:ui
 Notifications and calendar	favor-help:ui
+Notifications and settings will appear.	favor-settings:ui
 Notifications are on the left, quick settings on the right.	favor-shell:ui
 Notifications arrive over Wi-Fi while the device sleeps; the screen stays dark. Sleep uses more battery.	favor-settings:ui
 Notifications of the phone	favor-link:ui, favor-settings:ui
@@ -2660,7 +2743,7 @@ Off: the clock, tray and quick settings are at the end of the dock	favor-setting
 Off: the date and time are set below	favor-settings:rust
 Off: the pointer moves exactly with the mouse — better for games and precise work	favor-settings:ui
 Office	favor-store:ui
-Offline	favor-gamebar:rust, favor-support:ui
+Offline	favor-gamebar:rust
 OK	favor-exec:rust, favor-files:ui, favor-gamebar:ui, favor-place:rust, favor-settings:ui, favor-shell:rust
 Old downloads	favor-settings:ui
 Older	favor-files:ui
@@ -2695,8 +2778,11 @@ One more number	favor-phone:ui
 One program from several places	favor-settings:ui
 One speed	favor-settings:ui
 One touch, and you are in	favor-install:ui
+One-handed mode	favor-settings:ui, favor-shell:ui
 One-time code	favor-vault:ui
-Online	favor-gamebar:rust, favor-support:ui
+Online	favor-gamebar:rust
+Online play is not available	favor-exec:rust
+Online play is not available, and FavorOS cannot change that. Single player may work.	favor-exec:rust
 Only an administrator can add or remove people.	favor-settings:ui
 Only an administrator can change this.	favor-settings:rust, favor-settings:ui
 Only an administrator can remove users.	favor-settings:rust
@@ -2712,6 +2798,7 @@ Only the person signed in now can change this.	favor-settings:rust
 Only the person who is logged in can do this.	favor-hotspot:rust, favor-nfcore:rust
 Only the program and how many	favor-settings:ui
 Only urgent notifications show banners; the rest wait in the list	favor-settings:ui
+Only what the installer added and nobody changed since is removed.	favor-exec:rust
 only when you pick it	favor-settings:ui
 Only while charging	favor-settings:ui
 Opacity	favor-cut
@@ -2725,6 +2812,7 @@ Open a PDF document to read it	favor-pdf:ui
 Open a picture	favor-capture:ui
 Open a video or music file to start playing	favor-media:ui
 Open again	favor-support:ui
+Open app as a bubble	favor-comp:rust
 Open data folder	favor-settings:ui
 Open Desktop in Files	favor-shell:ui
 Open Device Link	favor-settings:ui
@@ -2787,6 +2875,7 @@ Other	favor-phone:rust, favor-settings:ui
 Other application…	favor-files:ui
 Other computers can check that this one is online.	favor-firewall:ui
 Other data	favor-nfc:ui
+Other device	favor-shell:ui
 Other files from OneDrive	favor-migrate:ui
 Other folders	favor-migrate:ui
 Other games keep theirs in Documents.	favor-migrate:rust
@@ -2823,6 +2912,7 @@ Packing	favor-share:ui, favor-shelf:rust
 Pages	favor-print:ui
 Pages: {}	favor-files:rust
 Pair	favor-settings:ui
+Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music	favor-settings:ui
 Palm rejection	favor-settings:ui
 Pan	favor-cut
 Pan canvas (Space)	favor-settings:rust
@@ -2842,6 +2932,7 @@ Password	favor-files:ui, favor-install:ui, favor-link:ui, favor-migrate:ui, favo
 Password (optional)	favor-files:ui
 Password changed.	favor-settings:ui
 Password for the file	favor-settings:ui
+Password is required after lockdown	favor-shell:ui
 Password of the file	favor-settings:ui
 Password of “{0}”	favor-shell:rust
 Password removed. Anyone can unlock this computer.	favor-settings:ui
@@ -2853,7 +2944,7 @@ Passwords from another device	favor-vault:ui
 Passwords imported	favor-vault:ui
 Passwords, codes and keys in an encrypted store	menu
 Passwords, one-time codes, keys and notes under one master password	favor-settings:ui
-Paste	favor-files:ui, favor-shelf:ui, favor-shell:ui, favor-spotlight:ui, favor-terminal:ui
+Paste	favor-files:ui, favor-shelf:ui, favor-shell:ui, favor-spotlight:ui, favor-terminal:ui, favor-ui:rust
 Paste a public key below, or run ssh-copy-id from another computer.	favor-settings:ui
 Paste a public SSH key (ssh-ed25519 or ssh-rsa)	favor-sys:rust
 Paste from the clipboard	favor-settings:ui
@@ -2864,7 +2955,9 @@ Pastes what was copied last	favor-settings:ui
 Path	favor-monitor:ui
 Path copied	favor-files:ui
 Pattern	favor-files:ui
+Pattern is required after lockdown	favor-shell:ui
 Pattern lock	favor-settings:ui, favor-shell:ui
+Pause	favor-media:ui
 Pause the controls	favor-gamebar:ui
 Paused	favor-files:ui
 PCIe link	favor-monitor:ui
@@ -2879,6 +2972,7 @@ Pen mapping, active area, pressure curve and tablet buttons	favor-settings:ui
 Pen pressure	favor-settings:ui
 Pen pressure and test pad	favor-settings:ui
 Pen touching surface	favor-settings:ui
+Pen with a Bluetooth button	favor-settings:ui
 Pen: absolute mode	favor-comp:rust
 Pen: relative mode	favor-comp:rust
 Pending sectors	favor-settings:rust
@@ -2892,14 +2986,15 @@ Performance HUD	favor-gamebar:ui, favor-settings:ui
 Performance state	favor-monitor:ui
 Permissions	favor-files:ui
 Persian	favor-settings:rust
+Personal data may be accessible (such as contacts and email content).	favor-shell:ui
 Petals	favor-settings:ui
-Phone	favor-comp:rust, favor-link:rust, favor-oobe:ui, favor-phone:ui, menu
+Phone	favor-comp:rust, favor-link:rust, favor-oobe:ui, favor-phone:ui, favor-settings:rust, menu
 Phone as camera	favor-settings:ui
 Phone model	favor-settings:ui
 Phone number	favor-nfc:ui, favor-phone:ui
 Phones and other devices use the internet of this computer.	favor-settings:ui, favor-shell:ui
 Photo	favor-camera:ui
-Photos	favor-migrate:ui, favor-settings:ui
+Photos	favor-migrate:ui, favor-settings:rust, favor-settings:ui
 Pick a conversation	favor-phone:ui
 Pick up to wake	favor-settings:ui
 Picture	favor-capture:rust, favor-support:rust
@@ -2907,12 +3002,16 @@ Picture in picture	favor-comp:rust
 Picture markup	favor-capture:ui
 Pictures	favor-files:ui, favor-install:ui, favor-migrate:ui, favor-portal:ui, favor-settings:rust, favor-settings:ui, favor-shelf:rust, favor-text:ui, favor-vault:rust
 PID	favor-monitor:ui
+Pin	favor-comp:rust
 PIN	favor-settings:ui, favor-shell:ui
 Pin HUD above games	favor-settings:ui
+PIN is required after lockdown	favor-shell:ui
 PIN of the SIM card	favor-phone:ui
 PIN or passkey	favor-settings:ui
 Pin to dock	favor-files:ui, favor-shell:ui
+Pinch, drag, and tap selfie to adjust	favor-shell:ui
 Pinned and running apps. Click a running app to show or hide it.	favor-help:ui
+Pinned app may open other apps.	favor-shell:ui
 Pinned in the clipboard	favor-spotlight:rust
 Pinned to dock	favor-files:ui
 Place	favor-calendar:ui, favor-settings:rust, favor-settings:ui
@@ -2925,12 +3024,13 @@ Place the finger again	favor-install:rust, favor-settings:rust, favor-shell:rust
 Place the finger in the middle of the reader	favor-install:rust, favor-settings:rust, favor-shell:ui
 Platform	favor-settings:ui
 Platformer	favor-gamebar:ui
-Play	favor-gamehub:ui, favor-gamesync:ui
+Play	favor-gamehub:ui, favor-gamesync:ui, favor-media:ui
 Play a short chime on the active output	favor-settings:ui
 Play offline	favor-gamesync:ui
 Play sounds for notifications and system events	favor-settings:ui
 Player	favor-settings:ui
 Player: {}	favor-gamebar:rust
+Playing {} on	favor-shell:ui
 Plays everywhere	favor-cut
 Plug in the charger.	favor-comp:rust
 Plug in the charger: the device turns off in a minute.	favor-comp:rust
@@ -3002,10 +3102,12 @@ Press keys…	favor-portal:ui, favor-settings:ui
 Press left and right buttons together for a middle click	favor-settings:ui
 Press modifier keys one at a time: Ctrl, then C instead of Ctrl+C	favor-settings:ui
 Press once to look around, once more to get the pointer back.	favor-gamebar:ui
+Press Power & Volume Up together to	favor-settings:ui
 Press Super to see all windows, switch desktops and search for apps.	favor-help:ui
 Press the Xbox / Guide button on a connected controller	favor-settings:ui
 Presses a second: {}	favor-gamebar:ui
 Pressure	favor-settings:ui
+Prevent ringing	favor-settings:ui
 Preview	favor-files:ui
 Preview mode: disks will not be changed.	favor-install:ui
 Preview open windows when hovering a dock icon	favor-settings:ui
@@ -3020,13 +3122,13 @@ Print test page	favor-settings:ui
 Print to PDF	favor-init:rust
 Printer	favor-print:ui
 Printer address, e.g. 192.168.1.50	favor-settings:ui
-Printers	favor-settings:ui, favor-spotlight:rust
+Printers	favor-settings:rust, favor-settings:ui, favor-spotlight:rust
 Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	favor-settings:ui
 Printing (CUPS)	favor-svc:rust
 Printing…	favor-settings:ui
 Priority	favor-monitor:ui
 Prism	favor-settings:ui
-Privacy	favor-settings:ui, favor-spotlight:rust
+Privacy	favor-settings:ui, favor-shell:ui, favor-spotlight:rust
 Private key	favor-vault:ui
 Private key: keep it to yourself	favor-vault:ui
 Private key: leave it empty to make a new one	favor-vault:ui
@@ -3051,14 +3153,18 @@ Profiles imported	favor-settings:rust
 Program	favor-exec:rust, favor-files:ui, favor-settings:rust
 Program environments	favor-settings:ui, favor-spotlight:rust
 Program file	favor-settings:ui
+Program folders on C:\\, the shared registry and Windows services	favor-exec:rust
 Program name	favor-settings:ui
 program not found in the menu	favor-box:rust
 Programs	favor-gamebar:ui, favor-help:ui, favor-oobe:ui, favor-settings:ui, favor-shell:ui, favor-spotlight:ui
 Programs and games	favor-settings:ui
+Programs appear here once they have played something	favor-settings:ui
 Programs fill the screen, everything is done with gestures from the edges, by finger or mouse	favor-settings:ui
 Programs from elsewhere that you agreed to run. FavorOS does not ask about them again.	favor-settings:ui
 Programs from {} share files and move all together: Settings → Storage	favor-place:rust
+Programs in the player	favor-settings:ui
 Programs installed from it stay	favor-settings:ui
+Programs like this work in a DOS emulator, for example DOSBox from Favor Store.	favor-exec:rust
 Programs make them again when they need them	favor-settings:ui
 Programs not opened for long	favor-settings:ui
 Programs of one source share their files, so they live on one disk.	favor-settings:ui
@@ -3086,6 +3192,7 @@ Public network	favor-firewall:ui, favor-fwcore:rust, favor-settings:ui
 Publisher	favor-exec:rust, favor-settings:rust
 PUK code of the operator	favor-phone:ui
 Pull down its notifications, tap the one about USB and choose Webcam.	favor-settings:ui
+Pull screen into reach	favor-settings:ui
 PulseAudio compatibility	favor-monitor:ui
 Pump	favor-settings:rust, favor-settings:ui
 Purple	favor-files:ui
@@ -3116,6 +3223,7 @@ Quick note	favor-input:rust, favor-notes:ui
 Quick search	favor-input:rust
 Quick Search	menu
 Quick settings	favor-settings:ui
+Quickly open camera	favor-settings:ui
 Quiet	favor-settings:rust
 Quiet clicks under the finger; the mouse stays silent.	favor-settings:ui
 Quiet scenes louder, explosions softer: the volume stays even.	favor-settings:ui
@@ -3160,6 +3268,7 @@ Ready — restart your computer	favor-settings:rust, favor-settings:ui
 Real graphics card	favor-files:ui, favor-settings:ui, favor-shell:ui
 real write	favor-install:rust
 Reallocated sectors	favor-settings:rust
+Reason	favor-exec:rust
 rebuilding	favor-settings:ui
 Rebuilding	favor-settings:rust
 Rebuilds Windows registry and system libraries without removing installed apps or files	favor-settings:ui
@@ -3172,22 +3281,29 @@ Received from {}	favor-link:rust
 Received through the browser	favor-link:rust
 Receiving the system	favor-rescue:rust
 Recent	favor-files:ui
+Recent app use	favor-shell:ui
 Recent captures	favor-gamebar:ui
 Recent documents	favor-pdf:ui
 Recent Servers	favor-files:ui
 Recent, all games	favor-gamebar:rust
 Recently blocked connections.	favor-firewall:ui
+Recently dismissed	favor-settings:ui
 Recently played	favor-media:ui
 Recently used	favor-clip:ui
+Recently used by {}	favor-shell:ui
 recommended	favor-settings:rust
 Recommended applications	favor-files:ui
 Record	favor-camera:ui
+Record device audio	favor-shell:ui
 Record key	favor-settings:ui
+Record microphone	favor-shell:ui
 Recording started	favor-settings:ui
 Recording stopped	favor-settings:ui
 Recording stopped: low disk space	favor-comp:rust
 Recovery	favor-settings:ui
 Red	favor-files:ui
+Red-green, green weak	favor-settings:ui
+Red-green, red weak	favor-settings:ui
 Redo	favor-files:ui
 Redo (Ctrl+Shift+Z)	favor-config:rust, favor-settings:rust
 Redoing…	favor-files:ui
@@ -3201,6 +3317,8 @@ Refuse	favor-fwcore:rust
 Refuse (Reject)	favor-fwcore:rust
 regedit exited with code {0}.	favor-exec:rust
 Registered	favor-settings:ui
+Registry	favor-exec:rust
+Registry copy	favor-exec:rust
 Registry entries were successfully imported.	favor-exec:rust
 Reinstall the system	favor-rescue:ui
 Reject	favor-firewall:ui
@@ -3221,14 +3339,14 @@ Remote access	favor-settings:ui, favor-spotlight:rust
 Remote access shows this desktop there over the network. It is the same picture, not more space.	favor-settings:ui
 Remote desktop (RDP)	favor-monitor:ui, favor-settings:ui
 Remote help	favor-support:ui
-Remote help ended	favor-support:rust
+Remote help ended	favor-support:rust, favor-support:ui
 Remote help started	favor-support:rust
 Remote help started automatically	favor-support:rust
 Remote login (SSH, dropbear)	favor-svc:rust
 Removable	favor-monitor:ui
 Removable disk	favor-volumed:rust
 Removable disk “{0}”	favor-fileops:rust
-Remove	favor-files:ui, favor-install:ui, favor-link:ui, favor-settings:rust, favor-settings:ui, favor-store:ui
+Remove	favor-files:ui, favor-install:ui, favor-link:ui, favor-settings:rust, favor-settings:ui, favor-shell:ui, favor-store:ui
 Remove a copied password from the clipboard after	favor-vault:ui
 Remove file from list	favor-cut
 Remove from folder	favor-shell:ui
@@ -3283,8 +3401,9 @@ Requests for remote help	favor-support:ui
 Require encryption (MPPE 128-bit)	favor-settings:ui
 required by: {0}	favor-box:rust
 Required network tool is missing: {}	favor-files:ui
-Reset	favor-exec:rust, favor-settings:ui
+Reset	favor-exec:rust, favor-settings:ui, favor-shell:ui
 Reset all	favor-settings:ui
+Reset all tiles?	favor-shell:ui
 Reset Android data	favor-settings:ui
 Reset Configuration	favor-cut
 Reset icon	favor-files:ui, favor-shell:ui
@@ -3322,8 +3441,10 @@ Right	favor-gamebar:ui, favor-settings:ui
 Right Alt	favor-settings:ui
 Right click	favor-settings:rust
 Right Ctrl	favor-settings:ui
+Right shortcut	favor-settings:ui
 Right Win	favor-settings:ui
 Right {}%	favor-settings:ui
+Ring	favor-shell:ui
 Ring or dial clockwise	favor-settings:ui
 Ring or dial counter-clockwise	favor-settings:ui
 Ringing…	favor-shell:ui
@@ -3383,7 +3504,7 @@ Same as HTTP	favor-settings:ui
 Same day	favor-calendar:ui
 Same picture on every display	favor-settings:ui
 Sat	favor-gamebar:rust
-Save	favor-calendar:ui, favor-exec:rust, favor-nfc:rust, favor-phone:ui, favor-portal:ui, favor-settings:rust, favor-settings:ui, favor-shell:ui, favor-text:ui, favor-vault:ui
+Save	favor-calendar:ui, favor-capture:ui, favor-exec:rust, favor-nfc:rust, favor-phone:ui, favor-portal:ui, favor-settings:rust, favor-settings:ui, favor-shell:ui, favor-text:ui, favor-vault:ui
 Save (Ctrl+S)	favor-config:rust
 Save a copy	favor-capture:ui
 Save as	favor-text:ui
@@ -3429,9 +3550,10 @@ Screen calibration	favor-settings:ui
 Screen capture failed	favor-gamebar:rust
 Screen capture is unavailable	favor-gamebar:rust
 Screen reader	favor-settings:ui
-Screen recording	favor-comp:rust, favor-settings:rust, favor-shell:ui
+Screen recording	favor-comp:rust, favor-media:ui, favor-settings:rust, favor-shell:ui
 Screen recording error	favor-comp:rust
 Screen recording failed	favor-comp:rust
+Screen recording settings	favor-shell:ui
 Screen redraws	favor-monitor:ui
 Screen sharing (VNC)	favor-settings:ui
 Screencast saved	favor-comp:rust
@@ -3450,7 +3572,7 @@ Scripts	favor-settings:ui
 Scroll by pulling	favor-settings:ui
 Scrollback history	favor-terminal:ui
 Scrolling speed	favor-settings:ui
-Search	favor-oobe:ui, favor-portal:ui, favor-settings:ui, favor-vault:ui
+Search	favor-oobe:ui, favor-portal:ui, favor-settings:ui, favor-support:ui, favor-vault:ui
 Search again	favor-settings:ui
 Search apps	favor-settings:ui
 Search by name or PID	favor-monitor:ui
@@ -3464,7 +3586,6 @@ Search programs	favor-store:ui
 Search settings	favor-settings:ui
 Search the journal	favor-settings:ui
 Search with sound	favor-link:ui
-Search: words, number, name	favor-support:ui
 Searches	favor-files:ui
 Searching and downloading missing libraries…	favor-box:rust
 Searching for nearby devices…	favor-settings:ui
@@ -3473,13 +3594,14 @@ Secondary click	favor-settings:ui
 Secret	favor-vault:ui
 Secure tunnels to your office or a private network: WireGuard, OpenVPN and PPTP.	favor-settings:ui
 Secured · signal {}%	favor-settings:ui
+See recent access	favor-shell:ui
 See the screen	favor-support:ui
 Seeing	favor-settings:ui
 Select	favor-files:ui
 Select a clip to change it	favor-cut
 Select a disk.	favor-install:rust
 Select a nearby device below to pair it.	favor-settings:ui
-Select all	favor-files:ui, favor-settings:ui, favor-shell:ui, favor-terminal:ui
+Select all	favor-files:ui, favor-settings:ui, favor-shell:ui, favor-terminal:ui, favor-ui:rust
 Select at least 2 disks for RAID 0.	favor-install:rust
 Select at least 2 disks for RAID 1.	favor-install:rust
 Select folder	favor-portal:ui
@@ -3487,6 +3609,7 @@ Select items matching	favor-files:ui
 Select one disk.	favor-install:rust
 Select or create a boot partition (EFI, 512 MB).	favor-install:rust
 Select or create a partition for drive C:.	favor-install:rust
+Select tiles to rearrange and resize	favor-shell:ui
 Selected items will be permanently deleted and cannot be restored.	favor-shell:ui
 selected {}	favor-files:ui
 Selected {} of up to {}	favor-gamebar:ui
@@ -3544,7 +3667,7 @@ SHA-256 verified ✓	favor-sys:rust
 SHA256SUMS.txt and SHA256SUMS.txt.sig can be chosen with it: they prove the signature.	favor-rescue:rust
 Shape of the picture	favor-camera:ui
 Shape the voice: warmth, presence and air.	favor-settings:ui
-Share	favor-share:ui, favor-shelf:ui, menu
+Share	favor-capture:ui, favor-clip:ui, favor-media:ui, favor-share:ui, favor-shelf:ui, favor-shell:ui, menu
 Share did not open: {}	favor-capture:rust, favor-shelf:rust
 Share the internet over Wi-Fi	favor-settings:ui
 Share your name and picture?	favor-portal:rust
@@ -3559,6 +3682,7 @@ Shelf for files	favor-input:rust
 Shooter	favor-gamebar:ui
 Short loop	favor-cut
 Shortcut	favor-files:ui, favor-settings:rust
+Shortcuts	favor-exec:rust
 Shortcuts of programs	favor-settings:ui
 Shortcuts of “{}”	favor-portal:ui
 Show	favor-settings:ui
@@ -3568,6 +3692,7 @@ Show all	favor-settings:ui
 Show at start	favor-help:ui
 Show battery percentage	favor-settings:ui
 Show charging	favor-settings:ui
+Show correction suggestions	favor-settings:ui
 Show desktop	favor-input:rust, favor-settings:ui
 Show details	favor-pkg:ui
 Show dimmed thumbnails of minimized windows alongside open ones	favor-settings:ui
@@ -3580,11 +3705,14 @@ Show in Store	favor-shell:ui
 Show in the folder	favor-link:rust, favor-link:ui
 Show in the top bar when they are in use	favor-settings:ui
 Show less	favor-shell:ui
+Show media on lock screen	favor-settings:ui
 Show minimized windows in Overview	favor-settings:ui
 Show notifications	favor-settings:ui
 Show on Startup	favor-cut
 Show pointer	favor-shell:ui
+Show recent and snoozed notifications	favor-settings:ui
 Show seconds	favor-settings:ui
+Show selfie camera	favor-shell:ui
 Show the bytes	favor-nfc:ui
 Show the clock again	favor-settings:ui
 Show the date	favor-settings:ui
@@ -3593,6 +3721,7 @@ Show the password	favor-install:ui, favor-rescue:ui
 Show the top bar and dock on this screen	favor-settings:ui
 Show the whole picture	favor-capture:ui
 Show these cards on the desktop	favor-settings:ui
+Show touches	favor-shell:ui
 Show Trash on Desktop	favor-shell:ui
 Show window previews	favor-settings:ui
 Showing first 200 KB	favor-files:ui
@@ -3630,7 +3759,10 @@ Signed in to Xbox Live	favor-gamebar:ui
 Signing in…	favor-gamebar:ui
 Silence	favor-link:rust
 Silence between phrases: below the threshold the microphone is muted.	favor-settings:ui
+Silent	favor-settings:ui, favor-shell:ui
 Silently drop unwanted packets instead of refusing them.	favor-firewall:ui
+Single app	favor-shell:ui
+Single app (Open an app to choose)	favor-shell:ui
 Single disk	favor-install:rust
 Size	favor-exec:rust, favor-files:ui, favor-gamebar:ui, favor-monitor:ui, favor-portal:ui, favor-settings:rust, favor-settings:ui, favor-shell:ui, favor-store:ui
 Size, GB	favor-install:ui
@@ -3664,6 +3796,9 @@ Snap to the left / right half	favor-help:ui
 Snap window to left half	favor-input:rust
 Snap window to right half	favor-input:rust
 Snap windows	favor-help:ui
+Snooze	favor-shell:ui
+Snoozed	favor-settings:ui
+Snoozed for {}	favor-shell:ui
 Soft	favor-camera:ui, favor-settings:ui
 Softens sharp “s” and “sh” and leaves the rest of the voice alone.	favor-settings:ui
 Softer hissing	favor-settings:ui
@@ -3671,6 +3806,7 @@ software fallback (FS without -O casefold)	favor-exec:rust
 Software RAID	favor-settings:ui
 Solved	favor-support:ui
 Some files are here already	favor-migrate:ui
+Some files or entries are still in place. The files already removed are in the Trash.	favor-exec:rust
 Some names differ only in large and small letters: {}	favor-place:rust
 Some system libraries are missing to run this program. FavorOS will fetch and connect them automatically.	favor-pkg:rust
 Some target names conflict with existing files.	favor-files:ui
@@ -3679,7 +3815,7 @@ Something does not work?	favor-support:ui
 Songs, films and programs play equally loud, without jumps.	favor-settings:ui
 Sort alphabetically	favor-shell:ui
 Sort by	favor-files:ui, favor-settings:ui, favor-shell:ui
-Sound	favor-gamebar:ui, favor-profiles:rust, favor-settings:ui, favor-spotlight:rust
+Sound	favor-gamebar:ui, favor-profiles:rust, favor-settings:rust, favor-settings:ui, favor-spotlight:rust
 Sound (PipeWire)	favor-svc:rust
 Sound devices (WirePlumber)	favor-svc:rust
 Sound effects	favor-shell:ui
@@ -3694,6 +3830,7 @@ Source code	favor-files:ui
 Source file	favor-files:ui
 Source must be any, an IP address or a network like 192.168.1.0/24.	favor-firewall:ui
 Space	favor-config:rust
+Spacebar and punctuation automatically correct mistyped words	favor-settings:ui
 Spacing	favor-settings:ui
 Spacious	favor-settings:ui
 Spanish	favor-settings:rust
@@ -3714,7 +3851,7 @@ Speed or saving	favor-settings:ui
 Speed test	favor-settings:ui
 Speed, scrolling, gestures, switching of layouts	favor-settings:ui
 Speed: data is spread over all drives. One failed drive loses everything.	favor-settings:ui
-Split the screen	favor-shell:ui
+Split the screen	favor-comp:rust, favor-shell:ui
 Spoken language	favor-settings:ui
 Spreadsheet	favor-files:ui
 SquashFS verified ✓	favor-sys:rust
@@ -3731,7 +3868,8 @@ SSH settings (port {}) saved (starting it live on the host needs root){1}	favor-
 Standard	favor-settings:ui
 Standard performance and power usage	favor-settings:ui
 Standard user	favor-settings:ui
-Start	favor-help:ui, favor-monitor:ui, favor-settings:ui, favor-spotlight:ui
+Start	favor-help:ui, favor-monitor:ui, favor-settings:ui, favor-shell:ui, favor-spotlight:ui
+Start anyway	favor-exec:rust
 Start at	favor-files:ui
 Start by default	favor-settings:ui
 Start Editing	favor-cut
@@ -3743,9 +3881,11 @@ Start it: favor-svc daemon &	favor-svc:rust
 Start Normally	favor-cut
 start process did not finish in time	favor-svc:rust
 start process exited: {}	favor-svc:rust
+Start the program it belongs to.	favor-exec:rust
 Start the service “{0}”?	favor-shell:rust
 Start the system	favor-rescue:ui
 Start using it	favor-install:ui
+Start without this window	favor-exec:rust
 Started	favor-monitor:ui
 Started the separate “FavorOS Firewall” app	favor-sys:rust
 Starting	favor-share:rust
@@ -3760,6 +3900,7 @@ State	favor-monitor:ui
 Status	favor-monitor:ui
 Stay as they are because something else is in their place: {}.	favor-timecapsule:rust
 Stay connected in sleep	favor-settings:ui
+Stays	favor-exec:rust
 Stays above the game, clicks pass through	favor-gamebar:ui
 Stays unmounted until you open it in Files.	favor-settings:ui
 Stealth mode	favor-firewall:ui
@@ -3774,7 +3915,7 @@ Stereo width	favor-settings:ui
 Stick	favor-gamebar:ui
 Stick of the gamepad	favor-gamebar:ui
 Sticky keys	favor-settings:ui
-Stop	favor-camera:ui, favor-link:rust, favor-migrate:ui, favor-settings:ui, favor-share:ui, favor-shelf:ui, favor-timecapsule:ui
+Stop	favor-camera:ui, favor-link:rust, favor-migrate:ui, favor-settings:ui, favor-share:ui, favor-shelf:ui, favor-shell:ui, favor-timecapsule:ui
 Stop all	favor-settings:rust
 Stop all Windows processes	favor-settings:rust
 Stop Android	favor-settings:ui
@@ -3822,6 +3963,8 @@ Swipe	favor-gamebar:ui
 Swipe a finger across the reader	favor-settings:ui
 Swipe along the bottom edge	favor-help:ui, favor-shell:ui
 Swipe down from the top edge	favor-shell:ui
+Swipe down near the bottom edge of the screen	favor-settings:ui
+Swipe down to	favor-settings:ui
 Swipe in from the left or right edge	favor-help:ui, favor-shell:ui
 Swipe up and hold	favor-help:ui, favor-shell:ui
 Swipe up for overview and apps, left or right to switch workspaces	favor-settings:ui
@@ -3893,12 +4036,13 @@ Take this tag away, then hold the other one	favor-nfc:rust
 Take your files with you	favor-migrate:ui
 Taking over…	favor-settings:rust
 Tap to click	favor-settings:ui
+Tap to position tile	favor-shell:ui
 Tap with one finger to left-click, two fingers to right-click	favor-settings:ui
 Taps and picking up	favor-settings:ui
 Task completed	favor-settings:ui
 Task Manager	favor-help:ui, favor-input:rust, favor-monitor:ui, favor-settings:ui, favor-shell:ui, menu
 Task manager	favor-settings:ui
-TB	favor-config:rust, favor-files:ui, favor-link:rust, favor-monitor:ui, favor-settings:rust, favor-store:ui
+TB	favor-config:rust, favor-exec:rust, favor-files:ui, favor-link:rust, favor-monitor:ui, favor-settings:rust, favor-store:ui
 Technology	favor-monitor:ui
 Temperature	favor-monitor:ui, favor-settings:rust, favor-settings:ui
 Temperature limit	favor-settings:rust
@@ -4018,6 +4162,7 @@ The date must look like 2026-12-24.	favor-calendar:rust
 the desktop does not answer	favor-profiles:rust
 The desktop does not answer.	favor-spotlight:rust
 The desktop is drawn only when something on the screen changes. While the picture is still, there are few frames or none: that is how it should be.	favor-monitor:ui
+The developer of the game has not switched on Linux support in Easy Anti-Cheat	favor-exec:rust
 The developers answered	favor-support:rust
 The developers connect without asking: they see the screen and control the mouse and keyboard	favor-support:ui
 The device does not answer	favor-boot-installer:rust
@@ -4083,6 +4228,7 @@ The file does not match the signed list	favor-rescue:rust
 The file goes on, open it in the editor to see all of it.	favor-terminal:ui
 The file has changed or is gone. Save a copy.	favor-capture:rust
 The file has changed since it was signed: it is damaged or was tampered with. It is better to download it again from the developer's site.	favor-exec:rust
+The file is damaged or is not a Windows program	favor-exec:rust
 The file is deleted.	favor-vault:rust
 The file is empty.	favor-terminal:ui
 The file is gone or the disk was removed	favor-migrate:rust
@@ -4100,6 +4246,7 @@ The file was not deleted: {}	favor-vault:rust
 The file was not read to its end	favor-migrate:rust
 The files did not pass the check	favor-boot-installer:rust
 The files from {} were not received	favor-link:rust
+The files go to the Trash and the registry entries are saved to a file, so both can be restored.	favor-exec:rust
 The files stay where they are.	favor-shelf:ui
 The files were changing during the move. Close the program and try again	favor-place:rust
 The finger is added	favor-install:ui
@@ -4117,6 +4264,9 @@ The history is off	favor-settings:ui
 The history was not cleared: {}	favor-settings:rust
 The hotspot settings were not saved.	favor-hotspot:rust
 The hottest	favor-settings:ui
+The installation cannot be undone	favor-exec:rust
+The installation is not fully undone	favor-exec:rust
+The installation is undone	favor-exec:rust
 The installer itself put the program on this disk, and Windows remembers the path	favor-place:rust
 The internet	favor-fileops:rust
 The internet comes over Wi-Fi, and this card cannot receive and share at the same time. Connect a cable or a USB modem.	favor-hotspot:rust
@@ -4227,6 +4377,7 @@ The profile was not turned on: {}	favor-spotlight:rust
 The program	favor-shell:rust
 the program belongs to no package	favor-box:rust
 The program below asks for it. Services run in the background with full access to the system. Allow it if this is what you are doing.	favor-shell:rust
+The program closed with an error	favor-exec:rust
 The program did not open: {}	favor-settings:rust
 The program finds the device by itself and checks whether it fits.	favor-boot-installer:rust
 The program gets full access to the system and to every file. Run only what you trust this way.	favor-shell:rust
@@ -4234,6 +4385,7 @@ The program has no access to the graphics card (/dev/dri)	favor-exec:rust
 The program is installed in several places. The choice is remembered; change it in the menu of the program or in Settings.	favor-box:rust
 The program is missing files: {0}. They cannot be added automatically — they usually come with the program's installer or from its developer's website. Download and install them, then start the program again.	favor-exec:rust
 The program is open. Close it and try again.	favor-store:rust
+The program is running. Close it and try again.	favor-exec:rust
 The publisher's certificate was revoked. This is done when the key got into the wrong hands or was used to sign malware. It is better not to run this file.	favor-exec:rust
 The quick brown fox jumps over the lazy dog	favor-settings:ui
 The reader did not get the password. Try again and enter it once more.	favor-settings:rust
@@ -4309,6 +4461,7 @@ The time is up. Start again.	favor-link:rust
 The time must look like 09:30.	favor-calendar:rust
 The time must look like 18:00.	favor-calendar:rust
 The tools for this VPN type are not installed in this system image.	favor-settings:ui
+The top of the screen will move into reach of your thumb.	favor-settings:ui
 The touches do not match each other. Let's do the four marks again.	favor-shell:ui
 The update server did not answer: {0}	favor-sys:rust
 The update signature did not check out ({0}). Download rejected.	favor-sys:rust
@@ -4334,6 +4487,7 @@ The window may be closed, the sending goes on.	favor-share:ui
 The words of any video, call or game as text on the screen. Speech is recognized on this computer	favor-settings:ui
 the work broke off	favor-shelf:rust
 The work is shared by itself: every card gets as many frames as it can finish in time.	favor-cut
+The {0} module for Linux is not on this computer	favor-exec:rust
 The {} container already exists	favor-box:rust
 The {} container is ready. Its programs will appear in the FavorOS menu.	favor-box:rust
 The {} disk is locked	favor-fileops:rust, favor-migrate:ui
@@ -4365,6 +4519,7 @@ There is no SIM card	favor-cell:rust
 There is no such device.	favor-link:rust
 There is no such file or folder	favor-portal:rust
 There is no working system on the device	favor-rescue:rust
+There is none for Linux, so the game most likely does not start or does not go online. FavorOS cannot change that.	favor-exec:rust
 There is not enough free space on the disk.	favor-link:rust
 There is not enough space on the disk for the model.	favor-captions:rust
 There is not enough space: {} are needed, {} are free. One gigabyte stays for the system.	favor-migrate:rust
@@ -4375,6 +4530,7 @@ There is something on this tag	favor-nfc:ui
 There was not enough room	favor-rescue:rust
 These are installed applications. Please remove them via the Store.	favor-files:ui
 These cores run at one common frequency, so the limit is common too: {}	favor-settings:rust
+These notifications can't be modified.	favor-shell:ui
 These will be erased: {}.{}	favor-settings:rust
 They are copied to this system. The {} disk is only read: nothing on it changes.	favor-migrate:ui
 They are encrypted with a master password that only you know. Nobody can restore it: if you forget it, the passwords are lost.	favor-vault:ui
@@ -4430,9 +4586,11 @@ This file is too large to edit here.	favor-notes:ui
 This file name does not fit.	favor-vault:rust
 This finger is added already	favor-install:rust, favor-settings:rust
 This folder is empty	favor-files:ui, favor-portal:ui
+This is a library, not a program	favor-exec:rust
 This is a link you made yourself	favor-place:rust
 This is a part of the system and cannot be blocked.	favor-settings:rust
 This is a shortcut: it runs the command shown above. Continue if you know what it does.	favor-exec:rust
+This is a Windows driver, not a program	favor-exec:rust
 This is an emergency number	favor-phone:rust
 This is another face. Starting again.	favor-install:rust, favor-settings:rust
 This is how it looks	favor-settings:ui
@@ -4452,6 +4610,7 @@ This is the code of this computer itself.	favor-link:rust
 This is the installation USB drive — you cannot install onto it.	favor-install:rust
 This is “back”: to the page before or out of what is open.	favor-help:ui, favor-shell:ui
 This item will be permanently deleted and cannot be restored.	favor-shell:ui
+This keeps it in view until you unpin. Swipe up & hold to unpin.	favor-settings:ui, favor-shell:ui
 This kind of file cannot be made here: the encoder is missing	favor-cut
 This leads to the desktop. The program stays open in the dock.	favor-shell:ui
 This login is already taken.	favor-install:rust, favor-support:rust
@@ -4465,6 +4624,7 @@ this package has no windowed program: start it from the Terminal	favor-box:rust
 This password does not fit.	favor-vault:rust
 This person has no files there	favor-migrate:ui
 This PIN is the first to be guessed. Choose another one.	favor-install:rust
+This program cannot run	favor-exec:rust
 This program is blocked	favor-exec:rust
 This program is no longer in Android. Install it again.	favor-droid:rust
 This program may not call	favor-phone:rust
@@ -4503,6 +4663,9 @@ to	favor-settings:ui
 To a USB stick or a memory card	favor-rescue:ui
 To another tag	favor-nfc:ui
 To change: favor-box choose <program> [place | ask]	favor-box:rust
+To exit, swipe up from the bottom of the screen or tap anywhere above the app	favor-shell:ui
+To quickly open camera, press the power button twice. Works from any screen.	favor-settings:ui
+To quickly resume playback, media player stays open on lock screen	favor-settings:ui
 To solve your request “{}”	favor-support:ui
 To the beginning	favor-rescue:ui
 To the boot loader (fastboot)	favor-rescue:ui
@@ -4512,6 +4675,7 @@ To the side	favor-gamebar:ui
 To the workspace on the left	favor-comp:rust
 To the workspace on the right	favor-comp:rust
 To type in a chat; the same key turns them on again.	favor-gamebar:ui
+To unpin this app, swipe up & hold	favor-comp:rust
 To use the Windows driver, install the manufacturer's Windows software for this device, or install the driver from a file	favor-settings:ui
 To whom	favor-nfc:ui
 To {}	favor-link:rust
@@ -4538,6 +4702,8 @@ Top bar	favor-settings:ui
 Top left	favor-settings:ui
 Top right	favor-settings:ui
 Torrent	favor-files:ui
+Touch & hold shortcut	favor-shell:ui
+Touch & hold to move a widget.	favor-shell:ui
 Touch mode	favor-comp:rust, favor-settings:ui, favor-shell:ui
 Touch mode turned on this way turns off when the keyboard is back	favor-settings:ui
 Touch strip down	favor-settings:ui
@@ -4559,7 +4725,7 @@ Trash is empty	favor-files:ui
 Trash on the desktop	favor-settings:ui
 Treble	favor-settings:rust, favor-settings:ui, favor-shell:ui
 Tries left: {0}	favor-phone:rust
-Try again	favor-boot-installer:rust, favor-camera:ui, favor-gamesync:ui, favor-settings:ui, favor-store:ui
+Try again	favor-boot-installer:rust, favor-camera:ui, favor-gamesync:ui, favor-settings:ui, favor-shell:ui, favor-store:ui
 Try again, or play with the saved data on this device. It will be uploaded when the connection is back.	favor-gamesync:ui
 Try FavorOS without installing	favor-install:ui
 Try it	favor-settings:ui
@@ -4570,14 +4736,18 @@ Turkish	favor-settings:rust
 Turkmen	favor-settings:rust
 Turn it on in Settings to connect a phone or another computer.	favor-link:ui
 Turn it on to read and write tags.	favor-nfc:ui
+Turn off	favor-shell:ui
 Turn off only for servers without encryption.	favor-settings:ui
 Turn off screen	favor-settings:ui
 Turn off the camera	favor-settings:ui
 Turn off the microphone	favor-settings:ui
+Turn off those whose music and video the player should not show	favor-settings:ui
 Turn off to allow keys only	favor-settings:ui
 Turn on	favor-cell:rust, favor-comp:rust, favor-spotlight:ui
 Turn on and off at set times	favor-settings:ui
+Turn on Battery Saver?	favor-comp:rust
 Turn on NFC	favor-nfc:ui
+Turn on notification history to see recent notifications and snoozed notifications	favor-settings:ui
 Turn on touch mode	favor-settings:ui
 Turn profiles on by themselves	favor-settings:ui
 Turn the profile on	favor-spotlight:rust
@@ -4610,15 +4780,18 @@ Unblocked by you	favor-settings:rust
 Uncertified device registration	favor-settings:ui
 Uncorrectable errors	favor-settings:rust
 Underline	favor-terminal:ui
-Undo	favor-files:ui, favor-notes:ui, favor-settings:ui
+Undo	favor-files:ui, favor-media:ui, favor-notes:ui, favor-settings:ui, favor-shell:ui
 Undo (Ctrl+Z)	favor-config:rust, favor-settings:rust
 Undo / Redo	favor-config:rust
+Undo installation	favor-exec:rust
+Undo the installation of this program?	favor-exec:rust
 Undoing…	favor-files:ui
 Undone	favor-files:ui
 Unexpected character '{}' at position {}	favor-sys:rust
 Unexpected end of JSON	favor-sys:rust
 unformatted	favor-settings:rust
 Ungroup folder	favor-shell:ui
+Uninstall	favor-shell:ui
 Uninstall…	favor-shell:ui
 Universal access	favor-settings:ui
 Unknown	favor-exec:rust, favor-settings:ui
@@ -4632,7 +4805,7 @@ Unlock the screen	favor-settings:ui
 Unlock with	favor-settings:ui
 Unlocks full power, fan and voltage controls for AMD GPUs (for apps like LACT). Adds amdgpu.ppfeaturemask=0xffffffff to the kernel command line.	favor-settings:ui
 Unmount	favor-settings:ui
-Unmute	favor-gamebar:ui
+Unmute	favor-gamebar:ui, favor-media:ui
 Unpacked from the archive {}	favor-terminal:ui
 unpacking failed	favor-box:rust
 Unpacking the system	favor-rescue:rust
@@ -4696,6 +4869,7 @@ Use as default	favor-files:ui
 Use groups	favor-files:ui
 Use headphones to avoid echo.	favor-settings:ui
 Use it to make the array bigger (otherwise it waits as a spare)	favor-settings:ui
+Use notification history	favor-settings:ui
 Use the previous copy	favor-vault:ui
 Use this picture as the wallpaper?	favor-portal:rust
 Used	favor-monitor:ui, favor-settings:rust
@@ -4712,7 +4886,8 @@ User not found.	favor-settings:rust
 User removed, but could not delete their files	favor-settings:rust
 Username	favor-files:ui
 Users	favor-monitor:ui, favor-settings:ui, favor-spotlight:rust
-Utilities	favor-store:ui
+Using one-handed mode	favor-shell:ui
+Utilities	favor-shell:ui, favor-store:ui
 Utilization	favor-monitor:ui, favor-settings:ui
 Uzbek	favor-settings:rust
 Valid	favor-exec:rust
@@ -4727,15 +4902,19 @@ Version: {0}	favor-exec:rust
 Vertical	favor-cut
 Very firm	favor-settings:ui
 Very soft	favor-settings:ui
+Vibrate	favor-settings:ui, favor-shell:ui
 Vibrate on touch	favor-settings:ui
 Vibration	favor-settings:ui
 Video	favor-camera:ui, favor-files:ui, favor-settings:rust, favor-settings:ui
 Video BIOS	favor-monitor:ui
+Video camera	favor-settings:ui
 Video decoding	favor-monitor:ui
+Video deleted	favor-media:ui
 Video Editor	menu
 Video encoding	favor-monitor:ui
 Video memory	favor-monitor:ui, favor-settings:rust
 Video processing	favor-monitor:ui
+Video saved	favor-media:ui
 Video Tracks	favor-cut
 Videos	favor-files:ui, favor-migrate:ui, favor-portal:ui, favor-settings:rust, favor-settings:ui, favor-shelf:rust, favor-text:ui, favor-vault:rust
 Vietnamese	favor-settings:rust
@@ -4752,7 +4931,7 @@ Voice	favor-settings:rust, favor-settings:ui, favor-shell:ui
 Voices in films, streams and calls stand out.	favor-settings:ui
 Voltage	favor-settings:rust
 Voltage curve, point {}	favor-settings:rust
-Volume	favor-rescue:ui, favor-settings:ui
+Volume	favor-rescue:ui, favor-settings:ui, favor-shell:ui
 Volume and output device of each program. FavorOS remembers them for the next start.	favor-settings:ui
 Volume change	favor-settings:ui
 Volume of clicks	favor-settings:ui
@@ -4848,6 +5027,8 @@ When the devices are in different networks, they meet at the FavorOS server. It 
 When the keyboard is detached	favor-settings:ui
 When the mouse moves	favor-settings:ui
 When the screen is dark. A second touch, a click or a key opens the lock screen.	favor-settings:ui
+When you’re recording an app, anything shown or played in that app is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	favor-shell:ui
+When you’re recording your entire screen, anything shown on your screen is recorded. So be careful with things like passwords, payment details, messages, photos, and audio and video.	favor-shell:ui
 Where the copies are	favor-timecapsule:ui
 Where to install	favor-install:ui
 where to look	favor-spotlight:ui
@@ -4878,13 +5059,13 @@ Wi-Fi settings…	favor-shell:ui
 Wi-Fi, Bluetooth, sound, brightness and the dark style — at the top right.	favor-help:ui
 Wide spacing	favor-settings:ui
 Wider, enveloping sound for speakers.	favor-settings:ui
-Widgets	favor-settings:ui
+Widgets	favor-settings:ui, favor-shell:ui
 Width	favor-settings:ui
 Will be deleted	favor-install:ui
 Window	favor-shell:ui
 Window as a small picture in a corner	favor-input:rust, favor-settings:ui
 Window menu	favor-input:rust, favor-settings:ui
-Window screenshot	favor-settings:rust
+Window screenshot	favor-comp:rust, favor-settings:rust
 Window to the left half	favor-settings:ui
 Window to the left third	favor-input:rust
 Window to the middle third	favor-input:rust
@@ -4902,11 +5083,12 @@ Windows does not know this device	favor-boot-installer:rust
 Windows driver	favor-settings:ui
 Windows driver (.inf, folder or archive)	favor-settings:ui
 Windows driver: {}	favor-settings:ui
+Windows Installer deletes the files of the program, they cannot be restored from the Trash.	favor-exec:rust
 Windows layer	favor-settings:ui
 Windows layer repaired (registry backup saved in backup-last).	favor-exec:rust
 Windows layer repaired.	favor-settings:rust
 Windows program	favor-settings:ui
-Windows programs	favor-help:ui, favor-monitor:ui
+Windows programs	favor-files:ui, favor-help:ui, favor-monitor:ui
 Windows programs run through the FavorOS compatibility layer.	favor-store:ui
 Windows USB driver stopped	favor-init:rust
 Windows version	favor-exec:rust
@@ -4916,7 +5098,6 @@ Wired	favor-shell:ui
 Wired connection	favor-settings:ui
 WireGuard configuration	favor-settings:ui
 WireGuard file	favor-settings:ui
-With a finger on an empty place. The screen locks too.	favor-settings:ui
 With a mouse	favor-settings:ui
 With a password. Only the password is copied.	favor-nfc:rust
 With all my devices	favor-settings:ui
@@ -4942,6 +5123,7 @@ wpa_supplicant error: {}	favor-sys:rust
 Wrap	favor-text:ui
 Write	favor-monitor:ui, favor-nfc:rust, favor-nfc:ui, favor-settings:ui
 write	favor-settings:rust
+Write a message…	favor-support:ui
 Write a message… Ctrl+Enter sends it	favor-support:ui
 Write a reply	favor-shell:ui
 Write a tag	favor-nfc:ui
@@ -5013,6 +5195,7 @@ Your own device	favor-settings:ui
 Your password is asked in that window.	favor-settings:ui
 Your passwords in one place	favor-vault:ui
 Your programs are here too	favor-migrate:ui
+Your recent and snoozed notifications will appear here	favor-settings:ui
 Your reflection	favor-install:ui
 Your scenarios and their times	favor-settings:ui
 Your settings of the card are left out	favor-settings:ui
@@ -5036,6 +5219,9 @@ Zoom out (Ctrl+-)	favor-settings:rust
 {0} MB	favor-rescue:rust
 {0} min {1} s	favor-terminal:ui
 {0} of {1} bytes	favor-nfc:ui
+{0} uses its folder too.	favor-exec:rust
+{0} wants to change the system, which has to be allowed. Open it on the desktop.	favor-exec:rust
+{0} works only in the kernel of Windows	favor-exec:rust
 {0}/s	favor-rescue:rust
 {0}: a built-in FavorOS service, always enabled.\n	favor-svc:rust
 {0}: a built-in FavorOS service, managed by the system.	favor-svc:rust
@@ -5066,6 +5252,7 @@ Zoom out (Ctrl+-)	favor-settings:rust
 {} bytes, needs an NTAG215 tag or larger	favor-nfc:rust
 {} bytes, needs an NTAG216 tag or larger	favor-nfc:rust
 {} bytes, too much for a common tag	favor-nfc:rust
+{} closed	favor-shell:ui
 {} days ago	favor-gamehub:rust
 {} does not answer.	favor-settings:rust
 {} does not keep the rights and links programs need. A disk with ext4, Btrfs, XFS or F2FS will do	favor-place:rust

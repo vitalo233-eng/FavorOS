@@ -12,3 +12,5 @@ bridge favor-combridge
 bridge favor-netbridge
 bridge favor-printbridge -lwinspool -lgdiplus -lgdi32
 bridge favor-audiobridge -lsetupapi -lntdll -lksguid
+# Not a bridge: the menus of shell extensions, for Favor Files.
+bridge favor-shellmenu -lole32 -lshell32 -luuid -lgdi32

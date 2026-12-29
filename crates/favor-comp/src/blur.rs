@@ -7,8 +7,9 @@
 //!   separable Gaussian pass as Mica, and caches it across frames. In idle no work is performed;
 //!   rebuilds happen only on damage below the window, window motion/resize (capped at ~30 fps), or
 //!   wallpaper updates (capped at ~15 fps while animated).
-//! - **Mica** (fallback for maximized windows, > [`MAX_ACRYLIC_WINDOWS`] glass windows, Overview,
-//!   or after sustained < 50 fps): samples one shared blurred copy of the output's wallpaper
+//! - The panels of the shell (top bar, dock, popovers) show what is under them the same way.
+//! - **Mica** (Overview, maximized windows of touch mode, windows beyond [`MAX_ACRYLIC_WINDOWS`],
+//!   or for a while after sustained < 50 fps): samples one shared blurred copy of the output's wallpaper
 //!   (`WallpaperManager::prepare_mica`).
 
 use std::{
@@ -55,11 +56,13 @@ pub const ACRYLIC_DRAG_INTERVAL: Duration = Duration::from_millis(33);
 /// Shortest interval between Acrylic rebuilds driven only by an animated wallpaper (≈15 fps).
 pub const ACRYLIC_WALLPAPER_INTERVAL: Duration = MICA_MIN_INTERVAL;
 /// Maximum number of floating/snapped glass windows using Acrylic simultaneously on an output.
-pub const MAX_ACRYLIC_WINDOWS: usize = 4;
-/// Sustained frame-rate floor below which Acrylic permanently falls back to Mica for the session.
+pub const MAX_ACRYLIC_WINDOWS: usize = 12;
+/// Sustained frame-rate floor below which Acrylic falls back to Mica for [`ACRYLIC_REST`].
 pub const ACRYLIC_MIN_FPS: f64 = 50.0;
 /// Duration FPS must stay continuously below [`ACRYLIC_MIN_FPS`] before latching the Mica fallback.
 pub const ACRYLIC_LOW_FPS_DURATION: Duration = Duration::from_secs(2);
+/// How long the shared blur stands in: a compiler at work or a game loading is over by then.
+const ACRYLIC_REST: Duration = Duration::from_secs(60);
 const ACRYLIC_STREAK_MAX_GAP: Duration = Duration::from_millis(250);
 const ACRYLIC_FPS_WINDOW: Duration = Duration::from_millis(500);
 const ACRYLIC_FPS_MIN_SPAN: Duration = Duration::from_millis(200);
@@ -282,19 +285,17 @@ pub fn acrylic_action(c: AcrylicCheck) -> MicaAction {
 pub fn should_use_acrylic(
     gles: bool,
     glass_level: u8,
-    maximized: bool,
-    acrylic_window_count: usize,
     fps_fallback: bool,
 ) -> bool {
-    gles && glass_level > 0 && !maximized && acrylic_window_count <= MAX_ACRYLIC_WINDOWS && !fps_fallback
+    gles && glass_level > 0 && !fps_fallback
 }
 
-/// Session-long frame-rate guardrail for Acrylic: if sustained FPS drops below
-/// [`ACRYLIC_MIN_FPS`] for [`ACRYLIC_LOW_FPS_DURATION`] continuously while Acrylic is active,
-/// latches `fallback_to_mica` permanently until the session ends.
+/// Frame-rate guardrail for Acrylic: if sustained FPS drops below [`ACRYLIC_MIN_FPS`] for
+/// [`ACRYLIC_LOW_FPS_DURATION`] continuously while the shell moves, Mica stands in for
+/// [`ACRYLIC_REST`].
 #[derive(Debug, Default)]
 pub struct AcrylicFpsGuard {
-    fallback_to_mica: bool,
+    rests_until: Option<Instant>,
     samples: VecDeque<Instant>,
     low_fps_since: Option<Instant>,
     last_good_at: Option<Instant>,
@@ -302,14 +303,18 @@ pub struct AcrylicFpsGuard {
 
 impl AcrylicFpsGuard {
     pub fn is_fallback_active(&self) -> bool {
-        self.fallback_to_mica
+        self.rests_at(Instant::now())
+    }
+
+    fn rests_at(&self, now: Instant) -> bool {
+        self.rests_until.is_some_and(|t| now < t)
     }
 
     /// Records a rendered frame while Acrylic is active. Returns `true` on the single frame when
     /// fallback to Mica is newly latched.
     ///
-    /// - `high_rate`: true during active drags, window animations, or lower-window updates (false
-    ///   for Eco 30 fps live-wallpaper-only ticks so intentional pacing never trips the guard).
+    /// - `high_rate`: true while the shell itself moves (false for a film or the wallpaper alone, so
+    ///   their own pace never trips the guard).
     /// - `render_time`: CPU/GPU submission time spent building this frame's Acrylic work.
     /// - `output_refresh_mhz`: display refresh rate in mHz (0 if unknown).
     pub fn record_frame(
@@ -319,7 +324,7 @@ impl AcrylicFpsGuard {
         render_time: Duration,
         output_refresh_mhz: u32,
     ) -> bool {
-        if self.fallback_to_mica {
+        if self.rests_at(now) {
             return false;
         }
         let slow_render = render_time >= ACRYLIC_SLOW_RENDER_THRESHOLD;
@@ -377,7 +382,8 @@ impl AcrylicFpsGuard {
                 .low_fps_since
                 .get_or_insert_with(|| self.last_good_at.map_or(first, |g| g.max(first)));
             if now.saturating_duration_since(start) >= ACRYLIC_LOW_FPS_DURATION {
-                self.fallback_to_mica = true;
+                self.rests_until = Some(now + ACRYLIC_REST);
+                self.last_good_at = None;
                 self.samples.clear();
                 self.low_fps_since = None;
                 return true;
@@ -472,7 +478,7 @@ pub struct MicaFrame {
 }
 
 /// Per-render glass context handed to `push_window_elements`.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct GlassUnderlay {
     pub frame: MicaFrame,
     pub program: GlesTexProgram,
@@ -906,17 +912,12 @@ mod tests {
     }
 
     #[test]
-    fn should_use_acrylic_enforces_limits_and_fallbacks() {
-        assert!(should_use_acrylic(true, 1, false, 1, false));
-        assert!(should_use_acrylic(true, 2, false, MAX_ACRYLIC_WINDOWS, false));
-        // More than 4 glass windows → Mica.
-        assert!(!should_use_acrylic(true, 1, false, MAX_ACRYLIC_WINDOWS + 1, false));
-        // Maximized window → Mica.
-        assert!(!should_use_acrylic(true, 1, true, 1, false));
-        // Software / transparency off / FPS fallback → Mica (or off).
-        assert!(!should_use_acrylic(false, 1, false, 1, false));
-        assert!(!should_use_acrylic(true, 0, false, 1, false));
-        assert!(!should_use_acrylic(true, 1, false, 1, true));
+    fn should_use_acrylic_follows_transparency_and_fallback() {
+        assert!(should_use_acrylic(true, 1, false));
+        assert!(should_use_acrylic(true, 2, false));
+        assert!(!should_use_acrylic(false, 1, false));
+        assert!(!should_use_acrylic(true, 0, false));
+        assert!(!should_use_acrylic(true, 1, true));
     }
 
     #[test]
@@ -949,7 +950,7 @@ mod tests {
         }
         assert!(!recover.is_fallback_active());
 
-        // 40 fps continuously for > 2 s → latches permanently for the rest of the session.
+        // 40 fps continuously for > 2 s → the shared blur stands in for a minute.
         let mut slow = AcrylicFpsGuard::default();
         let mut tripped_at = None;
         for i in 0..100u64 {
@@ -961,9 +962,10 @@ mod tests {
         }
         assert!(slow.is_fallback_active());
         assert!(tripped_at.is_some_and(|ms_at| (2000..=2100).contains(&ms_at)), "tripped at {tripped_at:?}");
-        // Once latched, returning to 60 fps does not re-enable Acrylic.
+        // It is not tried again at once, only after its rest.
         assert!(!slow.record_frame(t0 + ms(3000), true, ms(1), 60_000));
-        assert!(slow.is_fallback_active());
+        assert!(slow.rests_at(t0 + ms(3000)));
+        assert!(!slow.rests_at(t0 + ms(70_000)));
 
         // Low-refresh 30 Hz monitor with fast render time does not false-trip.
         let mut low_hz = AcrylicFpsGuard::default();

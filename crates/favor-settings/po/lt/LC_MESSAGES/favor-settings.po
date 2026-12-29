@@ -129,6 +129,45 @@ msgstr "Tuščia: jūsų laiko juostos miestas. Vieta siunčiama į open-meteo.c
 msgid "Temperature"
 msgstr "Temperatūra"
 
+msgid "Back"
+msgstr "Atgal"
+
+msgid "Open"
+msgstr "Atverti"
+
+msgid "Remove"
+msgstr "Pašalinti"
+
+msgid "Close"
+msgstr "Užverti"
+
+msgid "Cancel"
+msgstr "Atšaukti"
+
+msgid "Could not remove {}"
+msgstr "Nepavyko pašalinti {}"
+
+msgid "App permissions"
+msgstr "Leidimai"
+
+msgid "No permissions granted"
+msgstr "Nėra suteiktų leidimų"
+
+msgid "Compatibility"
+msgstr "Suderinamumas"
+
+msgid "Move"
+msgstr "Perkelti"
+
+msgid "Storage"
+msgstr "Saugykla"
+
+msgid "Calculating…"
+msgstr "Skaičiuojama…"
+
+msgid "Version {}"
+msgstr "Versija {}"
+
 msgid "Goes in now"
 msgstr "Dabar kraunasi"
 
@@ -194,9 +233,6 @@ msgstr "Stebima dvi sekundes…"
 
 msgid "The computer is resting"
 msgstr "Kompiuteris ilsisi"
-
-msgid "Back"
-msgstr "Atgal"
 
 msgid "Live captions"
 msgstr "Tiesioginiai subtitrai"
@@ -335,9 +371,6 @@ msgstr "Sujunkite bent 4 taškus"
 
 msgid "From 4 to 16 digits"
 msgstr "Nuo 4 iki 16 skaitmenų"
-
-msgid "Cancel"
-msgstr "Atšaukti"
 
 msgid "Next"
 msgstr "Toliau"
@@ -545,6 +578,15 @@ msgstr "Ką kitų monitorių dokai rodo po programų"
 
 msgid "Drag to change the order, turn off what you do not need"
 msgstr "Vilkite, kad pakeistumėte tvarką, išjunkite, kas nereikalinga"
+
+msgid "Programs in the player"
+msgstr "Programos grotuve"
+
+msgid "Turn off those whose music and video the player should not show"
+msgstr "Išjunkite tas, kurių muzikos ir vaizdo įrašų grotuvas neturi rodyti"
+
+msgid "Programs appear here once they have played something"
+msgstr "Programos čia atsiranda, kai ką nors paleidžia"
 
 msgid "Face"
 msgstr "Veidas"
@@ -1011,15 +1053,6 @@ msgstr "Laikinieji failai"
 msgid "Free"
 msgstr "Laisva"
 
-msgid "Close"
-msgstr "Užverti"
-
-msgid "Move"
-msgstr "Perkelti"
-
-msgid "Storage"
-msgstr "Saugykla"
-
 msgid "What takes the space, what can go and where new things are kept"
 msgstr "Kas užima vietą, ką galima pašalinti ir kur dėti naujus dalykus"
 
@@ -1040,9 +1073,6 @@ msgstr "Ką galima pašalinti"
 
 msgid "Nothing is removed until you look through the list and agree."
 msgstr "Niekas nešalinama, kol neperžiūrėsite sąrašo ir nesutiksite."
-
-msgid "Calculating…"
-msgstr "Skaičiuojama…"
 
 msgid "Nothing here yet"
 msgstr "Čia dar tuščia"
@@ -1155,6 +1185,36 @@ msgstr "Žymos ir istorija"
 msgid "Write a tag, look at what was read"
 msgstr "Įrašyti žymą, peržiūrėti nuskaitytas"
 
+msgid "Notification history"
+msgstr "Pranešimų istorija"
+
+msgid "Show recent and snoozed notifications"
+msgstr "Naujausių ir atidėtų pranešimų rodymas"
+
+msgid "Use notification history"
+msgstr "Pranešimų istorijos naudojimas"
+
+msgid "No recent notifications"
+msgstr "Naujausių pranešimų nėra"
+
+msgid "Notification history turned off"
+msgstr "Pranešimų istorija išjungta"
+
+msgid "Your recent and snoozed notifications will appear here"
+msgstr "Naujausi ir atidėti pranešimai bus rodomi čia"
+
+msgid "Turn on notification history to see recent notifications and snoozed notifications"
+msgstr "Įjunkite pranešimų istoriją, jei norite peržiūrėti naujausius ir atidėtus pranešimus"
+
+msgid "Snoozed"
+msgstr "Nustatyta snausti"
+
+msgid "Recently dismissed"
+msgstr "Neseniai atsisakyta"
+
+msgid "Last 24 hours"
+msgstr "Pastar. 24 val."
+
 msgid "Privacy"
 msgstr "Privatumas"
 
@@ -1196,9 +1256,6 @@ msgstr "Slaptažodžiai"
 
 msgid "Passwords, one-time codes, keys and notes under one master password"
 msgstr "Slaptažodžiai, vienkartiniai kodai, raktai ir užrašai po vienu pagrindiniu slaptažodžiu"
-
-msgid "Open"
-msgstr "Atverti"
 
 msgid "Time Capsule"
 msgstr "Laiko kapsulė"
@@ -2154,15 +2211,6 @@ msgstr "Čia šalinamos programos iš Flathub, Linux distribucijų ir Windows; F
 msgid "Search apps"
 msgstr "Ieškoti programų"
 
-msgid "Could not remove {}"
-msgstr "Nepavyko pašalinti {}"
-
-msgid "Remove"
-msgstr "Pašalinti"
-
-msgid "Compatibility"
-msgstr "Suderinamumas"
-
 msgid "Default apps"
 msgstr "Numatytosios programos"
 
@@ -2424,6 +2472,9 @@ msgstr "Tik programa ir kiekis"
 msgid "Everything with its text"
 msgstr "Viskas su tekstu"
 
+msgid "Allow notification snoozing"
+msgstr "Leisti nustatyti pranešimus snausti"
+
 msgid "App notifications"
 msgstr "Programų pranešimai"
 
@@ -2546,6 +2597,24 @@ msgstr "Rodyti klaviatūrą palietus įvesties lauką"
 
 msgid "Comes up under the finger and leaves by itself; the window rises so that the text stays in sight"
 msgstr "Pasirodo po pirštu ir pati dingsta; langas pakyla, kad tekstas liktų matomas"
+
+msgid "Show correction suggestions"
+msgstr "Rodyti taisymo pasiūlymus"
+
+msgid "Display suggested words while typing"
+msgstr "Įvedant tekstą pateikti siūlomų žodžių"
+
+msgid "Auto-correction"
+msgstr "Automatinis taisymas"
+
+msgid "Spacebar and punctuation automatically correct mistyped words"
+msgstr "Tarpo kl. ir skyr. ženkl. aut. išt. neteis. įv. žodž."
+
+msgid "Enable gesture typing"
+msgstr "Įgalinti įvestį gestais"
+
+msgid "Input a word by sliding through the letters"
+msgstr "Įvesti žodį slenkant raidėmis"
 
 msgid "Screen reader"
 msgstr "Ekrano skaitytuvas"
@@ -2955,11 +3024,74 @@ msgstr "Linija apatiniame krašte"
 msgid "Shows where gestures begin"
 msgstr "Rodo, kur prasideda gestai"
 
+msgid "One-handed mode"
+msgstr "Vienos rankos režimas"
+
+msgid "Swipe down near the bottom edge of the screen"
+msgstr "Perbraukite žemyn šalia apatinio ekrano krašto"
+
+msgid "Swipe down to"
+msgstr "Perbraukimas žemyn"
+
+msgid "The top of the screen will move into reach of your thumb."
+msgstr "Ekrano viršus bus perkeltas, kad jį būtų galima pasiekti nykščiu."
+
+msgid "Notifications and settings will appear."
+msgstr "Bus rodomi pranešimai ir nustatymai."
+
+msgid "Pull screen into reach"
+msgstr "Ekrano patraukimas, kad jis taptų pasiekiamas"
+
+msgid "App pinning"
+msgstr "Programos prisegimas"
+
+msgid "This keeps it in view until you unpin. Swipe up & hold to unpin."
+msgstr "Tai bus rodoma, kol atsegsite. Perbraukite aukštyn ir palaikykite, kad atsegtumėte."
+
+msgid "Lock device when unpinning"
+msgstr "Užrakinti įrenginį atsegant"
+
+msgid "Quickly open camera"
+msgstr "Spartusis fotoaparato atidarymas"
+
+msgid "To quickly open camera, press the power button twice. Works from any screen."
+msgstr "Jei norite greitai atidaryti fotoaparatą, dukart paspauskite maitinimo mygtuką. Veikia bet kuriame ekrane."
+
+msgid "Prevent ringing"
+msgstr "Skambėjimo išjungimas"
+
+msgid "Press Power & Volume Up together to"
+msgstr "Kartu paspauskite maitinimo ir garsumo padidinimo mygtukus"
+
+msgid "Vibrate"
+msgstr "Vibruoti"
+
+msgid "Silent"
+msgstr "Nutildyti"
+
 msgid "Gestures"
 msgstr "Gestai"
 
 msgid "Shows them one after another to try them out"
 msgstr "Rodo juos paeiliui, kad galėtumėte išbandyti"
+
+msgid "Left shortcut"
+msgstr "Spart. kl. kair."
+
+msgid "Flashlight"
+msgstr "Žibintuvėlis"
+
+msgid "Video camera"
+msgstr "Vaizdo kamera"
+
+msgid "Right shortcut"
+msgstr "Spart. kl. deš."
+
+msgid "Show media on lock screen"
+msgstr "Rodyti mediją užrakinimo ekrane"
+
+msgid "To quickly resume playback, media player stays open on lock screen"
+msgstr "Kad būtų galima sparčiai atnaujinti atkūrimą, medijos leistuvė lieka atidaryta užrakinimo ekrane"
 
 msgid "Desktop"
 msgstr "Darbalaukis"
@@ -3834,9 +3966,6 @@ msgstr "„FavorOS {}“ tris kartus iš eilės nepasileido, todėl ankstesnė v
 msgid "Roll back"
 msgstr "Grąžinti"
 
-msgid "Version {}"
-msgstr "Versija {}"
-
 msgid "About"
 msgstr "Apie sistemą"
 
@@ -4572,6 +4701,12 @@ msgstr "Pagal nutylėjimą perduodamas piešimo programoms arba veikia kaip vidu
 msgid "Upper pen button preset"
 msgstr "Viršutinio rašiklio mygtuko šablonas"
 
+msgid "Pen with a Bluetooth button"
+msgstr "Rašiklis su „Bluetooth“ mygtuku"
+
+msgid "Pair the pen first. One press is the lower button, two are the upper one. Away from the screen it controls slides, the camera and music"
+msgstr "Pirmiausia susiekite rašiklį. Vienas paspaudimas – apatinis mygtukas, du – viršutinis. Toliau nuo ekrano jis valdo skaidres, kamerą ir muziką"
+
 msgid "Programs without pen support"
 msgstr "Programos be rašiklio palaikymo"
 
@@ -4761,6 +4896,39 @@ msgstr "Prijungtas iPhone arba iPad. Jis neturi tokio režimo ir čia negali bū
 msgid "No Webcam in the list? That phone cannot do it: some makers leave it out. The microphone of the phone is not used. Without a cable this does not work yet."
 msgstr "Sąraše nėra Webcam? Vadinasi, šis telefonas to nemoka: kai kurie gamintojai šio režimo neįtraukia. Telefono mikrofonas nenaudojamas. Be laido tai kol kas neveikia."
 
+msgid "Extra dim"
+msgstr "Itin blanku"
+
+msgid "Dim screen beyond the minimum brightness"
+msgstr "Pritemdykite ekraną daugiau nei mažiausias šviesumas"
+
+msgid "Intensity"
+msgstr "Intensyvumas"
+
+msgid "Colour inversion"
+msgstr "Spalvų inversija"
+
+msgid "Color inversion turns light screens dark. It also turns dark screens light."
+msgstr "Naudojant spalvų inversiją šviesūs ekranai pakeičiami tamsiais. Be to, tamsūs ekranai pakeičiami šviesiais."
+
+msgid "Colour correction"
+msgstr "Spalvų taisymas"
+
+msgid "Red-green, green weak"
+msgstr "Raudona-žalia, silpna žalia"
+
+msgid "Red-green, red weak"
+msgstr "Raudona-žalia, silpna raudona"
+
+msgid "Blue-yellow"
+msgstr "Mėlyna, geltona"
+
+msgid "Grayscale"
+msgstr "Pilkumo tonas"
+
+msgid "Mode"
+msgstr "Režimas"
+
 msgid "Taps and picking up"
 msgstr "Bakstelėjimai ir pakėlimas"
 
@@ -4773,11 +4941,11 @@ msgstr "Veikia ir miego būsenoje"
 msgid "Double tap to wake"
 msgstr "Bakstelėti dukart, kad pabustų"
 
-msgid "Double tap on the desktop"
-msgstr "Dvigubas bakstelėjimas darbalaukyje"
+msgid "Double tap to turn off screen"
+msgstr "Dukart palieskite, kad išjungtumėte ekraną"
 
-msgid "With a finger on an empty place. The screen locks too."
-msgstr "Pirštu tuščioje vietoje. Ekranas taip pat užrakinamas."
+msgid "Double tap an empty space on the home or lock screen to turn off the screen."
+msgstr "Dukart palieskite tuščią vietą pagrindiniame arba užrakinimo ekrane, kad išjungtumėte ekraną."
 
 msgid "Widgets"
 msgstr "Valdikliai"

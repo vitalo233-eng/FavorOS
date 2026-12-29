@@ -1715,6 +1715,7 @@ fn run_stage2() {
     coldplug_hardware_modules();
     start_udevd();
     use_board_mesa();
+    use_board_settings(Path::new("/usr/share/favoros/board"), Path::new("/"), &fs::read("/proc/device-tree/compatible").unwrap_or_default());
     // Tablet board support (Lenovo Legion Y700 Gen 5 / TB323FU): no-op on PC.
     tb323fu::early_bringup();
 
@@ -2066,7 +2067,7 @@ fn run_stage2() {
     let cmdline = kernel_cmdline().unwrap_or_default();
     let nogui = cmdline.contains("favoros.nogui");
     let desktop = has_gpu && !nogui && Path::new("/usr/bin/favor-comp").exists();
-    let slots = cmdline_has("favoros.installed=name:");
+    let slots = !is_trial() && cmdline_has("favoros.installed=name:");
     if watch_image || slots {
         std::thread::spawn(move || watch_start(desktop, watch_image, slots));
     }
@@ -4844,6 +4845,20 @@ fn use_board_mesa() {
     }
 }
 
+/// Settings that hold on one device of the common image: `from/COMPATIBLE` is laid out as the root.
+fn use_board_settings(from: &Path, to: &Path, compatible: &[u8]) {
+    for name in compatible.split(|b| *b == 0).filter_map(|n| std::str::from_utf8(n).ok()) {
+        let own = from.join(name);
+        if name.is_empty() || name.contains('/') || name.starts_with('.') || !own.is_dir() {
+            continue;
+        }
+        match link_over(&own, to) {
+            Ok(n) => println!("[favor-init] Settings of {name}: {n} files"),
+            Err(e) => eprintln!("[favor-init] Settings of {name}: {e}"),
+        }
+    }
+}
+
 /// Starts systemd-udevd (from udevadm) so libinput and others see initialised devices with
 /// ID_INPUT_* properties and hwdb quirks; mdev keeps handling /dev for early boot.
 fn start_udevd() {
@@ -4983,6 +4998,20 @@ mod swap_tests {
         assert!(!has_adreno(&dev));
         fs::write(dev.join("3d00000.gpu/of_node/compatible"), b"qcom,adreno-44050001\0qcom,adreno\0").unwrap();
         assert!(has_adreno(&dev));
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn settings_of_one_board_stay_on_it() {
+        let d = std::env::temp_dir().join(format!("favor-board-{}", std::process::id()));
+        let (from, to) = (d.join("board"), d.join("root"));
+        fs::create_dir_all(from.join("lenovo,tb321fu/usr/share/x")).unwrap();
+        fs::write(from.join("lenovo,tb321fu/usr/share/x/sound.conf"), "own").unwrap();
+        fs::create_dir_all(&to).unwrap();
+        use_board_settings(&from, &to, b"xiaomi,cupid\0qcom,sm8450\0..\0");
+        assert!(!to.join("usr").exists());
+        use_board_settings(&from, &to, b"lenovo,tb321fu\0qcom,sm8650\0");
+        assert_eq!(fs::read_to_string(to.join("usr/share/x/sound.conf")).unwrap(), "own");
         fs::remove_dir_all(d).unwrap();
     }
 

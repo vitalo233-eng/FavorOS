@@ -27,6 +27,8 @@ pub const POWER_MENU_ANIM_DURATION: Duration = Duration::from_millis(200);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PowerAction {
     Lock,
+    /// Locks, and only the password lets in.
+    Lockdown,
     Logout,
     Sleep,
     Hibernate,
@@ -154,6 +156,7 @@ impl PowerMenuLayer {
             }};
         }
         bind_cb!(on_lock, PowerAction::Lock);
+        bind_cb!(on_lock_down, PowerAction::Lockdown);
         bind_cb!(on_logout, PowerAction::Logout);
         bind_cb!(on_sleep, PowerAction::Sleep);
         bind_cb!(on_hibernate, PowerAction::Hibernate);
@@ -234,13 +237,16 @@ impl PowerMenuLayer {
         }
     }
 
-    /// Opens the power menu overlay (`from_lock_screen` hides Lock and Log out).
-    pub fn open(&mut self, user_name: &str, from_lock_screen: bool) {
+    /// Opens the power menu overlay (`from_lock_screen` hides Lock and Log out). With `lockdown`,
+    /// in touch mode, the lock is the one that asks for the password, on the locked screen too.
+    pub fn open(&mut self, user_name: &str, from_lock_screen: bool, lockdown: bool) {
+        let lockdown = lockdown && self.component.global::<Theme>().get_touch();
+        self.component.set_lockdown(lockdown);
         self.open = true;
         self.actions.borrow_mut().clear();
         self.component
             .set_user_name(SharedString::from(user_name));
-        self.component.set_show_lock(!from_lock_screen);
+        self.component.set_show_lock(!from_lock_screen || lockdown);
         self.component.set_show_logout(!from_lock_screen);
         self.component.set_show_hibernate(hibernation_available());
         self.adapter.request_redraw_now();
@@ -316,6 +322,7 @@ impl PowerMenuLayer {
         }
         match action {
             PowerAction::Lock => self.component.invoke_lock(),
+            PowerAction::Lockdown => self.component.invoke_lock_down(),
             PowerAction::Logout => self.component.invoke_logout(),
             PowerAction::Sleep => self.component.invoke_sleep(),
             PowerAction::Hibernate => self.component.invoke_hibernate(),
@@ -393,12 +400,40 @@ mod tests {
     use super::*;
     use crate::platform::update_timers_and_animations;
 
+    /// Touch mode: "Lockdown" stands where the lock did, on the locked screen too.
+    #[test]
+    fn lockdown_is_for_a_finger_and_a_password() {
+        let mut settings = Settings::default();
+        settings.appearance.animations = false;
+        settings.desktop.tablet_mode = true;
+        let mut menu = PowerMenuLayer::new_software(400, 860, 1.0, &settings).unwrap();
+        for (locked, lockdown, there) in [(false, true, Some(PowerAction::Lockdown)), (false, false, Some(PowerAction::Lock)), (true, true, Some(PowerAction::Lockdown)), (true, false, None)] {
+            menu.open("Alex", locked, lockdown);
+            menu.set_progress(1.0);
+            update_timers_and_animations();
+            menu.force_redraw();
+            let _ = menu.render_software_if_needed();
+            let mut seen = Vec::new();
+            for y in (100..780).step_by(40) {
+                for x in [130.0, 200.0, 270.0] {
+                    menu.on_pointer_motion(x, y as f32);
+                    menu.on_pointer_button(0x110, true);
+                    menu.on_pointer_button(0x110, false);
+                    seen.extend(menu.take_actions());
+                }
+            }
+            let locks: Vec<_> = [PowerAction::Lock, PowerAction::Lockdown].into_iter().filter(|a| seen.contains(a)).collect();
+            assert_eq!(locks, there.into_iter().collect::<Vec<_>>(), "locked {locked}, lockdown {lockdown}");
+            assert!(seen.contains(&PowerAction::Restart));
+        }
+    }
+
     #[test]
     fn power_menu_clicks_select_each_action_and_escape_cancels() {
         let mut settings = Settings::default();
         settings.appearance.animations = false;
         let mut menu = PowerMenuLayer::new_software(1280, 720, 1.0, &settings).expect("create power menu");
-        menu.open("Alex", false);
+        menu.open("Alex", false, true);
         menu.set_progress(1.0);
         update_timers_and_animations();
         assert!(menu.render_software_if_needed().is_some());

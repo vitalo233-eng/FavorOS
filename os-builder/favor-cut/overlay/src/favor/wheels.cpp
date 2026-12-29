@@ -1,14 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "wheels.h"
-#include "assets/model/assetcommand.hpp"
-#include "assets/model/assetparametermodel.hpp"
-#include "core.h"
-#include "effects/effectstack/model/effectstackmodel.hpp"
-#include "favortheme.h"
-#include "mainwindow.h"
-#include "timeline2/model/timelineitemmodel.hpp"
-#include "timeline2/view/timelinecontroller.h"
-#include "timeline2/view/timelinewidget.h"
 
 #include <KLocalizedString>
 #include <QConicalGradient>
@@ -18,20 +9,26 @@
 #include <QtMath>
 
 namespace {
-const char *const keys[3] = {"lift", "gamma", "gain"};
-constexpr double neutral[3] = {0, 1, 1};
-constexpr double low[3] = {-1, 0.02, 0}, high[3] = {1, 2, 4};
+constexpr int WHEELS = 4;
+constexpr float neutral[WHEELS] = {0, 1, 1, 0};
+constexpr float low[WHEELS] = {-1, 0.02f, 0, -1}, high[WHEELS] = {1, 4, 8, 1};
 /// How far from the middle the colour goes at the edge of the wheel.
-constexpr double reach[3] = {0.25, 0.5, 0.75};
+constexpr double reach[WHEELS] = {0.25, 0.5, 0.75, 0.25};
 /// Directions of red, green and blue, where a vectorscope has them.
 constexpr double way[3] = {104, 224, 344};
+constexpr quint64 PUCK = 10, ROLL = 30, WARM = 40, BACK = 50, NUMBER = 60;
 
 QPointF unit(int c)
 {
     return {std::cos(qDegreesToRadians(way[c])), -std::sin(qDegreesToRadians(way[c]))};
 }
 
-QPointF puck(const std::array<double, 3> &v, double r)
+float *of(ColorWheels::Node &n, int i)
+{
+    return i == 0 ? n.lift : i == 1 ? n.gamma : i == 2 ? n.gain : n.offset;
+}
+
+QPointF puck(const float *v, double r)
 {
     const double y = (v[0] + v[1] + v[2]) / 3;
     QPointF p;
@@ -42,148 +39,72 @@ QPointF puck(const std::array<double, 3> &v, double r)
 }
 }
 
+#define FIELD(name) [](const Node &n) { return double(n.name); }, [](Node &n, double v) { n.name = float(v); }
+
 ColorWheels::ColorWheels(QWidget *parent)
-    : QWidget(parent)
+    : Palette(parent)
 {
-    for (int i = 0; i < 3; ++i) {
-        m_value[i].fill(neutral[i]);
-    }
-    setMouseTracking(true);
-    connect(&m_watch, &QTimer::timeout, this, [this]() {
-        if (isVisible() && m_drag < 0) {
-            read();
-        }
-    });
-    m_watch.start(120);
+    m_controls = {
+        {i18nc("color correction", "Temp"), -100, 100, 0, 0.4, 1, FIELD(temp)},
+        {i18nc("color correction", "Tint"), -100, 100, 0, 0.4, 1, FIELD(tint)},
+        {i18nc("color correction", "Contrast"), 0, 2, 1, 0.004, 3, FIELD(contrast)},
+        {i18nc("color correction, the brightness that contrast does not change", "Pivot"), 0.02, 0.98, 0.435, 0.003, 3, FIELD(pivot)},
+        {i18nc("color correction, detail of the middle tones", "Mid Detail"), -100, 100, 0, 0.4, 1, FIELD(detail)},
+        {i18nc("color correction", "Color Boost"), -100, 100, 0, 0.4, 1, FIELD(boost)},
+        {i18nc("color correction", "Shadows"), -100, 100, 0, 0.4, 1, FIELD(shadows)},
+        {i18nc("color correction", "Highlights"), -100, 100, 0, 0.4, 1, FIELD(highlights)},
+        {i18nc("color correction", "Saturation"), 0, 100, 50, 0.2, 1, FIELD(sat)},
+        {i18nc("color correction", "Hue"), 0, 100, 50, 0.2, 1, FIELD(hue)},
+        {i18nc("color correction, how much of the brightness of the change is kept", "Lum Mix"), 0, 100, 100, 0.2, 1, FIELD(mix)},
+    };
 }
 
 QSize ColorWheels::sizeHint() const
 {
-    return {720, 300};
+    return {820, 330};
 }
 
 QSize ColorWheels::minimumSizeHint() const
 {
-    return {330, 200};
+    return {420, 210};
 }
 
-static int clipToGrade()
+void ColorWheels::place()
 {
-    TimelineWidget *t = pCore->window() ? pCore->window()->getCurrentTimeline() : nullptr;
-    if (!t || !t->model()) {
-        return -1;
+    const double gap = 8, bar = 40, W = width() - gap * 2;
+    const bool bars = height() > 250;
+    for (int i = 0; i < m_controls.size(); ++i) {
+        const bool up = i < 5;
+        const int n = up ? 5 : 6, at = up ? i : i - 5;
+        const double w = W / n;
+        m_controls[i].rect = bars ? QRectF(gap + at * w + 3, up ? 4 : height() - bar - 6, w - 6, bar) : QRectF();
     }
-    const auto m = t->model();
-    for (int i = m->getTracksCount() - 1; i >= 0; --i) {
-        const int track = m->getTrackIndexFromPosition(i);
-        if (!m->isAudioTrack(track)) {
-            const int id = m->getClipByPosition(track, pCore->getMonitorPosition());
-            if (id > -1) {
-                return id;
-            }
-        }
+    const double top = bars ? bar + 10 : 0, bottom = bars ? bar + 12 : 0;
+    const double head = 24, foot = 46, H = height() - top - bottom;
+    const double w = (W - gap * (WHEELS - 1)) / WHEELS;
+    for (int i = 0; i < WHEELS; ++i) {
+        Place &p = m_places[i];
+        p.whole = QRectF(gap + i * (w + gap), top, w, H);
+        const double d = qMax(50.0, qMin(w - 6, H - head - foot));
+        p.ring = QRectF(p.whole.center().x() - d / 2, top + head + (H - head - foot - d) / 2, d, d);
+        const double rw = qMin(w - 6, qMax(d, 150.0));
+        p.roller = QRectF(p.whole.center().x() - rw / 2, p.whole.bottom() - foot + 8, rw, 12);
+        p.values = QRectF(p.roller.left(), p.roller.bottom() + 3, rw, 22);
+        p.reset = QRectF(p.whole.right() - 22, top + 2, 20, 20);
     }
-    for (int id : t->controller()->selection()) {
-        if (m->isClip(id) && !m->isAudioTrack(m->getItemTrackId(id))) {
-            return id;
-        }
-    }
-    return -1;
-}
-
-std::shared_ptr<AssetParameterModel> ColorWheels::effect(bool make)
-{
-    m_clip = clipToGrade();
-    if (m_clip < 0) {
-        return nullptr;
-    }
-    const auto stack = pCore->window()->getCurrentTimeline()->model()->getClipEffectStackModel(m_clip);
-    if (!stack) {
-        return nullptr;
-    }
-    auto found = stack->getAssetModelById(QStringLiteral("lift_gamma_gain"));
-    if (!found && make && stack->appendEffect(QStringLiteral("lift_gamma_gain"))) {
-        found = stack->getAssetModelById(QStringLiteral("lift_gamma_gain"));
-    }
-    return found;
-}
-
-void ColorWheels::read()
-{
-    const int before = m_clip;
-    const auto old = m_value;
-    const auto e = effect(false);
-    for (int i = 0; i < 3; ++i) {
-        m_value[i].fill(neutral[i]);
-    }
-    for (int row = 0; e && row < e->rowCount(); ++row) {
-        const QModelIndex ix = e->index(row, 0);
-        const QString name = e->data(ix, AssetParameterModel::NameRole).toString();
-        // What was never touched has no value of its own: it stays neutral.
-        bool ok = false;
-        const double value = e->getParamFromName(name).toString().section(QLatin1Char('='), -1).section(QLatin1Char(';'), 0, 0).toDouble(&ok);
-        for (int i = 0; i < 3 && ok; ++i) {
-            for (int c = 0; c < 3; ++c) {
-                if (name == QLatin1String(keys[i]) + QLatin1Char('_') + QLatin1Char("rgb"[c])) {
-                    m_value[i][c] = value;
-                }
-            }
-        }
-    }
-    if (before != m_clip || old != m_value) {
-        update();
-    }
-}
-
-void ColorWheels::write(int i, const Rgb &v)
-{
-    const auto e = effect(true);
-    if (!e) {
-        return;
-    }
-    QList<QModelIndex> at;
-    QStringList values;
-    for (int c = 0; c < 3; ++c) {
-        const QString name = QLatin1String(keys[i]) + QLatin1Char('_') + QLatin1Char("rgb"[c]);
-        m_value[i][c] = qBound(low[i], v[c], high[i]);
-        for (int row = 0; row < e->rowCount(); ++row) {
-            const QModelIndex ix = e->index(row, 0);
-            if (e->data(ix, AssetParameterModel::NameRole).toString() == name) {
-                at << ix;
-                values << QString::number(m_value[i][c], 'f', 4);
-            }
-        }
-    }
-    if (at.size() == 3) {
-        pCore->pushUndo(new AssetMultiCommand(e, at, values));
-    }
-    update();
-}
-
-ColorWheels::Place ColorWheels::place(int i) const
-{
-    const double top = 34, foot = 58, gap = 10;
-    const double w = (width() - gap * 4) / 3.0;
-    Place p;
-    p.whole = QRectF(gap + i * (w + gap), 0, w, height());
-    const double d = qMax(60.0, qMin(w - 8, height() - top - foot - 18));
-    p.ring = QRectF(p.whole.center().x() - d / 2, top + (height() - top - foot - 18 - d) / 2, d, d);
-    const double rw = qMin(w - 8, qMax(d, 170.0));
-    p.roller = QRectF(p.whole.center().x() - rw / 2, height() - foot, rw, 14);
-    p.values = QRectF(p.roller.left(), height() - foot + 20, rw, 32);
-    p.reset = QRectF(p.whole.right() - 24, 7, 20, 20);
-    return p;
 }
 
 int ColorWheels::hit(const QPointF &pos, bool *reset) const
 {
-    for (int i = 0; i < 3; ++i) {
-        const Place p = place(i);
-        if (reset && p.reset.contains(pos)) {
-            *reset = true;
-            return i * 2;
+    for (int i = 0; i < WHEELS; ++i) {
+        const Place &p = m_places[i];
+        if (p.reset.contains(pos)) {
+            if (reset) {
+                *reset = true;
+            }
+            return reset ? i * 2 : -1;
         }
-        if (p.roller.adjusted(0, -7, 0, 7).contains(pos)) {
+        if (p.roller.adjusted(0, -4, 0, 4).contains(pos)) {
             return i * 2 + 1;
         }
         if (p.ring.contains(pos)) {
@@ -193,200 +114,255 @@ int ColorWheels::hit(const QPointF &pos, bool *reset) const
     return -1;
 }
 
-void ColorWheels::mousePressEvent(QMouseEvent *e)
+bool ColorWheels::pressed(const QPointF &pos, Qt::KeyboardModifiers, Qt::MouseButton b)
 {
     bool reset = false;
-    const int h = hit(e->position(), &reset);
-    if (e->button() != Qt::LeftButton || h < 0) {
-        return;
+    const int h = hit(pos, &reset);
+    if (h < 0 || b != Qt::LeftButton) {
+        return false;
     }
     if (reset) {
-        Rgb v;
-        v.fill(neutral[h / 2]);
-        write(h / 2, v);
-        return;
+        GradeStack::self()->change([h](Node &n) { std::fill_n(of(n, h / 2), 3, neutral[h / 2]); });
+        return false;
     }
     m_drag = h;
-    m_last = e->position();
+    m_last = pos;
+    return true;
 }
 
-void ColorWheels::mouseMoveEvent(QMouseEvent *e)
+void ColorWheels::hovered(const QPointF &pos)
 {
-    if (m_drag < 0) {
-        const int h = hit(e->position());
-        if (h != m_hover) {
-            m_hover = h;
-            setCursor(h < 0 ? Qt::ArrowCursor : h % 2 ? Qt::SizeHorCursor : Qt::CrossCursor);
-            update();
-        }
-        return;
+    m_hover = hit(pos);
+    if (m_hover >= 0) {
+        setCursor(m_hover % 2 ? Qt::SizeHorCursor : Qt::CrossCursor);
     }
+}
+
+static void light(ColorWheels::Node &n, int i, double by)
+{
+    float *v = of(n, i);
+    // The wheel stays where it is at the end of the way: no channel is cut alone.
+    for (int c = 0; c < 3; ++c) {
+        by = qBound(double(low[i] - v[c]), by, double(high[i] - v[c]));
+    }
+    for (int c = 0; c < 3; ++c) {
+        v[c] += float(by);
+    }
+}
+
+void ColorWheels::dragged(const QPointF &pos, Qt::KeyboardModifiers m)
+{
     const int i = m_drag / 2;
     // Slow, as with a real ball: the hand moves far, the colour a little. Shift is slower still.
-    const double slow = e->modifiers().testFlag(Qt::ShiftModifier) ? 0.12 : 0.5;
-    const QPointF d = (e->position() - m_last) * slow;
-    m_last = e->position();
-    Rgb v = m_value[i];
-    if (m_drag % 2) {
-        m_roll[i] += e->modifiers().testFlag(Qt::ShiftModifier) ? d.x() : d.x() * 2;
-        for (double &c : v) {
-            c += d.x() / 200 * (i == 0 ? 1 : 2);
+    const bool fine = m.testFlag(Qt::ShiftModifier);
+    const QPointF d = (pos - m_last) * (fine ? 0.12 : 0.5);
+    m_last = pos;
+    const double R = m_places[i].ring.width() / 2;
+    GradeStack::self()->change([&](Node &n) {
+        if (m_drag % 2) {
+            m_roll[i] += d.x() * 2;
+            light(n, i, d.x() / 200 * (i == 0 || i == 3 ? 1 : 2));
+            return;
         }
-    } else {
+        float *v = of(n, i);
         const double y = (v[0] + v[1] + v[2]) / 3;
-        QPointF at = puck(v, reach[i]) + d / (place(i).ring.width() / 2);
+        QPointF at = puck(v, reach[i]) + d / R;
         const double far = std::hypot(at.x(), at.y());
         if (far > 1) {
             at /= far;
         }
         for (int c = 0; c < 3; ++c) {
-            v[c] = y + QPointF::dotProduct(at, unit(c)) * reach[i];
+            v[c] = qBound(low[i], float(y + QPointF::dotProduct(at, unit(c)) * reach[i]), high[i]);
         }
-    }
-    write(i, v);
+    });
 }
 
-void ColorWheels::mouseReleaseEvent(QMouseEvent *)
+void ColorWheels::released()
 {
     m_drag = -1;
-    update();
 }
 
-void ColorWheels::mouseDoubleClickEvent(QMouseEvent *e)
+bool ColorWheels::doubled(const QPointF &pos)
 {
-    const int h = hit(e->position());
+    const int h = hit(pos), i = h / 2;
     if (h < 0) {
-        return;
+        return false;
     }
-    const int i = h / 2;
-    Rgb v = m_value[i];
-    const double y = (v[0] + v[1] + v[2]) / 3;
-    for (double &c : v) {
-        c = h % 2 ? c - y + neutral[i] : y;
-    }
-    write(i, v);
+    GradeStack::self()->change([&](Node &n) {
+        float *v = of(n, i);
+        const float y = (v[0] + v[1] + v[2]) / 3;
+        for (int c = 0; c < 3; ++c) {
+            v[c] = h % 2 ? v[c] - y + neutral[i] : y;
+        }
+    });
+    return true;
 }
 
 void ColorWheels::wheelEvent(QWheelEvent *e)
 {
     const int h = hit(e->position());
-    if (h < 0) {
+    if (h < 0 || !usable()) {
+        Palette::wheelEvent(e);
         return;
     }
-    Rgb v = m_value[h / 2];
     const double d = e->angleDelta().y() / 120.0;
     m_roll[h / 2] += d * 4;
-    for (double &c : v) {
-        c += d * 0.01;
-    }
-    write(h / 2, v);
+    GradeStack::self()->change([&](Node &n) { light(n, h / 2, d * 0.01); });
     e->accept();
 }
 
-void ColorWheels::leaveEvent(QEvent *)
+void ColorWheels::paintWheel(QPainter &p, int i)
 {
-    m_hover = -1;
-    update();
+    const auto &t = Favor::tokens();
+    static const QColor primary[3] = {QColor(0xF05B5B), QColor(0x4CC977), QColor(0x4F8DF7)};
+    const QString names[WHEELS] = {i18nc("color wheel", "Lift"), i18nc("color wheel", "Gamma"), i18nc("color wheel", "Gain"), i18nc("color wheel", "Offset")};
+    const Place &at = m_places[i];
+    Node n = GradeStack::self()->node();
+    const float *v = of(n, i);
+    const bool changed = std::any_of(v, v + 3, [i](float c) { return qAbs(c - neutral[i]) > 0.0005f; });
+    const bool mine = m_drag == i * 2;
+    QFont f = font();
+    f.setWeight(QFont::DemiBold);
+    p.setFont(f);
+    p.setPen(t.text);
+    Favor::fitText(p, QRectF(at.whole.left() + 22, at.whole.top(), at.whole.width() - 44, 24), Qt::AlignCenter, names[i]);
+    paintReset(p, at.reset, changed, BACK + i, at.reset.contains(m_at) && !m_dragging);
+
+    const QPointF mid = at.ring.center();
+    const double R = at.ring.width() / 2, thick = qBound(4.0, R * 0.085, 10.0);
+    const double warm = glide(WARM + i, mine ? 1.0 : m_hover == i * 2 ? 0.55 : 0.0, 0.06);
+    // Where the ball is; it glides there after a reset, an undo or on another node.
+    const QPointF to = puck(v, reach[i]);
+    if (mine) {
+        hold(PUCK + i * 2, to.x());
+        hold(PUCK + i * 2 + 1, to.y());
+    }
+    const QPointF pos(glide(PUCK + i * 2, to.x(), 0.06), glide(PUCK + i * 2 + 1, to.y(), 0.06));
+    const double far = std::hypot(pos.x(), pos.y());
+    const double angle = qRadiansToDegrees(std::atan2(-pos.y(), pos.x()));
+    QConicalGradient hue(mid, way[0]);
+    for (int k = 0; k <= 12; ++k) {
+        hue.setColorAt(k / 12.0, QColor::fromHsvF(float(std::fmod(k / 12.0, 1.0)), 0.78f, float(0.80 + 0.12 * warm)));
+    }
+    // The colour the wheel gives shines out of it.
+    if (far > 0.02) {
+        QColor glow = QColor::fromHsvF(float(std::fmod((angle - way[0] + 720) / 360, 1.0)), 0.8f, 1.f);
+        QRadialGradient out(mid + pos * R * 0.55, R * 1.05);
+        glow.setAlphaF(float(qMin(0.42, far * 0.75)));
+        out.setColorAt(0, glow);
+        glow.setAlphaF(0);
+        out.setColorAt(1, glow);
+        p.setPen(Qt::NoPen);
+        p.setBrush(out);
+        p.drawEllipse(mid, R + 8, R + 8);
+    }
+    QPainterPath ring;
+    ring.addEllipse(mid, R, R);
+    ring.addEllipse(mid, R - thick, R - thick);
+    p.fillPath(ring, hue);
+    // The ball: dark, with a breath of colour near the edge.
+    const double in = R - thick - 1.5;
+    QRadialGradient ball(mid - QPointF(0, in * 0.35), in * 1.35);
+    ball.setColorAt(0, QColor(0x33353D));
+    ball.setColorAt(0.65, QColor(0x202227));
+    ball.setColorAt(1, QColor(0x131418));
+    p.setPen(Qt::NoPen);
+    p.setBrush(ball);
+    p.drawEllipse(mid, in, in);
+    p.save();
+    p.setOpacity(p.opacity() * (0.16 + 0.24 * warm));
+    p.setBrush(hue);
+    QPainterPath haze;
+    haze.addEllipse(mid, in, in);
+    haze.addEllipse(mid, in * 0.72, in * 0.72);
+    p.drawPath(haze);
+    p.restore();
+    if (far > 0.02) {
+        p.save();
+        QPainterPath inside;
+        inside.addEllipse(mid, in, in);
+        p.setClipPath(inside);
+        QColor c = QColor::fromHsvF(float(std::fmod((angle - way[0] + 720) / 360, 1.0)), 0.75f, 1.f);
+        QRadialGradient g(mid + pos * (in - 6), in * 0.8);
+        c.setAlphaF(float(0.18 + 0.3 * qMin(1.0, far)));
+        g.setColorAt(0, c);
+        c.setAlphaF(0);
+        g.setColorAt(1, c);
+        p.setPen(Qt::NoPen);
+        p.setBrush(g);
+        p.drawEllipse(mid, in, in);
+        p.restore();
+    }
+    p.setPen(QPen(QColor(255, 255, 255, 30), 1));
+    p.drawLine(QPointF(mid.x() - in, mid.y()), QPointF(mid.x() + in, mid.y()));
+    p.drawLine(QPointF(mid.x(), mid.y() - in), QPointF(mid.x(), mid.y() + in));
+    const QPointF dot = mid + pos * (in - 6);
+    if (far > 0.01) {
+        p.setPen(QPen(QColor(255, 255, 255, 90), 1.2));
+        p.drawLine(mid, dot);
+    }
+    const double r = 4.5 + 1.5 * warm;
+    p.setPen(QPen(QColor(0, 0, 0, 130), 3.6));
+    p.setBrush(Qt::NoBrush);
+    p.drawEllipse(dot, r, r);
+    p.setPen(QPen(Favor::mix(t.accent, QColor(0xF4F5F8), mine ? 1 : 0), 1.8));
+    p.drawEllipse(dot, r, r);
+
+    // Roller of the master
+    const bool turning = m_drag == i * 2 + 1;
+    const double lit = glide(ROLL + i, turning ? 1.0 : m_hover == i * 2 + 1 ? 0.6 : 0.0, 0.05);
+    QLinearGradient body(at.roller.topLeft(), at.roller.topRight());
+    body.setColorAt(0, QColor(0x101114));
+    body.setColorAt(0.5, Favor::mix(t.accent, QColor(0x44464F), lit * 0.3));
+    body.setColorAt(1, QColor(0x101114));
+    p.setPen(Qt::NoPen);
+    p.setBrush(body);
+    p.drawRoundedRect(at.roller, 3, 3);
+    p.save();
+    p.setClipRect(at.roller);
+    const float y = (v[0] + v[1] + v[2]) / 3;
+    if (turning) {
+        hold(ROLL + 5 + i, m_roll[i]);
+    }
+    const double roll = glide(ROLL + 5 + i, m_roll[i], 0.08);
+    for (int k = 0; k < 20; ++k) {
+        // Notches of a cylinder: closer to each other at the sides.
+        double a = std::fmod(k * 9 + roll * 0.8, 180.0);
+        a = a < 0 ? a + 180 : a;
+        const double x = at.roller.center().x() - std::cos(qDegreesToRadians(a)) * at.roller.width() / 2;
+        p.setPen(QPen(QColor(0, 0, 0, 110), 1));
+        p.drawLine(QPointF(x, at.roller.top()), QPointF(x, at.roller.bottom()));
+        p.setPen(QPen(QColor(255, 255, 255, int(26 * std::sin(qDegreesToRadians(a)))), 1));
+        p.drawLine(QPointF(x + 1, at.roller.top()), QPointF(x + 1, at.roller.bottom()));
+    }
+    p.restore();
+    const double shown[4] = {y, v[0], v[1], v[2]};
+    p.setFont(Favor::digitsFont(-0.5));
+    for (int c = 0; c < 4; ++c) {
+        const double w = at.values.width() / 4;
+        const QRectF cell(at.values.left() + c * w + 2, at.values.top(), w - 4, 18);
+        const quint64 key = NUMBER + i * 4 + c;
+        if (m_drag / 2 == i && m_drag >= 0) {
+            hold(key, shown[c]);
+        }
+        const double s = glide(key, shown[c], 0.05);
+        p.setPen(t.textDim);
+        p.drawText(cell, Qt::AlignCenter, QString::number(qAbs(s) < 0.005 ? 0 : s, 'f', 2));
+        p.setPen(Qt::NoPen);
+        p.setBrush(c == 0 ? t.textDim : primary[c - 1]);
+        const double full = 0.35 + 0.65 * qMin(1.0, qAbs(s - neutral[i]) / reach[i]);
+        p.drawRoundedRect(QRectF(cell.center().x() - cell.width() / 2 * full, cell.bottom(), cell.width() * full, 2), 1, 1);
+    }
 }
 
 void ColorWheels::paintEvent(QPaintEvent *)
 {
-    const auto &t = Favor::tokens();
+    Frame frame(this);
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    const QString names[3] = {i18nc("color wheel", "Lift"), i18nc("color wheel", "Gamma"), i18nc("color wheel", "Gain")};
-    const QColor primary[3] = {QColor(0xF05B5B), QColor(0x4CC977), QColor(0x4F8DF7)};
-    p.setOpacity(m_clip < 0 ? 0.45 : 1);
-    for (int i = 0; i < 3; ++i) {
-        const Place at = place(i);
-        const bool changed = std::any_of(m_value[i].begin(), m_value[i].end(), [i](double c) { return qAbs(c - neutral[i]) > 0.0005; });
-        QFont f = font();
-        f.setWeight(QFont::DemiBold);
-        p.setFont(f);
-        p.setPen(t.text);
-        p.drawText(QRectF(at.whole.left(), 4, at.whole.width(), 26), Qt::AlignCenter, names[i]);
-        // Reset
-        p.setPen(QPen(changed ? t.text : t.textFaint, 1.6, Qt::SolidLine, Qt::RoundCap));
-        const QRectF r = at.reset.adjusted(4, 4, -4, -4);
-        p.drawArc(r, 50 * 16, 285 * 16);
-        const QPointF tip(r.center().x() + r.width() / 2 * std::cos(qDegreesToRadians(50.0)), r.center().y() - r.height() / 2 * std::sin(qDegreesToRadians(50.0)));
-        p.drawLine(tip, tip + QPointF(0.4, -4));
-        p.drawLine(tip, tip + QPointF(-4, 0.2));
-        // Ring of colours
-        const QPointF mid = at.ring.center();
-        const double R = at.ring.width() / 2, thick = qBound(5.0, R * 0.085, 10.0);
-        QConicalGradient hue(mid, way[0]);
-        for (int k = 0; k <= 12; ++k) {
-            hue.setColorAt(k / 12.0, QColor::fromHsvF(std::fmod(k / 12.0, 1.0), 0.78, 0.82));
-        }
-        QPainterPath ring;
-        ring.addEllipse(mid, R, R);
-        ring.addEllipse(mid, R - thick, R - thick);
-        p.fillPath(ring, hue);
-        // The ball: dark, with a breath of colour near the edge
-        const double in = R - thick - 1.5;
-        QRadialGradient ball(mid - QPointF(0, in * 0.35), in * 1.35);
-        ball.setColorAt(0, QColor(0x33353D));
-        ball.setColorAt(0.65, QColor(0x202227));
-        ball.setColorAt(1, QColor(0x131418));
-        p.setPen(Qt::NoPen);
-        p.setBrush(ball);
-        p.drawEllipse(mid, in, in);
-        p.save();
-        QPainterPath clip;
-        clip.addEllipse(mid, in, in);
-        p.setClipPath(clip);
-        p.setOpacity(p.opacity() * (m_hover == i * 2 || m_drag == i * 2 ? 0.34 : 0.2));
-        p.setBrush(hue);
-        QPainterPath haze;
-        haze.addEllipse(mid, in, in);
-        haze.addEllipse(mid, in * 0.72, in * 0.72);
-        p.drawPath(haze);
-        p.restore();
-        p.setPen(QPen(QColor(255, 255, 255, 34), 1));
-        p.drawLine(QPointF(mid.x() - in, mid.y()), QPointF(mid.x() + in, mid.y()));
-        p.drawLine(QPointF(mid.x(), mid.y() - in), QPointF(mid.x(), mid.y() + in));
-        const QPointF dot = mid + puck(m_value[i], reach[i]) * (in - 6);
-        if (changed) {
-            p.setPen(QPen(QColor(255, 255, 255, 90), 1.2));
-            p.drawLine(mid, dot);
-        }
-        p.setPen(QPen(QColor(0, 0, 0, 130), 3.6));
-        p.setBrush(Qt::NoBrush);
-        p.drawEllipse(dot, 5, 5);
-        p.setPen(QPen(m_drag == i * 2 ? t.accent : QColor(0xF4F5F8), 1.8));
-        p.drawEllipse(dot, 5, 5);
-        // Roller of the master
-        QLinearGradient body(at.roller.topLeft(), at.roller.topRight());
-        const bool warm = m_hover == i * 2 + 1 || m_drag == i * 2 + 1;
-        body.setColorAt(0, QColor(0x101114));
-        body.setColorAt(0.5, warm ? QColor(0x50535F) : QColor(0x3E4049));
-        body.setColorAt(1, QColor(0x101114));
-        p.setPen(Qt::NoPen);
-        p.setBrush(body);
-        p.drawRoundedRect(at.roller, 3, 3);
-        p.save();
-        p.setClipRect(at.roller);
-        for (int k = 0; k < 40; ++k) {
-            // Notches of a cylinder: closer to each other at the sides.
-            const double a = std::fmod(k * 9 + m_roll[i] * 0.8, 180.0);
-            const double x = at.roller.center().x() - std::cos(qDegreesToRadians(a < 0 ? a + 180 : a)) * at.roller.width() / 2;
-            p.setPen(QPen(QColor(0, 0, 0, 90), 1));
-            p.drawLine(QPointF(x, at.roller.top()), QPointF(x, at.roller.bottom()));
-        }
-        p.restore();
-        // Numbers
-        const double y = (m_value[i][0] + m_value[i][1] + m_value[i][2]) / 3;
-        const double shown[4] = {y, m_value[i][0], m_value[i][1], m_value[i][2]};
-        p.setFont(Favor::digitsFont(-0.5));
-        for (int c = 0; c < 4; ++c) {
-            const double w = at.values.width() / 4;
-            const QRectF cell(at.values.left() + c * w + 2, at.values.top(), w - 4, 18);
-            p.setPen(t.textDim);
-            p.drawText(cell, Qt::AlignCenter, QString::number(qAbs(shown[c]) < 0.005 ? 0 : shown[c], 'f', 2));
-            p.setPen(Qt::NoPen);
-            p.setBrush(c == 0 ? t.textDim : primary[c - 1]);
-            p.drawRoundedRect(QRectF(cell.left(), cell.bottom() + 2, cell.width(), 2), 1, 1);
-        }
+    p.setOpacity(glide(1, usable() ? 1 : 0.4, 0.08));
+    for (int i = 0; i < WHEELS; ++i) {
+        paintWheel(p, i);
     }
+    paintControls(p);
 }
