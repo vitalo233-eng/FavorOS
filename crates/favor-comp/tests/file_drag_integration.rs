@@ -174,9 +174,11 @@ mod program {
         manager: wl_data_device_manager::WlDataDeviceManager,
         device: wl_data_device::WlDataDevice,
         file: PathBuf,
+        /// A press starts no drag.
+        quiet: Arc<std::sync::atomic::AtomicBool>,
     }
 
-    pub fn run(stream: UnixStream, file: PathBuf, tell: mpsc::Sender<Drag>) {
+    pub fn run(stream: UnixStream, file: PathBuf, quiet: Arc<std::sync::atomic::AtomicBool>, tell: mpsc::Sender<Drag>) {
         let conn = Connection::from_socket(stream).unwrap();
         let (globals, mut queue) = registry_queue_init::<Me>(&conn).unwrap();
         let qh = queue.handle();
@@ -200,13 +202,16 @@ mod program {
             let _ = tell.send(d);
         })
         .unwrap();
-        let mut me = Me { surface, buffer, manager, device, file };
+        let mut me = Me { surface, buffer, manager, device, file, quiet };
         while queue.blocking_dispatch(&mut me).is_ok() {}
     }
 
     impl Dispatch<wl_pointer::WlPointer, ()> for Me {
         fn event(me: &mut Self, _: &wl_pointer::WlPointer, e: wl_pointer::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
             if let wl_pointer::Event::Button { serial, state: wayland_client::WEnum::Value(wl_pointer::ButtonState::Pressed), .. } = e {
+                if me.quiet.load(std::sync::atomic::Ordering::SeqCst) {
+                    return;
+                }
                 let source = me.manager.create_data_source(qh, ());
                 source.offer("text/uri-list".into());
                 source.set_actions(wl_data_device_manager::DndAction::Copy);
@@ -365,7 +370,9 @@ fn files_go_between_the_desktop_and_programs() {
     desk.state.display_handle.insert_client(ours, Arc::new(ClientState::default())).unwrap();
     let (tx, rx) = mpsc::channel();
     let file = theirs.clone();
-    std::thread::spawn(move || program::run(client, file, tx));
+    let quiet = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let q = quiet.clone();
+    std::thread::spawn(move || program::run(client, file, q, tx));
     desk.until("the window is open", |d| !d.state.wm.windows.is_empty() && d.state.wm.windows[0].placed);
     for _ in 0..30 {
         desk.turn();
@@ -457,6 +464,29 @@ fn files_go_between_the_desktop_and_programs() {
     desk.until("the photo is on the desktop", |d| on_desktop(d, "photo.jpg"));
     assert!(theirs.exists(), "the file of a program is not taken from it");
     assert_eq!(std::fs::read(folder.join("photo.jpg")).unwrap(), b"photo");
+
+    // A window without rights asks for its files to be carried: only while the button is pressed
+    // in it. Let go on the desktop, they are copied there.
+    let second = root.path().join("second.jpg");
+    std::fs::write(&second, "second").unwrap();
+    let uris = || vec![format!("file://{}", second.display())];
+    let me = std::process::id() as i32;
+    desk.to(inside.0, inside.1);
+    assert!(desk.state.start_file_drag_of(me, uris()).is_err(), "no button is pressed");
+    quiet.store(true, std::sync::atomic::Ordering::SeqCst);
+    desk.button(true);
+    assert!(desk.state.start_file_drag_of(1, uris()).is_err(), "it is not the window of that program");
+    assert!(desk.state.start_file_drag_of(me, Vec::new()).is_err());
+    desk.state.start_file_drag_of(me, uris()).unwrap();
+    heard(&mut desk);
+    desk.to(inside.0 + 5.0, inside.1);
+    let h = heard(&mut desk);
+    assert!(h.iter().any(|d| matches!(d, Drag::Enter { paths, ours: true } if *paths == [second.clone()])), "{h:?}");
+    desk.to(free.0, free.1 + 40.0);
+    desk.to(free.0, free.1 + 50.0);
+    desk.button(false);
+    desk.until("the second photo is on the desktop", |d| on_desktop(d, "second.jpg"));
+    assert!(second.exists(), "copied, not moved");
 }
 
 /// The same with Files itself: `FAVOR_FILES_BIN=target/release/favor-files`.

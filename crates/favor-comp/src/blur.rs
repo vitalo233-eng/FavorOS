@@ -71,7 +71,8 @@ const ACRYLIC_SLOW_RENDER_THRESHOLD: Duration = Duration::from_millis(20);
 /// FavorOS apps whose window body stays opaque (they do not follow Window transparency: photo
 /// and video viewers, the installer, the system monitor, questions about access, popups): no
 /// underlay for them, and their titlebar stays opaque too.
-const OPAQUE_FAVOR_APPS: [&str; 12] = [
+const OPAQUE_FAVOR_APPS: [&str; 13] = [
+    "favor-share-pick",
     "favor-shortcuts",
     "favor-install",
     "favor-media",

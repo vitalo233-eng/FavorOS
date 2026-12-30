@@ -178,18 +178,34 @@ pub struct SensorRun {
     lens: Option<Knobs>,
     line: f64,
     blank: i32,
+    /// The part of the chip that makes the picture, when it does.
+    maker: Option<Knobs>,
     _media: Media,
 }
 
 impl SensorRun {
     pub fn start(cam: &Camera, mode: SensorMode, buffers: u32) -> io::Result<Self> {
+        Self::begin(cam, mode, buffers, None)
+    }
+
+    /// The same, but the chip makes the picture (NV12, full range) of this size by itself.
+    /// Fails with `Unsupported` where it cannot.
+    pub fn start_made(cam: &Camera, mode: SensorMode, buffers: u32, to: (u32, u32)) -> io::Result<Self> {
+        Self::begin(cam, mode, buffers, Some(to))
+    }
+
+    fn begin(cam: &Camera, mode: SensorMode, buffers: u32, made: Option<(u32, u32)>) -> io::Result<Self> {
         let Kind::Sensor { media, sensor, lens, .. } = &cam.kind else { return Err(io::ErrorKind::InvalidInput.into()) };
         let mut m = Media::open(media)?;
         m.lock().map_err(|_| io::Error::from(io::ErrorKind::ResourceBusy))?;
         let id = m.graph.sensors().find(|s| s.name == cam.id).map(|s| s.id).ok_or(io::ErrorKind::NotFound)?;
-        let mut last = io::Error::from(io::ErrorKind::NotFound);
+        let mut last = io::Error::from(if made.is_some() { io::ErrorKind::Unsupported } else { io::ErrorKind::NotFound });
         for way in m.graph.ways(id) {
-            match Self::carry(&mut m, &way, mode) {
+            let maker = way.last().and_then(|s| m.graph.entity(s.from.0)?.node.clone()).and_then(|p| Knobs::open(&p).ok()).filter(|k| k.range(cid::RED_BALANCE).is_some());
+            if maker.is_some() != made.is_some() {
+                continue;
+            }
+            match Self::carry(&mut m, &way, mode, made) {
                 Ok((node, layout, raw)) => {
                     let mut knobs = Knobs::open(sensor)?;
                     knobs.refresh();
@@ -200,7 +216,7 @@ impl SensorRun {
                     let line = if rate > 0.0 { across / rate } else { 1.0 / 30.0 / mode.height as f64 };
                     let blank = knobs.range(cid::VBLANK).map_or(0, |r| r.default);
                     let stream = node.start(layout, buffers)?;
-                    return Ok(Self { stream, mode, raw, knobs, lens, line, blank, _media: m });
+                    return Ok(Self { stream, mode, raw, knobs, lens, line, blank, maker, _media: m });
                 }
                 Err(e) => last = e,
             }
@@ -209,7 +225,7 @@ impl SensorRun {
     }
 
     /// Gives every part of the way the format of the sensor.
-    fn carry(m: &mut Media, way: &[Step], mode: SensorMode) -> io::Result<(Node, Layout, Raw)> {
+    fn carry(m: &mut Media, way: &[Step], mode: SensorMode, made: Option<(u32, u32)>) -> io::Result<(Node, Layout, Raw)> {
         m.connect(way)?;
         let file = |id: u32| {
             let p = m.graph.entity(id).and_then(|e| e.node.clone()).ok_or(io::ErrorKind::NotFound)?;
@@ -218,6 +234,14 @@ impl SensorRun {
         let mut now = (mode.width, mode.height, mode.code);
         for (i, s) in way.iter().enumerate() {
             let from = file(s.from.0)?.0;
+            if let (Some(to), true) = (made, i + 1 == way.len()) {
+                // The part before the node takes raw frames and gives a finished picture.
+                v4l::sub_scale(&from, way[i - 1].to.1, to)?;
+                let (w, h, _) = v4l::sub_format(&from, s.from.1, None)?;
+                let node = Node::open(&file(s.to.0)?.1).ok_or(io::ErrorKind::Unsupported)?;
+                let l = node.set(w, h, v4l::fourcc(b"NV12"))?;
+                return if (l.width, l.height) == (w, h) { Ok((node, l, mode.raw)) } else { Err(io::ErrorKind::Unsupported.into()) };
+            }
             let got = v4l::sub_format(&from, s.from.1, Some(now))?;
             if got != now {
                 return Err(io::Error::new(io::ErrorKind::Unsupported, format!("{:?} became {got:?}", now)));
@@ -286,6 +310,17 @@ impl SensorRun {
         let g = self.gain_range();
         let code = self.knobs.set(cid::ANALOGUE_GAIN, code_of_gain(g, gain)).unwrap_or(g.min);
         (Duration::from_secs_f64(l as f64 * self.line), gain_of_code(g, code))
+    }
+
+    /// Colours and brightness of a picture the chip makes: gains of red and blue, a gain for all,
+    /// the matrix row by row.
+    pub fn paint(&self, white: [f32; 2], gain: f32, matrix: [f32; 9]) -> io::Result<()> {
+        let k = self.maker.as_ref().ok_or(io::ErrorKind::Unsupported)?;
+        let q = |v: f32| (v * 1024.0).round() as i32;
+        k.set(cid::RED_BALANCE, q(white[0]));
+        k.set(cid::BLUE_BALANCE, q(white[1]));
+        k.set(cid::DIGITAL_GAIN, q(gain));
+        k.set_all(cid::COLOUR_MATRIX, &matrix.map(q))
     }
 
     pub fn lens(&self) -> Option<Range> {

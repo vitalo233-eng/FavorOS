@@ -1,0 +1,212 @@
+// «What do you want to show?»: a program asks for the picture of the screen (Discord, OBS, calls).
+import { Theme, Icons, GlassBackdrop, Button, ButtonKind, ScrollBar } from "@favor";
+
+export struct ShareCard {
+    title: string,
+    note: string,
+    screen: bool,
+    // What it looks like now; empty until it came.
+    thumb: image,
+}
+
+component Card inherits Rectangle {
+    in property <ShareCard> card;
+    in property <bool> on;
+    in property <bool> shown;
+    in property <int> order;
+    callback picked();
+    callback taken();
+    border-radius: Theme.radius-m + 2px;
+    background: root.on ? Theme.accent.with-alpha(0.14) : ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : Theme.surface;
+    border-width: root.on ? 2px : 1px;
+    border-color: root.on ? Theme.accent : ta.has-hover ? Theme.border-strong : Theme.border;
+    opacity: root.shown ? 1 : 0;
+    animate background, border-color { duration: Theme.fast; easing: ease-out; }
+    animate opacity { duration: Theme.normal; delay: min(root.order, 8) * Theme.fast / 4; easing: ease-out; }
+    VerticalLayout {
+        padding: 8px;
+        spacing: 8px;
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-s;
+            clip: true;
+            background: @linear-gradient(150deg, Theme.accent.with-alpha(0.20) 0%, Theme.accent.with-alpha(0.06) 100%);
+            Image {
+                width: 34px;
+                height: 34px;
+                source: root.card.screen ? Icons.monitor : Icons.window-panes;
+                colorize: Theme.accent;
+                opacity: root.card.thumb.width > 0 ? 0 : 0.8;
+                animate opacity { duration: Theme.normal; }
+            }
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: root.card.thumb;
+                image-fit: contain;
+                opacity: root.card.thumb.width > 0 ? 1 : 0;
+                animate opacity { duration: Theme.normal; easing: ease-out; }
+            }
+            // The mark of the chosen one.
+            Rectangle {
+                x: parent.width - 32px;
+                y: 8px;
+                width: 24px;
+                height: 24px;
+                Rectangle {
+                    width: root.on ? 24px : 0px;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: Theme.accent;
+                    animate width { duration: Theme.normal; easing: cubic-bezier(0.2, 0.9, 0.25, 1.4); }
+                    Image { source: Icons.check; width: parent.width * 0.6; height: self.width; colorize: Theme.text-on-accent; }
+                }
+            }
+        }
+        VerticalLayout {
+            padding-left: 4px;
+            padding-right: 4px;
+            spacing: 1px;
+            Text { text: root.card.title; font-weight: 600; overflow: elide; color: Theme.text; }
+            Text { text: root.card.note; font-size: Theme.font-s; overflow: elide; color: Theme.text-dim; }
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
+        double-clicked => { root.picked(); root.taken(); }
+    }
+}
+
+export component ShareWindow inherits Window {
+    // Screens first, windows after them.
+    in property <[ShareCard]> cards;
+    in property <int> screens;
+    in-out property <int> picked;
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <color> accent-color <=> Theme.accent;
+    callback answer(bool);
+
+    private property <bool> shown: !Theme.animations;
+    init => { root.shown = true; keys.focus(); }
+
+    title: @tr("What do you want to show?");
+    no-frame: true;
+    // A narrow phone gets one card in a row, an ordinary screen three.
+    preferred-width: 720px;
+    preferred-height: 600px;
+    min-width: 300px;
+    min-height: 360px;
+    background: Theme.window-solid;
+    default-font-size: Theme.font-m;
+
+    private property <length> gap: 12px;
+    private property <int> columns: root.width < 460px ? 1 : root.width < 660px ? 2 : 3;
+    private property <length> card-width: (root.width - 48px - (root.columns - 1) * root.gap) / root.columns;
+    private property <length> card-height: root.card-width * 0.60 + 58px;
+    private property <int> window-count: root.cards.length - root.screens;
+    private property <int> screen-rows: ceil(root.screens / root.columns);
+    private property <int> window-rows: ceil(root.window-count / root.columns);
+    private property <length> head: 32px;
+    private property <length> windows-y: (root.screens > 0 ? root.head : 0px) + root.screen-rows * (root.card-height + root.gap);
+    pure function row-top(i: int) -> length {
+        i < root.screens
+            ? root.head + floor(i / root.columns) * (root.card-height + root.gap)
+            : root.windows-y + root.head + floor((i - root.screens) / root.columns) * (root.card-height + root.gap)
+    }
+    function go(to: int) {
+        root.picked = clamp(to, 0, max(0, root.cards.length - 1));
+        // The marked card is always in sight.
+        if root.row-top(root.picked) - root.head < -list.content-y {
+            list.content-y = -(root.row-top(root.picked) - root.head);
+        } else if root.row-top(root.picked) + root.card-height > -list.content-y + list.height {
+            list.content-y = list.height - root.row-top(root.picked) - root.card-height;
+        }
+    }
+
+    GlassBackdrop { width: parent.width; height: parent.height; }
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: -130px;
+        width: 480px;
+        height: 340px;
+        border-radius: 170px;
+        opacity: root.shown ? 1 : 0;
+        animate opacity { duration: Theme.slow; easing: ease-out; }
+        background: @radial-gradient(circle, Theme.accent.with-alpha(0.22) 0%, Theme.accent.with-alpha(0) 70%);
+    }
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape || e.text == Key.Back { root.answer(false); return accept; }
+            if e.text == Key.Return { root.answer(root.cards.length > 0); return accept; }
+            if e.text == Key.LeftArrow { root.go(root.picked - 1); return accept; }
+            if e.text == Key.RightArrow || e.text == Key.Tab { root.go(root.picked + 1); return accept; }
+            if e.text == Key.UpArrow { root.go(root.picked - root.columns); return accept; }
+            if e.text == Key.DownArrow { root.go(root.picked + root.columns); return accept; }
+            reject
+        }
+    }
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 16px;
+            Rectangle {
+                width: 56px;
+                height: 56px;
+                border-radius: 18px;
+                background: @linear-gradient(150deg, Theme.accent.brighter(0.18) 0%, Theme.accent 45%, Theme.accent.darker(0.22) 100%);
+                drop-shadow-blur: 16px;
+                drop-shadow-offset-y: 5px;
+                drop-shadow-color: Theme.accent.with-alpha(0.30);
+                Image { source: Icons.monitor; width: 28px; height: 28px; colorize: Theme.text-on-accent; }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                horizontal-stretch: 1;
+                Text { text: root.title; font-size: Theme.font-l; font-weight: 700; wrap: word-wrap; color: Theme.text; }
+                Text { text: @tr("The program sees only what you choose here."); wrap: word-wrap; color: Theme.text-dim; }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            // The scroll bar is beside the cards, in the margin of the window.
+            Rectangle {
+                clip: true;
+                list := Flickable {
+                    content-width: self.width;
+                    content-height: root.windows-y + (root.window-count > 0 ? root.head + root.window-rows * (root.card-height + root.gap) : 0px);
+                    if root.screens > 0: Text { x: 0; y: 0; text: @tr("Screens"); font-weight: 600; color: Theme.text-dim; }
+                    if root.window-count > 0: Text { x: 0; y: root.windows-y; text: @tr("Windows"); font-weight: 600; color: Theme.text-dim; }
+                    for c[i] in root.cards: Card {
+                        property <int> place: i < root.screens ? i : i - root.screens;
+                        x: mod(self.place, root.columns) * (root.card-width + root.gap);
+                        y: root.row-top(i);
+                        width: root.card-width;
+                        height: root.card-height;
+                        card: c;
+                        order: i;
+                        shown: root.shown;
+                        on: root.picked == i;
+                        picked => { root.picked = i; keys.focus(); }
+                        taken => { root.answer(true); }
+                    }
+                }
+            }
+            ScrollBar {
+                x: parent.width + 5px;
+                height: parent.height;
+                viewport-y <=> list.content-y;
+                content-height: list.content-height;
+                visible-height: list.height;
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: end;
+            Button { text: @tr("Cancel"); clicked => { root.answer(false); } }
+            Button { text: @tr("Show"); kind: ButtonKind.primary; enabled: root.cards.length > 0; clicked => { root.answer(true); } }
+        }
+    }
+}

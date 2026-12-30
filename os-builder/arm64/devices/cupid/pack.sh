@@ -23,9 +23,11 @@ done
 cp "${SOC}"/{adsp,cdsp,slpi,modem}*.jsn "${SOC}/battmgr.jsn" "${OWN}/"
 cp -r "${SOC}/modem_pr" "${OWN}/"
 # What the neural module starts programs with: it has to be from the build of its firmware.
-cp "${CUPID_DUMP}/vendor/dsp/cdsp/fastrpc_shell_unsigned_3" "${OWN}/"
+"${HERE}/../../npu-shell.py" "${CUPID_DUMP}/vendor/dsp/cdsp/fastrpc_shell_unsigned_3" "${OWN}/cdsp.mbn" "${OWN}"
 # Graphics.
 cp "${VENDOR}"/{a730_sqe.fw,a730_zap.mbn,gmu_gen70000.bin} "${OUT}/lib/firmware/qcom/"
+# Video decoder and encoder.
+"${HERE}/../../pil-squash.py" "${VENDOR}/vpu20_4v.mdt" "${OWN}/vpu20_4v.mbn"
 # Touch screen, vibration, stabiliser of the main camera.
 cp "${VENDOR}"/{st_fts_l3.ftb,stm_fts_production_limits.csv,aw8697_haptic.bin} "${OUT}/lib/firmware/"
 cp "${VENDOR}"/cupid_imx766_bu24618_ois.{prog,coeff,mem} "${OWN}/"

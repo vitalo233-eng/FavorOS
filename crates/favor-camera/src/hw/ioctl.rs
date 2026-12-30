@@ -82,6 +82,7 @@ pub const SUB_ENUM_CODE: u32 = code(RW, b'V', 2, 48);
 pub const SUB_G_FMT: u32 = code(RW, b'V', 4, 88);
 pub const SUB_S_FMT: u32 = code(RW, b'V', 5, 88);
 pub const SUB_ENUM_SIZE: u32 = code(RW, b'V', 74, 64);
+pub const SUB_S_SELECTION: u32 = code(RW, b'V', 62, 64);
 
 pub fn open(path: &Path) -> io::Result<File> {
     OpenOptions::new().read(true).write(true).custom_flags(libc::O_NONBLOCK | libc::O_CLOEXEC).open(path)
@@ -118,5 +119,6 @@ mod tests {
         assert_eq!(SUB_S_FMT, 0xc0585605);
         assert_eq!(SUB_ENUM_SIZE, 0xc040564a);
         assert_eq!(ENCODER_CMD, 0xc028564d);
+        assert_eq!(SUB_S_SELECTION, 0xc040563e);
     }
 }

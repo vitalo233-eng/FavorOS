@@ -90,7 +90,7 @@ if [[ ! -f /.favor-root ]]; then
 fi
 COMP_BIN="${RELEASE_DIR}/favor-comp"
 FAVOR_APP_BINS=()
-for app in "${FAVOR_APPS[@]}" favor-soundd favor-picker favor-ask favor-shortcuts favor-eyedropper favor-filetransfer favor-remoted favor-ps favor-admin favor-notresponding favor-celld favor-nfcd; do
+for app in "${FAVOR_APPS[@]}" favor-soundd favor-picker favor-ask favor-shortcuts favor-share-pick favor-eyedropper favor-filetransfer favor-remoted favor-ps favor-admin favor-notresponding favor-celld favor-nfcd; do
     case "${app}" in favor-remote | favor-sound | favor-dsp | favor-denoise | favor-cell | favor-nfcore) continue ;; esac  # their programs have other names
     if [[ -f "${RELEASE_DIR}/${app}" ]]; then
         FAVOR_APP_BINS+=("${RELEASE_DIR}/${app}")
@@ -1236,6 +1236,13 @@ FACE_MODELS="${BUILD_DIR}/face-models"
 if [[ -f "${FACE_MODELS}/auraface.onnx" ]]; then
     mkdir -p "${ROOTFS_DIR}/usr/share/favoros/face"
     install -m 0644 "${FACE_MODELS}"/*.onnx "${ROOTFS_DIR}/usr/share/favoros/face/"
+    # Tells whose face it is three times sooner (os-builder/build-facenet.sh).
+    if [[ -f "${BUILD_DIR}/facenet-${ARCH}/libfavor-facenet.so" ]]; then
+        mkdir -p "${ROOTFS_DIR}/usr/lib/favoros/facenet"
+        install -m 0644 "${BUILD_DIR}/facenet-${ARCH}"/{libfavor-facenet.so,auraface.param,auraface.bin} "${ROOTFS_DIR}/usr/lib/favoros/facenet/"
+    else
+        echo "  ! no quick face engine (run os-builder/build-facenet.sh ${ARCH}): face unlock is slower" >&2
+    fi
 else
     echo "  ! no face models (run os-builder/fetch-face-models.sh): the image will not offer face unlock" >&2
 fi
@@ -1762,7 +1769,7 @@ cp -L "$GIO_LD" "${ROOTFS_DIR}${GIO_LD}"
 cp -L "$GIO_LD" "${ROOTFS_DIR}/usr/bin/gio-launch-desktop"
 cp "${ROOT_DIR}/crates/favor-portal/data/favor-portals.conf" "${ROOTFS_DIR}/usr/share/xdg-desktop-portal/"
 # Screen capture for OBS & co.: xdg-desktop-portal-wlr (ScreenCast/Screenshot over the
-# compositor's wlr-screencopy into PipeWire), whole screen without a chooser prompt.
+# compositor's wlr-screencopy into PipeWire); favor-share-pick asks which screen or window.
 if [[ -f "${EXTRA_DRIVERS}/usr/libexec/xdg-desktop-portal-wlr" ]]; then
     echo "  + Packing xdg-desktop-portal-wlr (screen capture)..."
     install -m 0755 "${EXTRA_DRIVERS}/usr/libexec/xdg-desktop-portal-wlr" "${ROOTFS_DIR}/usr/libexec/xdg-desktop-portal-wlr"
@@ -1772,7 +1779,7 @@ if [[ -f "${EXTRA_DRIVERS}/usr/libexec/xdg-desktop-portal-wlr" ]]; then
     rm -f "${ROOTFS_DIR}/usr/lib/${TRIPLET}/libinih.so.1"
     cp -L "${EXTRA_DRIVERS}/usr/lib/${TRIPLET}/libinih.so.1" "${ROOTFS_DIR}/usr/lib/${TRIPLET}/libinih.so.1"
     mkdir -p "${ROOTFS_DIR}/etc/xdg/xdg-desktop-portal-wlr"
-    printf '[screencast]\nchooser_type=none\nmax_fps=60\n' > "${ROOTFS_DIR}/etc/xdg/xdg-desktop-portal-wlr/config"
+    printf '[screencast]\nchooser_type=simple\nchooser_cmd=/usr/bin/favor-share-pick\nmax_fps=60\n' > "${ROOTFS_DIR}/etc/xdg/xdg-desktop-portal-wlr/config"
 fi
 if [[ -d /usr/share/flatpak/triggers ]]; then
     cp -a /usr/share/flatpak/triggers "${ROOTFS_DIR}/usr/share/flatpak/"

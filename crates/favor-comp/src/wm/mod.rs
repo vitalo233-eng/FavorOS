@@ -1029,6 +1029,32 @@ impl WmState {
         }
     }
 
+    /// The windows `ids` of a program come up together, in their order and with their dialogs, for
+    /// `front` to be put above them. Those of another workspace, the minimized ones and those
+    /// under another program's fullscreen window stay where they are.
+    pub fn raise_together(&mut self, ids: &[u64], front: u64) {
+        let Some(ws) = self.window_by_id(front).map(|w| w.workspace) else { return };
+        let ours = |id: u64| ids.contains(&self.root_owner_of(id));
+        let shown = |w: &&WmWindow| w.workspace == ws && !w.minimized && w.window.alive();
+        let full: Vec<_> = self
+            .windows
+            .iter()
+            .filter(shown)
+            .filter(|w| w.saved_fullscreen_geo.is_some() && !ours(w.id))
+            .map(|w| w.frame_rect())
+            .collect();
+        let up: Vec<u64> = self
+            .windows
+            .iter()
+            .filter(shown)
+            .filter(|w| ours(w.id) && !full.iter().any(|f| f.overlaps(w.frame_rect())))
+            .map(|w| w.id)
+            .collect();
+        for id in up {
+            self.raise_in_stack(id);
+        }
+    }
+
     /// Index of the window `idx` belongs to: the parent of a Wayland dialog, the
     /// WM_TRANSIENT_FOR window of an X11 one (owned windows of Windows programs).
     fn owner_index(&self, idx: usize) -> Option<usize> {

@@ -426,6 +426,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             let _ = std::fs::remove_file(light_note());
         }
         self.sync_auto_light();
+        self.light_is_back();
     }
 
     /// The light is the clock's from here on; the level to come back to is noted.
@@ -594,12 +595,13 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if let Some((b, t)) = self.always_on.preview.take() {
             self.handle.remove(t);
             b.write(b.raw);
+            self.light_is_back();
         }
     }
 
     /// The backlight is not at the level of the interface now.
     pub(crate) fn light_is_borrowed(&self) -> bool {
-        self.always_on.preview.is_some() || self.idle.rest_backlight.is_some()
+        self.always_on.preview.is_some() || self.idle.rest_backlight.is_some() || self.idle.fade_backlight.is_some()
     }
 
     /// What the resting screen would show now.

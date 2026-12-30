@@ -237,6 +237,26 @@ mod tests {
     }
 
     #[test]
+    fn a_start_from_the_partition_is_told_by_its_words() {
+        let there = |words: &str, told: &str| {
+            let mut head = vec![0u8; 4096];
+            head[..8].copy_from_slice(b"ANDROID!");
+            head[40] = 4;
+            head[44..44 + words.len()].copy_from_slice(words.as_bytes());
+            let mut f = tempfile::NamedTempFile::new().unwrap();
+            f.write_all(&head).unwrap();
+            from_there(f.path(), told)
+        };
+        let told = "quiet favoros.installed=name:userdata androidboot.slot_suffix=_a";
+        // Legion Y700: the kernel has a command line of its own, nothing of the header comes there.
+        assert!(there("favoros.installed=name:userdata favoros.sum=00112233445566778899aabbccddeeff", told));
+        // Xiaomi: it does come, and another one is of a start over the cable.
+        assert!(there("favoros.installed=name:userdata favoros.set=01", &format!("{told} favoros.set=01")));
+        assert!(!there("favoros.installed=name:userdata favoros.set=01", &format!("{told} favoros.set=02")));
+        assert!(!there("favoros.installed=name:userdata favoros.set=01", told));
+    }
+
+    #[test]
     fn one_bit_changes_in_both_copies() {
         for block in [512, 4096] {
             let before = ACTIVE | 3 << 48 | 7 << 51;

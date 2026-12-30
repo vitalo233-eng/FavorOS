@@ -8,6 +8,14 @@ use std::path::{Path, PathBuf};
 /// The switches: use the Wayland text-input protocol, version 3 (the one the shell speaks).
 pub const FLAGS: [&str; 2] = ["--enable-wayland-ime", "--wayland-text-input-version=3"];
 
+/// Flatpak programs that stay with X11: on native Wayland their push-to-talk never sees a key,
+/// while favor-comp gives X11 programs every key and mouse button, also when they are minimised.
+/// Only their windows are of X11. The session stays Wayland for them, so they take the picture of
+/// the screen from the portal: X11 shows them the windows of X11 programs and black for the rest.
+pub const X11_WINDOWS: [&str; 2] = ["com.discordapp.Discord", "com.discordapp.DiscordCanary"];
+/// The switch for them. (Electron 38+ does not read ELECTRON_OZONE_PLATFORM_HINT.)
+const X11_FLAG: &str = "--ozone-platform=x11";
+
 /// A folder holding a Chromium build (its resource packs lie next to the program).
 fn is_chromium_dir(dir: &Path) -> bool {
     dir.join("chrome_100_percent.pak").exists()
@@ -79,10 +87,15 @@ pub fn is_chromium_program(root: &Path, prog: &str) -> bool {
     find_program(root, prog).is_some_and(|p| chromium_file(root, &p, 2))
 }
 
-/// The Flatpak program named in `flatpak run … ID …` is Chromium-based.
+/// The program named in `flatpak run … ID …`.
+fn flatpak_id(args: &[String]) -> Option<&str> {
+    let run = args.iter().position(|a| a == "run")?;
+    args[run + 1..].iter().find(|a| !a.starts_with('-')).map(String::as_str)
+}
+
+/// The Flatpak program is Chromium-based.
 fn flatpak_is_chromium(args: &[String]) -> bool {
-    let Some(run) = args.iter().position(|a| a == "run") else { return false };
-    let Some(id) = args[run + 1..].iter().find(|a| !a.starts_with('-')) else { return false };
+    let Some(id) = flatpak_id(args) else { return false };
     let mut installs = vec![PathBuf::from("/var/lib/flatpak/app")];
     if let Some(home) = std::env::var_os("HOME") {
         installs.push(Path::new(&home).join(".local/share/flatpak/app"));
@@ -115,6 +128,13 @@ pub fn add_flags(root: &Path, prog: &str, args: &mut Vec<String>) {
         return;
     }
     let name = prog.rsplit('/').next().unwrap_or(prog);
+    if name == "flatpak" && flatpak_id(args).is_some_and(|id| X11_WINDOWS.contains(&id)) {
+        // Somebody who chose the platform in the menu entry keeps it.
+        if !args.iter().any(|a| a.starts_with("--ozone-platform")) {
+            args.push(X11_FLAG.to_string());
+        }
+        return;
+    }
     let chromium = if name == "flatpak" { flatpak_is_chromium(args) } else { is_chromium_program(root, prog) };
     if chromium {
         args.extend(FLAGS.iter().map(|f| f.to_string()));
@@ -158,6 +178,14 @@ mod tests {
         assert!(run("gedit", &["a.txt"]) == vec!["a.txt"]);
         assert!(run("tool", &[]).is_empty());
         assert!(run("missing", &[]).is_empty());
+        // Discord keeps the windows of X11, and is told so once.
+        let discord = ["run", "--branch=stable", "com.discordapp.Discord", "@@u", "@@"];
+        let mut once = run("/usr/bin/flatpak", &discord);
+        assert_eq!(once[..5], discord);
+        assert_eq!(once[5..], [X11_FLAG]);
+        add_flags(&root, "/usr/bin/flatpak", &mut once);
+        assert_eq!(once.len(), 6);
+        assert_eq!(run("flatpak", &["run", "com.discordapp.Discord", "--ozone-platform=wayland"]).len(), 3);
         // Not twice.
         assert_eq!(run("claude-desktop", &[FLAGS[0]]), vec![FLAGS[0]]);
         let _ = fs::remove_dir_all(&root);

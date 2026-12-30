@@ -288,6 +288,8 @@ pub struct FavorState<BackendData: Backend + 'static> {
     pub dnd_icon: Option<DndIcon>,
     /// Files being dragged out of Files by the compositor (server-side drag and drop).
     pub server_dnd_files: Option<Arc<FileClipboard>>,
+    /// They were named by a program of the person, not by the system.
+    pub server_dnd_foreign: bool,
     /// Where the drag of a program is.
     client_drag_at: Point<f64, Logical>,
     /// Icons of the desktop are over a window, dragged as files.
@@ -450,6 +452,7 @@ impl<BackendData: Backend> ServerDndGrabHandler for FavorState<BackendData> {
         // Called from inside the pointer grab, with the pointer locked: asking it for its
         // location here hung the compositor (a drop over the desktop). Look once the grab ended.
         if let Some(files) = self.server_dnd_files.take() {
+            let foreign = self.server_dnd_foreign;
             let display = self.xdisplay;
             self.handle.insert_idle(move |state| {
                 let pos = state.pointer.current_location();
@@ -472,7 +475,7 @@ impl<BackendData: Backend> ServerDndGrabHandler for FavorState<BackendData> {
                         }
                     }
                     // No window there: the files land on the desktop.
-                    None => state.drop_files_on_desktop(&files.uris, pos),
+                    None => state.drop_files_on_desktop(&files.uris, foreign, pos),
                 }
             });
         }
@@ -1406,6 +1409,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             embed,
             dnd_icon: None,
             server_dnd_files: None,
+            server_dnd_foreign: false,
             client_drag_at: Point::default(),
             desktop_icons_out: false,
             suppressed_keys: Vec::new(),
@@ -3033,6 +3037,25 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         Ok(())
     }
 
+    /// [`Self::start_file_drag`] asked by process `pid` without rights: only while the button is
+    /// pressed in a window of its own.
+    pub fn start_file_drag_of(&mut self, pid: i32, uris: Vec<String>) -> Result<(), String> {
+        use smithay::reexports::wayland_server::Resource;
+        if uris.is_empty() {
+            return Err("no files".into());
+        }
+        let pressed = self.pointer.grab_start_data().and_then(|g| g.focus).and_then(|(on, _)| match on {
+            PointerFocusTarget::WlSurface(s) => s.client()?.get_credentials(&self.display_handle).ok(),
+            _ => None,
+        });
+        if pressed.map(|c| c.pid) != Some(pid) {
+            return Err("the button is not pressed in its window".into());
+        }
+        self.start_file_drag(uris)?;
+        self.server_dnd_foreign = true;
+        Ok(())
+    }
+
     /// [`Self::start_file_drag`] without a picture beside the pointer: the icons of the desktop
     /// are seen themselves.
     pub fn drag_files(&mut self, uris: Vec<String>) -> Result<(), String> {
@@ -3043,6 +3066,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         let start = pointer.grab_start_data().ok_or_else(|| "no button held".to_string())?;
         let start = GrabStartData { focus: None, button: start.button, location: start.location };
         self.server_dnd_files = Some(Arc::new(FileClipboard { cut: false, uris }));
+        self.server_dnd_foreign = false;
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         let dh = self.display_handle.clone();
         let seat = self.seat.clone();

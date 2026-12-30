@@ -1962,7 +1962,7 @@ component DefaultAppsPage inherits VerticalLayout {
                     alignment: center;
                     HorizontalLayout {
                         spacing: 8px;
-                        Button { text: @tr("Remove"); kind: ButtonKind.danger; clicked => { root.confirm = -1; root.remove(a.index); } }
+                        Button { text: @tr("Uninstall"); kind: ButtonKind.danger; clicked => { root.confirm = -1; root.remove(a.index); } }
                         Button { text: @tr("Cancel"); kind: ButtonKind.flat; clicked => { root.confirm = -1; } }
                     }
                 }
@@ -1974,10 +1974,10 @@ component DefaultAppsPage inherits VerticalLayout {
                         if !Theme.narrow && a.compat: Button { text: @tr("Compatibility"); kind: ButtonKind.flat; clicked => { root.compat(a.index); } }
                         if !Theme.narrow && a.movable == 1: Button { text: @tr("Move"); kind: ButtonKind.flat; clicked => { root.move(a.index); } }
                         if (Theme.narrow && a.movable == 1) || a.movable == 2: IconButton { icon: a.movable == 1 ? Icons.drive : Icons.info; accessible-role: button; accessible-label: @tr("Move"); clicked => { root.move(a.index); } }
-                        if !Theme.narrow && a.removable: Button { text: @tr("Remove"); kind: ButtonKind.flat; clicked => { root.confirm = a.index; } }
+                        if !Theme.narrow && a.removable: Button { text: @tr("Uninstall"); kind: ButtonKind.flat; clicked => { root.confirm = a.index; } }
                         if Theme.narrow: IconButton { icon: Icons.external; accessible-role: button; accessible-label: @tr("Open"); clicked => { root.open(a.index); } }
                         if Theme.narrow && a.compat: IconButton { icon: Icons.settings; accessible-role: button; accessible-label: @tr("Compatibility"); clicked => { root.compat(a.index); } }
-                        if Theme.narrow && a.removable: IconButton { icon: Icons.trash; accessible-role: button; accessible-label: @tr("Remove"); clicked => { root.confirm = a.index; } }
+                        if Theme.narrow && a.removable: IconButton { icon: Icons.trash; accessible-role: button; accessible-label: @tr("Uninstall"); clicked => { root.confirm = a.index; } }
                     }
                 }
             }
@@ -2395,7 +2395,7 @@ component EnvironmentsPage inherits VerticalLayout {
             subtitle: @tr("Programs installed from it stay");
             divider: false;
             Button {
-                text: @tr("Remove");
+                text: @tr("Uninstall");
                 kind: ButtonKind.flat;
                 enabled: !root.android-busy;
                 clicked => { root.google-remove(); }
@@ -2577,7 +2577,7 @@ component EnvironmentsPage inherits VerticalLayout {
                         }
                     }
                     Button {
-                        text: @tr("Remove");
+                        text: @tr("Uninstall");
                         kind: ButtonKind.flat;
                         enabled: !root.android-busy;
                         clicked => { root.app-remove(a.package); }

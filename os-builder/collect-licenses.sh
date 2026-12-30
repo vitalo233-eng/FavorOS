@@ -46,6 +46,13 @@ for w in "$BUILD/whisper-$(uname -m)/LICENSE"; do
     cp "$w" "$OUT/whisper.cpp/LICENSE"
     printf 'whisper.cpp\tMIT\twhisper.cpp/LICENSE\n' >> "$INDEX"
 done
+for n in "$BUILD"/facenet-*/LICENSE; do
+    [[ -d "$ROOTFS/usr/lib/favoros/facenet" && -f "$n" ]] || continue
+    mkdir -p "$OUT/ncnn"
+    cp "$n" "$OUT/ncnn/LICENSE"
+    printf 'ncnn\tBSD-3-Clause\tncnn/LICENSE\n' >> "$INDEX"
+    break
+done
 if [[ -d "$ROOTFS/usr/share/favoros/face" && -f "$BUILD/face-models/LICENSE.MIT" ]]; then
     mkdir -p "$OUT/face-models"
     cp "$BUILD"/face-models/LICENSE.* "$OUT/face-models/"

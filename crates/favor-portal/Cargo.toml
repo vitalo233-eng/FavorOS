@@ -22,6 +22,10 @@ name = "favor-shortcuts"
 path = "src/bin/favor-shortcuts.rs"
 
 [[bin]]
+name = "favor-share-pick"
+path = "src/bin/favor-share-pick.rs"
+
+[[bin]]
 name = "favor-eyedropper"
 path = "src/bin/favor-eyedropper.rs"
 
@@ -39,6 +43,8 @@ favor-ui.workspace = true
 favor-config.workspace = true
 favor-input.workspace = true
 libc.workspace = true
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 favor-fileops.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif"] }
 

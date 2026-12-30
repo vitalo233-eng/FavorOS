@@ -87,13 +87,13 @@ export component AppInfoPage inherits VerticalLayout {
     if root.confirm != AppUi.index: HorizontalLayout {
         spacing: 8px;
         BigButton { icon: Icons.external; text: @tr("Open"); clicked => { root.open(AppUi.index); } }
-        BigButton { icon: Icons.trash; text: @tr("Remove"); tint: Theme.danger; enabled: AppUi.removable && root.busy == -1; clicked => { root.confirm = AppUi.index; } }
+        BigButton { icon: Icons.trash; text: @tr("Uninstall"); tint: Theme.danger; enabled: AppUi.removable && root.busy == -1; clicked => { root.confirm = AppUi.index; } }
         BigButton { icon: Icons.close; text: @tr("Close"); enabled: AppUi.running; clicked => { AppUi.stop(); } }
     }
     if root.confirm == AppUi.index: HorizontalLayout {
         spacing: 8px;
         alignment: center;
-        Button { text: @tr("Remove"); kind: ButtonKind.danger; clicked => { root.confirm = -1; root.remove(AppUi.index); } }
+        Button { text: @tr("Uninstall"); kind: ButtonKind.danger; clicked => { root.confirm = -1; root.remove(AppUi.index); } }
         Button { text: @tr("Cancel"); kind: ButtonKind.flat; clicked => { root.confirm = -1; } }
     }
     if root.error != "": Text { text: @tr("Could not remove {}", root.error); color: Theme.danger; font-size: Theme.font-s; wrap: word-wrap; }

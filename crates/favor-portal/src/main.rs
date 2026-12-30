@@ -277,26 +277,41 @@ fn ensure_flatpak_theme_access() {
         let _ = std::fs::create_dir_all(&dir);
         let _ = std::fs::write(&global, body);
     }
-    for id in X11_GLOBAL_INPUT_APPS {
+    // Discord was once cut off from Wayland to keep it on X11; it then streamed a black screen.
+    // Now a switch keeps it there (`text_cursor::X11_WINDOWS`).
+    for id in favor_config::text_cursor::X11_WINDOWS {
         let path = dir.join(id);
-        let current = std::fs::read_to_string(&path).unwrap_or_default();
-        // Electron picks Wayland from WAYLAND_DISPLAY / XDG_SESSION_TYPE, the socket alone is
-        // not enough (it then fails to start).
-        let mut body = with_key(&current, "Context", "sockets", "!wayland;");
-        body = with_key(&body, "Context", "unset-environment", "WAYLAND_DISPLAY;");
-        body = with_key(&body, "Environment", "XDG_SESSION_TYPE", "x11");
-        if body != current {
-            let _ = std::fs::create_dir_all(&dir);
-            let _ = std::fs::write(&path, body);
+        let Ok(current) = std::fs::read_to_string(&path) else { continue };
+        match without_x11_only(&current) {
+            Some(left) if left.trim().is_empty() => drop(std::fs::remove_file(&path)),
+            Some(left) => drop(std::fs::write(&path, left)),
+            None => {}
         }
     }
 }
 
-/// Electron programs whose global hotkeys (push-to-talk, mute) only work through X11: on
-/// native Wayland they never see a key. Without Wayland they run on XWayland, where
-/// favor-comp gives X11 programs every key and mouse button, also while minimised. (Electron
-/// 38+ ignores ELECTRON_OZONE_PLATFORM_HINT, so the socket is what decides.)
-const X11_GLOBAL_INPUT_APPS: &[&str] = &["com.discordapp.Discord", "com.discordapp.DiscordCanary"];
+/// A Flatpak override without the three lines that hid Wayland from a program, if all of them are
+/// there; what the person added stays.
+fn without_x11_only(current: &str) -> Option<String> {
+    const OURS: [&str; 3] = ["sockets=!wayland;", "unset-environment=WAYLAND_DISPLAY;", "XDG_SESSION_TYPE=x11"];
+    if !OURS.iter().all(|o| current.lines().any(|l| l.trim() == *o)) {
+        return None;
+    }
+    let left: Vec<&str> = current.lines().filter(|l| !OURS.contains(&l.trim())).collect();
+    let mut out = String::new();
+    for (i, l) in left.iter().enumerate() {
+        // A group nothing is left in goes too.
+        let next = left[i + 1..].iter().find(|n| !n.trim().is_empty());
+        if l.starts_with('[') && next.is_none_or(|n| n.starts_with('[')) {
+            continue;
+        }
+        if !(l.trim().is_empty() && out.is_empty()) {
+            out.push_str(l);
+            out.push('\n');
+        }
+    }
+    Some(out)
+}
 
 /// Sets `key=value` in `[group]` of a Flatpak override keyfile; a value already there is kept.
 fn with_key(current: &str, group: &str, key: &str, value: &str) -> String {
@@ -355,7 +370,7 @@ mod override_tests {
     use super::flatpak_global_override as o;
 
     #[test]
-    fn discord_runs_on_x11_once() {
+    fn a_key_is_set_once_in_its_group() {
         use super::with_key;
         let k = |c: &str| with_key(c, "Context", "sockets", "!wayland;");
         let r = k("");
@@ -366,6 +381,17 @@ mod override_tests {
         let env = "[Environment]\nFOO=1\nsockets=x\n";
         assert_eq!(k(env), "[Environment]\nFOO=1\nsockets=x\n\n[Context]\nsockets=!wayland;\n");
         assert_eq!(k("[Context]\nshared=network;\n"), "[Context]\nsockets=!wayland;\nshared=network;\n");
+    }
+
+    #[test]
+    fn discord_sees_wayland_again_and_keeps_what_the_person_set() {
+        use super::without_x11_only as w;
+        let ours = "[Context]\nunset-environment=WAYLAND_DISPLAY;\nsockets=!wayland;\n\n[Environment]\nXDG_SESSION_TYPE=x11\n";
+        assert_eq!(w(ours).unwrap().trim(), "");
+        let more = format!("{ours}FOO=1\n\n[Session Bus Policy]\na=talk\n");
+        assert_eq!(w(&more).unwrap(), "[Environment]\nFOO=1\n\n[Session Bus Policy]\na=talk\n");
+        assert_eq!(w("[Context]\nsockets=!wayland;\n"), None);
+        assert_eq!(w(""), None);
     }
 
     #[test]

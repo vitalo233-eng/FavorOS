@@ -3553,7 +3553,7 @@ Remote login (SSH, dropbear)	favor-svc:rust
 Removable	favor-monitor:ui
 Removable disk	favor-volumed:rust
 Removable disk “{0}”	favor-fileops:rust
-Remove	favor-files:ui, favor-install:ui, favor-link:ui, favor-settings:rust, favor-settings:ui, favor-shell:ui, favor-store:ui
+Remove	favor-files:ui, favor-install:ui, favor-link:ui, favor-settings:rust, favor-settings:ui, favor-shell:ui
 Remove a copied password from the clipboard after	favor-vault:ui
 Remove All Keyframes	favor-cut
 Remove file from list	favor-cut
@@ -3777,6 +3777,7 @@ Screen recording settings	favor-shell:ui
 Screen redraws	favor-monitor:ui
 Screen sharing (VNC)	favor-settings:ui
 Screencast saved	favor-comp:rust
+Screens	favor-portal:ui
 Screenshot	favor-comp:rust, favor-gamebar:ui, favor-input:rust, favor-settings:ui, favor-shell:ui
 Screenshot Editor	menu
 Screenshot failed	favor-comp:rust
@@ -3910,7 +3911,7 @@ Shortcut	favor-files:ui, favor-settings:rust
 Shortcuts	favor-exec:rust
 Shortcuts of programs	favor-settings:ui
 Shortcuts of “{}”	favor-portal:ui
-Show	favor-settings:ui
+Show	favor-portal:ui, favor-settings:ui
 Show a notification when the developers answer	favor-support:ui
 Show a precision pen and eraser cursor separate from the mouse arrow	favor-settings:ui
 Show all	favor-settings:ui
@@ -4642,6 +4643,7 @@ The program is installed in several places. The choice is remembered; change it 
 The program is missing files: {0}. They cannot be added automatically — they usually come with the program's installer or from its developer's website. Download and install them, then start the program again.	favor-exec:rust
 The program is open. Close it and try again.	favor-store:rust
 The program is running. Close it and try again.	favor-exec:rust
+The program sees only what you choose here.	favor-portal:ui
 The publisher's certificate was revoked. This is done when the key got into the wrong hands or was used to sign malware. It is better not to run this file.	favor-exec:rust
 The quick brown fox jumps over the lazy dog	favor-settings:ui
 The reader did not get the password. Try again and enter it once more.	favor-settings:rust
@@ -5064,7 +5066,7 @@ Unexpected character '{}' at position {}	favor-sys:rust
 Unexpected end of JSON	favor-sys:rust
 unformatted	favor-settings:rust
 Ungroup folder	favor-shell:ui
-Uninstall	favor-shell:ui
+Uninstall	favor-settings:ui, favor-shell:ui, favor-store:ui
 Uninstall…	favor-shell:ui
 Universal access	favor-settings:ui
 Unknown	favor-exec:rust, favor-settings:ui
@@ -5268,6 +5270,7 @@ What came from the server is not what we published. Nothing was written to the d
 What can go	favor-settings:ui
 What did you do, what happened and what did you expect? Which program, does it happen every time?	favor-support:ui
 What do you want to do?	favor-shell:ui
+What do you want to show?	favor-portal:ui
 What is copied already stays. You can go on later: files that are here are not copied again.	favor-migrate:ui
 What is here now is kept: you can put it back on the first page.	favor-settings:ui
 What is left empty stays as on this computer.	favor-settings:ui
@@ -5363,7 +5366,7 @@ Window to the right half	favor-settings:ui
 Window to the right third	favor-input:rust
 Window to two thirds on the left	favor-input:rust
 Window transparency	favor-settings:ui
-Windows	favor-monitor:ui, favor-shell:ui, favor-spotlight:ui
+Windows	favor-monitor:ui, favor-portal:ui, favor-shell:ui, favor-spotlight:ui
 Windows and a pointer	favor-shell:ui
 Windows and workspaces overview	favor-settings:ui
 Windows apps	favor-store:ui

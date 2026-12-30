@@ -702,6 +702,20 @@ fn start_open_requests<BackendData: Backend + 'static>(handle: &LoopHandle<'stat
                             }
                             continue;
                         }
+                        if let Some(list) = request.strip_prefix(favor_config::open_request::DRAG_FILES) {
+                            if let Some(c) = socket_peercred(&stream).ok().filter(|_| asked_by_session_user(&stream)) {
+                                let uris = favor_config::open_request::dragged_files(list);
+                                let answer = match state.start_file_drag_of(c.pid.as_raw_pid(), uris) {
+                                    Ok(()) => "ok",
+                                    Err(why) => {
+                                        warn!(why, "a program drags files");
+                                        "no"
+                                    }
+                                };
+                                let _ = (&stream).write_all(answer.as_bytes());
+                            }
+                            continue;
+                        }
                         if request == favor_config::open_request::PROGRAMS_OPEN {
                             if asked_by_session_user(&stream) {
                                 let wm = &state.wm;
@@ -1404,8 +1418,9 @@ fn format_status<BackendData: Backend + 'static>(state: &FavorState<BackendData>
         .unwrap_or_else(|| "none".to_string());
     let primary = state.display_state.primary_name().unwrap_or("none");
     format!(
-        "ok workspace={ws} focus={focus} layout={layout_idx} layout_name={layout_name} layouts={layouts} primary={primary} locked={}",
-        state.is_session_locked()
+        "ok workspace={ws} focus={focus} layout={layout_idx} layout_name={layout_name} layouts={layouts} primary={primary} locked={} dark={}",
+        state.is_session_locked(),
+        state.idle.is_screen_off()
     )
 }
 

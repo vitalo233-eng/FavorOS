@@ -74,7 +74,9 @@ pub fn start_compositor_drag(paths: &[PathBuf]) -> bool {
         return false;
     }
     let uris: Vec<String> = paths.iter().map(|p| path_to_file_uri(p)).collect();
-    compositor_command(&format!("clipboard drag {}", uris.join(" ")))
+    // Files opened by a program (a browser's "show in the folder") runs without rights: its
+    // commands are not taken, its request is.
+    compositor_command(&format!("clipboard drag {}", uris.join(" "))) || favor_config::open_request::drag_files(&uris)
 }
 
 /// One command on favor-comp's socket; true when it answered `ok`.

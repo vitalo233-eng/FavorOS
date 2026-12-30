@@ -415,7 +415,7 @@ export component StoreWindow inherits Window {
                             }
                             if root.busy-id != root.detail.id && root.detail.installed: Button { text: @tr("Open"); kind: ButtonKind.primary; clicked => { root.launch(root.detail.id); } }
                             if root.busy-id != root.detail.id && root.detail.installed && root.detail.update: Button { text: @tr("Update"); enabled: root.busy-id == ""; clicked => { root.install(root.detail.id); } }
-                            if root.busy-id != root.detail.id && root.detail.installed && !root.detail.builtin: Button { text: @tr("Remove"); kind: ButtonKind.flat; enabled: root.busy-id == ""; clicked => { root.remove(root.detail.id); } }
+                            if root.busy-id != root.detail.id && root.detail.installed && !root.detail.builtin: Button { text: @tr("Uninstall"); kind: ButtonKind.flat; enabled: root.busy-id == ""; clicked => { root.remove(root.detail.id); } }
                             if root.detail.site: Button { text: @tr("Website"); kind: ButtonKind.flat; clicked => { root.open-site(root.detail.id); } }
                         }
                     }

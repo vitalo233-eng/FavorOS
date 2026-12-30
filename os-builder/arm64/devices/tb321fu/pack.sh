@@ -20,6 +20,8 @@ rm -rf "${OUT:?}"; mkdir -p "${OWN}" "${OUT}"/{etc/udev/rules.d,usr/libexec/tb32
 
 # The processors of the chip: sound, sensors and charging; computing. Each with its device tree.
 for f in adsp adsp_dtb cdsp cdsp_dtb; do "${HERE}/../../pil-squash.py" "${FROM}/$f.mdt" "${OWN}/$f.mbn"; done
+# What the neural module starts programs with, from the tablet's own dsp partition.
+"${HERE}/../../npu-shell.py" --may-lack --proven "${HERE}/npu-shell.sha256" "${TB321FU_FIRMWARE}/npu/fastrpc_shell_unsigned_3" "${OWN}/cdsp.mbn" "${OWN}"
 cp "${FROM}"/*.jsn "${FROM}"/{gen70900_zap.mbn,vpu33_p4.mbn,novatek_ts_csot_fw.bin,novatek_ts_boe_fw.bin} "${OWN}/"
 # Speakers and vibration: the names other devices have files under, so they lie in the tablet's folder.
 cp "${IN}"/{aw882xx_acf.bin,haptic_ram.bin,haptic_click.bin} "${OWN}/"

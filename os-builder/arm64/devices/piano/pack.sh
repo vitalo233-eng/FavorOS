@@ -26,7 +26,7 @@ for f in qcom/gen80000_{sqe.fw,gmu.bin,aqe.fw} qcom/sm8750/xiaomi/piano/gen80000
 done
 cp -a "${FW}/." "${OUT}/lib/firmware/"
 # What the neural module starts programs with: from the tablet's own dsp partition, the build of its firmware.
-cp "${PIANO_PORT}/firmware/npu/fastrpc_shell_unsigned_3" "${OUT}/lib/firmware/qcom/sm8750/piano/"
+"${HERE}/../../npu-shell.py" "${PIANO_PORT}/firmware/npu/fastrpc_shell_unsigned_3" "${OUT}/lib/firmware/qcom/sm8750/piano/cdsp.mdt" "${OUT}/lib/firmware/qcom/sm8750/piano"
 echo "lib/firmware: Xiaomi Pad 8 Pro" > "${OUT}/usr/share/favoros/not-redistributable"
 
 T="${BUILD_DIR}/piano-thp"

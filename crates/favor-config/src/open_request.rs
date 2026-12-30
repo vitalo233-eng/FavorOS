@@ -70,6 +70,27 @@ pub fn link_input(device: &str, socket: &Path, ask: bool) -> std::io::Result<()>
 /// Which programs have windows: lines `front|window<TAB>program`.
 pub const PROGRAMS_OPEN: &str = "programs";
 
+/// A program of the person drags files out of its window, the button still pressed there:
+/// `drag-files<TAB>file:///…`, one address a line. The shell carries them and answers `ok`.
+pub const DRAG_FILES: &str = "drag-files\t";
+
+/// What the shell reads of one request.
+const LONGEST: usize = 64 * 1024;
+
+/// Asks the shell for [`DRAG_FILES`].
+pub fn drag_files(uris: &[String]) -> bool {
+    let request = format!("{DRAG_FILES}{}", uris.join("\n"));
+    // Too many files for one request: better none than a part of them.
+    !uris.is_empty() && request.len() < LONGEST && ask(&request).trim() == "ok"
+}
+
+/// The addresses of a request [`DRAG_FILES`]; none when one of them is not a file.
+pub fn dragged_files(list: &str) -> Vec<String> {
+    let all: Vec<String> = list.lines().map(str::to_string).collect();
+    let good = |u: &String| u.strip_prefix("file://").and_then(full_path).is_some() && !u.contains(char::is_whitespace);
+    if all.iter().all(good) { all } else { Vec::new() }
+}
+
 /// Whether `path` is a picture the portal keeps for the person with this home.
 pub fn is_kept_wallpaper(path: &str, home: &Path) -> bool {
     let dir = home.join(".local/share/favor/wallpapers");
@@ -303,6 +324,14 @@ mod tests {
         ];
         assert_eq!(parse_shot(&shot_answer(&parts)), parts);
         assert!(parse_shot("").is_empty() && parse_shot("1 2 3\t/x\n").is_empty());
+    }
+
+    #[test]
+    fn only_files_are_dragged() {
+        assert_eq!(dragged_files("file:///home/a/b%20c.apk\nfile:///d"), ["file:///home/a/b%20c.apk", "file:///d"]);
+        for bad in ["", "https://example.org/x", "file:///a\n--x", "file://a", "file:///a b", "file:///a/../../b"] {
+            assert!(dragged_files(bad).is_empty(), "{bad}");
+        }
     }
 
     #[test]

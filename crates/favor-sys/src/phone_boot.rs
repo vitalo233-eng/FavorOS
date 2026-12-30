@@ -253,7 +253,8 @@ pub fn same(image: &Path, partition: &Path) -> io::Result<bool> {
 }
 
 /// Whether both have the same header: it holds the checksum of everything after it (header 4 has
-/// no place for one, there `favoros.set=` on the command line is that of the whole set), and
+/// no place for one: there `favoros.set=` on the command line is that of the whole set, and on the
+/// Legion Y700, whose image is one, `favoros.sum=` that of what follows the header), and
 /// `write` puts it there last.
 pub fn same_head(image: &Path, partition: &Path) -> bool {
     matches!((head(image), head(partition)), (Ok(a), Ok(b)) if a == b)

@@ -231,6 +231,9 @@ fn probe_power_mode() -> Option<u8> {
 /// devices), so one device makes one sound; a device with a built-in hub (several entries at
 /// once) too.
 pub fn device_sound(added: bool) {
+    if crate::pocket::comes_and_goes_unheard() {
+        return;
+    }
     use std::sync::Mutex;
     static LAST: Mutex<[Option<Instant>; 2]> = Mutex::new([None, None]);
     let slot = usize::from(added);

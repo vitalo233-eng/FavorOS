@@ -1,0 +1,99 @@
+media: iris: SM8450: resume without a reason, only decoding
+
+The firmware of SM8450 knows HFI_CMD_RESUME only without a payload. With one it
+answers with an error and keeps waiting after the headers of the stream, so not
+a single picture came out.
+
+On the Xiaomi 12: H.264 1280x720, H.264 with B pictures, HEVC and VP9 1920x1072
+give the same pictures as ffmpeg.
+
+The encoder is not offered: the phone resets the moment the block gets the
+first raw frame, without a word in the log. The firmware accepts the settings
+and the sizes of the buffers; naming the number of pipes changes nothing.
+
+---
+--- a/drivers/media/platform/qcom/iris/iris_hfi_gen2_command.c
++++ b/drivers/media/platform/qcom/iris/iris_hfi_gen2_command.c
+@@ -1196,6 +1196,7 @@
+ static int iris_hfi_gen2_session_resume_drc(struct iris_inst *inst, u32 plane)
+ {
+ 	struct iris_inst_hfi_gen2 *inst_hfi_gen2 = to_iris_inst_hfi_gen2(inst);
++	bool bare = inst->core->iris_platform_data->resume_without_payload;
+ 	u32 payload = HFI_CMD_SETTINGS_CHANGE;
+ 
+ 	iris_hfi_gen2_packet_session_command(inst,
+@@ -1204,9 +1205,9 @@
+ 					     HFI_HOST_FLAGS_INTR_REQUIRED),
+ 					     iris_hfi_gen2_get_port(inst, plane),
+ 					     inst->session_id,
+-					     HFI_PAYLOAD_U32,
+-					     &payload,
+-					     sizeof(u32));
++					     bare ? HFI_PAYLOAD_NONE : HFI_PAYLOAD_U32,
++					     bare ? NULL : &payload,
++					     bare ? 0 : sizeof(u32));
+ 
+ 	return iris_hfi_queue_cmd_write(inst->core, inst_hfi_gen2->packet,
+ 					inst_hfi_gen2->packet->size);
+@@ -1215,6 +1216,7 @@
+ static int iris_hfi_gen2_session_resume_drain(struct iris_inst *inst, u32 plane)
+ {
+ 	struct iris_inst_hfi_gen2 *inst_hfi_gen2 = to_iris_inst_hfi_gen2(inst);
++	bool bare = inst->core->iris_platform_data->resume_without_payload;
+ 	u32 payload = HFI_CMD_DRAIN;
+ 
+ 	iris_hfi_gen2_packet_session_command(inst,
+@@ -1223,9 +1225,9 @@
+ 					     HFI_HOST_FLAGS_INTR_REQUIRED),
+ 					     iris_hfi_gen2_get_port(inst, plane),
+ 					     inst->session_id,
+-					     HFI_PAYLOAD_U32,
+-					     &payload,
+-					     sizeof(u32));
++					     bare ? HFI_PAYLOAD_NONE : HFI_PAYLOAD_U32,
++					     bare ? NULL : &payload,
++					     bare ? 0 : sizeof(u32));
+ 
+ 	return iris_hfi_queue_cmd_write(inst->core, inst_hfi_gen2->packet,
+ 					inst_hfi_gen2->packet->size);
+--- a/drivers/media/platform/qcom/iris/iris_platform_common.h
++++ b/drivers/media/platform/qcom/iris/iris_platform_common.h
+@@ -338,6 +338,9 @@
+ 	u32 max_session_count;
+ 	/* max number of macroblocks per frame supported */
+ 	u32 max_core_mbpf;
++	/* The firmware refuses HFI_CMD_RESUME with the reason in it */
++	bool resume_without_payload;
++	bool decoder_only;
+ 	/* max number of macroblocks per second supported */
+ 	u32 max_core_mbps;
+ };
+--- a/drivers/media/platform/qcom/iris/iris_platform_vpu2.c
++++ b/drivers/media/platform/qcom/iris/iris_platform_vpu2.c
+@@ -194,6 +194,9 @@
+ 	.tz_cp_config_data = tz_cp_config_vpu2,
+ 	.tz_cp_config_data_size = ARRAY_SIZE(tz_cp_config_vpu2),
+ 	.num_vpp_pipe = 4,
++	.resume_without_payload = true,
++	/* Encoding resets the whole phone, the cause is not known */
++	.decoder_only = true,
+ 	.max_session_count = 16,
+ 	.max_core_mbpf = NUM_MBS_8K * 2,
+ 	.max_core_mbps = ((7680 * 4320) / 256) * 60,
+--- a/drivers/media/platform/qcom/iris/iris_probe.c
++++ b/drivers/media/platform/qcom/iris/iris_probe.c
+@@ -342,9 +342,11 @@
+ 	if (ret)
+ 		goto err_v4l2_unreg;
+ 
+-	ret = iris_register_video_device(core, ENCODER);
+-	if (ret)
+-		goto err_vdev_unreg_dec;
++	if (!core->iris_platform_data->decoder_only) {
++		ret = iris_register_video_device(core, ENCODER);
++		if (ret)
++			goto err_vdev_unreg_dec;
++	}
+ 
+ 	platform_set_drvdata(pdev, core);
+ 

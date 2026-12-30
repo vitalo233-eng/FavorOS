@@ -813,3 +813,42 @@ fn dock_preview_hover_delay_slide_peek_select_close_and_minimized_snapshot() {
     assert!(!state.builtin_shell.is_dock_preview_open());
     let _ = term1_id;
 }
+
+/// Without previews one click brings a program with all its windows (ticket 73); the next click
+/// goes to its next window.
+#[test]
+fn a_click_brings_all_windows_of_the_program_without_previews() {
+    let (mut event_loop, mut state, output) = setup_compositor(false);
+    let mut pixman = PixmanRenderer::new().expect("create PixmanRenderer");
+    state.wm.settings.dock.window_previews = false;
+    state.on_shell_settings_changed();
+    let mut clients = Vec::new();
+    let mut open = |app: &str, w: i32, h: i32| {
+        let mut c = TestClient::connect(&mut event_loop, &mut state);
+        let id = c.create_and_map(app, app, w, h, &mut event_loop, &mut state);
+        clients.push(c);
+        id
+    };
+    let (main, away, small, other) =
+        (open("favor-terminal", 900, 560), open("favor-terminal", 700, 400), open("favor-terminal", 300, 400), open("favor-files", 1000, 640));
+    state.wm_minimize_window(away).unwrap();
+    state.wm_focus_window(other).unwrap();
+    state.prepare_shell_render(&output, &mut pixman);
+    let (x, y) = dock_icon_center(&state, "favor-terminal");
+    let mut t = 10;
+    let mut click = |state: &mut FavorState<HeadlessBackend>| {
+        inject_pointer_motion(state, x, y, t);
+        inject_pointer_button(state, BTN_LEFT, true, t + 10);
+        inject_pointer_button(state, BTN_LEFT, false, t + 20);
+        t += 1000;
+    };
+    let order = |s: &FavorState<HeadlessBackend>| s.wm.windows.iter().filter(|w| !w.minimized).map(|w| w.id).collect::<Vec<_>>();
+    assert_eq!(order(&state), [main, small, other]);
+    click(&mut state);
+    assert_eq!(order(&state), [other, main, small], "both are above the other program");
+    assert_eq!(state.wm.active_window_id, Some(small));
+    assert!(state.wm.window_by_id(away).unwrap().minimized, "what was put away stays there");
+    click(&mut state);
+    assert_eq!(state.wm.active_window_id, Some(main));
+    assert_eq!(order(&state), [other, small, main]);
+}

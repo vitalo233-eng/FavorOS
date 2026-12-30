@@ -207,7 +207,12 @@ struct Held {
     two: bool,
     /// It began over a pinned program.
     pinned: bool,
+    /// The open programs pulled from the desktop are all there since then.
+    brought: Option<u32>,
 }
+
+/// So long all there, the open programs have been seen: the finger may go away as it likes.
+const BROUGHT_SEEN: u32 = 150;
 
 /// What the finger moves instead of a window.
 #[derive(Debug, Clone, Copy)]
@@ -452,6 +457,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             told: false,
             two: false,
             pinned: pinned && !matches!(zone, Zone::Left | Zone::Right),
+            brought: None,
         });
         true
     }
@@ -1225,7 +1231,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return self.mark_dirty();
         }
         if let Some(pull) = held.pull {
-            return self.nav_pull_follow(pull, (dx, dy));
+            self.nav_pull_follow(pull, (dx, dy));
+            let all = matches!(pull, Pull::Recents { .. }) && self.builtin_shell.overview_progress() >= 0.95;
+            if let Some(h) = self.tablet_nav.held.as_mut() {
+                h.brought = all.then(|| h.brought.unwrap_or(h.gesture.last_time()));
+            }
+            return;
         }
         let gate = held.gate;
         let again = held.gesture.since_cancel();
@@ -1270,6 +1281,16 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
         if end == End::None {
             return false;
         }
+        // From the desktop there is nowhere else to go: the open programs that the finger has brought
+        // stay, also when it did not rest long enough for a pause. A flick is still the way home, and
+        // back down they go away.
+        let vy = held.gesture.velocity(time).1;
+        let seen = held.brought.is_some_and(|since| time.saturating_sub(since) >= BROUGHT_SEEN);
+        let half = matches!(held.pull, Some(Pull::Recents { .. })) && self.builtin_shell.overview_progress() >= 0.5;
+        let end = match end {
+            End::Bottom(Target::Home | Target::Same) if vy <= FLING && (seen || half && vy >= -FLING) => End::Bottom(Target::Recents),
+            end => end,
+        };
         // The swipe that unpinned, or came too short for it.
         if held.arms || held.pinned {
             self.mark_dirty();

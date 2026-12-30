@@ -56,7 +56,12 @@ impl Engine {
         let at = |i: usize| dir.join(MODELS[i].0);
         // The large one takes most of the time.
         std::thread::scope(|s| {
-            let who = s.spawn(|| Reader::load(&at(1), Kind::Centred));
+            let who = s.spawn(|| {
+                Reader::quick(Path::new(crate::fast::PLACE)).or_else(|e| {
+                    eprintln!("favor-face: {e}: the plain engine");
+                    Reader::load(&at(1), Kind::Centred)
+                })
+            });
             let live = [Judge::load(&at(2), 2.7)?, Judge::load(&at(3), 4.0)?];
             let (find, eyes) = (Detector::load(&at(0))?, Eyes::load(&at(4))?);
             Ok(Self { find, eyes, live, who: Arc::new(who.join().map_err(|_| "no reader")??) })

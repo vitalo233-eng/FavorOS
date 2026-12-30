@@ -1,0 +1,33 @@
+Bluetooth: hci_qca: keep connections while the host sleeps
+
+The core drops every connection on the way to sleep, and what comes back at
+once (a pen, a mouse) ended each sleep of a tablet within two seconds. These
+controllers have in-band sleep: qca_suspend() puts the UART to rest and waits
+for the controller to do the same, and what they receive waits for the host.
+
+---
+--- a/drivers/bluetooth/hci_qca.c
++++ b/drivers/bluetooth/hci_qca.c
+@@ -2663,6 +2663,22 @@
+ 		}
+ 	}
+ 	
++	/*
++	 * In-band sleep keeps the controller and its connections alive while
++	 * the host sleeps. Without this the core drops every connection on the
++	 * way to sleep, and a device that comes back at once (a pen, a mouse)
++	 * ends each sleep within seconds.
++	 */
++	switch (qcadev->btsoc_type) {
++	case QCA_WCN6855:
++	case QCA_WCN7850:
++	case QCA_WCN7860:
++		set_bit(HCI_UART_NO_SUSPEND_NOTIFIER, &qcadev->serdev_hu.flags);
++		break;
++	default:
++		break;
++	}
++
+ 	err = hci_uart_register_device(&qcadev->serdev_hu, &qca_proto);
+ 	if (err) {
+ 		BT_ERR("serdev registration failed");

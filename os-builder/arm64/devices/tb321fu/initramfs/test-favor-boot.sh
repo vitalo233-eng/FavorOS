@@ -24,6 +24,28 @@ head -c 10001 /dev/urandom > "$W/in/rescue.sqsh"
 python3 "$here/../favor-boot-image.py" --kernel "$W/in/Image.gz" --initramfs "$W/in/fi.cpio.gz" \
 	--rescue "$W/in/rescue.sqsh" --output "$W/in/boot.img" > /dev/null || { echo "favor-boot-image.py failed"; exit 1; }
 
+# The system compares the first 1660 bytes with the partition (phone_boot::same_head): another first
+# stage or Favor Boot beside the same kernel is another image, the same files are the same image.
+printf 'another\n' > "$W/in/fi/init"
+(cd "$W/in/fi" && echo init | cpio -o -H newc 2>/dev/null) | gzip -n > "$W/in/fi2.cpio.gz"
+head -c 10001 /dev/urandom > "$W/in/rescue2.sqsh"
+head_of() {
+	python3 "$here/../favor-boot-image.py" --kernel "$W/in/Image.gz" --initramfs "$W/in/$1" --rescue "$W/in/$2" --output "$W/in/other.img" > /dev/null &&
+		head -c 1660 "$W/in/other.img" | sha256sum
+}
+first=$(head -c 1660 "$W/in/boot.img" | sha256sum)
+[ "$(head_of fi.cpio.gz rescue.sqsh)" = "$first" ] && ok "the same files, the same header" || bad "the same files, another header"
+for pair in "fi2.cpio.gz rescue.sqsh" "fi.cpio.gz rescue2.sqsh"; do
+	other=$(head_of $pair)
+	[ -n "$other" ] && [ "$other" != "$first" ] && ok "$pair: another header" || bad "$pair: the same header"
+done
+python3 - "$W/in/boot.img" <<'P' && ok "the words of the header" || bad "the words of the header"
+import hashlib, sys
+b = open(sys.argv[1], 'rb').read()
+want = b'favoros.installed=name:userdata favoros.sum=' + hashlib.sha256(b[4096:]).hexdigest()[:32].encode()
+sys.exit(b[40] != 4 or b[44:44 + 1536] != want.ljust(1536, b'\0'))
+P
+
 # disk: 4 KiB blocks, GPT header in block 1, entries from block 2, 128 bytes each;
 # entry ACTIVE (1 or 2) gets attribute bit 50 (byte 6 of the attributes = 0x04)
 fake() {

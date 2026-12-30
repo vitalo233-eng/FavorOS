@@ -7286,7 +7286,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 let old = &self.builtin_shell.system_status;
                 // Network: online (Wi-Fi joined or cable in) / offline, after the first status.
                 let net = |s: &favor_shell::control::SystemStatus| s.ethernet_connected || (s.wifi_on && !s.wifi_ssid.is_empty()) || s.mobile.as_ref().is_some_and(|m| m.online);
-                if self.builtin_shell.net_status_seen && net(old) != net(&status) {
+                if self.builtin_shell.net_status_seen && net(old) != net(&status) && !crate::pocket::comes_and_goes_unheard() {
                     play(if net(&status) { event::NETWORK_UP } else { event::NETWORK_DOWN });
                 }
                 let wifi_just_enabled = !old.wifi_on && status.wifi_on;
@@ -9619,6 +9619,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 cc.apply_system_status(&st);
             }
             self.show_osd(OsdKind::Brightness, next, false);
+            self.brightness_by_hand(next);
         }
         if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
             worker.send(SysCommand::StepBrightness {
@@ -12832,6 +12833,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                                     preview_open_for_app,
                                 )
                             });
+                        let together = dock.and_then(|d| d.item_by_id(&app_id)).map(|i| i.window_ids.clone()).unwrap_or_default();
                         // The second program of a pair may come from the dock as well.
                         if let Some(DockClickDecision::FocusWindow(wid) | DockClickDecision::MinimizeWindow(wid)) = decision {
                             if self.tablet_staged_with(Some(wid)) {
@@ -12889,6 +12891,12 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                                     }
                                     self.nav_dock_away();
                                     self.builtin_shell.from_desktop.remove(&app_id.to_lowercase());
+                                    // A small window of the program over its main one: both come, or the
+                                    // main one would take a second click.
+                                    let in_use = summaries.iter().any(|w| w.focused && together.contains(&w.id));
+                                    if together.len() > 1 && !in_use && !self.tablet_mode.is_on() {
+                                        self.wm.raise_together(&together, wid);
+                                    }
                                     let _ = self.wm_focus_window(wid);
                                 }
                                 DockClickDecision::MinimizeWindow(wid) => {
@@ -13736,6 +13744,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
                     worker.send(SysCommand::SetBrightness(clamped));
                 }
+                self.brightness_by_hand(clamped);
                 self.mark_dirty();
             }
             ControlAction::SetDisplayBrightness(index, v) => {
@@ -13745,6 +13754,9 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
                 }
                 if let Some(worker) = self.builtin_shell.sys_worker.as_ref() {
                     worker.send(SysCommand::SetDisplayBrightness(index, clamped));
+                }
+                if index == 0 {
+                    self.brightness_by_hand(clamped);
                 }
                 self.mark_dirty();
             }
@@ -15067,7 +15079,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
     /// Returns `true` if the click was consumed.
     /// Files dragged out of Files and let go where no window is: they go onto the desktop
     /// (moved, as Files does within one disk; Ctrl copies, Alt links).
-    pub fn drop_files_on_desktop(&mut self, uris: &[String], global_pos: Point<f64, Logical>) {
+    pub fn drop_files_on_desktop(&mut self, uris: &[String], foreign: bool, global_pos: Point<f64, Logical>) {
         use favor_fileops::clipboard::DragAction;
         let paths: Vec<PathBuf> =
             uris.iter().filter_map(|u| favor_fileops::xbel::file_uri_to_path(u)).collect();
@@ -15075,7 +15087,8 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             return;
         }
         let mods = self.seat.get_keyboard().map(|kb| kb.modifier_state()).unwrap_or_default();
-        let action = if mods.ctrl {
+        // The desktop has the rights of the system: what a program names is not taken from its place.
+        let action = if mods.ctrl || foreign {
             DragAction::Copy
         } else if mods.alt {
             DragAction::Link

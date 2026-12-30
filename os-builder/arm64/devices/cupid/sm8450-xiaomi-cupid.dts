@@ -1127,6 +1127,11 @@
 	status = "okay";
 };
 
+&iris {
+	firmware-name = "qcom/sm8450/cupid/vpu20_4v.mbn";
+	status = "okay";
+};
+
 &remoteproc_adsp {
 	status = "okay";
 	firmware-name = "qcom/sm8450/cupid/adsp.mbn";

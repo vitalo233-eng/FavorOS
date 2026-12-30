@@ -108,14 +108,14 @@ pub fn transform_to_deg(t: &str) -> i32 {
 /// On Lenovo Legion Y700 Gen 5 (`TB323FU`), `81-tb323fu-sensors.rules` applies a 180° mount
 /// matrix (`-1, 0, 0; 0, -1, 0; 0, 0, 1`) relative to standard Smithay CCW transforms:
 /// - `"normal"` -> `"180"`, `"bottom-up"` -> `"normal"` (portrait upright / upside-down),
-/// - `"left-up"` -> `"90"`, `"right-up"` -> `"270"` (landscape left / right).
+/// - `"left-up"` -> `"270"`, `"right-up"` -> `"90"` (landscape), half a turn like the other two.
 pub fn map_sensor_orientation(raw: &str, is_tb323fu: bool) -> Option<&'static str> {
     if is_tb323fu {
         match raw.trim() {
             "normal" => Some("180"),
-            "left-up" => Some("90"),
+            "left-up" => Some("270"),
             "bottom-up" => Some("normal"),
-            "right-up" => Some("270"),
+            "right-up" => Some("90"),
             _ => None,
         }
     } else {
@@ -452,11 +452,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tb323fu_orientation_mapping_fixes_portrait_and_keeps_landscape() {
+    fn tb323fu_sensor_is_built_in_upside_down() {
         assert_eq!(map_sensor_orientation("normal", true), Some("180"));
         assert_eq!(map_sensor_orientation("bottom-up", true), Some("normal"));
-        assert_eq!(map_sensor_orientation("left-up", true), Some("90"));
-        assert_eq!(map_sensor_orientation("right-up", true), Some("270"));
+        assert_eq!(map_sensor_orientation("left-up", true), Some("270"));
+        assert_eq!(map_sensor_orientation("right-up", true), Some("90"));
         assert_eq!(map_sensor_orientation("undefined", true), None);
 
         // Standard (non-TB323FU) CCW mapping
@@ -464,6 +464,21 @@ mod tests {
         assert_eq!(map_sensor_orientation("bottom-up", false), Some("180"));
         assert_eq!(map_sensor_orientation("left-up", false), Some("90"));
         assert_eq!(map_sensor_orientation("right-up", false), Some("270"));
+    }
+
+    /// However a sensor is built in, a quarter turn of the device is a quarter turn of the picture,
+    /// the same way round.
+    #[test]
+    fn every_quarter_turn_goes_the_same_way() {
+        for turned in [false, true] {
+            let at = ["normal", "left-up", "bottom-up", "right-up"].map(|up| match map_sensor_orientation(up, turned).unwrap() {
+                "90" => 1,
+                "180" => 2,
+                "270" => 3,
+                _ => 0,
+            });
+            assert!((0..4).all(|i| (at[i] + 1) % 4 == at[(i + 1) % 4]), "{turned}: {at:?}");
+        }
     }
 
     /// The corner of the panel that is the upper left one in the hand is where the picture begins.

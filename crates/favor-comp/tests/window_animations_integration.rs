@@ -2704,6 +2704,36 @@ fn a_pinned_program_stays_until_it_is_let_go() {
     }
 }
 
+/// From the desktop the open programs stay when they have been seen, also when the finger was
+/// lifted on its way (ticket 70); a short flick and a finger that comes back leave the desktop.
+#[test]
+fn the_open_programs_pulled_from_the_desktop_stay() {
+    for mouse in [false, true] {
+        for (way, stays) in [
+            // Slowly up and off without a pause.
+            (vec![(640.0, 500.0, 900)], true),
+            // Up at once, then on and on until it is lifted.
+            (vec![(640.0, 440.0, 200), (640.0, 230.0, 360)], true),
+            (vec![(640.0, 560.0, 250), (640.0, 560.0, 420)], true),
+            (vec![(640.0, 500.0, 140)], false),
+            (vec![(640.0, 720.0, 300)], false),
+            (vec![(640.0, 440.0, 200), (640.0, 440.0, 300), (640.0, 780.0, 200)], false),
+        ] {
+            let (mut h, _clients, _) = tablet_with_three_windows();
+            h.state.seat.add_touch();
+            let mut hand = Hand { mouse, t: h.state.clock.now().into() };
+            hand.rest(&mut h, 60, |_| {});
+            hand.swipe(&mut h, (640.0, 795.0), &[(640.0, 500.0, 140)], true, |_| {});
+            hand.rest(&mut h, 90, |_| {});
+            assert!(!h.state.builtin_shell.is_overview_open(), "the desktop");
+            hand.swipe(&mut h, (640.0, 795.0), &way, true, |_| {});
+            hand.rest(&mut h, 60, |_| {});
+            assert_eq!(h.state.builtin_shell.is_overview_open(), stays, "mouse {mouse}: {way:?}");
+            assert!(!h.state.builtin_shell.is_sheet());
+        }
+    }
+}
+
 /// The gestures are taught once: each is made on the real screen and the next one comes.
 #[test]
 fn the_gestures_are_taught_once() {

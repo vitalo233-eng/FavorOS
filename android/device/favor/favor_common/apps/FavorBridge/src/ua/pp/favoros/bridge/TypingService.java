@@ -3,6 +3,7 @@ package ua.pp.favoros.bridge;
 import android.content.ComponentName;
 import android.content.Context;
 import android.graphics.Matrix;
+import android.graphics.RectF;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -12,6 +13,7 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.view.View;
 import android.view.inputmethod.CursorAnchorInfo;
+import android.view.inputmethod.EditorBoundsInfo;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 
@@ -29,6 +31,8 @@ public final class TypingService extends InputMethodService {
     private EditorInfo field;
     private boolean shown;
     private float[] caret = {-1, -1, 0};
+    /** Where the field itself is, if the program tells. */
+    private RectF place;
 
     /** The person may have chosen another input method: that one stays. */
     static void prepare(Context context) {
@@ -46,11 +50,9 @@ public final class TypingService extends InputMethodService {
             Settings.Secure.putString(context.getContentResolver(),
                     Settings.Secure.DEFAULT_INPUT_METHOD, me);
         }
-    }
-
-    /** It is in use: no program needs a keyboard of its own in its window. */
-    static boolean isUsed() {
-        return sNow != null;
+        // Until the first click of a mouse: a program may ask before anything was touched.
+        Settings.Secure.putInt(context.getContentResolver(),
+                Settings.Secure.SHOW_IME_WITH_HARD_KEYBOARD, 1);
     }
 
     /** Text from the keyboard of the desktop. */
@@ -58,6 +60,23 @@ public final class TypingService extends InputMethodService {
         TypingService s = sNow;
         InputConnection c = s == null ? null : s.getCurrentInputConnection();
         if (c != null) c.commitText(text, 1);
+    }
+
+    /**
+     * A finger tapped a window at x, y. Android passes a program's request for the keyboard on only
+     * once, until the keyboard has gone away again, and it never sees ours come or go: a field
+     * that already has the cursor (Chrome puts it into the address bar by itself) would stay
+     * without a keyboard however often it is tapped.
+     */
+    static void tapped(float x, float y) {
+        TypingService s = sNow;
+        if (s == null) return;
+        // By then a tap into another field or window has moved the cursor there.
+        s.getMainThreadHandler().postDelayed(() -> {
+            if (sNow != s || s.field == null || s.place == null || !s.place.contains(x, y)) return;
+            s.shown = true;
+            s.tell(true);
+        }, 150);
     }
 
     @Override
@@ -118,6 +137,7 @@ public final class TypingService extends InputMethodService {
         if (!restarting) {
             shown = false;
             caret = new float[] {-1, -1, 0};
+            place = null;
         }
         InputConnection c = getCurrentInputConnection();
         if (c != null && info.inputType != InputType.TYPE_NULL) {
@@ -131,6 +151,7 @@ public final class TypingService extends InputMethodService {
     @Override
     public void onFinishInput() {
         field = null;
+        place = null;
         shown = false;
         tell(false);
     }
@@ -147,6 +168,12 @@ public final class TypingService extends InputMethodService {
     @Override
     public void onUpdateCursorAnchorInfo(CursorAnchorInfo info) {
         Matrix m = info.getMatrix();
+        EditorBoundsInfo bounds = info.getEditorBoundsInfo();
+        if (m != null && bounds != null && bounds.getEditorBounds() != null) {
+            RectF all = new RectF(bounds.getEditorBounds());
+            m.mapRect(all);
+            place = all;
+        }
         float[] p = {
             info.getInsertionMarkerHorizontal(), info.getInsertionMarkerTop(),
             info.getInsertionMarkerHorizontal(), info.getInsertionMarkerBottom(),

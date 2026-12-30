@@ -6,7 +6,7 @@
 //! Where the Wi-Fi adapter turns out not to keep its connection, a dark screen alone does not put
 //! the device to sleep: nothing could reach it. It then sleeps after the time chosen in Settings.
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
 use smithay::reexports::calloop::{channel, timer::{TimeoutAction, Timer}, RegistrationToken};
@@ -102,6 +102,21 @@ fn is_pocket_device() -> bool {
     *IS.get_or_init(|| std::fs::read_to_string("/sys/power/mem_sleep").is_ok_and(|s| s.contains("[s2idle]")) && favor_sys::wifi_wake::handheld())
 }
 
+/// When the device last came back from a sleep, by [`boot_secs`].
+static BACK_AT: AtomicI64 = AtomicI64::new(i64::MIN);
+/// Bluetooth devices and the network need so long to be there again.
+const SETTLES: i64 = 10;
+
+/// Nobody is to hear what comes and goes with the sleep: Bluetooth lets go of everything on the way
+/// to it and connects anew after, a pen every time the network has woken a dark device.
+pub(crate) fn comes_and_goes_unheard() -> bool {
+    unheard(is_pocket_device() && SCREEN_DARK.load(Ordering::Relaxed), BACK_AT.load(Ordering::Relaxed), boot_secs())
+}
+
+fn unheard(dark: bool, back_at: i64, now: i64) -> bool {
+    dark || now.saturating_sub(back_at) < SETTLES
+}
+
 /// How long to sleep at most, with the next reminder of the calendar in `reminder` seconds.
 fn longest(connected: bool, proven: bool, reminder: Option<i64>) -> i64 {
     let most = match (connected, proven) {
@@ -153,6 +168,7 @@ fn sleep_now(stay_connected: bool, proven: bool) -> Slept {
     if !slept {
         return Slept::Busy;
     }
+    BACK_AT.store(boot_secs(), Ordering::Relaxed);
     let secs = boot_secs() - asleep;
     let adapter = favor_sys::wifi_wake::called(calls);
     let wifi = Wifi::after(favor_sys::wifi_wake::losses() != losses, connected, adapter, secs >= most);
@@ -280,6 +296,14 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_comes_back_after_a_sleep_makes_no_sound() {
+        assert!(unheard(true, i64::MIN, 500), "dark");
+        assert!(unheard(false, 495, 500), "a pen connects again");
+        assert!(!unheard(false, 400, 500));
+        assert!(!unheard(false, i64::MIN, 500), "it has not slept yet");
+    }
 
     #[test]
     fn a_reminder_wakes_in_time() {

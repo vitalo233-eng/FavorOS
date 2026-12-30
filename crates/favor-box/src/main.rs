@@ -1168,9 +1168,15 @@ fn run_in(b: &str, argv: &[&str], replace: bool) -> i32 {
 
 /// A human explanation of a failed package transaction, from its log.
 fn explain_failure() -> String {
-    let log = fs::read_to_string(log_file()).unwrap_or_default().to_lowercase();
+    let why = failure_reason(&fs::read_to_string(log_file()).unwrap_or_default());
+    tr!("{1} Подробности: {}", "{1} Details: {}", "{1} Подробиці: {}", log_file().display(), why)
+}
+
+fn failure_reason(log: &str) -> &'static str {
+    // pacman says these two at every installation, also when nothing is in conflict.
+    let log = log.to_lowercase().replace("looking for conflicting packages", "").replace("checking for file conflicts", "");
     let has = |p: &[&str]| p.iter().any(|x| log.contains(x));
-    let why = if has(&["no space left", "not enough free disk space", "you don't have enough free space"]) {
+    if has(&["no space left", "not enough free disk space", "you don't have enough free space"]) {
         pick("Недостаточно места на диске.", "Not enough disk space.", "Недостатньо місця на диску.")
     } else if has(&["failed retrieving", "could not resolve", "temporary failure resolving", "failed to fetch", "connection timed out", "cannot download", "curl error", "failed to download"]) {
         pick(
@@ -1184,8 +1190,7 @@ fn explain_failure() -> String {
         pick("Пакет конфликтует с уже установленными программами.", "The package conflicts with programs already installed.", "Пакет конфліктує з уже встановленими програмами.")
     } else {
         pick("Установка не удалась.", "Installation failed.", "Встановлення не вдалося.")
-    };
-    tr!("{1} Подробности: {}", "{1} Details: {}", "{1} Подробиці: {}", log_file().display(), why)
+    }
 }
 
 /// Full output of package tools while the installer window shows progress.
@@ -2057,22 +2062,48 @@ fn is_install(cmd: &str, args: &[String]) -> bool {
     }
 }
 
+/// The account in the Arch box that builds AUR packages (makepkg refuses root). A system account:
+/// an ordinary one got the number 1000, which `ensure_box_user` then gave to the person, and after
+/// the first package no other could be built. Boxes from before get it back here.
+const MAKE_BUILDER: &str = "set -e\n\
+    groupadd -r -f favor-aur\n\
+    useradd -r -m -d /home/builder -s /bin/bash -g favor-aur builder\n\
+    chown -R builder:favor-aur /home/builder\n\
+    echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder\n";
+
+fn has_account(passwd: &str, name: &str) -> bool {
+    passwd.lines().any(|l| l.split(':').next() == Some(name))
+}
+
+fn ensure_builder() {
+    // Entering the box gives the person their number first.
+    if run_in("arch", &["true"], false) != 0 || has_account(&fs::read_to_string(root_of("arch").join("etc/passwd")).unwrap_or_default(), "builder") {
+        return;
+    }
+    if run_in("arch", &["sh", "-c", MAKE_BUILDER], false) != 0 {
+        die(pick("не удалось подготовить yay", "could not set up yay", "не вдалося підготувати yay"));
+    }
+}
+
 fn ensure_yay() {
     if root_of("arch").join("usr/bin/yay").exists() {
+        ensure_builder();
         return;
     }
     say(pick("Готовлю сборку пакетов AUR (base-devel, git, yay)…", "Preparing AUR package builds (base-devel, git, yay)…", "Готую збирання пакетів AUR (base-devel, git, yay)…"));
+    if run_in("arch", &["pacman", "-S", "--needed", "--noconfirm", "base-devel", "git", "sudo"], false) != 0 {
+        die(pick("не удалось подготовить yay", "could not set up yay", "не вдалося підготувати yay"));
+    }
+    ensure_builder();
     let script = "set -e\n\
-        pacman -S --needed --noconfirm base-devel git sudo\n\
-        id builder >/dev/null 2>&1 || useradd -m builder\n\
-        echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder\n\
         rm -rf /tmp/yay-bin-build\n\
         sudo -H -u builder git clone https://aur.archlinux.org/yay-bin.git /tmp/yay-bin-build\n\
         cd /tmp/yay-bin-build && sudo -H -u builder makepkg -si --noconfirm\n\
         rm -rf /tmp/yay-bin-build\n";
     if run_in("arch", &["sh", "-c", script], false) != 0 {
         die(pick("не удалось подготовить yay", "could not set up yay", "не вдалося підготувати yay"));
-    }    // yay and its build tools belong to the box, not to the user.
+    }
+    // yay and its build tools belong to the box, not to the user.
     write_baseline_pkgs("arch");
 }
 
@@ -4229,6 +4260,39 @@ mod app_service_tests {
         let cands = vec!["lactd".to_string(), "sensord".to_string()];
         assert_eq!(units_of_packages(&cands, &files), vec!["lactd".to_string()]);
         let _ = fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod aur_tests {
+    use super::*;
+
+    #[test]
+    fn what_pacman_always_says_is_no_conflict() {
+        let usual = "resolving dependencies...\nlooking for conflicting packages...\nchecking for file conflicts...\n";
+        let conflict = failure_reason("error: unresolvable package conflicts detected\n");
+        let plain = failure_reason("");
+        assert_ne!(conflict, plain);
+        assert_eq!(failure_reason(&format!("sudo: unknown user builder\n{usual}")), plain);
+        assert_eq!(failure_reason(&format!("{usual}:: a and b are in conflict\n")), conflict);
+        assert_eq!(failure_reason(&format!("{usual}error: failed to commit transaction (conflicting files)\n")), conflict);
+    }
+
+    #[test]
+    fn the_person_does_not_take_the_place_of_the_builder() {
+        let root = std::env::temp_dir().join(format!("fbx-aur-{}", std::process::id()));
+        fs::create_dir_all(root.join("etc")).unwrap();
+        let person = SessionUser { name: "alex".into(), uid: 1000, gid: 1000, home: "/home/Alex".into(), groups: vec![] };
+        let passwd = || fs::read_to_string(root.join("etc/passwd")).unwrap();
+        // As it was: the ordinary account had the number of the person.
+        fs::write(root.join("etc/passwd"), "root:x:0:0::/root:/bin/sh\nbuilder:x:1000:1000::/home/builder:/bin/bash\n").unwrap();
+        ensure_box_user_in(&root, &person);
+        assert!(has_account(&passwd(), "alex") && !has_account(&passwd(), "builder"));
+        fs::write(root.join("etc/passwd"), "root:x:0:0::/root:/bin/sh\nbuilder:x:965:965::/home/builder:/bin/bash\n").unwrap();
+        ensure_box_user_in(&root, &person);
+        assert!(has_account(&passwd(), "alex") && has_account(&passwd(), "builder"));
+        assert!(!has_account(&passwd(), "build"));
+        let _ = fs::remove_dir_all(&root);
     }
 }
 

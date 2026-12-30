@@ -80,7 +80,7 @@ pub struct IdleState<BackendData: Backend + 'static> {
     suspend_min: u32,
     /// Running screen fade-out: its tick timer and the backlight level to come back to.
     fade_timer: Option<RegistrationToken>,
-    fade_backlight: Option<Backlight>,
+    pub(crate) fade_backlight: Option<Backlight>,
     /// Keyboard backlight level (and max) when the screen started going off; it fades with the
     /// screen and comes back with it.
     kbd_level: Option<(u32, u32)>,
@@ -413,6 +413,7 @@ impl<BackendData: Backend + 'static> FavorState<BackendData> {
             }
             self.restore_kbd_backlight();
             set_screen_fade(0.0);
+            self.light_is_back();
             self.mark_dirty();
         }
     }

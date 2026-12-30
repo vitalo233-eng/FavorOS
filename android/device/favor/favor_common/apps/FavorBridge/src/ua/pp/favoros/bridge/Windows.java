@@ -72,6 +72,8 @@ final class Windows {
     private static final int MAX_PORT = 250;
     private static final int FIXED_TO_USER_ROTATION = 2;
     private static final int KEYS = 16;
+    private static final int TAP_DP = 14;
+    private static final long TAP_MS = 600;
     private static final long DISPLAY_TIMEOUT_MS = 10_000;
     private static final long TURN_REST_MS = 150;
 
@@ -104,6 +106,7 @@ final class Windows {
         long downTime;
         final TreeMap<Integer, float[]> fingers = new TreeMap<>();
         long touchTime;
+        float[] tap;  // where the only finger went down, while it has not left that place
     }
 
     private final Context context;
@@ -888,10 +891,11 @@ final class Windows {
         send("capitals", on ? 1 : 0);
     }
 
-    /** Fingers bring an Android keyboard up, if the person chose one; with a mouse people type
-     *  on the real one. */
+    /** With fingers people type on the screen, with a mouse on the real keyboard. Programs ask
+     *  this too: with a real one Chrome puts the cursor into its address bar by itself. The
+     *  keyboard of the desktop draws nothing here either way. */
     private void keyboardOnScreen(boolean fingers) {
-        int want = fingers && !TypingService.isUsed() ? 1 : 0;
+        int want = fingers ? 1 : 0;
         if (want == onScreen) return;
         onScreen = want;
         handler.post(() -> Settings.Secure.putInt(context.getContentResolver(),
@@ -903,12 +907,14 @@ final class Windows {
         if (action == 0 && finger < KEYS) keyboardOnScreen(true);
         long now = SystemClock.uptimeMillis();
         if (action == 3) {
+            w.tap = null;
             if (!w.fingers.isEmpty()) touchEvent(w, MotionEvent.ACTION_CANCEL, now);
             w.fingers.clear();
             return;
         }
         if (action == 0) {
             if (w.fingers.isEmpty()) w.touchTime = now;
+            w.tap = w.fingers.isEmpty() && finger < KEYS ? new float[] {x, y} : null;
             w.fingers.put(finger, new float[] {x, y});
         }
         float[] p = w.fingers.get(finger);
@@ -916,6 +922,7 @@ final class Windows {
         if (action == 2) {
             p[0] = x;
             p[1] = y;
+            if (w.tap != null && Math.hypot(x - w.tap[0], y - w.tap[1]) > TAP_DP * w.dpi / 160f) w.tap = null;
             touchEvent(w, MotionEvent.ACTION_MOVE, now);
             return;
         }
@@ -926,6 +933,8 @@ final class Windows {
         } else {
             touchEvent(w, only ? MotionEvent.ACTION_UP : MotionEvent.ACTION_POINTER_UP | index, now);
             w.fingers.remove(finger);
+            if (w.tap != null && now - w.touchTime <= TAP_MS) TypingService.tapped(w.tap[0], w.tap[1]);
+            w.tap = null;
         }
     }
 

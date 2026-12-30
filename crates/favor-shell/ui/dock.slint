@@ -340,14 +340,23 @@ export component Dock inherits Rectangle {
             }
             // Running indicator (wider for the focused app); several windows show one dot each.
             // «Панель»: a line under the tile, long and coloured for the active program.
+            // More windows add short lines beside it.
             if root.panel && app.running: Rectangle {
+                property <int> n: clamp(app.windows, 1, 4);
+                property <length> first: app.focused ? 16px : 6px;
                 y: root.icon-size + 5px;
+                width: self.first + (self.n - 1) * 9px;
                 x: (parent.width - self.width) / 2;
-                width: app.focused ? 16px : 6px;
                 height: 3px;
-                border-radius: 1.5px;
-                background: app.urgent ? Theme.warn : app.focused ? Theme.accent : Theme.text-faint;
-                animate width, background { duration: Theme.normal; easing: ease-out; }
+                animate first { duration: Theme.normal; easing: ease-out; }
+                for d in self.n: Rectangle {
+                    x: d == 0 ? 0px : parent.first + 3px + (d - 1) * 9px;
+                    width: d == 0 ? parent.first : 6px;
+                    height: 3px;
+                    border-radius: 1.5px;
+                    background: app.urgent ? Theme.warn : app.focused ? Theme.accent : Theme.text-faint;
+                    animate background { duration: Theme.normal; easing: ease-out; }
+                }
             }
             if !root.panel && app.running && app.windows <= 1: Rectangle {
                 y: root.icon-size + 4px;

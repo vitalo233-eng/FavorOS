@@ -321,6 +321,10 @@ impl NavGesture {
         self.start
     }
 
+    pub fn last_time(&self) -> u32 {
+        self.last_time
+    }
+
     /// Movement since the finger came down.
     pub fn moved(&self) -> (f64, f64) {
         (self.last.0 - self.start.0, self.last.1 - self.start.1)

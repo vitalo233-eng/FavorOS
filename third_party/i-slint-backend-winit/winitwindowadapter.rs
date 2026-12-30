@@ -402,6 +402,8 @@ impl WinitWindowOrNone {
 
     fn set_title(&self, title: &str) {
         match self {
+            // Only a new one: every call is a message to the compositor.
+            Self::HasWindow { window, .. } if window.title() == title => {}
             Self::HasWindow { window, .. } => window.set_title(title),
             Self::None(attributes) => attributes.borrow_mut().title = title.into(),
         }

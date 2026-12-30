@@ -10,7 +10,9 @@ stage (initramfs/init, favor_boot) reads it from the partition and hands over to
 
 The table is one page of text: "FAVORBOOT 1", then "initramfs AT LENGTH" and "rescue AT LENGTH", AT in
 pages after the table's own. The header's command line is not read by this kernel; it marks the image as
-one of FavorOS for favor-sys (phone_boot::ours). The record for the boot loader comes after (avb.py).
+one of FavorOS for favor-sys (phone_boot::ours), and `favoros.sum=`, of all that follows the header, tells
+one image from another (phone_boot::same_head). Not `favoros.set=`: that one is looked for on the command
+line of the running system too, where nothing of this header comes (slot_mark.rs). The record for the boot loader comes after (avb.py).
 
   favor-boot-image.py --kernel Image.gz --initramfs favor-initramfs.cpio.gz --rescue rescue.sqsh \\
       [--firmware DIR] --output boot.img
@@ -18,6 +20,7 @@ one of FavorOS for favor-sys (phone_boot::ours). The record for the boot loader 
 --firmware: a root with lib/firmware of the tablet, added to Favor Boot (the image's own has none of it).
 """
 import argparse
+import hashlib
 import os
 import shutil
 import struct
@@ -38,9 +41,11 @@ def pad(b):
     return b + b'\0' * (-len(b) % PAGE)
 
 
-def header(kernel_size):
+def header(kernel_size, rest):
+    words = WORDS + b' favoros.sum=' + hashlib.sha256(rest).hexdigest()[:32].encode()
     h = b'ANDROID!' + struct.pack('<4I', kernel_size, 0, OS_VERSION, 1584) + b'\0' * 16 + struct.pack('<I', 4)
-    h += WORDS.ljust(1536, b'\0') + struct.pack('<I', 0)
+    assert len(words) < 1536
+    h += words.ljust(1536, b'\0') + struct.pack('<I', 0)
     assert len(h) == 1584
     return pad(h)
 
@@ -65,7 +70,8 @@ def image(kernel, initramfs, rescue):
         parts.append(f'{name} {at} {len(data)}\n')
         at += len(pad(data)) // PAGE
     table = pad(('FAVORBOOT 1\n' + ''.join(parts)).encode())
-    out = header(len(kernel)) + pad(kernel) + table + pad(initramfs) + pad(rescue)
+    rest = pad(kernel) + table + pad(initramfs) + pad(rescue)
+    out = header(len(kernel), rest) + rest
     if len(out) + RECORD > PARTITION:
         raise SystemExit(f'{len(out) / 1e6:.1f} MB and the record do not fit into boot_a ({PARTITION >> 20} MiB)')
     return out

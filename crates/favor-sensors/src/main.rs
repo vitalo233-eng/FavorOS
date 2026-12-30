@@ -233,6 +233,13 @@ impl Compass {
     }
 }
 
+/// How long a light sensor may be silent before it is asked again.
+const SILENCE: Duration = Duration::from_secs(2);
+
+fn silence_left(silent: Duration) -> Duration {
+    SILENCE.saturating_sub(silent)
+}
+
 /// The sensors of this device, those that run, and what they said last.
 struct Sensors {
     core: Core,
@@ -250,6 +257,8 @@ struct Sensors {
     screen: Option<Screen>,
     behind_screen: bool,
     told: Option<u32>,
+    /// When the light sensor last spoke or was asked to.
+    light_heard: Instant,
 }
 
 impl Sensors {
@@ -281,6 +290,7 @@ impl Sensors {
             screen: Screen::find(),
             behind_screen: false,
             told: None,
+            light_heard: Instant::now(),
         })
     }
 
@@ -320,6 +330,9 @@ impl Sensors {
                     };
                     self.core.send(suid, id, &config)?;
                     self.running.insert(kind);
+                    if kind == Kind::Light {
+                        self.light_heard = Instant::now();
+                    }
                 }
                 (false, true) => {
                     self.core.send(suid, proto::REQ_DISABLE, &[])?;
@@ -331,11 +344,32 @@ impl Sensors {
         self.tell_brightness()
     }
 
+    /// The light sensor of the Xiaomi 12 was seen to keep an old reading until it was asked again.
+    /// So it is asked after every silence; when the light is only steady, it answers the same.
+    /// Returns how long to wait for the next message.
+    fn ask_silent_light(&mut self) -> Result<Duration> {
+        let light = self.known.iter().find(|k| k.0 == Kind::Light);
+        let (Some(&(_, suid)), true, true) =
+            (light, self.running.contains(&Kind::Light), self.on_change.contains(&Kind::Light))
+        else {
+            return Ok(Duration::from_secs(3600));
+        };
+        let left = silence_left(self.light_heard.elapsed());
+        if !left.is_zero() {
+            return Ok(left);
+        }
+        self.core.send(suid, proto::REQ_ON_CHANGE, &[])?;
+        self.light_heard = Instant::now();
+        Ok(SILENCE)
+    }
+
     /// Waits for a message, or for `wake`, and takes in what it says.
     fn step(&mut self, wake: Option<&OwnedFd>, watch: bool) -> Result<()> {
-        if !self.core.wait(Duration::from_secs(3600), wake)? {
+        let patience = self.ask_silent_light()?;
+        if !self.core.wait(patience, wake)? {
             return Ok(());
         }
+        let light_heard = &mut self.light_heard;
         let (known, refused, now) = (&mut self.known, &mut self.refused, &mut self.now);
         let asked_twice = &mut self.asked_twice;
         let behind_screen = &mut self.behind_screen;
@@ -375,7 +409,10 @@ impl Sensors {
                     (now.orientation, now.tilt) =
                         (orientation(x, y, z, now.orientation), tilt(x, y, z))
                 }
-                (Kind::Light, proto::EVENT_DATA, &[lux, ..]) => now.light = f64::from(lux),
+                (Kind::Light, proto::EVENT_DATA, &[lux, ..]) => {
+                    *light_heard = Instant::now();
+                    now.light = f64::from(lux)
+                }
                 (Kind::Proximity, proto::EVENT_PROXIMITY, _) => now.near = proto::near(payload),
                 (_, proto::EVENT_ERROR, _)
                     if !refused.contains(&kind) && !asked_twice.contains(&kind) =>
@@ -630,6 +667,13 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_silent_light_sensor_is_asked_again() {
+        assert_eq!(silence_left(Duration::ZERO), SILENCE);
+        assert_eq!(silence_left(SILENCE), Duration::ZERO);
+        assert_eq!(silence_left(SILENCE * 5), Duration::ZERO);
+    }
 
     #[test]
     fn a_turned_sensor_speaks_of_the_screen() {

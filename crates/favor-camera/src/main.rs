@@ -12,6 +12,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some("probe") => favor_camera::probe::run(args.get(1).is_some_and(|a| a == "--try")),
         Some("check") => favor_camera::check::run(args.get(1).map(|a| a.as_str())),
         Some("bench") => favor_camera::check::bench()?,
+        Some("compare") if args.len() > 1 => favor_camera::check::compare(std::path::Path::new(&args[1]))?,
         Some("portrait") if args.len() > 2 => {
             let blur = args.get(3).and_then(|b| b.parse().ok()).unwrap_or(0.5);
             favor_camera::check::portrait(&args[1], &args[2], blur)?

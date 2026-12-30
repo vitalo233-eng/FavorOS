@@ -466,22 +466,35 @@ impl WindowProperties<'_> {
     }
 }
 
+/// The properties of the window are read again at most this often. An animated one (a size that
+/// follows the theme) is another with every turn of the event loop, which would not rest until the
+/// next frame: the title sent thousands of times in a few milliseconds fills the connection to the
+/// compositor, and winit ends the program.
+const WINDOW_PROPERTIES_PAUSE: core::time::Duration = core::time::Duration::from_millis(8);
+
 struct WindowPropertiesTracker {
     window_adapter_weak: Weak<dyn WindowAdapter>,
+    last: Rc<Cell<Option<crate::animations::Instant>>>,
 }
 
 impl crate::properties::PropertyDirtyHandler for WindowPropertiesTracker {
     fn notify(self: Pin<&Self>) {
         let win = self.window_adapter_weak.clone();
         let Some(adapter) = win.upgrade() else { return };
-        WindowInner::from_pub(adapter.window()).context().single_shot(
-            Default::default(),
-            move || {
-                if let Some(window_adapter) = win.upgrade() {
-                    WindowInner::from_pub(window_adapter.window()).update_window_properties();
-                };
-            },
-        )
+        let ctx = WindowInner::from_pub(adapter.window()).context();
+        let now = crate::animations::Instant::now(ctx).as_nanos();
+        let pause = self.last.get().map_or(Default::default(), |last| {
+            let since = core::time::Duration::from_nanos(now.saturating_sub(last.as_nanos()));
+            WINDOW_PROPERTIES_PAUSE.saturating_sub(since)
+        });
+        let last = self.last.clone();
+        ctx.single_shot(pause, move || {
+            if let Some(window_adapter) = win.upgrade() {
+                let window = WindowInner::from_pub(window_adapter.window());
+                last.set(Some(crate::animations::Instant::now(window.context())));
+                window.update_window_properties();
+            };
+        })
     }
 }
 
@@ -752,6 +765,7 @@ impl WindowInner {
         let mut window_properties_tracker =
             PropertyTracker::new_with_dirty_handler(WindowPropertiesTracker {
                 window_adapter_weak: window_adapter_weak.clone(),
+                last: Default::default(),
             });
 
         let mut redraw_tracker = PropertyTracker::new_with_dirty_handler(WindowRedrawTracker {

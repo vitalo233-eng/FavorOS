@@ -12,6 +12,10 @@ use std::time::Duration;
 pub mod cid {
     pub const BRIGHTNESS: u32 = 0x0098_0900;
     pub const AUTO_WHITE: u32 = 0x0098_090c;
+    pub const SATURATION: u32 = 0x0098_0902;
+    pub const CONTRAST: u32 = 0x0098_0901;
+    pub const RED_BALANCE: u32 = 0x0098_090e;
+    pub const BLUE_BALANCE: u32 = 0x0098_090f;
     pub const EXPOSURE: u32 = 0x0098_0911;
     pub const GAIN: u32 = 0x0098_0913;
     pub const HFLIP: u32 = 0x0098_0914;
@@ -29,6 +33,8 @@ pub mod cid {
     pub const ANALOGUE_GAIN: u32 = 0x009e_0903;
     pub const PIXEL_RATE: u32 = 0x009f_0902;
     pub const DIGITAL_GAIN: u32 = 0x009f_0905;
+    /// Nine numbers row by row, 1024 is one: the colour matrix of a Qualcomm receiver.
+    pub const COLOUR_MATRIX: u32 = 0x0098_1ff0;
 }
 
 const CAPTURE: u32 = 1;
@@ -189,6 +195,19 @@ impl Knobs {
         Some(i64::from_ne_bytes(c[12..20].try_into().unwrap()))
     }
 
+    /// Sets a control made of several numbers.
+    pub fn set_all(&self, id: u32, v: &[i32]) -> io::Result<()> {
+        let bytes: Vec<u8> = v.iter().flat_map(|v| v.to_ne_bytes()).collect();
+        let mut c = [0u8; 20];
+        c[0..4].copy_from_slice(&id.to_ne_bytes());
+        c[4..8].copy_from_slice(&(bytes.len() as u32).to_ne_bytes());
+        c[12..20].copy_from_slice(&(bytes.as_ptr() as u64).to_ne_bytes());
+        let mut a = Arg::<32>::default().set(4, 1);
+        a.put64(24, c.as_mut_ptr() as u64);
+        const S_EXT: u32 = 3 << 30 | 32 << 16 | (b'V' as u32) << 8 | 72;
+        ioctl::call(&self.file, S_EXT, &mut a)
+    }
+
     pub fn file(&self) -> &File {
         &self.file
     }
@@ -207,6 +226,13 @@ pub fn sub_format(f: &File, pad: u32, set: Option<(u32, u32, u32)>) -> io::Resul
         ioctl::call(f, ioctl::SUB_G_FMT, &mut a)?;
     }
     Ok((a.u32(8), a.u32(12), a.u32(16)))
+}
+
+/// Asks a part of the way to make the picture smaller; returns the size it took.
+pub fn sub_scale(f: &File, pad: u32, to: (u32, u32)) -> io::Result<(u32, u32)> {
+    let mut a = Arg::<64>::default().set(0, 1).set(4, pad).set(8, 0x100).set(24, to.0).set(28, to.1);
+    ioctl::call(f, ioctl::SUB_S_SELECTION, &mut a)?;
+    Ok((a.u32(24), a.u32(28)))
 }
 
 /// All modes of a sensor: width, height, code.

@@ -1,0 +1,21 @@
+cmake_minimum_required(VERSION 3.16)
+project(facenet CXX)
+# Only the layers of this network, and what ncnn needs to run them.
+file(GLOB known RELATIVE "${NCNN}/src/layer" "${NCNN}/src/layer/*.cpp")
+set(needed input split convolution batchnorm prelu binaryop flatten innerproduct packing padding cast noop relu leakyrelu clip sigmoid mish
+    hardswish quantize dequantize requantize)
+foreach(l ${known})
+    get_filename_component(l "${l}" NAME_WE)
+    if(NOT l IN_LIST needed)
+        set(WITH_LAYER_${l} OFF CACHE BOOL "" FORCE)
+    endif()
+endforeach()
+foreach(o VULKAN BUILD_TOOLS BUILD_EXAMPLES BUILD_BENCHMARK BUILD_TESTS SHARED_LIB INSTALL_SDK INT8 BF16 PIXEL PIXEL_ROTATE PIXEL_AFFINE
+        PIXEL_DRAWING ENABLE_LTO)
+    set(NCNN_${o} OFF CACHE BOOL "" FORCE)
+endforeach()
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+add_subdirectory("${NCNN}" ncnn EXCLUDE_FROM_ALL)
+add_library(facenet SHARED facenet.cpp)
+target_link_libraries(facenet PRIVATE ncnn)
+target_link_options(facenet PRIVATE -Wl,--exclude-libs,ALL -Wl,--gc-sections -s -static-libstdc++ -static-libgcc)

@@ -76,6 +76,8 @@ for f in qcom/kaanapali/lenovo/baldur/adsp.mbn qcom/kaanapali/lenovo/baldur/cdsp
          qcom/gen80200_sqe.fw qcom/kaanapali/Lenovo/baldur/gen80200_zap.mbn novatek/novatek_ts_fw.bin; do
     [[ -f "${OUT}/lib/firmware/$f" ]] || { echo "ERROR: ${TB323FU_FIRMWARE} has no lib/firmware/$f" >&2; exit 1; }
 done
+# What the neural module starts programs with, from the tablet's own dsp partition.
+"${HERE}/../../npu-shell.py" --may-lack --proven "${HERE}/npu-shell.sha256" "${TB323FU_FIRMWARE}/npu/fastrpc_shell_unsigned_3" "$K/lenovo/baldur/cdsp.mbn" "$K/lenovo/baldur"
 mkdir -p "${OUT}/usr/share/favoros"
 find "${OUT}/lib/firmware" -type f -exec chmod 0644 {} +
 echo "lib/firmware: Lenovo Legion Y700 Gen 5" > "${OUT}/usr/share/favoros/not-redistributable"
