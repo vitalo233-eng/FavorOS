@@ -13,6 +13,8 @@
 
 mod export;
 mod hostgpu;
+mod machine;
+mod translated;
 mod native;
 mod versions;
 
@@ -40,14 +42,28 @@ const DISTROS: &[Distro] = &[
     Distro { id: "debian", title: "Debian", lxc: "debian", releases: &["trixie", "bookworm"] },
     Distro { id: "fedora", title: "Fedora", lxc: "fedora", releases: &[] },
     Distro { id: "arch", title: "Arch Linux", lxc: "archlinux", releases: &["current"] },
+    // The same for programs made for PCs, on ARM devices only: they run through the translator.
+    Distro { id: "x86ubuntu", title: "Ubuntu (x86-64)", lxc: "ubuntu", releases: &["stonking", "resolute", "questing", "noble"] },
+    Distro { id: "x86fedora", title: "Fedora (x86-64)", lxc: "fedora", releases: &[] },
+    Distro { id: "x86arch", title: "Arch Linux (x86-64)", lxc: "archlinux", releases: &["current"] },
 ];
+
+/// The boxes this device can have.
+fn distros() -> impl Iterator<Item = &'static Distro> {
+    DISTROS.iter().filter(|d| !machine::translated(d.id) || machine::translator())
+}
+
+/// The distribution of a box: `x86arch` is an `arch` like the other.
+fn kind(b: &str) -> &str {
+    b.strip_prefix(machine::X86).unwrap_or(b)
+}
 
 fn distro(id: &str) -> Option<&'static Distro> {
     let id = match id {
         "archlinux" => "arch",
         o => o,
     };
-    DISTROS.iter().find(|d| d.id == id)
+    distros().find(|d| d.id == id)
 }
 
 fn boxes_dir() -> PathBuf {
@@ -211,6 +227,11 @@ fn sums_entry(text: &str, name: &str) -> Option<String> {
 }
 
 /// Picks the image path from the LXC index.
+/// The architecture of a box in the words of Debian and of the image server.
+fn deb_arch(b: &str) -> &'static str {
+    if machine::translated(b) { "amd64" } else { favor_config::arch::DEB_ARCH }
+}
+
 fn image_path(d: &Distro) -> Result<String, String> {
     let out = fetch(&format!("{LXC}/meta/1.0/index-system"), None).map_err(|e| format!("curl: {e}"))?;
     let text = String::from_utf8_lossy(&out.stdout).to_string();
@@ -220,7 +241,7 @@ fn image_path(d: &Distro) -> Result<String, String> {
     let rows: Vec<Vec<&str>> = text
         .lines()
         .map(|l| l.split(';').collect::<Vec<_>>())
-        .filter(|f| f.len() >= 6 && f[0] == d.lxc && f[2] == favor_config::arch::DEB_ARCH && f[3] == "default")
+        .filter(|f| f.len() >= 6 && f[0] == d.lxc && f[2] == deb_arch(d.id) && f[3] == "default")
         .collect();
     let pick = if d.releases.is_empty() {
         rows.iter().filter(|f| f[1].parse::<u32>().is_ok()).max_by_key(|f| f[1].parse::<u32>().unwrap_or(0))
@@ -298,7 +319,10 @@ fn setup(d: &Distro) {
     let _ = fs::remove_file(&resolv);
     let _ = fs::copy("/etc/resolv.conf", &resolv);
     let _ = fs::write(root.join("etc/hostname"), format!("{}\n", d.id));
-    match d.id {
+    if machine::translated(d.id) {
+        translated::allow_32bit(&root, kind(d.id));
+    }
+    match kind(d.id) {
         "ubuntu" | "debian" => {
             let _ = fs::write(
                 root.join("etc/apt/apt.conf.d/99favoros"),
@@ -327,9 +351,9 @@ fn setup(d: &Distro) {
                     let _ = fs::write(&conf, t.replacen("[options]", "[options]\nDisableSandbox\nParallelDownloads = 8", 1));
                 }
             }
-            let _ = fs::write(root.join("etc/pacman.d/mirrorlist"), ARCH_MIRRORS);
+            let _ = fs::write(root.join("etc/pacman.d/mirrorlist"), arch_mirrors(d.id));
             say(pick("Подготавливаю ключи pacman…", "Preparing pacman keys…", "Готую ключі pacman…"));
-            let _ = run_in(d.id, &["sh", "-c", &format!("pacman-key --init && pacman-key --populate {ARCH_KEYRING} && pacman -Sy --noconfirm")], false);
+            let _ = run_in(d.id, &["sh", "-c", &format!("pacman-key --init && pacman-key --populate {} && pacman -Sy --noconfirm", arch_keyring(d.id))], false);
         }
         _ => {}
     }
@@ -400,8 +424,8 @@ fn ensure_desktop_base(b: &str) {
     let Some(d) = distro(b) else { return };
     if stamp.exists() {
         // Boxes made before the plugin was part of the base.
-        if let Some(package) = missing_alsa_plugin(&root, d.id) {
-            let install: &[&str] = match d.id {
+        if let Some(package) = missing_alsa_plugin(&root, kind(d.id)) {
+            let install: &[&str] = match kind(d.id) {
                 "ubuntu" | "debian" => &["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "-q"],
                 "fedora" => &["dnf", "install", "-y"],
                 _ => &["pacman", "-S", "--noconfirm", "--needed"],
@@ -415,14 +439,14 @@ fn ensure_desktop_base(b: &str) {
         "Setting up Linux desktop base (icons, fonts, OpenGL/Vulkan, Qt/GTK)…",
         "Налаштування графічної бази Linux (іконки, шрифти, OpenGL/Vulkan, Qt/GTK)…",
     ));
-    let ok = match d.id {
+    let ok = match kind(d.id) {
         "ubuntu" | "debian" => {
             // Filter requested packages through `apt-cache show` so Debian vs Ubuntu t64 package
             // renames never abort the baseline install.
             let script = r#"
 PKGS="adwaita-icon-theme hicolor-icon-theme librsvg2-common fonts-dejavu-core fonts-liberation2 \
 ca-certificates xdg-utils dbus-x11 gsettings-desktop-schemas \
-libgl1 libegl1 libglx-mesa0 libvulkan1 mesa-vulkan-drivers libgbm1 \
+libgl1 libegl1 libgles2 libglx-mesa0 libvulkan1 mesa-vulkan-drivers libgbm1 \
 libpulse0 libasound2-plugins libnss3 libsecret-1-0 \
 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 \
 libxcb-render-util0 libxcb-xinerama0 libgtk-3-0t64 libgtk-3-0 \
@@ -633,7 +657,7 @@ fn as_user(argv: &[&str]) -> ! {
                 // Include container group gids of existing boxes so unprivileged bwrap children
                 // spawned later from this session (e.g. CLI tools in Terminal) keep access to
                 // container service sockets like /run/lactd.sock.
-                for d in DISTROS {
+                for d in distros() {
                     if exists(d.id) {
                         u.groups = box_user_groups(&root_of(d.id), &u);
                     }
@@ -841,13 +865,45 @@ fn xdg_open_binds(root: &Path) -> Vec<String> {
 
 const SERVICES_SOCK: &str = "run/favor-svc.sock";
 
+/// `x86arch` of `…/boxes/x86arch/rootfs`.
+fn box_name(root: &Path) -> String {
+    root.parent().and_then(Path::file_name).unwrap_or_default().to_string_lossy().into_owned()
+}
+
+/// The 32-bit libraries of a box of PC programs, once: for the first program that needs them.
+fn ensure_32bit(b: &str) {
+    let stamp = boxes_dir().join(b).join(".libraries-32");
+    if stamp.exists() || !machine::translated(b) {
+        return;
+    }
+    say(pick(
+        "Скачиваю библиотеки для 32-битных программ, один раз…",
+        "Downloading the libraries for 32-bit programs, once…",
+        "Завантажую бібліотеки для 32-бітних програм, один раз…",
+    ));
+    translated::allow_32bit(&root_of(b), kind(b));
+    let before = user_packages(b).unwrap_or_default();
+    if run_in(b, &["sh", "-c", translated::install_32bit(kind(b))], false) != 0 {
+        return;
+    }
+    let _ = fs::write(&stamp, "1\n");
+    // They belong to the box: its menu and its removal go by what the person installed.
+    let base = boxes_dir().join(b).join(".baseline-pkgs");
+    if let (Ok(old), Some(now)) = (fs::read_to_string(&base), user_packages(b)) {
+        let new: Vec<&str> = old.lines().chain(now.difference(&before).map(String::as_str)).collect();
+        let _ = fs::write(&base, new.join("\n"));
+    }
+}
+
 /// What a program inside a box needs to manage services: our commands and the manager's socket.
 fn manager_binds(root: &Path) -> Vec<(PathBuf, PathBuf)> {
     let sock = Path::new("/").join(SERVICES_SOCK);
     if !sock.exists() || !root.join(SERVICES_SOCK).exists() {
         return vec![];
     }
-    let mut v = native::management(Path::new("/"), root);
+    let name = box_name(root);
+    // Our commands are for this processor: a box of PC programs has no libraries for them.
+    let mut v = if machine::translated(&name) { vec![] } else { native::management(Path::new("/"), root) };
     // The log files of services are outside, the distribution's journalctl has nothing to show.
     v.retain(|(_, rel)| !rel.ends_with("journalctl"));
     v.push((sock, PathBuf::from(SERVICES_SOCK)));
@@ -916,7 +972,10 @@ fn ensure_steam_deps(b: &str) {
 
 fn ensure_runtime_deps(b: &str) {
     ensure_desktop_base(b);
-    if !matches!(distro(b).map(|d| d.id), Some("ubuntu") | Some("debian")) {
+    if machine::translated(b) && translated::has_32bit_graphics(&root_of(b)) {
+        ensure_32bit(b);
+    }
+    if !matches!(kind(b), "ubuntu" | "debian") {
         return;
     }
     let installed = |pkg: &str| {
@@ -1043,6 +1102,9 @@ fn enter_cmd_full(b: &str, argv: &[&str], user: Option<&str>, cwd: Option<&str>,
             "/usr/share/fonts".to_string(),
             "/usr/local/share/fonts/favoros".to_string(),
         ));
+    }
+    if machine::translated(b) {
+        ro_map_binds.push((machine::TRANSLATOR.to_string(), machine::TRANSLATOR.to_string()));
     }
     let mut mounts: Vec<(CString, CString)> = vec![];
     for (src, dir) in &binds {
@@ -1176,7 +1238,9 @@ fn failure_reason(log: &str) -> &'static str {
     // pacman says these two at every installation, also when nothing is in conflict.
     let log = log.to_lowercase().replace("looking for conflicting packages", "").replace("checking for file conflicts", "");
     let has = |p: &[&str]| p.iter().any(|x| log.contains(x));
-    if has(&["no space left", "not enough free disk space", "you don't have enough free space"]) {
+    if has(&["does not match system", "package architecture is not valid", "does not have a compatible architecture", "intended for a different architecture", "is not available for the"]) {
+        pick("Этот пакет собран для другого процессора и на этом устройстве не запустится.", "This package is built for another processor and will not start on this device.", "Цей пакет зібрано для іншого процесора, на цьому пристрої він не запуститься.")
+    } else if has(&["no space left", "not enough free disk space", "you don't have enough free space"]) {
         pick("Недостаточно места на диске.", "Not enough disk space.", "Недостатньо місця на диску.")
     } else if has(&["failed retrieving", "could not resolve", "temporary failure resolving", "failed to fetch", "connection timed out", "cannot download", "curl error", "failed to download"]) {
         pick(
@@ -1778,10 +1842,65 @@ fn fetch_libs_for_host(sonames: &[String]) -> i32 {
     fetch_libs_for_host_with_target(sonames, None)
 }
 
+/// The system's language inside a box. The images of Arch have none, not even English, and a C++
+/// program that asks for the person's language (`std::locale("")`) ends right at its start.
+/// $1 is the language (`ru_RU`). As a folder of its own: Arch empties the common archive.
+const MAKE_LOCALE: &str = r#"
+there() { locale -a 2>/dev/null | grep -qixE "$1\.utf-?8"; }
+there "$1" && exit 0
+if [ ! -e "/usr/share/i18n/locales/$1" ]; then
+    if command -v apt-get; then DEBIAN_FRONTEND=noninteractive timeout 120 apt-get install -y -q locales
+    elif command -v dnf; then timeout 120 dnf install -y "glibc-langpack-${1%%_*}"
+    fi
+    there "$1" && exit 0
+fi
+mkdir -p /usr/lib/locale
+localedef -i "$1" -f UTF-8 --no-archive "/usr/lib/locale/$1.UTF-8"
+there "$1"
+"#;
+
+fn system_locale() -> &'static str {
+    favor_config::i18n::language(&favor_config::Settings::load(&favor_config::favor_root()).locale.language).locale
+}
+
+fn has_locale_folder(root: &Path, locale: &str) -> bool {
+    ["UTF-8", "utf8"].iter().any(|c| root.join("usr/lib/locale").join(format!("{locale}.{c}")).join("LC_CTYPE").exists())
+}
+
+/// Where a box notes the language it could not get.
+fn no_locale_note(b: &str) -> PathBuf {
+    boxes_dir().join(b).join(".no-locale")
+}
+
+fn ensure_locale(b: &str) {
+    let locale = system_locale();
+    if has_locale_folder(&root_of(b), locale) {
+        return;
+    }
+    let note = no_locale_note(b);
+    // Not at every start: it may need the network.
+    let tried = fs::metadata(&note).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|age| age.as_secs() < 24 * 3600));
+    if tried && fs::read_to_string(&note).is_ok_and(|t| t == locale) {
+        return;
+    }
+    let made = enter_cmd(b, &["sh", "-c", MAKE_LOCALE, "sh", locale])
+        .env("LC_ALL", "C")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    let _ = if made { fs::remove_file(&note) } else { fs::write(&note, locale) };
+}
+
 fn sync_box(b: &str, quiet: bool) {
     let Some(d) = distro(b) else { return };
     if !exists(b) {
         return;
+    }
+    // SAFETY: getuid is always safe.
+    if unsafe { libc::getuid() } == 0 {
+        ensure_locale(b);
     }
     start_package_services(b);
     let _ = d;
@@ -1828,6 +1947,9 @@ fn sync_box(b: &str, quiet: bool) {
         for p in ["home", "media", "mnt", "run/user", "run/dbus", "run/media", "var/lib/favoros/drive_c"] {
             let _ = fs::create_dir_all(root_of(b).join(p));
         }
+        if machine::translated(b) {
+            let _ = fs::create_dir_all(root_of(b).join(machine::TRANSLATOR.trim_start_matches('/')));
+        }
         for s in [SERVICES_SOCK, OPEN_SOCK] {
             let sock = root_of(b).join(s);
             if !sock.exists() {
@@ -1854,6 +1976,9 @@ fn sync_box(b: &str, quiet: bool) {
 /// `.favor-host` in each box folder and goes away when it is removed outside; the box's own
 /// files are never touched.
 fn sync_host_apt(b: &str) {
+    if machine::translated(b) {
+        return;
+    }
     let host = favor_config::favor_root().join("system/apt");
     let root = root_of(b);
     let pairs = [
@@ -1896,7 +2021,7 @@ fn pm(cmd: &str, args: &[String]) -> i32 {
         "dnf" | "yum" | "rpm" => "fedora",
         _ => "arch",
     };
-    let b = if b == "ubuntu" && !exists("ubuntu") && exists("debian") { "debian" } else { b };
+    let b = if kind(b) == "ubuntu" && !exists("ubuntu") && exists("debian") { "debian" } else { b };
     // SAFETY: getuid is always safe.
     if unsafe { libc::getuid() } != 0 {
         // As in Ubuntu: searching and listing need no sudo, installing does.
@@ -1937,7 +2062,7 @@ fn pm(cmd: &str, args: &[String]) -> i32 {
     }
     ensure(b, yes);
     refresh_setup(b);
-    if b == "ubuntu" || b == "debian" {
+    if kind(b) == "ubuntu" || kind(b) == "debian" {
         sync_host_apt(b);
     }
     if is_install(cmd, args) {
@@ -1945,14 +2070,14 @@ fn pm(cmd: &str, args: &[String]) -> i32 {
     }
     let mut argv: Vec<String> = vec![];
     if cmd == "yay" || cmd == "paru" {
-        ensure_yay();
+        ensure_yay(b);
         argv.extend(["sudo", "-H", "-u", "builder", "yay"].map(String::from));
     } else {
         argv.push(cmd.to_string());
     }
     argv.extend(args.iter().cloned());
     // Ubuntu and Debian have no package "python" any more, only this one with the command.
-    if b == "ubuntu" || b == "debian" {
+    if kind(b) == "ubuntu" || kind(b) == "debian" {
         for a in argv.iter_mut().filter(|a| *a == "python") {
             *a = "python-is-python3".into();
         }
@@ -1992,34 +2117,42 @@ fn pm_read_only(cmd: &str, args: &[String]) -> bool {
 /// AUR: a `builder` user with password-less sudo and yay (from yay-bin) in the Arch box.
 /// Box tweaks added after a box was created (older favor-box): applied again, idempotent.
 /// Several Arch mirrors (the image ships one; when it is slow every install fails).
-#[cfg(not(target_arch = "aarch64"))]
-const ARCH_MIRRORS: &str = "# FavorOS: geo-routed mirror first, pacman falls back to the next one.\n\
+const PC_MIRRORS: &str = "# FavorOS: geo-routed mirror first, pacman falls back to the next one.\n\
 Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch\n\
 Server = https://mirror.rackspace.com/archlinux/$repo/os/$arch\n\
 Server = https://mirrors.edge.kernel.org/archlinux/$repo/os/$arch\n\
 Server = https://mirror.leaseweb.net/archlinux/$repo/os/$arch\n\
 Server = https://mirrors.kernel.org/archlinux/$repo/os/$arch\n";
 /// Arch on ARM is a distribution of its own, with other servers and another folder order.
-#[cfg(target_arch = "aarch64")]
-const ARCH_MIRRORS: &str = "# FavorOS: the servers of Arch Linux ARM, pacman falls back to the next one.\n\
+const ARM_MIRRORS: &str = "# FavorOS: the servers of Arch Linux ARM, pacman falls back to the next one.\n\
 Server = https://de3.mirror.archlinuxarm.org/$arch/$repo\n\
 Server = https://ca.us.mirror.archlinuxarm.org/$arch/$repo\n\
 Server = https://fl.us.mirror.archlinuxarm.org/$arch/$repo\n\
 Server = http://mirror.archlinuxarm.org/$arch/$repo\n";
 /// Whose signatures the packages of the Arch box carry.
-const ARCH_KEYRING: &str = if cfg!(target_arch = "aarch64") { "archlinuxarm" } else { "archlinux" };
+fn arch_keyring(b: &str) -> &'static str {
+    if arch_for_pc(b) { "archlinux" } else { "archlinuxarm" }
+}
+
+fn arch_mirrors(b: &str) -> &'static str {
+    if arch_for_pc(b) { PC_MIRRORS } else { ARM_MIRRORS }
+}
+
+fn arch_for_pc(b: &str) -> bool {
+    cfg!(not(target_arch = "aarch64")) || machine::translated(b)
+}
 
 fn refresh_setup(b: &str) {
-    if b == "arch" {
+    if kind(b) == "arch" {
         // A box from the installation media has no secret key: every computer makes its own.
         if !root_of(b).join("etc/pacman.d/gnupg/private-keys-v1.d").is_dir() {
             let _ = fs::remove_dir_all(root_of(b).join("etc/pacman.d/gnupg"));
             say(pick("Подготавливаю ключи pacman…", "Preparing pacman keys…", "Готую ключі pacman…"));
-            let _ = run_in(b, &["sh", "-c", &format!("pacman-key --init && pacman-key --populate {ARCH_KEYRING}")], false);
+            let _ = run_in(b, &["sh", "-c", &format!("pacman-key --init && pacman-key --populate {}", arch_keyring(b))], false);
         }
         let ml = root_of(b).join("etc/pacman.d/mirrorlist");
         if !fs::read_to_string(&ml).unwrap_or_default().contains("# FavorOS") {
-            let _ = fs::write(&ml, ARCH_MIRRORS);
+            let _ = fs::write(&ml, arch_mirrors(b));
         }
         let conf = root_of(b).join("etc/pacman.conf");
         if let Ok(t) = fs::read_to_string(&conf) {
@@ -2042,7 +2175,7 @@ fn freshen(b: &str) {
     if recent {
         return;
     }
-    let args: &[&str] = match b {
+    let args: &[&str] = match kind(b) {
         "ubuntu" | "debian" => &["apt-get", "update"],
         "arch" => &["pacman", "-Syu", "--noconfirm"],
         _ => return,
@@ -2075,36 +2208,39 @@ fn has_account(passwd: &str, name: &str) -> bool {
     passwd.lines().any(|l| l.split(':').next() == Some(name))
 }
 
-fn ensure_builder() {
+fn ensure_builder(b: &str) {
     // Entering the box gives the person their number first.
-    if run_in("arch", &["true"], false) != 0 || has_account(&fs::read_to_string(root_of("arch").join("etc/passwd")).unwrap_or_default(), "builder") {
+    if run_in(b, &["true"], false) != 0 || has_account(&fs::read_to_string(root_of(b).join("etc/passwd")).unwrap_or_default(), "builder") {
         return;
     }
-    if run_in("arch", &["sh", "-c", MAKE_BUILDER], false) != 0 {
+    if run_in(b, &["sh", "-c", MAKE_BUILDER], false) != 0 {
         die(pick("не удалось подготовить yay", "could not set up yay", "не вдалося підготувати yay"));
     }
 }
 
-fn ensure_yay() {
-    if root_of("arch").join("usr/bin/yay").exists() {
-        ensure_builder();
+fn ensure_yay(b: &str) {
+    if machine::translated(b) {
+        translated::quick_packages(&root_of(b));
+    }
+    if root_of(b).join("usr/bin/yay").exists() {
+        ensure_builder(b);
         return;
     }
     say(pick("Готовлю сборку пакетов AUR (base-devel, git, yay)…", "Preparing AUR package builds (base-devel, git, yay)…", "Готую збирання пакетів AUR (base-devel, git, yay)…"));
-    if run_in("arch", &["pacman", "-S", "--needed", "--noconfirm", "base-devel", "git", "sudo"], false) != 0 {
+    if run_in(b, &["pacman", "-S", "--needed", "--noconfirm", "base-devel", "git", "sudo"], false) != 0 {
         die(pick("не удалось подготовить yay", "could not set up yay", "не вдалося підготувати yay"));
     }
-    ensure_builder();
+    ensure_builder(b);
     let script = "set -e\n\
         rm -rf /tmp/yay-bin-build\n\
         sudo -H -u builder git clone https://aur.archlinux.org/yay-bin.git /tmp/yay-bin-build\n\
         cd /tmp/yay-bin-build && sudo -H -u builder makepkg -si --noconfirm\n\
         rm -rf /tmp/yay-bin-build\n";
-    if run_in("arch", &["sh", "-c", script], false) != 0 {
+    if run_in(b, &["sh", "-c", script], false) != 0 {
         die(pick("не удалось подготовить yay", "could not set up yay", "не вдалося підготувати yay"));
     }
     // yay and its build tools belong to the box, not to the user.
-    write_baseline_pkgs("arch");
+    write_baseline_pkgs(b);
 }
 
 /// Installs a package file into the matching box (dependencies from the distro's repositories).
@@ -2246,7 +2382,10 @@ fn run_app(file: &Path, args: &[&str]) -> i32 {
     // Host-first path for native ELF programs: use the Ubuntu service container solely to fetch
     // missing .so libraries, symlink them into /var/lib/favoros/extra-libs, refresh ldconfig,
     // and execute the program natively on the main FavorOS host!
-    if !is_run_installer {
+    let for_pc = machine::translator()
+        && (machine::program_is_for_pc(&src) || is_run_installer && ["x86_64", "x86-64", "amd64"].iter().any(|m| lower.contains(m)));
+    let is_appimage = lower.ends_with(".appimage");
+    if !is_run_installer && !for_pc {
         let missing_before = host_missing_libs(&src);
         if !missing_before.is_empty() {
             fetch_libs_for_host(&missing_before);
@@ -2266,6 +2405,7 @@ fn run_app(file: &Path, args: &[&str]) -> i32 {
         .into_iter()
         .find(|d| exists(d))
         .unwrap_or("ubuntu");
+    let b = if for_pc { "x86ubuntu" } else { b };
 
     if !exists(b) {
         say(&tr!(
@@ -2278,7 +2418,7 @@ fn run_app(file: &Path, args: &[&str]) -> i32 {
     }
     ensure(b, true);
     clear_stale_locks(b);
-    if matches!(b, "ubuntu" | "debian") {
+    if matches!(kind(b), "ubuntu" | "debian") {
         sync_host_apt(b);
     }
 
@@ -2303,7 +2443,7 @@ fn run_app(file: &Path, args: &[&str]) -> i32 {
     };
 
     // Proactively install missing libraries inside Ubuntu/Debian boxes.
-    if matches!(b, "ubuntu" | "debian") {
+    if matches!(kind(b), "ubuntu" | "debian") {
         let mut wanted_pkgs: Vec<String> = Vec::new();
 
         // Known heavy pro-app .run installers (e.g. DaVinci Resolve) check these before unpacking.
@@ -2331,6 +2471,20 @@ fn run_app(file: &Path, args: &[&str]) -> i32 {
             }
         }
 
+        let is_32bit = for_pc && translated::program_bits(&src) == Some(32);
+        if is_32bit {
+            ensure_32bit(b);
+        }
+
+        // An AppImage brings most of its libraries, but counts on these being in the system.
+        if for_pc && is_appimage {
+            let usual = [
+                "libgl1", "libegl1", "libgles2", "libglu1-mesa", "libgbm1", "libnss3", "libgtk-3-0t64", "libatk-bridge2.0-0t64",
+                "libasound2t64", "libxss1", "libxtst6", "libxkbcommon-x11-0", "libxcb-cursor0", "libsecret-1-0", "libwebkit2gtk-4.1-0",
+            ];
+            wanted_pkgs.extend(usual.map(|p| if is_32bit { format!("{p}:i386") } else { p.to_string() }));
+        }
+
         // Probe ldd inside the box to catch any remaining missing .so for native ELF binaries.
         if let Ok(ldd_out) = enter_cmd(b, &["ldd", &in_box_path])
             .stderr(Stdio::null())
@@ -2341,6 +2495,7 @@ fn run_app(file: &Path, args: &[&str]) -> i32 {
                 if let Some((left, right)) = line.split_once("=>") {
                     if right.trim() == "not found" {
                         for cand in soname_to_deb_candidates(left.trim()) {
+                            let cand = if is_32bit { cand + ":i386" } else { cand };
                             if !wanted_pkgs.contains(&cand) {
                                 wanted_pkgs.push(cand);
                             }
@@ -2412,6 +2567,10 @@ fn run_app(file: &Path, args: &[&str]) -> i32 {
             let dir = cwd_str.unwrap_or_else(|| su.home.clone());
             let mut c = bwrap_cmd(&root, &cmd_vec, Some(dir.as_str()));
             c.envs(user_env(&su));
+            if for_pc && is_appimage {
+                // Mounting itself takes a helper with root's rights, which a box does not give.
+                c.env("APPIMAGE_EXTRACT_AND_RUN", "1");
+            }
             let mut u = su.clone();
             u.groups = box_user_groups(&root, &su);
             drop_to(&mut c, &u);
@@ -2457,6 +2616,12 @@ fn install(file: &Path, wait: bool) -> i32 {
         die(&tr!("{0}: неизвестный тип пакета (нужен .deb, .rpm или .pkg.tar.zst)", "{0}: unknown package type (need .deb, .rpm or .pkg.tar.zst)", "{0}: невідомий тип пакета (потрібен .deb, .rpm або .pkg.tar.zst)", name));
     };
     let src = fs::canonicalize(file).unwrap_or_else(|e| die(&format!("{}: {e}", file.display())));
+    let b = match kind {
+        _ if !machine::translator() || !machine::package_is_for_pc(&src, kind) => b,
+        "deb" => "x86ubuntu",
+        "rpm" => "x86fedora",
+        _ => "x86arch",
+    };
     progress(1.0);
     ensure(b, true);
     clear_stale_locks(b);
@@ -2548,6 +2713,59 @@ fn clear_stale_locks(b: &str) {
     }
 }
 
+/// Whether an AUR package is for this device; what cannot be asked is looked at after the build.
+fn aur_fit(pkg: &str) -> machine::Fit {
+    let text = |url: String| fetch(&url, None).ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    let of = |name: &str| name.replace('+', "%2B").replace('@', "%40");
+    text(format!("https://aur.archlinux.org/rpc/v5/info?arg%5B%5D={}", of(pkg)))
+        .and_then(|j| machine::package_base(&j))
+        .and_then(|base| text(format!("https://aur.archlinux.org/cgit/aur.git/plain/.SRCINFO?h={}", of(&base))))
+        .map_or(machine::Fit::Maybe, |info| machine::fit(&info, pkg, machine::HERE))
+}
+
+/// The box a package of the Store is in: the ordinary one or the one for programs of PCs.
+fn holder<'a>(b: &'a str, pkg: &str) -> &'a str {
+    let other = DISTROS.iter().map(|d| d.id).find(|id| machine::translated(id) && kind(id) == b);
+    match other {
+        Some(x) if exists(x) && !package_files(x, pkg).is_empty() => {
+            let here = package_files(b, pkg);
+            if here.is_empty() || machine::only_foreign(&root_of(b), &here, machine::HERE).is_some() { x } else { b }
+        }
+        _ => b,
+    }
+}
+
+fn not_for_this_device(made_for: &str) -> String {
+    if machine::can_translate(made_for) {
+        return pick(
+            "Эта программа сделана для ПК и поставлена до того, как FavorOS научилась их переводить. Удалите её и установите заново.",
+            "This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.",
+            "Ця програма зроблена для ПК і встановлена до того, як FavorOS навчилася їх перекладати. Видаліть її та встановіть знову.",
+        )
+        .into();
+    }
+    tr!(
+        "Эта программа собрана для процессоров {0} и на этом устройстве не запустится.",
+        "This program is built for {0} processors and will not start on this device.",
+        "Ця програма зібрана для процесорів {0} і на цьому пристрої не запуститься.",
+        made_for
+    )
+}
+
+/// Whether the programs of an installed package can start here: 1 and the reason when not.
+fn usable(b: &str, pkg: &str) -> i32 {
+    if machine::translated(holder(b, pkg)) {
+        return 0;
+    }
+    match machine::only_foreign(&root_of(b), &package_files(b, pkg), machine::HERE) {
+        Some(made_for) => {
+            println!("{}", not_for_this_device(made_for));
+            1
+        }
+        None => 0,
+    }
+}
+
 fn get(source: &str, pkg: &str, remove: bool) -> i32 {
     if !pkg.chars().all(|c| c.is_ascii_alphanumeric() || "-_.+@".contains(c)) || pkg.starts_with('-') {
         die(pick("недопустимое имя пакета", "invalid package name", "неприпустима назва пакета"));
@@ -2558,18 +2776,60 @@ fn get(source: &str, pkg: &str, remove: bool) -> i32 {
         _ => die(pick("неизвестный источник", "unknown source", "невідоме джерело")),
     };
     progress(1.0);
+    if remove {
+        return get_into(holder(b, pkg), source, pkg, true, false);
+    }
+    // Before anything is downloaded, the box itself included.
+    match if source == "aur" { aur_fit(pkg) } else { machine::Fit::Yes } {
+        machine::Fit::No(made_for) if machine::can_translate(&made_for) => get_translated(source, pkg),
+        machine::Fit::No(made_for) => die(&not_for_this_device(&made_for)),
+        fit => get_into(b, source, pkg, false, fit == machine::Fit::Maybe),
+    }
+}
+
+/// Into the box of programs for PCs, where the translator runs them.
+fn get_translated(source: &str, pkg: &str) -> i32 {
+    const BOX: &str = "x86arch";
+    if !exists(BOX) {
+        say(pick(
+            "Эта программа сделана для ПК. Один раз скачиваю для таких программ отдельную среду, около 1 ГБ…",
+            "This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…",
+            "Ця програма зроблена для ПК. Один раз завантажую для таких програм окреме середовище, близько 1 ГБ…",
+        ));
+    }
+    let code = get_into(BOX, source, pkg, false, false);
+    // An older FavorOS put it into the ordinary box, where it never started.
+    if code == 0 && machine::only_foreign(&root_of("arch"), &package_files("arch", pkg), machine::HERE).is_some() {
+        let _ = run_in("arch", &["pacman", "-Rns", "--noconfirm", pkg], false);
+        sync_box("arch", true);
+    }
+    code
+}
+
+/// Whether the servers of Arch Linux ARM lack a package (then the one for PCs is taken).
+fn missing_on_arm(b: &str, pkg: &str) -> bool {
+    let out = enter_cmd(b, &["pacman", "-Slq"]).stderr(Stdio::null()).output();
+    out.is_ok_and(|o| o.status.success() && !o.stdout.is_empty() && !String::from_utf8_lossy(&o.stdout).lines().any(|l| l == pkg))
+}
+
+/// `check`: look afterwards whether the programs are for this device.
+fn get_into(b: &str, source: &str, pkg: &str, remove: bool, check: bool) -> i32 {
     ensure(b, true);
     clear_stale_locks(b);
     refresh_setup(b);
-    let _lock = lock_box(b);
+    let lock = lock_box(b);
     if !remove {
         freshen(b);
+        if b == "arch" && source == "arch" && machine::translator() && missing_on_arm(b, pkg) {
+            drop(lock);
+            return get_translated(source, pkg);
+        }
     }
-    let argv: Vec<String> = match (b, source, remove) {
+    let argv: Vec<String> = match (kind(b), source, remove) {
         ("arch", _, true) => vec!["pacman".into(), "-Rns".into(), "--noconfirm".into(), pkg.into()],
         ("arch", "aur", false) => {
             say(pick("Подготовка…", "Preparing…", "Підготовка…"));
-            ensure_yay();
+            ensure_yay(b);
             ["sudo", "-H", "-u", "builder", "yay", "-S", "--noconfirm", "--needed", "--answerdiff", "None", "--answerclean", "None", "--removemake", pkg]
                 .iter()
                 .map(|s| s.to_string())
@@ -2589,15 +2849,27 @@ fn get(source: &str, pkg: &str, remove: bool) -> i32 {
     say(if remove { pick("Удаление…", "Removing…", "Видалення…") } else { pick("Установка…", "Installing…", "Встановлення…") });
     progress(42.0);
     let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
-    let code = run_tracked(b, &refs, 42.0, 97.0);
+    let mut code = run_tracked(b, &refs, 42.0, 97.0);
+    let foreign = (code == 0 && check).then(|| machine::only_foreign(&root_of(b), &package_files(b, pkg), machine::HERE)).flatten();
+    if foreign.is_some() {
+        let _ = run_tracked(b, &["pacman", "-Rns", "--noconfirm", pkg], 97.0, 99.0);
+        code = 1;
+    }
     ensure_runtime_deps(b);
     sync_box(b, false);
-    if remove {
+    if remove || foreign.is_some() {
         drop_box_if_unused(b);
+    }
+    if foreign.as_deref().is_some_and(machine::can_translate) {
+        drop(lock);
+        return get_translated(source, pkg);
     }
     if code == 0 {
         progress(100.0);
         event("DONE", &["0"]);
+    } else if let Some(made_for) = foreign {
+        event("ERROR", &[&not_for_this_device(made_for)]);
+        eprintln!("favor-box: {}", not_for_this_device(made_for));
     } else {
         event("ERROR", &[&explain_failure()]);
     }
@@ -2606,10 +2878,13 @@ fn get(source: &str, pkg: &str, remove: bool) -> i32 {
 
 /// Package names installed in a box (for the Store's "Installed" marks).
 fn installed(b: &str) -> i32 {
+    if let Some(x) = distros().find(|d| machine::translated(d.id) && kind(d.id) == b) {
+        installed(x.id);
+    }
     if !exists(b) {
         return 0;
     }
-    let argv: &[&str] = match b {
+    let argv: &[&str] = match kind(b) {
         "arch" => &["pacman", "-Qq"],
         "fedora" => &["rpm", "-qa", "--qf", "%{NAME}\\n"],
         _ => &["dpkg-query", "-W", "-f", "${Package}\\n"],
@@ -2626,7 +2901,7 @@ fn installed(b: &str) -> i32 {
 /// menu (Settings → Apps → Remove).
 /// Packages the user asked for in box `b` (not pulled in as dependencies); `None` = unknown.
 fn user_packages(b: &str) -> Option<std::collections::BTreeSet<String>> {
-    let script = match b {
+    let script = match kind(b) {
         "arch" => "pacman -Qqe",
         "fedora" => "dnf repoquery --userinstalled --queryformat '%{name}\\n' 2>/dev/null || dnf history userinstalled",
         _ => "apt-mark showmanual",
@@ -2696,7 +2971,7 @@ fn installed_name(b: &str, name: &str) -> Option<String> {
     if !package_files(b, name).is_empty() {
         return Some(name.to_string());
     }
-    if b != "fedora" {
+    if kind(b) != "fedora" {
         return None;
     }
     let out = enter_cmd(b, &["rpm", "-q", "--whatprovides", "--qf", "%{NAME}\n", name]).stderr(Stdio::null()).output().ok()?;
@@ -2729,7 +3004,7 @@ fn holding_nothing(b: &str, pkgs: &[&str]) -> Vec<String> {
         let out = enter_cmd(b, &argv).env("LC_ALL", "C").stderr(Stdio::null()).output();
         out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
     };
-    let holds: std::collections::BTreeSet<String> = match b {
+    let holds: std::collections::BTreeSet<String> = match kind(b) {
         "arch" => text(&["pacman", "-Ql"]).lines().filter_map(|l| l.split(' ').next()).map(str::to_string).collect(),
         "fedora" => text(&["rpm", "-q", "--qf", "%{NAME} [%{FILENAMES}]\n"])
             .lines()
@@ -2741,7 +3016,7 @@ fn holding_nothing(b: &str, pkgs: &[&str]) -> Vec<String> {
             .filter(|p| {
                 let info = root_of(b).join("var/lib/dpkg/info");
                 let list = fs::read_to_string(info.join(format!("{p}.list")))
-                    .or_else(|_| fs::read_to_string(info.join(format!("{p}:{}.list", if cfg!(target_arch = "aarch64") { "arm64" } else { "amd64" }))));
+                    .or_else(|_| fs::read_to_string(info.join(format!("{p}:{}.list", deb_arch(b)))));
                 // Its folders and its licence are in every package.
                 !list.is_ok_and(|t| t.lines().all(|l| matches!(l, "/." | "/usr" | "/usr/share") || l.starts_with("/usr/share/doc") || l.starts_with("/usr/share/lintian")))
             })
@@ -2765,7 +3040,7 @@ fn came_along(b: &str, pkgs: &std::collections::BTreeSet<String>, asked: &std::c
         text.lines().filter(|l| export::bin_command_name(l).is_some()).map(str::to_string).collect()
     };
     let empty = holding_nothing(b, &mine);
-    match b {
+    match kind(b) {
         "ubuntu" | "debian" => {
             const LIST: &str = "apt-cache depends --installed --no-suggests --no-conflicts --no-breaks --no-replaces --no-enhances";
             const FILES: &str = "| sed 's/^[ |]*//; s/^[A-Za-z]*: *//; s/[<>]//g' | sort -u | xargs -r dpkg-query -L";
@@ -2794,7 +3069,7 @@ fn came_along(b: &str, pkgs: &std::collections::BTreeSet<String>, asked: &std::c
 
 /// File paths owned by installed package `pkg` in box `b`.
 fn package_files(b: &str, pkg: &str) -> Vec<String> {
-    let list: &[&str] = match b {
+    let list: &[&str] = match kind(b) {
         "arch" => &["pacman", "-Qlq", pkg],
         "fedora" => &["rpm", "-ql", pkg],
         _ => &["dpkg", "-L", pkg],
@@ -2866,7 +3141,7 @@ fn is_removal(cmd: &str, args: &[String]) -> bool {
 /// The package a menu entry of a box belongs to.
 fn owner_of(b: &str, stem: &str) -> Option<String> {
     let file = format!("/usr/share/applications/{stem}.desktop");
-    let owner: &[&str] = match b {
+    let owner: &[&str] = match kind(b) {
         "arch" => &["pacman", "-Qqo"],
         "fedora" => &["rpm", "-qf", "--qf", "%{NAME}\\n"],
         _ => &["dpkg", "-S"],
@@ -2885,7 +3160,7 @@ fn app_info(b: &str, stem: &str) -> i32 {
         return 1;
     }
     let Some(pkg) = owner_of(b, stem) else { return 1 };
-    let ask: Vec<&str> = match b {
+    let ask: Vec<&str> = match kind(b) {
         "arch" => vec!["env", "LC_ALL=C", "pacman", "-Qi", &pkg],
         "fedora" => vec!["rpm", "-q", "--qf", "%{VERSION}\\t%{SIZE}\\n", &pkg],
         _ => vec!["dpkg-query", "-W", "-f", "${Version}\\t${Installed-Size}\\n", &pkg],
@@ -2898,7 +3173,7 @@ fn app_info(b: &str, stem: &str) -> i32 {
 
 /// Version and bytes from what the package manager said.
 fn package_size(b: &str, text: &str) -> Option<(String, u64)> {
-    if b == "arch" {
+    if kind(b) == "arch" {
         let field = |k: &str| text.lines().find_map(|l| l.split_once(" : ").filter(|(n, _)| n.trim() == k)).map(|(_, v)| v.trim());
         let (n, unit) = field("Installed Size")?.split_once(' ')?;
         let k = ["B", "KiB", "MiB", "GiB"].iter().position(|u| *u == unit)? as u32;
@@ -2907,7 +3182,7 @@ fn package_size(b: &str, text: &str) -> Option<(String, u64)> {
     let (version, size) = text.lines().next()?.split_once('\t')?;
     let size: u64 = size.trim().parse().ok()?;
     // dpkg counts in KiB.
-    Some((version.to_string(), if b == "fedora" { size } else { size * 1024 }))
+    Some((version.to_string(), if kind(b) == "fedora" { size } else { size * 1024 }))
 }
 
 fn remove_app(b: &str, stem: &str) -> i32 {
@@ -2920,7 +3195,7 @@ fn remove_app(b: &str, stem: &str) -> i32 {
     };
     // A dependency of another installed program (XTerm pulled in by Steam): removing it would
     // take that program away too, so refuse and name it.
-    if b != "arch" && b != "fedora" {
+    if kind(b) != "arch" && kind(b) != "fedora" {
         if let Ok(sim) = enter_cmd(b, &["apt-get", "-s", "remove", &pkg]).stderr(Stdio::null()).output() {
             let mine = user_packages(b).unwrap_or_default();
             let others: Vec<String> = dependants_removed(&String::from_utf8_lossy(&sim.stdout), &pkg)
@@ -2933,7 +3208,7 @@ fn remove_app(b: &str, stem: &str) -> i32 {
             }
         }
     }
-    let remove: Vec<&str> = match b {
+    let remove: Vec<&str> = match kind(b) {
         "arch" => vec!["pacman", "-Rns", "--noconfirm", &pkg],
         "fedora" => vec!["dnf", "remove", "-y", &pkg],
         _ => vec!["apt-get", "remove", "-y", &pkg],
@@ -2956,7 +3231,8 @@ fn dependants_removed(sim: &str, pkg: &str) -> Vec<String> {
 
 /// Starts the program a package installed (its exported menu entry).
 fn launch(b: &str, pkg: &str) -> i32 {
-    let list: &[&str] = match b {
+    let b = holder(b, pkg);
+    let list: &[&str] = match kind(b) {
         "arch" => &["pacman", "-Qlq", pkg],
         "fedora" => &["rpm", "-ql", pkg],
         _ => &["dpkg", "-L", pkg],
@@ -2984,8 +3260,8 @@ fn launch(b: &str, pkg: &str) -> i32 {
 }
 
 fn list() -> i32 {
-    println!("{:<8} {:<12} {:<10} {}", "BOX", "DISTRO", "SIZE", "STATUS");
-    for d in DISTROS {
+    println!("{:<10} {:<20} {:<10} {}", "BOX", "DISTRO", "SIZE", "STATUS");
+    for d in distros() {
         let st = if exists(d.id) { pick("установлен", "installed", "встановлено") } else { "—" };
         let size = if exists(d.id) {
             Command::new("du")
@@ -2998,7 +3274,7 @@ fn list() -> i32 {
         } else {
             String::new()
         };
-        println!("{:<8} {:<12} {:<10} {st}", d.id, d.title, size);
+        println!("{:<10} {:<20} {:<10} {st}", d.id, d.title, size);
     }
     0
 }
@@ -3007,7 +3283,16 @@ fn list() -> i32 {
 /// computer), its library cache rebuilt with the driver bound in when that changed. As root only.
 fn sync_host_driver(root: &Path) {
     // SAFETY: geteuid is always safe.
-    if unsafe { libc::geteuid() } == 0 && hostgpu::sync(Path::new("/"), root) {
+    if unsafe { libc::geteuid() } != 0 {
+        return;
+    }
+    let mut changed = hostgpu::sync(Path::new("/"), root);
+    if machine::translated(&box_name(root)) && machine::translator() {
+        translated::sync_sandboxes(root);
+        let ours = Path::new(machine::TRANSLATOR).join("mesa/64").is_dir();
+        changed |= translated::sync_graphics(root, ours && favor_config::arch::has_adreno(Path::new("/sys/bus/platform/devices")));
+    }
+    if changed {
         let _ = bwrap_cmd(root, &["ldconfig"], Some("/")).stdout(Stdio::null()).stderr(Stdio::null()).status();
     }
 }
@@ -3067,6 +3352,14 @@ fn bwrap_cmd(root: &Path, cmd: &[&str], cwd: Option<&str>) -> Command {
         if Path::new(f).exists() {
             c.args(["--ro-bind", f, f]);
         }
+    }
+    let translator = root.join(machine::TRANSLATOR.trim_start_matches('/'));
+    if translator.is_dir() && machine::translator() {
+        c.args(["--ro-bind", machine::TRANSLATOR, machine::TRANSLATOR]);
+    }
+    // Without the system's language programs start in English instead of not at all.
+    if root.parent().is_some_and(|dir| fs::read_to_string(dir.join(".no-locale")).is_ok_and(|t| t == system_locale())) {
+        c.args(["--setenv", "LANG", "C.UTF-8"]);
     }
     c.args(xdg_open_binds(root));
     for (src, rel) in manager_binds(root) {
@@ -3887,6 +4180,10 @@ fn main() {
             (Some(b), Some(p)) => launch(b, p),
             _ => die(pick("favor-box launch <box> <пакет>", "favor-box launch <box> <package>", "favor-box launch <box> <пакет>")),
         },
+        Some("usable") => match (rest.get(1), rest.get(2)) {
+            (Some(b), Some(p)) => usable(b, p),
+            _ => die("favor-box usable <box> <package>"),
+        },
         Some("remove-app") => match (rest.get(1), rest.get(2)) {
             (Some(b), Some(stem)) => remove_app(b, stem),
             _ => die("favor-box remove-app <box> <desktop-stem>"),
@@ -3896,7 +4193,7 @@ fn main() {
             _ => die("favor-box app-info <box> <desktop-stem>"),
         },
         Some("sync") => {
-            for d in DISTROS {
+            for d in distros() {
                 sync_box(d.id, false);
             }
             0
@@ -4260,6 +4557,29 @@ mod app_service_tests {
         let cands = vec!["lactd".to_string(), "sensord".to_string()];
         assert_eq!(units_of_packages(&cands, &files), vec!["lactd".to_string()]);
         let _ = fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod locale_tests {
+    use super::*;
+
+    #[test]
+    fn a_language_made_for_the_box_is_seen() {
+        let root = tempfile::tempdir().unwrap();
+        assert!(!has_locale_folder(root.path(), "ru_RU"));
+        let dir = root.path().join("usr/lib/locale/ru_RU.UTF-8");
+        fs::create_dir_all(&dir).unwrap();
+        // A folder without the files is a cut-off attempt.
+        assert!(!has_locale_folder(root.path(), "ru_RU"));
+        fs::write(dir.join("LC_CTYPE"), "").unwrap();
+        assert!(has_locale_folder(root.path(), "ru_RU") && !has_locale_folder(root.path(), "uk_UA"));
+    }
+
+    #[test]
+    fn the_script_is_one_a_shell_reads() {
+        let ok = Command::new("sh").args(["-n", "-c", MAKE_LOCALE]).status().unwrap();
+        assert!(ok.success());
     }
 }
 

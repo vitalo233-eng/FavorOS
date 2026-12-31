@@ -28,6 +28,8 @@ cp -r "${SOC}/modem_pr" "${OWN}/"
 cp "${VENDOR}"/{a730_sqe.fw,a730_zap.mbn,gmu_gen70000.bin} "${OUT}/lib/firmware/qcom/"
 # Video decoder and encoder.
 "${HERE}/../../pil-squash.py" "${VENDOR}/vpu20_4v.mdt" "${OWN}/vpu20_4v.mbn"
+# Machine vision.
+cp "${VENDOR}/evass.mbn" "${OWN}/evass.mbn"
 # Touch screen, vibration, stabiliser of the main camera.
 cp "${VENDOR}"/{st_fts_l3.ftb,stm_fts_production_limits.csv,aw8697_haptic.bin} "${OUT}/lib/firmware/"
 cp "${VENDOR}"/cupid_imx766_bu24618_ois.{prog,coeff,mem} "${OWN}/"
@@ -57,6 +59,13 @@ for way in handset:earpiece speaker:speaker; do
 done
 rm -r "${VOICE}"
 cp "${HERE}/call-sound" "${OUT}/usr/share/favoros/"
+# Protection of the speakers: the program of the amplifiers, its settings for the upper (T) and the lower one.
+mkdir -p "${OUT}/lib/firmware/cirrus"
+PROT="${OUT}/lib/firmware/cirrus/cs35l41-dsp1-spk-prot-xiaomi-cupid"
+cp "${VENDOR}/cs35l41-dsp1-spk-prot.wmfw" "${PROT}.wmfw"
+cp "${VENDOR}/T-cs35l41-dsp1-spk-prot.bin" "${PROT}-spkrleft.bin"
+cp "${VENDOR}/B-cs35l41-dsp1-spk-prot.bin" "${PROT}-spkrright.bin"
+cp "${HERE}/speaker-protection" "${OUT}/usr/share/favoros/"
 # Cameras: black levels and colours.
 mkdir -p "${OUT}/usr/share/libcamera/ipa/simple"
 cp "${HERE}"/libcamera/*.yaml "${OUT}/usr/share/libcamera/ipa/simple/"

@@ -1,0 +1,20 @@
+# Target AOSP sub-repo: build/soong
+# The caller of the build can hold the memory of soong_build (GOGC, GOMEMLIMIT).
+diff --git a/ui/build/soong.go b/ui/build/soong.go
+index 2da78f0..37434d0 100644
+--- a/ui/build/soong.go
++++ b/ui/build/soong.go
+@@ -340,6 +340,13 @@ func (pb PrimaryBuilderFactory) primaryBuilderInvocation(config Config) bootstra
+ 		invocationEnv["GODEBUG"] = "asyncpreemptoff=1"
+ 	}
+ 
++	// FavorOS: limits on the memory of soong_build, from the caller of the build.
++	for _, name := range []string{"GOGC", "GOMEMLIMIT"} {
++		if value := os.Getenv(name); value != "" {
++			invocationEnv[name] = value
++		}
++	}
++
+ 	var allArgs []string
+ 	allArgs = append(allArgs, pb.specificArgs...)
+ 

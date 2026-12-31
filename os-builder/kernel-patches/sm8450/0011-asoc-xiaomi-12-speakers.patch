@@ -81,7 +81,7 @@ exited with the IRQ still active (seen on a Xiaomi 12 when a phone call
 started). Run the nested handler once in that case; it reads the status
 through the codec's own regmap.
 
-FavorOS: volume limits of the board (the amplifiers run without speaker protection).
+FavorOS: volume limits of the board; the frame pulse is not inverted (inverted, the amplifiers read one bit late: twice as loud, and broken above half of the scale).
 
 ---
 --- a/sound/soc/codecs/cs35l41.c
@@ -487,14 +487,14 @@ FavorOS: volume limits of the board (the amplifiers run without speaker protecti
  };
  
 +/*
-+ * The amplifiers run without speaker protection: no program may go above
-+ * 1.5 dB of analogue gain and 0 dB (bottom) or -6 dB (top) of digital volume.
++ * The gain is held far below the maker's (18): no program may go above
++ * 1.5 dB of analogue gain and 0 dB of digital volume.
 + */
 +static int xiaomi_cupid_snd_init(struct snd_soc_pcm_runtime *rtd)
 +{
 +	snd_soc_limit_volume(rtd->card, "SpkrLeft Analog PCM Volume", 1);
 +	snd_soc_limit_volume(rtd->card, "SpkrRight Analog PCM Volume", 1);
-+	snd_soc_limit_volume(rtd->card, "SpkrLeft Digital PCM Volume", 769);
++	snd_soc_limit_volume(rtd->card, "SpkrLeft Digital PCM Volume", 817);
 +	snd_soc_limit_volume(rtd->card, "SpkrRight Digital PCM Volume", 817);
 +
 +	return 0;
@@ -526,7 +526,7 @@ FavorOS: volume limits of the board (the amplifiers run without speaker protecti
 +	.tdm_format = SNDRV_PCM_FORMAT_S24_LE,
 +	.tdm_channels = 2,
 +	.tdm_codec_dai_fmt = SND_SOC_DAIFMT_BC_FC |
-+			     SND_SOC_DAIFMT_IB_IF |
++			     SND_SOC_DAIFMT_IB_NF |
 +			     SND_SOC_DAIFMT_DSP_A,
 +	.tdm_codec_sclk = true,
 +	.tdm_hw_vote = true,

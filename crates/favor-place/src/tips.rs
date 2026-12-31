@@ -110,7 +110,7 @@ fn caches(place: &Place) -> Vec<Item> {
         add(app.path().join("cache"), name(&app.path()));
     }
     // Packages that are installed already.
-    for b in ["ubuntu", "debian", "arch", "fedora"] {
+    for b in ["ubuntu", "debian", "arch", "fedora", "x86ubuntu", "x86arch", "x86fedora"] {
         for d in ["var/cache/apt/archives", "var/cache/pacman/pkg", "var/cache/libdnf5"] {
             let dir = place.root.join("boxes").join(b).join("rootfs").join(d);
             if dir.is_dir() {

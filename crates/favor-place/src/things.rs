@@ -244,7 +244,7 @@ pub fn stores(place: &Place) -> Vec<Thing> {
     if linux.symlink_metadata().is_ok() {
         out.push(Thing { id: "flathub".into(), title: "Flathub".into(), home: linux, class: PROGRAMS });
     }
-    for b in ["ubuntu", "debian", "fedora", "arch"] {
+    for b in ["ubuntu", "debian", "fedora", "arch", "x86ubuntu", "x86fedora", "x86arch"] {
         let home = place.root.join("boxes").join(b);
         if home.join("rootfs/etc/os-release").exists() || home.is_symlink() {
             out.push(Thing { id: format!("box:{b}"), title: favor_config::versions::place_name(b).to_string(), home, class: SYSTEM });

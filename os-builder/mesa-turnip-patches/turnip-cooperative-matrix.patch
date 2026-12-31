@@ -1,0 +1,611 @@
+From: vitalo233-eng <vitalo233-eng@users.noreply.github.com>
+Subject: [PATCH] tu: VK_KHR_cooperative_matrix
+
+A tile of 64 x 16 is spread over the 64 invocations of a wave, the product
+takes the second matrix with movs. Loads take the row of an invocation as whole
+words. For chips with movs and a compliant dp4acc (a7xx gen 2 and later).
+Offers the sizes of Qualcomm's driver for the Adreno 840, without saturation.
+---
+diff --git a/src/freedreno/vulkan/meson.build b/src/freedreno/vulkan/meson.build
+index 2b5eafea5..bd86195b0 100644
+--- a/src/freedreno/vulkan/meson.build
++++ b/src/freedreno/vulkan/meson.build
+@@ -49,6 +49,7 @@ libtu_files = files(
+   'tu_image.cc',
+   'tu_knl.cc',
+   'tu_lrz.cc',
++  'tu_nir_lower_cooperative_matrix.cc',
+   'tu_nir_lower_demote_samples.cc',
+   'tu_nir_lower_multiview.cc',
+   'tu_nir_lower_ray_query.cc',
+diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
+index f113cd599..36daed3c8 100644
+--- a/src/freedreno/vulkan/tu_device.cc
++++ b/src/freedreno/vulkan/tu_device.cc
+@@ -229,6 +229,8 @@ get_device_extensions(const struct tu_physical_device *device,
+       .KHR_buffer_device_address = true,
+       .KHR_calibrated_timestamps = has_calibrated_timestamps,
+       .KHR_compute_shader_derivatives = true,
++      .KHR_cooperative_matrix = device->info->props.has_movs &&
++                                device->info->props.has_compliant_dp4acc,
+       .KHR_copy_commands2 = true,
+       .KHR_create_renderpass2 = true,
+       .KHR_dedicated_allocation = true,
+@@ -607,6 +609,9 @@ tu_get_features(struct tu_physical_device *pdevice,
+    features->accelerationStructureCaptureReplay = pdevice->has_set_iova;
+    features->descriptorBindingAccelerationStructureUpdateAfterBind = true;
+ 
++   /* VK_KHR_cooperative_matrix */
++   features->cooperativeMatrix = pdevice->vk.supported_extensions.KHR_cooperative_matrix;
++
+    /* VK_KHR_compute_shader_derivatives */
+    features->computeDerivativeGroupQuads = pdevice->info->chip >= 7;
+    features->computeDerivativeGroupLinear = true;
+@@ -1358,6 +1363,9 @@ tu_get_properties(struct tu_physical_device *pdevice,
+    tu_get_physical_device_properties_1_2(pdevice, props);
+    tu_get_physical_device_properties_1_3(pdevice, props);
+ 
++   /* VK_KHR_cooperative_matrix */
++   props->cooperativeMatrixSupportedStages = VK_SHADER_STAGE_COMPUTE_BIT;
++
+    /* VK_KHR_compute_shader_derivatives */
+    props->meshAndTaskShaderDerivatives = false;
+ 
+@@ -2116,6 +2124,44 @@ tu_physical_device_get_global_priority_properties(const struct tu_physical_devic
+    }
+ }
+ 
++VKAPI_ATTR VkResult VKAPI_CALL
++tu_GetPhysicalDeviceCooperativeMatrixPropertiesKHR(
++   VkPhysicalDevice physicalDevice,
++   uint32_t *pPropertyCount,
++   VkCooperativeMatrixPropertiesKHR *pProperties)
++{
++   VK_OUTARRAY_MAKE_TYPED(VkCooperativeMatrixPropertiesKHR, out, pProperties,
++                          pPropertyCount);
++
++   /* See tu_nir_lower_cooperative_matrix.cc */
++   static const struct {
++      VkComponentTypeKHR operand, result;
++      uint32_t k;
++   } types[] = {
++      { VK_COMPONENT_TYPE_FLOAT16_KHR, VK_COMPONENT_TYPE_FLOAT16_KHR, 16 },
++      { VK_COMPONENT_TYPE_FLOAT32_KHR, VK_COMPONENT_TYPE_FLOAT32_KHR, 8 },
++      { VK_COMPONENT_TYPE_UINT8_KHR, VK_COMPONENT_TYPE_UINT32_KHR, 32 },
++      { VK_COMPONENT_TYPE_SINT8_KHR, VK_COMPONENT_TYPE_SINT32_KHR, 32 },
++      { VK_COMPONENT_TYPE_FLOAT16_KHR, VK_COMPONENT_TYPE_FLOAT32_KHR, 16 },
++   };
++
++   for (unsigned i = 0; i < ARRAY_SIZE(types); i++) {
++      for (unsigned n = 64; n >= 16; n /= 2) {
++         vk_outarray_append_typed(VkCooperativeMatrixPropertiesKHR, &out, p) {
++            p->MSize = 64;
++            p->NSize = n;
++            p->KSize = types[i].k;
++            p->AType = p->BType = types[i].operand;
++            p->CType = p->ResultType = types[i].result;
++            p->saturatingAccumulation = false;
++            p->scope = VK_SCOPE_SUBGROUP_KHR;
++         }
++      }
++   }
++
++   return vk_outarray_status(&out);
++}
++
+ VKAPI_ATTR void VKAPI_CALL
+ tu_GetPhysicalDeviceQueueFamilyProperties2(
+    VkPhysicalDevice physicalDevice,
+diff --git a/src/freedreno/vulkan/tu_nir_lower_cooperative_matrix.cc b/src/freedreno/vulkan/tu_nir_lower_cooperative_matrix.cc
+new file mode 100644
+index 000000000..0edec34a5
+--- /dev/null
++++ b/src/freedreno/vulkan/tu_nir_lower_cooperative_matrix.cc
+@@ -0,0 +1,481 @@
++/*
++ * Copyright © 2023 Bas Nieuwenhuizen
++ * Copyright © 2024 Collabora, Ltd.
++ * Copyright © 2026 Google LLC.
++ * Copyright © 2026 FavorOS
++ * SPDX-License-Identifier: MIT
++ *
++ * VK_KHR_cooperative_matrix for ir3. The structure follows
++ * panvk_nir_lower_cooperative_matrix.c, the split into tiles is the shared
++ * nir_lower_cooperative_matrix_flexible_dimensions().
++ *
++ * A tile is spread over 64 invocations:
++ *  - A (64 x K) and the accumulator (64 x N): invocation i has row i,
++ *  - B (K x 16), with K 16 or 8: L = K / 4 values in an invocation. If the
++ *    shader has 8-bit matrices, these are L rows of column i % 16, from row
++ *    (i / 16) * L, what a dp4acc takes. Otherwise they are L columns of row
++ *    i / (16 / L), so that the product can use (rpt).
++ * The product takes the values of B from the invocation that has them, with
++ * movs into a shared register. In a wave of 128 both halves do the same work.
++ */
++
++#include "tu_common.h"
++
++#include "nir_builder.h"
++#include "util/hash_table.h"
++
++#include "tu_shader.h"
++
++#define CMAT_LANES 64
++#define CMAT_TILE 16
++
++struct lower_cmat_ctx {
++   struct hash_table *types;
++   bool b_by_column;
++};
++
++static unsigned
++cmat_length(const struct glsl_cmat_description *desc)
++{
++   return desc->rows * desc->cols / CMAT_LANES;
++}
++
++static const struct glsl_type *
++lower_cmat_type(struct lower_cmat_ctx *ctx, const struct glsl_type *type)
++{
++   struct hash_entry *entry = _mesa_hash_table_search(ctx->types, type);
++   if (entry)
++      return (const struct glsl_type *) entry->data;
++
++   const struct glsl_type *lowered = type;
++   const struct glsl_type *leaf = glsl_without_array(type);
++   if (glsl_type_is_cmat(leaf)) {
++      const struct glsl_cmat_description *desc = glsl_get_cmat_description(leaf);
++      lowered = glsl_type_wrap_in_arrays(
++         glsl_vector_type((enum glsl_base_type) desc->element_type,
++                          cmat_length(desc)),
++         type);
++   }
++
++   _mesa_hash_table_insert(ctx->types, type, (void *) lowered);
++   return lowered;
++}
++
++static bool
++lower_cmat_type_in_place(struct lower_cmat_ctx *ctx, const struct glsl_type **type)
++{
++   const struct glsl_type *lowered = lower_cmat_type(ctx, *type);
++   if (lowered == *type)
++      return false;
++   *type = lowered;
++   return true;
++}
++
++static struct glsl_cmat_description
++cmat_desc(nir_src src)
++{
++   return *glsl_get_cmat_description(nir_src_as_deref(src)->type);
++}
++
++static nir_def *
++load_cmat(nir_builder *b, nir_src src)
++{
++   nir_deref_instr *deref = nir_src_as_deref(src);
++   const struct glsl_cmat_description *desc = glsl_get_cmat_description(deref->type);
++   return nir_build_load_deref(b, cmat_length(desc),
++                               glsl_base_type_bit_size((enum glsl_base_type) desc->element_type),
++                               &deref->def, (enum gl_access_qualifier) 0);
++}
++
++static void
++store_cmat(nir_builder *b, nir_src dst, nir_def *val)
++{
++   nir_store_deref(b, nir_src_as_deref(dst), val, ~0);
++}
++
++static void
++lower_cmat_load_store(nir_builder *b, nir_intrinsic_instr *intr,
++                      const struct lower_cmat_ctx *ctx)
++{
++   const bool is_load = intr->intrinsic == nir_intrinsic_cmat_load;
++   const struct glsl_cmat_description desc = cmat_desc(intr->src[!is_load]);
++   const bool row_major =
++      nir_intrinsic_matrix_layout(intr) == GLSL_MATRIX_LAYOUT_ROW_MAJOR;
++   const enum glsl_base_type elem = (enum glsl_base_type) desc.element_type;
++   const unsigned length = cmat_length(&desc);
++
++   /* The stride counts elements of the pointee, which can be a vector. */
++   nir_deref_instr *deref = nir_src_as_deref(intr->src[is_load]);
++   const unsigned pointee_size =
++      glsl_get_bit_size(deref->type) / 8 * glsl_get_vector_elements(deref->type);
++   const unsigned elem_size = glsl_base_type_bit_size(elem) / 8;
++   deref = nir_build_deref_cast(b, &deref->def, deref->modes,
++                                glsl_scalar_type(elem), elem_size);
++   const unsigned idx_bits = deref->def.bit_size;
++   nir_def *stride = nir_u2uN(b, intr->src[2].ssa, idx_bits);
++   if (pointee_size >= elem_size)
++      stride = nir_imul_imm(b, stride, pointee_size / elem_size);
++   else
++      stride = nir_udiv_imm(b, stride, elem_size / pointee_size);
++
++   nir_def *lane =
++      nir_iand_imm(b, nir_load_subgroup_invocation(b), CMAT_LANES - 1);
++   nir_def *row = lane, *col = NULL;
++   const bool step_rows = desc.use == GLSL_CMAT_USE_B && ctx->b_by_column;
++   if (desc.use == GLSL_CMAT_USE_B && !ctx->b_by_column) {
++      const unsigned per_row = CMAT_TILE / length;
++      row = nir_udiv_imm(b, lane, per_row);
++      col = nir_imul_imm(b, nir_umod_imm(b, lane, per_row), length);
++   } else if (desc.use == GLSL_CMAT_USE_B) {
++      row = nir_imul_imm(b, nir_udiv_imm(b, lane, CMAT_TILE), length);
++      col = nir_umod_imm(b, lane, CMAT_TILE);
++   }
++
++   /* The values of an invocation follow each other in memory. The pointer and
++    * the stride are aligned to the smaller of 16 bytes and a row (column) of
++    * the matrix (VUID-RuntimeSpirv-OpCooperativeMatrixLoadKHR-08986).
++    */
++   const bool contiguous = row_major != step_rows;
++   const unsigned bytes = length * elem_size;
++   if (is_load && contiguous && bytes % 4 == 0) {
++      nir_def *r = col ? row : lane, *c = col ? col : nir_imm_int(b, 0);
++      nir_def *outer = nir_u2uN(b, row_major ? r : c, idx_bits);
++      nir_def *inner = nir_u2uN(b, row_major ? c : r, idx_bits);
++      nir_deref_instr *first = nir_build_deref_ptr_as_array(
++         b, deref, nir_iadd(b, nir_imul(b, outer, stride), inner));
++      const unsigned align = MIN2(bytes, 16);
++      nir_deref_instr *words = nir_build_deref_cast_with_alignment(
++         b, &first->def, first->modes, glsl_uint_type(), 4, align, 0);
++
++      nir_def *parts[NIR_MAX_VEC_COMPONENTS];
++      unsigned n = 0;
++      for (unsigned w = 0; w < bytes / 4; w += 4) {
++         const unsigned count = MIN2(bytes / 4 - w, 4);
++         nir_deref_instr *word =
++            nir_build_deref_ptr_as_array(b, words, nir_imm_intN_t(b, w, idx_bits));
++         nir_deref_instr *vec = nir_build_deref_cast_with_alignment(
++            b, &word->def, word->modes, glsl_vector_type(GLSL_TYPE_UINT, count),
++            count * 4, align, 0);
++         nir_def *v = nir_load_deref(b, vec);
++         for (unsigned i = 0; i < count; i++)
++            parts[n++] = nir_channel(b, v, i);
++      }
++
++      nir_def *elems[NIR_MAX_VEC_COMPONENTS];
++      const unsigned per_word = 4 / elem_size;
++      for (unsigned i = 0; i < length; i++) {
++         nir_def *word = parts[i / per_word];
++         elems[i] = per_word == 1 ? word :
++            per_word == 2 ? nir_unpack_32_2x16_split_x(b, word) : NULL;
++         if (per_word == 2 && i % 2)
++            elems[i] = nir_unpack_32_2x16_split_y(b, word);
++         else if (per_word == 4)
++            elems[i] = nir_channel(b, nir_unpack_32_4x8(b, word), i % 4);
++      }
++      store_cmat(b, intr->src[0], nir_vec(b, elems, length));
++      return;
++   }
++
++   nir_def *elems[NIR_MAX_VEC_COMPONENTS];
++   if (!is_load) {
++      nir_def *src = load_cmat(b, intr->src[1]);
++      for (unsigned i = 0; i < length; i++)
++         elems[i] = nir_channel(b, src, i);
++   }
++
++   for (unsigned i = 0; i < length; i++) {
++      nir_def *r = row, *c = col;
++      if (step_rows)
++         r = nir_iadd_imm(b, row, i);
++      else if (col)
++         c = nir_iadd_imm(b, col, i);
++      else
++         c = nir_imm_int(b, i);
++
++      nir_def *outer = nir_u2uN(b, row_major ? r : c, idx_bits);
++      nir_def *inner = nir_u2uN(b, row_major ? c : r, idx_bits);
++      nir_deref_instr *e = nir_build_deref_ptr_as_array(
++         b, deref, nir_iadd(b, nir_imul(b, outer, stride), inner));
++
++      if (is_load)
++         elems[i] = nir_load_deref(b, e);
++      else
++         nir_store_deref(b, e, elems[i], ~0);
++   }
++
++   if (is_load)
++      store_cmat(b, intr->src[0], nir_vec(b, elems, length));
++}
++
++static void
++lower_cmat_muladd(nir_builder *b, nir_intrinsic_instr *intr,
++                  const struct lower_cmat_ctx *ctx)
++{
++   const struct glsl_cmat_description desc = cmat_desc(intr->src[1]);
++   const unsigned bits =
++      glsl_base_type_bit_size((enum glsl_base_type) desc.element_type);
++   nir_def *x = load_cmat(b, intr->src[1]);
++   nir_def *y = load_cmat(b, intr->src[2]);
++   nir_def *acc = load_cmat(b, intr->src[3]);
++   const bool sign = nir_intrinsic_cmat_signed_mask(intr) & NIR_CMAT_A_SIGNED;
++   const bool is_float = glsl_base_type_is_float((enum glsl_base_type) desc.element_type);
++
++   assert(acc->num_components == CMAT_TILE);
++   const unsigned rows = y->num_components;
++
++   if (!ctx->b_by_column) {
++      assert(is_float);
++      const unsigned len = y->num_components, per_row = CMAT_TILE / len;
++      nir_def *part[CMAT_TILE];
++      for (unsigned g = 0; g < per_row; g++)
++         part[g] = nir_channels(b, acc, BITFIELD_RANGE(g * len, len));
++
++      for (unsigned k = 0; k < desc.cols; k++) {
++         nir_def *v = nir_f2fN(b, nir_channel(b, x, k), acc->bit_size);
++         for (unsigned g = 0; g < per_row; g++) {
++            nir_def *vals = nir_f2fN(
++               b, nir_read_invocation(b, y, nir_imm_int(b, k * per_row + g)),
++               acc->bit_size);
++            part[g] = nir_fadd(b, nir_fmul(b, nir_replicate(b, v, len), vals), part[g]);
++         }
++      }
++
++      nir_def *all[CMAT_TILE];
++      for (unsigned n = 0; n < CMAT_TILE; n++)
++         all[n] = nir_channel(b, part[n / len], n % len);
++      store_cmat(b, intr->src[0], nir_vec(b, all, CMAT_TILE));
++      return;
++   }
++
++   nir_def *out[CMAT_TILE];
++   for (unsigned n = 0; n < CMAT_TILE; n++)
++      out[n] = nir_channel(b, acc, n);
++
++   if (!is_float) {
++      assert(bits == 8 && acc->bit_size == 32 && rows == 4);
++      nir_def *packed = nir_pack_32_4x8(b, y);
++      for (unsigned q = 0; q < desc.cols / rows; q++) {
++         nir_def *row = nir_pack_32_4x8(b, nir_channels(b, x, 0xf << (q * rows)));
++         for (unsigned n = 0; n < CMAT_TILE; n++) {
++            nir_def *col = nir_read_invocation(b, packed, nir_imm_int(b, q * CMAT_TILE + n));
++            /* The second source of a dp4acc cannot be shared. */
++            out[n] = sign ? nir_sdot_4x8_iadd(b, col, row, out[n])
++                          : nir_udot_4x8_uadd(b, col, row, out[n]);
++         }
++      }
++   } else {
++      const unsigned acc_bits = acc->bit_size;
++      for (unsigned q = 0; q < desc.cols / rows; q++) {
++         nir_def *col[CMAT_TILE];
++         for (unsigned n = 0; n < CMAT_TILE; n++)
++            col[n] = nir_read_invocation(b, y, nir_imm_int(b, q * CMAT_TILE + n));
++         for (unsigned k = 0; k < rows; k++) {
++            nir_def *v = nir_f2fN(b, nir_channel(b, x, q * rows + k), acc_bits);
++            for (unsigned n = 0; n < CMAT_TILE; n++) {
++               out[n] = nir_fadd(b, nir_fmul(b, v, nir_f2fN(b, nir_channel(b, col[n], k), acc_bits)),
++                                 out[n]);
++            }
++         }
++      }
++   }
++
++   store_cmat(b, intr->src[0], nir_vec(b, out, CMAT_TILE));
++}
++
++static bool
++lower_cmat_instr(nir_builder *b, nir_instr *instr, struct lower_cmat_ctx *ctx)
++{
++   /* The walk is backwards: the intrinsics still see the matrix types of
++    * their derefs.
++    */
++   if (instr->type == nir_instr_type_deref)
++      return lower_cmat_type_in_place(ctx, &nir_instr_as_deref(instr)->type);
++
++   if (instr->type != nir_instr_type_intrinsic)
++      return false;
++
++   nir_intrinsic_instr *intr = nir_instr_as_intrinsic(instr);
++   b->cursor = nir_before_instr(instr);
++
++   switch (intr->intrinsic) {
++   case nir_intrinsic_cmat_construct: {
++      const struct glsl_cmat_description desc = cmat_desc(intr->src[0]);
++      store_cmat(b, intr->src[0],
++                 nir_replicate(b, intr->src[1].ssa, cmat_length(&desc)));
++      break;
++   }
++   case nir_intrinsic_cmat_length: {
++      const struct glsl_cmat_description desc = nir_intrinsic_cmat_desc(intr);
++      nir_def_replace(&intr->def, nir_imm_int(b, cmat_length(&desc)));
++      return true;
++   }
++   case nir_intrinsic_cmat_extract:
++      nir_def_replace(&intr->def,
++                      nir_vector_extract(b, load_cmat(b, intr->src[0]),
++                                         intr->src[1].ssa));
++      return true;
++   case nir_intrinsic_cmat_insert:
++      store_cmat(b, intr->src[0],
++                 nir_vector_insert(b, load_cmat(b, intr->src[2]),
++                                   intr->src[1].ssa, intr->src[3].ssa));
++      break;
++   case nir_intrinsic_cmat_copy:
++      nir_build_copy_deref(b, intr->src[0].ssa, intr->src[1].ssa);
++      break;
++   case nir_intrinsic_cmat_load:
++   case nir_intrinsic_cmat_store:
++      lower_cmat_load_store(b, intr, ctx);
++      break;
++   case nir_intrinsic_cmat_muladd:
++      lower_cmat_muladd(b, intr, ctx);
++      break;
++   case nir_intrinsic_cmat_unary_op:
++   case nir_intrinsic_cmat_binary_op:
++   case nir_intrinsic_cmat_scalar_op: {
++      nir_def *x = load_cmat(b, intr->src[1]);
++      const unsigned saved = b->fp_math_ctrl;
++      b->fp_math_ctrl = nir_intrinsic_fp_math_ctrl(intr);
++      nir_def *r;
++      if (intr->intrinsic == nir_intrinsic_cmat_unary_op)
++         r = nir_build_alu1(b, nir_intrinsic_alu_op(intr), x);
++      else if (intr->intrinsic == nir_intrinsic_cmat_binary_op)
++         r = nir_build_alu2(b, nir_intrinsic_alu_op(intr), x,
++                            load_cmat(b, intr->src[2]));
++      else
++         r = nir_build_alu2(b, nir_intrinsic_alu_op(intr), x,
++                            nir_replicate(b, intr->src[2].ssa, x->num_components));
++      b->fp_math_ctrl = saved;
++      store_cmat(b, intr->src[0], r);
++      break;
++   }
++   case nir_intrinsic_cmat_bitcast:
++      store_cmat(b, intr->src[0], load_cmat(b, intr->src[1]));
++      break;
++   case nir_intrinsic_cmat_convert: {
++      const struct glsl_cmat_description dst = cmat_desc(intr->src[0]);
++      const struct glsl_cmat_description src = cmat_desc(intr->src[1]);
++      nir_def *r = load_cmat(b, intr->src[1]);
++      if (dst.element_type != src.element_type) {
++         const unsigned sign_mask = nir_intrinsic_cmat_signed_mask(intr);
++         nir_alu_type from = nir_get_nir_type_for_glsl_base_type((enum glsl_base_type) src.element_type);
++         nir_alu_type to = nir_get_nir_type_for_glsl_base_type((enum glsl_base_type) dst.element_type);
++         if (nir_alu_type_get_base_type(from) != nir_type_float)
++            from = (nir_alu_type) (((sign_mask & NIR_CMAT_A_SIGNED) ? nir_type_int : nir_type_uint) |
++                                   nir_alu_type_get_type_size(from));
++         if (nir_alu_type_get_base_type(to) != nir_type_float)
++            to = (nir_alu_type) (((sign_mask & NIR_CMAT_RESULT_SIGNED) ? nir_type_int : nir_type_uint) |
++                                 nir_alu_type_get_type_size(to));
++         const unsigned saved = b->fp_math_ctrl;
++         b->fp_math_ctrl = nir_intrinsic_fp_math_ctrl(intr);
++         r = nir_build_alu1(b, nir_type_conversion_op(from, to, nir_rounding_mode_undef), r);
++         b->fp_math_ctrl = saved;
++      }
++      store_cmat(b, intr->src[0], r);
++      break;
++   }
++   default:
++      return false;
++   }
++
++   nir_instr_remove(instr);
++   return true;
++}
++
++static bool
++cmat_is_deep(const struct glsl_type *type)
++{
++   type = glsl_without_array(type);
++   if (!glsl_type_is_cmat(type))
++      return true;
++   const struct glsl_cmat_description *desc = glsl_get_cmat_description(type);
++   return (desc->use != GLSL_CMAT_USE_A || desc->cols % 16 == 0) &&
++          (desc->use != GLSL_CMAT_USE_B || desc->rows % 16 == 0);
++}
++
++/* One K for the whole shader, so that a conversion finds equal tiles. */
++static unsigned
++cmat_tile_k(nir_shader *nir)
++{
++   nir_foreach_variable_with_modes (var, nir, nir_var_shader_temp) {
++      if (!cmat_is_deep(var->type))
++         return 8;
++   }
++   nir_foreach_function_impl (impl, nir) {
++      nir_foreach_function_temp_variable (var, impl) {
++         if (!cmat_is_deep(var->type))
++            return 8;
++      }
++   }
++   return 16;
++}
++
++static bool
++cmat_has_8bit(const struct glsl_type *type)
++{
++   type = glsl_without_array(type);
++   return glsl_type_is_cmat(type) &&
++          glsl_base_type_bit_size((enum glsl_base_type)
++                                  glsl_get_cmat_description(type)->element_type) == 8;
++}
++
++/* One layout of B for the whole shader, for the same reason. */
++static bool
++cmat_b_by_column(nir_shader *nir)
++{
++   nir_foreach_variable_with_modes (var, nir, nir_var_shader_temp) {
++      if (cmat_has_8bit(var->type))
++         return true;
++   }
++   nir_foreach_function_impl (impl, nir) {
++      nir_foreach_function_temp_variable (var, impl) {
++         if (cmat_has_8bit(var->type))
++            return true;
++      }
++   }
++   return false;
++}
++
++bool
++tu_nir_lower_cooperative_matrix(nir_shader *nir)
++{
++   if (nir->info.stage != MESA_SHADER_COMPUTE ||
++       !nir->info.cs.has_cooperative_matrix)
++      return false;
++
++   const struct nir_lower_coopmat_args args = {
++      .m_gran = CMAT_LANES,
++      .n_gran = CMAT_TILE,
++      .k_gran = cmat_tile_k(nir),
++   };
++   bool progress = nir_lower_cooperative_matrix_flexible_dimensions(nir, &args);
++   if (progress) {
++      NIR_PASS(_, nir, nir_opt_deref);
++      NIR_PASS(_, nir, nir_opt_dce);
++      NIR_PASS(_, nir, nir_remove_dead_variables,
++               (nir_variable_mode) (nir_var_function_temp | nir_var_shader_temp), NULL);
++   }
++
++   struct lower_cmat_ctx ctx = {
++      .types = _mesa_pointer_hash_table_create(NULL),
++      .b_by_column = cmat_b_by_column(nir),
++   };
++
++   nir_foreach_variable_with_modes (var, nir, nir_var_shader_temp)
++      progress |= lower_cmat_type_in_place(&ctx, &var->type);
++
++   nir_foreach_function_impl (impl, nir) {
++      bool impl_progress = false;
++      nir_foreach_function_temp_variable (var, impl)
++         impl_progress |= lower_cmat_type_in_place(&ctx, &var->type);
++
++      nir_builder b = nir_builder_create(impl);
++      nir_foreach_block_reverse_safe (block, impl) {
++         nir_foreach_instr_reverse_safe (instr, block)
++            impl_progress |= lower_cmat_instr(&b, instr, &ctx);
++      }
++      progress |= nir_progress(impl_progress, impl, nir_metadata_control_flow);
++   }
++
++   _mesa_hash_table_destroy(ctx.types, NULL);
++   return progress;
++}
+diff --git a/src/freedreno/vulkan/tu_shader.cc b/src/freedreno/vulkan/tu_shader.cc
+index c7b7db29f..fb80a2d67 100644
+--- a/src/freedreno/vulkan/tu_shader.cc
++++ b/src/freedreno/vulkan/tu_shader.cc
+@@ -238,6 +238,7 @@ tu_spirv_to_nir(struct tu_device *dev,
+    }
+ 
+    NIR_PASS(_, nir, nir_lower_global_vars_to_local);
++   NIR_PASS(_, nir, tu_nir_lower_cooperative_matrix);
+ 
+    /* Older glslang missing bf6efd0316d8 ("SPV: Fix #2293: keep relaxed
+     * precision on arg passed to relaxed param") will pass function args through
+diff --git a/src/freedreno/vulkan/tu_shader.h b/src/freedreno/vulkan/tu_shader.h
+index 168dba68d..3b5fcfd32 100644
+--- a/src/freedreno/vulkan/tu_shader.h
++++ b/src/freedreno/vulkan/tu_shader.h
+@@ -175,6 +175,9 @@ tu_nir_lower_multiview_sw_fs(nir_shader *nir);
+ bool
+ tu_nir_lower_ray_queries(nir_shader *nir);
+ 
++bool
++tu_nir_lower_cooperative_matrix(nir_shader *nir);
++
+ bool
+ tu_nir_lower_demote_samples(nir_shader *nir);
+ 

@@ -2421,7 +2421,7 @@ Signed-off-by: Toemmsen96 <147745097+Toemmsen96@users.noreply.github.com>
  	.remove = ov13b10_remove,
 --- /dev/null
 +++ b/drivers/media/i2c/ov32b40.c
-@@ -0,0 +1,1413 @@
+@@ -0,0 +1,1410 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * OmniVision OV32B40 image sensor driver
@@ -2450,10 +2450,6 @@ Signed-off-by: Toemmsen96 <147745097+Toemmsen96@users.noreply.github.com>
 +#define OV32B40_REG_SOFTWARE_RESET	CCI_REG8(0x0103)
 +#define OV32B40_REG_CHIP_ID		CCI_REG16(0x300b)
 +#define OV32B40_CHIP_ID			0x3242
-+#define OV32B40_REG_GROUP_HOLD		CCI_REG8(0x3208)
-+#define OV32B40_GROUP_START		0x03
-+#define OV32B40_GROUP_END		0x13
-+#define OV32B40_GROUP_LAUNCH		0xa3
 +#define OV32B40_REG_EXPOSURE		CCI_REG24(0x3500)
 +#define OV32B40_REG_ANALOG_GAIN		CCI_REG16(0x3508)
 +#define OV32B40_REG_VTS			CCI_REG16(0x380e)
@@ -3332,7 +3328,10 @@ Signed-off-by: Toemmsen96 <147745097+Toemmsen96@users.noreply.github.com>
 +	if (pm_runtime_get_if_in_use(ov->dev) <= 0)
 +		return 0;
 +
-+	cci_write(ov->regmap, OV32B40_REG_GROUP_HOLD, OV32B40_GROUP_START, &ret);
++	/*
++	 * No group writes: a group waits for the next frame, and the group of the
++	 * next control would replace it before that.
++	 */
 +	switch (ctrl->id) {
 +	case V4L2_CID_EXPOSURE:
 +		cci_write(ov->regmap, OV32B40_REG_EXPOSURE, ctrl->val, &ret);
@@ -3352,8 +3351,6 @@ Signed-off-by: Toemmsen96 <147745097+Toemmsen96@users.noreply.github.com>
 +		ret = -EINVAL;
 +		break;
 +	}
-+	cci_write(ov->regmap, OV32B40_REG_GROUP_HOLD, OV32B40_GROUP_END, &ret);
-+	cci_write(ov->regmap, OV32B40_REG_GROUP_HOLD, OV32B40_GROUP_LAUNCH, &ret);
 +
 +	pm_runtime_put_autosuspend(ov->dev);
 +

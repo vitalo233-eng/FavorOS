@@ -1,0 +1,785 @@
+media: camss: ready pictures from the chip on SM8850
+
+TFE 1080 of the SM8850 has the picture modules of TFE 980 (SM8750) at other addresses, and counts
+the black level and the gains in steps four times finer. The fourth line of the three full TFEs
+gives NV12, with white balance, tone curve and scaling. It needs the Bayer clocks; with a device
+tree that does not name them the driver gives raw frames only, as before.
+
+Stands here and not with the patches of the SM8850: the path it extends comes with the SM8750.
+
+--- a/Documentation/devicetree/bindings/media/qcom,kaanapali-camss.yaml
++++ b/Documentation/devicetree/bindings/media/qcom,kaanapali-camss.yaml
+@@ -42,9 +42,11 @@ properties:
+       - const: vfe_lite1
+ 
+   clocks:
+-    maxItems: 35
++    minItems: 35
++    maxItems: 41
+ 
+   clock-names:
++    minItems: 35
+     items:
+       - const: camnoc_nrt_axi
+       - const: camnoc_rt_axi
+@@ -81,6 +83,12 @@ properties:
+       - const: vfe_lite_cphy_rx
+       - const: vfe_lite_csid
+       - const: qdss_debug_xo
++      - const: vfe0_bayer
++      - const: vfe0_bayer_fast_ahb
++      - const: vfe1_bayer
++      - const: vfe1_bayer_fast_ahb
++      - const: vfe2_bayer
++      - const: vfe2_bayer_fast_ahb
+ 
+   interrupts:
+     maxItems: 16
+@@ -269,7 +277,13 @@ examples:
+                      <&camcc CAM_CC_IFE_LITE_AHB_CLK>,
+                      <&camcc CAM_CC_IFE_LITE_CPHY_RX_CLK>,
+                      <&camcc CAM_CC_IFE_LITE_CSID_CLK>,
+-                     <&camcc CAM_CC_QDSS_DEBUG_XO_CLK>;
++                     <&camcc CAM_CC_QDSS_DEBUG_XO_CLK>,
++                     <&camcc CAM_CC_TFE_0_BAYER_CLK>,
++                     <&camcc CAM_CC_TFE_0_BAYER_FAST_AHB_CLK>,
++                     <&camcc CAM_CC_TFE_1_BAYER_CLK>,
++                     <&camcc CAM_CC_TFE_1_BAYER_FAST_AHB_CLK>,
++                     <&camcc CAM_CC_TFE_2_BAYER_CLK>,
++                     <&camcc CAM_CC_TFE_2_BAYER_FAST_AHB_CLK>;
+ 
+             clock-names = "camnoc_nrt_axi",
+                           "camnoc_rt_axi",
+@@ -305,7 +319,13 @@ examples:
+                           "vfe_lite_ahb",
+                           "vfe_lite_cphy_rx",
+                           "vfe_lite_csid",
+-                          "qdss_debug_xo";
++                          "qdss_debug_xo",
++                          "vfe0_bayer",
++                          "vfe0_bayer_fast_ahb",
++                          "vfe1_bayer",
++                          "vfe1_bayer_fast_ahb",
++                          "vfe2_bayer",
++                          "vfe2_bayer_fast_ahb";
+ 
+             interrupts = <GIC_SPI 601 IRQ_TYPE_EDGE_RISING>,
+                          <GIC_SPI 603 IRQ_TYPE_EDGE_RISING>,
+--- a/arch/arm64/boot/dts/qcom/kaanapali.dtsi
++++ b/arch/arm64/boot/dts/qcom/kaanapali.dtsi
+@@ -3848,7 +3848,13 @@ camss: isp@9253000 {
+ 				 <&camcc CAM_CC_IFE_LITE_AHB_CLK>,
+ 				 <&camcc CAM_CC_IFE_LITE_CPHY_RX_CLK>,
+ 				 <&camcc CAM_CC_IFE_LITE_CSID_CLK>,
+-				 <&camcc CAM_CC_QDSS_DEBUG_XO_CLK>;
++				 <&camcc CAM_CC_QDSS_DEBUG_XO_CLK>,
++				 <&camcc CAM_CC_TFE_0_BAYER_CLK>,
++				 <&camcc CAM_CC_TFE_0_BAYER_FAST_AHB_CLK>,
++				 <&camcc CAM_CC_TFE_1_BAYER_CLK>,
++				 <&camcc CAM_CC_TFE_1_BAYER_FAST_AHB_CLK>,
++				 <&camcc CAM_CC_TFE_2_BAYER_CLK>,
++				 <&camcc CAM_CC_TFE_2_BAYER_FAST_AHB_CLK>;
+ 
+ 			clock-names = "camnoc_nrt_axi",
+ 				      "camnoc_rt_axi",
+@@ -3884,7 +3890,13 @@ camss: isp@9253000 {
+ 				      "vfe_lite_ahb",
+ 				      "vfe_lite_cphy_rx",
+ 				      "vfe_lite_csid",
+-				      "qdss_debug_xo";
++				      "qdss_debug_xo",
++				      "vfe0_bayer",
++				      "vfe0_bayer_fast_ahb",
++				      "vfe1_bayer",
++				      "vfe1_bayer_fast_ahb",
++				      "vfe2_bayer",
++				      "vfe2_bayer_fast_ahb";
+ 
+ 			interrupts = <GIC_SPI 601 IRQ_TYPE_EDGE_RISING>,
+ 				     <GIC_SPI 603 IRQ_TYPE_EDGE_RISING>,
+--- a/drivers/media/platform/qcom/camss/camss-csid-gen4.c
++++ b/drivers/media/platform/qcom/camss/camss-csid-gen4.c
+@@ -16,6 +16,7 @@
+ #include "camss.h"
+ #include "camss-csid.h"
+ #include "camss-csid-gen3.h"
++#include "camss-isp-debug.h"
+ 
+ /* Reset and Command Registers */
+ #define CSID_RST_CFG				0x108
+@@ -110,6 +111,46 @@
+ #define CSID_CSI2_RDIN_IRQ_CLEAR(rdi)	(0x22C + (0x10 * (rdi)))
+ #define		INFO_RUP_DONE				BIT(23)
+ 
++/*
++ * IPP, the pixel path to the TFE pixel pipeline, as in camss-csid-980.c: the
++ * fourth source pad (port 3), linked to the VFE PIX line, hardware context 0.
++ */
++#define CSID_IPP_PORT				3
++#define CSID_IPP_CFG0				0xC80
++#define CSID_IPP_CTRL				0xC88
++#define CSID_IPP_CAMIF_FRAME_CFG		0xC94
++#define		CAMIF_FRAME_CFG_CTXT			0
++#define		CAMIF_FRAME_CFG_CFA			24
++#define			IPP_CFA_RGGB				0
++#define			IPP_CFA_GRBG				1
++#define			IPP_CFA_BGGR				2
++#define			IPP_CFA_GBRG				3
++#define CSID_IPP_IRQ_SUBSAMPLE_PATTERN		0xCC0
++#define CSID_IPP_IRQ_SUBSAMPLE_PERIOD		0xCC4
++#define CSID_IPP_CTXT_CFG			0x7F4
++#define CSID_IPP_CFG1				0x2C80
++#define CSID_IPP_PIX_STORE_CFG			0x2C84
++#define CSID_IPP_IRQ_COMP_CFG0			0x294
++#define		IPP_SRC_CTXT_MASK_SHIFT			4
++#define		IPP_DST_CTXT_MASK_SHIFT			0
++#define CSID_IPP_IRQ_STATUS			0x1E4
++#define CSID_IPP_IRQ_MASK			0x1E8
++#define CSID_IPP_IRQ_CLEAR			0x1EC
++#define CSID_IPP_TOP_IRQ			BIT(8)
++#define CSID_RUP_AUP_IPP			BIT(0)
++#define		IPP_CTXT_ID				0
++/* TFE bus composite group 1 (FD_Y + FD_C) done, in CSID_BUF_DONE_IRQ_* */
++#define BUF_DONE_IRQ_STATUS_IPP_FD		BIT(3)
++
++#define csid_port_is_ipp(csid, port) \
++	(!csid_is_lite(csid) && (port) == CSID_IPP_PORT)
++
++static u32 csid_rup_aup_bit(struct csid_device *csid, int port_id)
++{
++	return csid_port_is_ipp(csid, port_id) ? CSID_RUP_AUP_IPP :
++						 CSID_RUP_AUP_RDI(port_id);
++}
++
+ static void __csid_aup_rup_trigger(struct csid_device *csid)
+ {
+ 	/* trigger SET in combined register */
+@@ -119,13 +160,13 @@ static void __csid_aup_rup_trigger(struct csid_device *csid)
+ static void __csid_aup_rup_clear(struct csid_device *csid, int port_id)
+ {
+ 	/* Hardware clears the registers upon consuming the settings */
+-	csid->aup_update &= ~CSID_RUP_AUP_RDI(port_id);
+-	csid->rup_update &= ~CSID_RUP_AUP_RDI(port_id);
++	csid->aup_update &= ~csid_rup_aup_bit(csid, port_id);
++	csid->rup_update &= ~csid_rup_aup_bit(csid, port_id);
+ }
+ 
+ static void __csid_aup_update(struct csid_device *csid, int port_id)
+ {
+-	csid->aup_update |= CSID_RUP_AUP_RDI(port_id);
++	csid->aup_update |= csid_rup_aup_bit(csid, port_id);
+ 	writel(csid->aup_update, csid->base + CSID_AUP_CMD);
+ 
+ 	__csid_aup_rup_trigger(csid);
+@@ -133,7 +174,7 @@ static void __csid_aup_update(struct csid_device *csid, int port_id)
+ 
+ static void __csid_reg_update(struct csid_device *csid, int port_id)
+ {
+-	csid->rup_update |= CSID_RUP_AUP_RDI(port_id);
++	csid->rup_update |= csid_rup_aup_bit(csid, port_id);
+ 	writel(csid->rup_update, csid->base + CSID_RUP_CMD);
+ 
+ 	__csid_aup_rup_trigger(csid);
+@@ -242,6 +283,91 @@ static void __csid_configure_rdi_stream(struct csid_device *csid, u8 enable, u8
+ 	writel(val, csid->base + CSID_RDI_CFG0(port));
+ }
+ 
++/* Bayer order the TFE demosaic works on, from the media bus code */
++static u32 __csid_ipp_cfa(u32 code)
++{
++	switch (code) {
++	case MEDIA_BUS_FMT_SGRBG8_1X8:
++	case MEDIA_BUS_FMT_SGRBG10_1X10:
++	case MEDIA_BUS_FMT_SGRBG12_1X12:
++	case MEDIA_BUS_FMT_SGRBG14_1X14:
++		return IPP_CFA_GRBG;
++	case MEDIA_BUS_FMT_SBGGR8_1X8:
++	case MEDIA_BUS_FMT_SBGGR10_1X10:
++	case MEDIA_BUS_FMT_SBGGR12_1X12:
++	case MEDIA_BUS_FMT_SBGGR14_1X14:
++		return IPP_CFA_BGGR;
++	case MEDIA_BUS_FMT_SGBRG8_1X8:
++	case MEDIA_BUS_FMT_SGBRG10_1X10:
++	case MEDIA_BUS_FMT_SGBRG12_1X12:
++	case MEDIA_BUS_FMT_SGBRG14_1X14:
++		return IPP_CFA_GBRG;
++	default:
++		return IPP_CFA_RGGB;
++	}
++}
++
++static void __csid_configure_ipp_stream(struct csid_device *csid, u8 enable,
++					u8 vc)
++{
++	struct v4l2_mbus_framefmt *input_format =
++		&csid->fmt[MSM_CSID_PAD_FIRST_SRC + CSID_IPP_PORT];
++	const struct csid_format_info *format =
++		csid_get_fmt_entry(csid->res->formats->formats,
++				   csid->res->formats->nformats,
++				   input_format->code);
++	u32 val;
++
++	writel(0, csid->base + CSID_IPP_CTRL);
++
++	if (!enable) {
++		writel(0, csid->base + CSID_IPP_IRQ_MASK);
++		val = readl(csid->base + CSID_TOP_IRQ_MASK) & ~CSID_IPP_TOP_IRQ;
++		writel(val, csid->base + CSID_TOP_IRQ_MASK);
++		camss_isp_set_live(CAMSS_ISP_CSID, NULL);
++		val = readl(csid->base + CSID_IPP_CFG0) & ~RDI_CFG0_EN;
++		writel(val, csid->base + CSID_IPP_CFG0);
++		return;
++	}
++
++	val = RDI_CFG0_TIMESTAMP_EN | RDI_CFG0_TIMESTAMP_STB_SEL;
++	val |= RDI_CFG0_RETIME_BS;	/* SOF retiming off, as downstream */
++	val |= format->decode_format << RDI_CFG0_DECODE_FORMAT;
++	val |= vc << RDI_CFG0_VC;
++	val |= format->data_type << RDI_CFG0_DT;
++	writel(val, csid->base + CSID_IPP_CFG0);
++
++	/* frames go to hardware context 0 of the TFE pixel pipeline */
++	writel(IPP_CTXT_ID, csid->base + CSID_IPP_CTXT_CFG);
++
++	/* no crop/drop/binning; pixel store absorbs horizontal blanking */
++	writel(0, csid->base + CSID_IPP_CFG1);
++	writel((4 << RDI_PIX_STORE_CFG0_MIN_HBI) | RDI_PIX_STORE_CFG0_EN,
++	       csid->base + CSID_IPP_PIX_STORE_CFG);
++
++	writel((IPP_CTXT_ID << CAMIF_FRAME_CFG_CTXT) |
++	       (__csid_ipp_cfa(input_format->code) << CAMIF_FRAME_CFG_CFA),
++	       csid->base + CSID_IPP_CAMIF_FRAME_CFG);
++	writel((BIT(IPP_CTXT_ID) << IPP_SRC_CTXT_MASK_SHIFT) |
++	       (BIT(IPP_CTXT_ID) << IPP_DST_CTXT_MASK_SHIFT),
++	       csid->base + CSID_IPP_IRQ_COMP_CFG0);
++	writel(1, csid->base + CSID_IPP_IRQ_SUBSAMPLE_PATTERN);
++	writel(0, csid->base + CSID_IPP_IRQ_SUBSAMPLE_PERIOD);
++
++	camss_isp_apply_script(CAMSS_ISP_CSID, csid->base);
++
++	writel(~0, csid->base + CSID_IPP_IRQ_CLEAR);
++	writel(IRQ_CMD_CLEAR, csid->base + CSID_IRQ_CMD);
++	val = readl(csid->base + CSID_TOP_IRQ_MASK) | CSID_IPP_TOP_IRQ;
++	writel(val, csid->base + CSID_TOP_IRQ_MASK);
++	writel(INFO_RUP_DONE, csid->base + CSID_IPP_IRQ_MASK);
++
++	val = readl(csid->base + CSID_IPP_CFG0) | RDI_CFG0_EN;
++	writel(val, csid->base + CSID_IPP_CFG0);
++
++	camss_isp_set_live(CAMSS_ISP_CSID, csid->base);
++}
++
+ static void csid_configure_stream(struct csid_device *csid, u8 enable)
+ {
+ 	u8 i, k;
+@@ -250,7 +376,10 @@ static void csid_configure_stream(struct csid_device *csid, u8 enable)
+ 
+ 	for (i = 0; i < MSM_CSID_MAX_SRC_STREAMS_GEN4; i++) {
+ 		if (csid->phy.en_vc & BIT(i)) {
+-			__csid_configure_rdi_stream(csid, enable, i, 0);
++			if (csid_port_is_ipp(csid, i))
++				__csid_configure_ipp_stream(csid, enable, 0);
++			else
++				__csid_configure_rdi_stream(csid, enable, i, 0);
+ 			__csid_configure_rx_vc(csid, 0);
+ 
+ 			for (k = 0; k < CAMSS_INIT_BUF_COUNT; k++)
+@@ -258,7 +387,11 @@ static void csid_configure_stream(struct csid_device *csid, u8 enable)
+ 
+ 			__csid_reg_update(csid, i);
+ 
+-			__csid_ctrl_rdi(csid, enable, i);
++			if (csid_port_is_ipp(csid, i))
++				writel(enable ? RDI_CTRL_START_CMD : 0,
++				       csid->base + CSID_IPP_CTRL);
++			else
++				__csid_ctrl_rdi(csid, enable, i);
+ 		}
+ 	}
+ }
+@@ -271,10 +404,15 @@ static int csid_configure_testgen_pattern(struct csid_device *csid, s32 val)
+ static void csid_subdev_reg_update(struct csid_device *csid, int port_id,
+ 				   bool clear)
+ {
+-	if (clear)
++	if (clear) {
+ 		__csid_aup_rup_clear(csid, port_id);
+-	else
+-		__csid_aup_update(csid, port_id);
++		return;
++	}
++
++	__csid_aup_update(csid, port_id);
++	/* IPP: latch the TFE IQ settings along with the buffer addresses */
++	if (csid_port_is_ipp(csid, port_id))
++		__csid_reg_update(csid, port_id);
+ }
+ 
+ /**
+@@ -300,7 +438,16 @@ static irqreturn_t csid_isr(int irq, void *dev)
+ 	writel(buf_done_val, csid->base + CSID_BUF_DONE_IRQ_CLEAR);
+ 
+ 	for (i = 0; i < MSM_CSID_MAX_SRC_STREAMS_GEN4; i++) {
+-		if (csid->phy.en_vc & BIT(i)) {
++		if (csid->phy.en_vc & BIT(i) && csid_port_is_ipp(csid, i)) {
++			val = readl(csid->base + CSID_IPP_IRQ_STATUS);
++			writel(val, csid->base + CSID_IPP_IRQ_CLEAR);
++
++			if (val & INFO_RUP_DONE)
++				csid_subdev_reg_update(csid, i, true);
++
++			if (buf_done_val & BUF_DONE_IRQ_STATUS_IPP_FD)
++				camss_buf_done(csid->camss, csid->id, i);
++		} else if (csid->phy.en_vc & BIT(i)) {
+ 			val = readl(csid->base + CSID_CSI2_RDIN_IRQ_STATUS(i));
+ 			writel(val, csid->base + CSID_CSI2_RDIN_IRQ_CLEAR(i));
+ 
+@@ -347,7 +494,10 @@ static int csid_reset(struct csid_device *csid)
+ 			 * RUP done IRQ status will be cleared once isr
+ 			 * strobe generated by CSID_RST_CMD
+ 			 */
+-			val |= BIT(BUF_DONE_IRQ_STATUS_RDI_OFFSET + i);
++			if (csid_port_is_ipp(csid, i))
++				val |= BUF_DONE_IRQ_STATUS_IPP_FD;
++			else
++				val |= BIT(BUF_DONE_IRQ_STATUS_RDI_OFFSET + i);
+ 		}
+ 	}
+ 	writel(val, csid->base + CSID_BUF_DONE_IRQ_CLEAR);
+--- a/drivers/media/platform/qcom/camss/camss-vfe-gen4.c
++++ b/drivers/media/platform/qcom/camss/camss-vfe-gen4.c
+@@ -99,7 +99,7 @@
+ #define FD_C_WM		8
+ 
+ /*
+- * TFE 980 pixel pipeline (IPP): demux -> ... -> white balance -> BDS2/demosaic
++ * TFE 980/1080 pixel pipeline (IPP): demux -> ... -> white balance -> BDS2/demosaic
+  * -> colour correct -> GTM -> gamma LUT -> colour transform (RGB to YCbCr)
+  * -> MN downscaler -> crop/round/clamp -> FD_Y/FD_C write masters.
+  *
+@@ -120,6 +120,24 @@
+  * that to 8 bits.  The white balance and digital gains come from the PIX
+  * subdev controls; exposure and white balance control is left to userspace.
+  */
++/*
++ * TFE 1080 has the same modules at other addresses.  Everything below is
++ * written with the TFE 980 offsets; vfe_iq() moves them.
++ */
++static void __iomem *vfe_iq(struct vfe_device *vfe, u32 reg)
++{
++	if (!IS_VFE_980(vfe)) {
++		if (reg >= 0xe000)		/* white balance */
++			reg += 0x2600;
++		else if (reg >= 0xd000)		/* demux */
++			reg += 0x2000;
++		else				/* gamma LUT ... demosaic */
++			reg += 0x1000;
++	}
++
++	return vfe->base + reg;
++}
++
+ struct vfe_reg_val {
+ 	u32 reg;
+ 	u32 val;
+@@ -133,19 +151,25 @@ struct vfe_reg_val {
+  */
+ #define TFE_BLACK_LEVEL			(64 << 4)
+ #define TFE_WB_GAIN_UNITY		68
++/* TFE 1080 counts both in steps four times finer */
++#define TFE_1080_BLACK_LEVEL		(64 << 6)
++#define TFE_1080_WB_GAIN_UNITY		273
+ #define TFE_WB_GAIN_MAX			0x7fff
+ #define TFE_WB_GAIN_G			0xe068
+ #define TFE_WB_GAIN_B			0xe06c
+ #define TFE_WB_GAIN_R			0xe070
++#define TFE_WB_OFFSET_G			0xe074
++#define TFE_WB_OFFSET_B			0xe078
++#define TFE_WB_OFFSET_R			0xe07c
+ 
+ static const struct vfe_reg_val vfe_pix_980_defaults[] = {
+ 	/* demux: enabled, plain Bayer */
+ 	{ 0xd060, 0x1 },
+ 	/* white balance: black level offsets (gains: vfe_isp_update()) */
+ 	{ 0xe1f4, TFE_CTXT_SEL_SINGLE },
+-	{ 0xe074, TFE_BLACK_LEVEL },
+-	{ 0xe078, TFE_BLACK_LEVEL },
+-	{ 0xe07c, TFE_BLACK_LEVEL },
++	{ TFE_WB_OFFSET_G, TFE_BLACK_LEVEL },
++	{ TFE_WB_OFFSET_B, TFE_BLACK_LEVEL },
++	{ TFE_WB_OFFSET_R, TFE_BLACK_LEVEL },
+ 	{ 0xe080, 0x0 },
+ 	{ 0xe084, 0x0 },
+ 	{ 0xe088, 0x0 },
+@@ -181,9 +205,10 @@ static const struct vfe_reg_val vfe_pix_980_defaults[] = {
+ 	{ 0x6d60, 0x1 },
+ };
+ 
+-static u32 vfe_isp_wb_gain(u32 gain, u32 digital_gain)
++static u32 vfe_isp_wb_gain(struct vfe_device *vfe, u32 gain, u32 digital_gain)
+ {
+-	u64 val = (u64)TFE_WB_GAIN_UNITY * gain * digital_gain;
++	u32 unity = IS_VFE_980(vfe) ? TFE_WB_GAIN_UNITY : TFE_1080_WB_GAIN_UNITY;
++	u64 val = (u64)unity * gain * digital_gain;
+ 
+ 	return min_t(u64, DIV_ROUND_CLOSEST_ULL(val, 1024 * 1024),
+ 		     TFE_WB_GAIN_MAX);
+@@ -235,8 +260,8 @@ static void vfe_pix_cst_config(struct vfe_device *vfe,
+ 		}
+ 		/* (R, G, B) -> (G, B, R) inputs */
+ 		writel(vfe_pix_cst_coef(c[2]) << 16 | vfe_pix_cst_coef(c[1]),
+-		       vfe->base + TFE_CST_ROW(i));
+-		writel(vfe_pix_cst_coef(c[0]), vfe->base + TFE_CST_ROW(i) + 4);
++		       vfe_iq(vfe, TFE_CST_ROW(i)));
++		writel(vfe_pix_cst_coef(c[0]), vfe_iq(vfe, TFE_CST_ROW(i) + 4));
+ 	}
+ }
+ 
+@@ -247,12 +272,12 @@ static void vfe_isp_update(struct vfe_device *vfe, struct vfe_line *line)
+ {
+ 	struct vfe_isp_params *isp = &line->isp;
+ 
+-	writel(vfe_isp_wb_gain(1024, isp->digital_gain),
+-	       vfe->base + TFE_WB_GAIN_G);
+-	writel(vfe_isp_wb_gain(isp->blue_gain, isp->digital_gain),
+-	       vfe->base + TFE_WB_GAIN_B);
+-	writel(vfe_isp_wb_gain(isp->red_gain, isp->digital_gain),
+-	       vfe->base + TFE_WB_GAIN_R);
++	writel(vfe_isp_wb_gain(vfe, 1024, isp->digital_gain),
++	       vfe_iq(vfe, TFE_WB_GAIN_G));
++	writel(vfe_isp_wb_gain(vfe, isp->blue_gain, isp->digital_gain),
++	       vfe_iq(vfe, TFE_WB_GAIN_B));
++	writel(vfe_isp_wb_gain(vfe, isp->red_gain, isp->digital_gain),
++	       vfe_iq(vfe, TFE_WB_GAIN_R));
+ 
+ 	vfe_pix_cst_config(vfe, isp);
+ 
+@@ -307,22 +332,22 @@ static void vfe_pix_glut_load(struct vfe_device *vfe, u32 contrast)
+ 	for (i = 0; i <= TFE_GLUT_ENTRIES; i++)
+ 		pts[i] = vfe_pix_tone(i, contrast);
+ 
+-	writel(TFE_CTXT_SEL_SINGLE, vfe->base + TFE_GLUT_CTXT_SEL);
++	writel(TFE_CTXT_SEL_SINGLE, vfe_iq(vfe, TFE_GLUT_CTXT_SEL));
+ 
+ 	/* one LUT per colour channel: 1 = G, 2 = B, 3 = R */
+ 	for (sel = 1; sel <= 3; sel++) {
+-		writel(sel, vfe->base + TFE_GLUT_DMI_SEL);
+-		writel(0, vfe->base + TFE_GLUT_DMI_ADDR);
++		writel(sel, vfe_iq(vfe, TFE_GLUT_DMI_SEL));
++		writel(0, vfe_iq(vfe, TFE_GLUT_DMI_ADDR));
+ 		for (i = 0; i < TFE_GLUT_ENTRIES; i++)
+ 			writel(pts[i] | ((pts[i + 1] - pts[i]) & 0x3ff) << 10,
+-			       vfe->base + TFE_GLUT_DMI_DATA);
++			       vfe_iq(vfe, TFE_GLUT_DMI_DATA));
+ 	}
+-	writel(0, vfe->base + TFE_GLUT_DMI_SEL);
+-	writel(0, vfe->base + TFE_GLUT_DMI_ADDR);
++	writel(0, vfe_iq(vfe, TFE_GLUT_DMI_SEL));
++	writel(0, vfe_iq(vfe, TFE_GLUT_DMI_ADDR));
+ 
+-	writel(0, vfe->base + TFE_GLUT_BANK_SEL0);
+-	writel(0, vfe->base + TFE_GLUT_BANK_SEL1);
+-	writel(1, vfe->base + TFE_GLUT_EN);
++	writel(0, vfe_iq(vfe, TFE_GLUT_BANK_SEL0));
++	writel(0, vfe_iq(vfe, TFE_GLUT_BANK_SEL1));
++	writel(1, vfe_iq(vfe, TFE_GLUT_EN));
+ }
+ 
+ /*
+@@ -366,23 +391,23 @@ static u32 vfe_pix_mnds_step(u32 in, u32 out)
+ static void vfe_pix_mnds_config(struct vfe_device *vfe, u32 base, u32 in_w,
+ 				u32 in_h, u32 out_w, u32 out_h, bool enable)
+ {
+-	void __iomem *b = vfe->base;
++	void __iomem *b = vfe_iq(vfe, base);
+ 
+ 	if (!enable) {
+-		writel(0, b + TFE_MNDS_EN(base));
++		writel(0, b + TFE_MNDS_EN(0));
+ 		return;
+ 	}
+ 
+-	writel(TFE_MNDS_CFG_H_EN | TFE_MNDS_CFG_V_EN, b + TFE_MNDS_CFG(base));
+-	writel((in_w - 1) << 16 | (in_h - 1), b + TFE_MNDS_IN_SIZE(base));
+-	writel(vfe_pix_mnds_step(in_w, out_w), b + TFE_MNDS_H_STEP(base));
+-	writel(0, b + TFE_MNDS_H_PHASE(base));
+-	writel(vfe_pix_mnds_step(in_h, out_h), b + TFE_MNDS_V_STEP(base));
+-	writel(0, b + TFE_MNDS_V_PHASE(base));
+-	writel(0, b + TFE_MNDS_PAD0(base));
+-	writel(0, b + TFE_MNDS_PAD1(base));
+-	writel(0, b + TFE_MNDS_ROUND(base));
+-	writel(1, b + TFE_MNDS_EN(base));
++	writel(TFE_MNDS_CFG_H_EN | TFE_MNDS_CFG_V_EN, b + TFE_MNDS_CFG(0));
++	writel((in_w - 1) << 16 | (in_h - 1), b + TFE_MNDS_IN_SIZE(0));
++	writel(vfe_pix_mnds_step(in_w, out_w), b + TFE_MNDS_H_STEP(0));
++	writel(0, b + TFE_MNDS_H_PHASE(0));
++	writel(vfe_pix_mnds_step(in_h, out_h), b + TFE_MNDS_V_STEP(0));
++	writel(0, b + TFE_MNDS_V_PHASE(0));
++	writel(0, b + TFE_MNDS_PAD0(0));
++	writel(0, b + TFE_MNDS_PAD1(0));
++	writel(0, b + TFE_MNDS_ROUND(0));
++	writel(1, b + TFE_MNDS_EN(0));
+ }
+ 
+ static void vfe_pix_scaler_config(struct vfe_device *vfe,
+@@ -426,28 +451,29 @@ static u32 vfe_pix_crc_range(u32 first, u32 len)
+ static void vfe_pix_crc_config(struct vfe_device *vfe,
+ 			       const struct v4l2_rect *r)
+ {
+-	void __iomem *base = vfe->base;
++	void __iomem *y = vfe_iq(vfe, TFE_CRC_FD_Y);
++	void __iomem *c = vfe_iq(vfe, TFE_CRC_FD_C);
+ 
+ 	writel(vfe_pix_crc_range(r->top, r->height),
+-	       base + TFE_CRC_LINES(TFE_CRC_FD_Y));
++	       y + TFE_CRC_LINES(0));
+ 	writel(vfe_pix_crc_range(r->left, r->width),
+-	       base + TFE_CRC_PIXELS(TFE_CRC_FD_Y));
+-	writel(0, base + TFE_CRC_MIN0(TFE_CRC_FD_Y));
+-	writel(TFE_CRC_SHIFT_10_TO_8, base + TFE_CRC_SHIFT0(TFE_CRC_FD_Y));
+-	writel(0xff, base + TFE_CRC_MAX0(TFE_CRC_FD_Y));
+-	writel(TFE_CRC_Y_EN, base + TFE_CRC_EN(TFE_CRC_FD_Y));
++	       y + TFE_CRC_PIXELS(0));
++	writel(0, y + TFE_CRC_MIN0(0));
++	writel(TFE_CRC_SHIFT_10_TO_8, y + TFE_CRC_SHIFT0(0));
++	writel(0xff, y + TFE_CRC_MAX0(0));
++	writel(TFE_CRC_Y_EN, y + TFE_CRC_EN(0));
+ 
+ 	writel(vfe_pix_crc_range(r->top / 2, r->height / 2),
+-	       base + TFE_CRC_LINES(TFE_CRC_FD_C));
++	       c + TFE_CRC_LINES(0));
+ 	writel(vfe_pix_crc_range(r->left / 2, r->width / 2),
+-	       base + TFE_CRC_PIXELS(TFE_CRC_FD_C));
+-	writel(0, base + TFE_CRC_MIN0(TFE_CRC_FD_C));
+-	writel(TFE_CRC_SHIFT_10_TO_8, base + TFE_CRC_SHIFT0(TFE_CRC_FD_C));
+-	writel(0, base + TFE_CRC_MIN1(TFE_CRC_FD_C));
+-	writel(TFE_CRC_SHIFT_10_TO_8, base + TFE_CRC_SHIFT1(TFE_CRC_FD_C));
+-	writel(0xff, base + TFE_CRC_MAX0(TFE_CRC_FD_C));
+-	writel(0xff, base + TFE_CRC_MAX1(TFE_CRC_FD_C));
+-	writel(TFE_CRC_C_EN, base + TFE_CRC_EN(TFE_CRC_FD_C));
++	       c + TFE_CRC_PIXELS(0));
++	writel(0, c + TFE_CRC_MIN0(0));
++	writel(TFE_CRC_SHIFT_10_TO_8, c + TFE_CRC_SHIFT0(0));
++	writel(0, c + TFE_CRC_MIN1(0));
++	writel(TFE_CRC_SHIFT_10_TO_8, c + TFE_CRC_SHIFT1(0));
++	writel(0xff, c + TFE_CRC_MAX0(0));
++	writel(0xff, c + TFE_CRC_MAX1(0));
++	writel(TFE_CRC_C_EN, c + TFE_CRC_EN(0));
+ }
+ 
+ static void vfe_pix_wm_start(struct vfe_device *vfe, u8 wm, u32 width,
+@@ -487,7 +513,13 @@ static void vfe_pix_start(struct vfe_device *vfe, struct vfe_line *line)
+ 
+ 	for (i = 0; i < ARRAY_SIZE(vfe_pix_980_defaults); i++)
+ 		writel(vfe_pix_980_defaults[i].val,
+-		       vfe->base + vfe_pix_980_defaults[i].reg);
++		       vfe_iq(vfe, vfe_pix_980_defaults[i].reg));
++
++	if (!IS_VFE_980(vfe)) {
++		writel(TFE_1080_BLACK_LEVEL, vfe_iq(vfe, TFE_WB_OFFSET_G));
++		writel(TFE_1080_BLACK_LEVEL, vfe_iq(vfe, TFE_WB_OFFSET_B));
++		writel(TFE_1080_BLACK_LEVEL, vfe_iq(vfe, TFE_WB_OFFSET_R));
++	}
+ 	line->isp.lut_contrast = -1;
+ 	vfe_isp_update(vfe, line);
+ 	vfe_pix_scaler_config(vfe, line);
+--- a/drivers/media/platform/qcom/camss/camss-vfe.c
++++ b/drivers/media/platform/qcom/camss/camss-vfe.c
+@@ -309,13 +309,20 @@ const struct camss_formats vfe_formats_pix_980 = {
+ 	.formats = formats_pix_980
+ };
+ 
++/* TFE 980 and 1080: a pixel path to NV12 */
++static bool vfe_has_ipp(struct vfe_device *vfe)
++{
++	return vfe->camss->res->version == CAMSS_8750 ||
++	       vfe->camss->res->version == CAMSS_KAANAPALI;
++}
++
+ static u32 vfe_src_pad_code(struct vfe_line *line, u32 sink_code,
+ 			    unsigned int index, u32 src_req_code)
+ {
+ 	struct vfe_device *vfe = to_vfe(line);
+ 
+-	/* the SM8750 pixel path always produces NV12 */
+-	if (vfe->camss->res->version == CAMSS_8750 &&
++	/* the pixel path of these always produces NV12 */
++	if (vfe_has_ipp(vfe) &&
+ 	    line->id == VFE_LINE_PIX)
+ 		return index ? 0 : MEDIA_BUS_FMT_YUYV8_1_5X8;
+ 
+@@ -1192,8 +1199,7 @@ static int vfe_set_clock_rates(struct vfe_device *vfe)
+ 				u32 tmp;
+ 				u8 bpp;
+ 
+-				if (j == VFE_LINE_PIX &&
+-				    vfe->camss->res->version == CAMSS_8750) {
++				if (j == VFE_LINE_PIX && vfe_has_ipp(vfe)) {
+ 					/* TFE IPP takes two pixels per clock */
+ 					tmp = pixel_clock[j] / 2;
+ 				} else if (j == VFE_LINE_PIX) {
+@@ -1277,8 +1283,7 @@ static int vfe_check_clock_rates(struct vfe_device *vfe)
+ 				u32 tmp;
+ 				u8 bpp;
+ 
+-				if (j == VFE_LINE_PIX &&
+-				    vfe->camss->res->version == CAMSS_8750) {
++				if (j == VFE_LINE_PIX && vfe_has_ipp(vfe)) {
+ 					/* TFE IPP takes two pixels per clock */
+ 					tmp = pixel_clock[j] / 2;
+ 				} else if (j == VFE_LINE_PIX) {
+@@ -1480,6 +1485,10 @@ static int vfe_set_stream(struct v4l2_subdev *sd, int enable)
+ 	struct vfe_device *vfe = to_vfe(line);
+ 	int ret;
+ 
++	/* its registers must not be touched without their clocks */
++	if (line->id == VFE_LINE_PIX && vfe->no_ipp)
++		return enable ? -ENODEV : 0;
++
+ 	if (enable) {
+ 		line->output.state = VFE_OUTPUT_RESERVED;
+ 		ret = vfe->res->hw_ops->vfe_enable(line);
+@@ -2105,6 +2114,12 @@ int msm_vfe_subdev_init(struct camss *camss, struct vfe_device *vfe,
+ 		struct camss_clock *clock = &vfe->clock[i];
+ 
+ 		clock->clk = devm_clk_get(dev, res->clock[i]);
++		if (PTR_ERR(clock->clk) == -ENOENT &&
++		    strstr(res->clock[i], "_bayer")) {
++			/* an older device tree: raw frames only */
++			clock->clk = NULL;
++			vfe->no_ipp = true;
++		}
+ 		if (IS_ERR(clock->clk))
+ 			return PTR_ERR(clock->clk);
+ 
+--- a/drivers/media/platform/qcom/camss/camss-vfe.h
++++ b/drivers/media/platform/qcom/camss/camss-vfe.h
+@@ -193,6 +193,7 @@ struct vfe_device {
+ 	struct vfe_line line[VFE_LINE_NUM_MAX];
+ 	u32 reg_update;
+ 	u8 was_streaming;
++	bool no_ipp;
+ 	const struct vfe_subdev_resources *res;
+ 	const struct vfe_hw_ops_gen1 *ops_gen1;
+ 	struct vfe_isr_ops isr_ops;
+--- a/drivers/media/platform/qcom/camss/camss.c
++++ b/drivers/media/platform/qcom/camss/camss.c
+@@ -180,7 +180,8 @@ static const struct camss_subdev_resources vfe_res_kaanapali[] = {
+ 		.clock = { "gcc_axi_hf", "cpas_ahb", "cpas_fast_ahb",
+ 			   "vfe0_fast_ahb", "vfe0",
+ 			   "cpas_vfe0", "cpas_vfe1", "cpas_vfe2",
+-			   "camnoc_rt_axi", "camnoc_nrt_axi", "qdss_debug_xo" },
++			   "camnoc_rt_axi", "camnoc_nrt_axi", "qdss_debug_xo",
++			   "vfe0_bayer_fast_ahb", "vfe0_bayer" },
+ 		.clock_rate = { { 0 },
+ 				{ 0 },
+ 				{ 0 },
+@@ -192,18 +193,20 @@ static const struct camss_subdev_resources vfe_res_kaanapali[] = {
+ 				{ 0 },
+ 				{ 200000000, 300000000, 400000000, 480000000 },
+ 				{ 0 },
++				{ 0 },
++				{ 0 },
+ 				{ 0 } },
+ 		.reg = { "vfe0" },
+ 		.interrupt = { "vfe0" },
+ 		.vfe = {
+-			.line_num = 3,
++			.line_num = 4,
+ 			.is_lite = false,
+ 			.reg_update_after_csid_config = true,
+ 			.has_pd = true,
+ 			.pd_name = "ife0",
+ 			.hw_ops = &vfe_ops_gen4,
+ 			.formats_rdi = &vfe_formats_rdi_845,
+-			.formats_pix = &vfe_formats_pix_845
++			.formats_pix = &vfe_formats_pix_980
+ 		}
+ 	},
+ 	/* VFE1 - TFE Full */
+@@ -211,7 +214,8 @@ static const struct camss_subdev_resources vfe_res_kaanapali[] = {
+ 		.clock = { "gcc_axi_hf", "cpas_ahb", "cpas_fast_ahb",
+ 			   "vfe1_fast_ahb", "vfe1",
+ 			   "cpas_vfe0", "cpas_vfe1", "cpas_vfe2",
+-			   "camnoc_rt_axi", "camnoc_nrt_axi", "qdss_debug_xo" },
++			   "camnoc_rt_axi", "camnoc_nrt_axi", "qdss_debug_xo",
++			   "vfe1_bayer_fast_ahb", "vfe1_bayer" },
+ 		.clock_rate = { { 0 },
+ 				{ 0 },
+ 				{ 0 },
+@@ -223,18 +227,20 @@ static const struct camss_subdev_resources vfe_res_kaanapali[] = {
+ 				{ 0 },
+ 				{ 200000000, 300000000, 400000000, 480000000 },
+ 				{ 0 },
++				{ 0 },
++				{ 0 },
+ 				{ 0 } },
+ 		.reg = { "vfe1" },
+ 		.interrupt = { "vfe1" },
+ 		.vfe = {
+-			.line_num = 3,
++			.line_num = 4,
+ 			.is_lite = false,
+ 			.reg_update_after_csid_config = true,
+ 			.has_pd = true,
+ 			.pd_name = "ife1",
+ 			.hw_ops = &vfe_ops_gen4,
+ 			.formats_rdi = &vfe_formats_rdi_845,
+-			.formats_pix = &vfe_formats_pix_845
++			.formats_pix = &vfe_formats_pix_980
+ 		}
+ 	},
+ 	/* VFE2 - TFE Full */
+@@ -242,7 +248,8 @@ static const struct camss_subdev_resources vfe_res_kaanapali[] = {
+ 		.clock = { "gcc_axi_hf", "cpas_ahb", "cpas_fast_ahb",
+ 			   "vfe2_fast_ahb", "vfe2",
+ 			   "cpas_vfe0", "cpas_vfe1", "cpas_vfe2",
+-			   "camnoc_rt_axi", "camnoc_nrt_axi", "qdss_debug_xo" },
++			   "camnoc_rt_axi", "camnoc_nrt_axi", "qdss_debug_xo",
++			   "vfe2_bayer_fast_ahb", "vfe2_bayer" },
+ 		.clock_rate = { { 0 },
+ 				{ 0 },
+ 				{ 0 },
+@@ -254,18 +261,20 @@ static const struct camss_subdev_resources vfe_res_kaanapali[] = {
+ 				{ 0 },
+ 				{ 200000000, 300000000, 400000000, 480000000 },
+ 				{ 0 },
++				{ 0 },
++				{ 0 },
+ 				{ 0 } },
+ 		.reg = { "vfe2" },
+ 		.interrupt = { "vfe2" },
+ 		.vfe = {
+-			.line_num = 3,
++			.line_num = 4,
+ 			.is_lite = false,
+ 			.reg_update_after_csid_config = true,
+ 			.has_pd = true,
+ 			.pd_name = "ife2",
+ 			.hw_ops = &vfe_ops_gen4,
+ 			.formats_rdi = &vfe_formats_rdi_845,
+-			.formats_pix = &vfe_formats_pix_845
++			.formats_pix = &vfe_formats_pix_980
+ 		}
+ 	},
+ 	/* VFE3 - IFE Lite */
+@@ -6402,7 +6411,8 @@ static int camss_probe(struct platform_device *pdev)
+ 
+ 	camss->res = of_device_get_match_data(dev);
+ 
+-	if (camss->res->version == CAMSS_8750)
++	if (camss->res->version == CAMSS_8750 ||
++	    camss->res->version == CAMSS_KAANAPALI)
+ 		camss_isp_debug_init();
+ 
+ 	atomic_set(&camss->ref_count, 0);
+@@ -6557,7 +6567,8 @@ static void camss_remove(struct platform_device *pdev)
+ 
+ 	camss_genpd_cleanup(camss);
+ 
+-	if (camss->res->version == CAMSS_8750)
++	if (camss->res->version == CAMSS_8750 ||
++	    camss->res->version == CAMSS_KAANAPALI)
+ 		camss_isp_debug_exit();
+ }
+ 

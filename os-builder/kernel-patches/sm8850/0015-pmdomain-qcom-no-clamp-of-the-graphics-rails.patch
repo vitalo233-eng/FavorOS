@@ -1,0 +1,22 @@
+pmdomain: qcom: rpmhpd: don't clamp gfx and gmxc before sync_state
+
+Until sync_state every rail is held at its highest corner. The controller of the graphics calibrates
+its current limits (0014) at the start of the driver, long before that, and does not survive a rail
+held so high: "HFI_H2F_MSG_GX_BW_PERF_VOTE timed out", no graphics until the next try, and half speed at
+1200 MHz after it. Nothing the boot loader leaves running is on these two rails.
+
+Source: https://lore.kernel.org/lkml/20261021080517.2161-1-okerixx@gmail.com/, GPL-2.0.
+Author: Oleg Keri <okerixx@gmail.com>. Acked there by Akhil P Oommen.
+
+---
+--- a/drivers/pmdomain/qcom/rpmhpd.c
++++ b/drivers/pmdomain/qcom/rpmhpd.c
+@@ -965,7 +965,7 @@
+ 	unsigned int peer_active_corner = 0, peer_sleep_corner = 0;
+ 	unsigned int peer_enabled_corner;
+ 
+-	if (pd->state_synced) {
++	if (pd->state_synced || pd == &gfx || pd == &gmxc) {
+ 		to_active_sleep(pd, corner, &this_active_corner, &this_sleep_corner);
+ 	} else {
+ 		/* Clamp to highest corner if sync_state hasn't happened */

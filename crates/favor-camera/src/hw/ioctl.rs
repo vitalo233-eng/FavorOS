@@ -78,6 +78,11 @@ pub const ENUM_FRAMESIZES: u32 = code(RW, b'V', 74, 44);
 pub const ENUM_FRAMEINTERVALS: u32 = code(RW, b'V', 75, 52);
 pub const ENCODER_CMD: u32 = code(RW, b'V', 77, 40);
 
+pub const EVA_INFO: u32 = code(R, b'E', 0x60, 16);
+pub const EVA_ALLOC: u32 = code(RW, b'E', 0x61, 24);
+pub const EVA_IMPORT: u32 = code(RW, b'E', 0x62, 24);
+pub const EVA_RUN: u32 = code(RW, b'E', 0x64, 40);
+
 pub const SUB_ENUM_CODE: u32 = code(RW, b'V', 2, 48);
 pub const SUB_G_FMT: u32 = code(RW, b'V', 4, 88);
 pub const SUB_S_FMT: u32 = code(RW, b'V', 5, 88);

@@ -6,6 +6,7 @@
 pub mod cpu;
 mod cpu_live;
 pub mod gpu;
+mod heat;
 pub mod hw;
 pub mod service;
 pub mod usage;

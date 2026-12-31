@@ -1335,6 +1335,7 @@ Downloading FavorOS {}…	favor-settings:ui
 Downloading Google Play…	favor-droid:rust
 Downloading the catalogue of Android programs…	favor-store:ui
 Downloading the Flathub catalogue…	favor-store:ui
+Downloading the libraries for 32-bit programs, once…	favor-box:rust
 Downloading transitive libraries…	favor-box:rust
 Downloading update	favor-settings:rust
 Downloading {0}…	favor-exec:rust
@@ -4884,11 +4885,15 @@ This month	favor-files:ui
 This name cannot be used	favor-files:ui, favor-portal:rust
 This name is already taken here	favor-migrate:rust
 this package has no windowed program: start it from the Terminal	favor-box:rust
+This package is built for another processor and will not start on this device.	favor-box:rust
 This password does not fit.	favor-vault:rust
 This person has no files there	favor-migrate:ui
 This PIN is the first to be guessed. Choose another one.	favor-install:rust
 This program cannot run	favor-exec:rust
 This program is blocked	favor-exec:rust
+This program is built for {0} processors and will not start on this device.	favor-box:rust
+This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	favor-box:rust
+This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	favor-box:rust
 This program is no longer in Android. Install it again.	favor-droid:rust
 This program may not call	favor-phone:rust
 This question was answered already.	favor-link:rust

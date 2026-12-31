@@ -1,0 +1,52 @@
+# Target AOSP sub-repo: frameworks/base
+diff --git a/services/core/java/com/android/server/power/PowerManagerService.java b/services/core/java/com/android/server/power/PowerManagerService.java
+index 6e9df11dd..9a214dde2 100644
+--- a/services/core/java/com/android/server/power/PowerManagerService.java
++++ b/services/core/java/com/android/server/power/PowerManagerService.java
+@@ -3116,6 +3116,8 @@ public final class PowerManagerService extends SystemService
+                         profile.mWakeLockSummary);
+             }
+ 
++            tellDesktopWhoHoldsScreenLocked();
++
+             if (DEBUG_SPEW) {
+                 Slog.d(TAG, "updateWakeLockSummaryLocked: mWakefulness="
+                         + PowerManagerInternal.wakefulnessToString(getGlobalWakefulnessLocked())
+@@ -3124,6 +3126,37 @@ public final class PowerManagerService extends SystemService
+         }
+     }
+ 
++    // FavorOS: the desktop turns the screen off, not Android. It keeps it on while a window named here
++    // is seen: the ports of the displays whose programs hold the screen ("3,5"), or "all" for a
++    // program that did not say which display it means.
++    private String mHeldForDesktop = "";
++
++    @GuardedBy("mLock")
++    private void tellDesktopWhoHoldsScreenLocked() {
++        final java.util.TreeSet<Integer> ports = new java.util.TreeSet<>();
++        boolean all = false;
++        for (int i = mWakeLocks.size() - 1; i >= 0; i--) {
++            final WakeLock wakeLock = mWakeLocks.get(i);
++            if ((getWakeLockSummaryFlags(wakeLock)
++                    & (WAKE_LOCK_SCREEN_BRIGHT | WAKE_LOCK_SCREEN_DIM)) == 0) {
++                continue;
++            }
++            final DisplayInfo info = wakeLock.mDisplayId == Display.INVALID_DISPLAY
++                    || wakeLock.mDisplayId == Display.DEFAULT_DISPLAY
++                    ? null : mDisplayManagerInternal.getDisplayInfo(wakeLock.mDisplayId);
++            if (info != null && info.address != null
++                    && info.address.getPort() != android.view.DisplayAddress.INVALID_PORT) {
++                ports.add(info.address.getPort());
++            } else if (!wakeLock.mTag.startsWith("WindowManager/")) {
++                all = true;
++            }
++        }
++        final String held = all ? "all" : android.text.TextUtils.join(",", ports);
++        if (held.equals(mHeldForDesktop)) return;
++        mHeldForDesktop = held;
++        mHandler.post(() -> mSystemProperties.set("favor.awake", held));
++    }
++
+     private static int adjustWakeLockSummary(int wakefulness, int wakeLockSummary) {
+         // Cancel wake locks that make no sense based on the current state.
+         if (wakefulness != WAKEFULNESS_DOZING) {

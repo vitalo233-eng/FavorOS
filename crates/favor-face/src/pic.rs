@@ -160,6 +160,18 @@ impl Pic {
         }
         Tensor::from_data(&[1, 3, self.height, self.width], v)
     }
+
+    /// The same for a model that takes the colours of a dot side by side: red, green, blue.
+    pub fn rows(&self, change: impl Fn(f32) -> f32) -> Tensor<f32> {
+        Tensor::from_data(&[1, self.height, self.width, 3], self.rgb.iter().map(|&b| change(b as f32)).collect::<Vec<_>>())
+    }
+}
+
+/// The output of a model that is `long` numbers long.
+pub(crate) fn lines(m: &rten::Model, input: Tensor<f32>, long: usize) -> Result<Vec<f32>, String> {
+    let id = *m.input_ids().first().ok_or("no input")?;
+    let out = m.run(vec![(id, input.view().into())], m.output_ids(), None).map_err(|e| e.to_string())?;
+    out.into_iter().filter_map(|v| Tensor::<f32>::try_from(v).ok()).map(|t| t.to_vec()).find(|v| v.len() == long).ok_or("no such output".into())
 }
 
 /// Numbers of the output of a model by its name.

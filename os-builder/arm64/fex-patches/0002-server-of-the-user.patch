@@ -1,0 +1,34 @@
+--- a/Source/Common/FEXServerClient.cpp
++++ b/Source/Common/FEXServerClient.cpp
+@@ -71,7 +71,8 @@
+ static int ServerFD {-1};
+ 
+ fextl::string GetServerLockFolder() {
+-  return FEXCore::Config::GetDataDirectory() + "Server/";
++  // Not in the data folder: HOME may be missing, not writable (service users) or another user's (sudo without -H).
++  return fextl::fmt::format("/tmp/.FEXServer-{}/", ::getuid());
+ }
+ 
+ fextl::string GetServerLockFile() {
+@@ -92,7 +93,8 @@
+ 
+   for (auto& Var : Vars) {
+     auto Path = getenv(Var);
+-    if (Path) {
++    // A box or a sandbox may keep the variable and not have the folder.
++    if (Path && ::access(Path, W_OK | X_OK) == 0) {
+       // If one of the env variable-driven paths works then use that.
+       return Path;
+     }
+@@ -317,6 +319,11 @@
+ 
+     argv[arg_count++] = nullptr;
+ 
++    // A set-user-ID program (sudo) may be the first to need the server, but it is the server of the user.
++    if (setresgid(::getgid(), ::getgid(), ::getgid()) != 0 || setresuid(::getuid(), ::getuid(), ::getuid()) != 0) {
++      LogMan::Msg::EFmt("Couldn't give up the rights of the program for FEXServer");
++    }
++
+     if (execvp(argv[0], (char* const*)argv) == -1) {
+       // Let the parent know that we couldn't execute for some reason
+       uint64_t error {1};

@@ -1310,6 +1310,21 @@ pub fn start_linux_program(path: &Path) -> io::Result<Option<std::thread::JoinHa
     let has_favor_pkg = Path::new("/usr/bin/favor-pkg").exists();
     let has_terminal = Path::new("/usr/bin/favor-terminal").exists();
 
+    if favor_config::arch::translator() && favor_config::arch::program_is_for_pc(path) && has_favor_box {
+        // Made for PCs: its libraries are in a box of its own. The first time that box is
+        // downloaded, with the progress in a terminal.
+        let ready = favor_config::favor_root().join("boxes/x86ubuntu/rootfs/etc/os-release").exists();
+        let mut c = if has_terminal && !ready { Command::new("favor-terminal") } else { Command::new("favor-box") };
+        if has_terminal && !ready {
+            c.args(["-e", "favor-box"]);
+        }
+        c.arg("run-app").arg(path);
+        if let Some(dir) = path.parent() {
+            c.current_dir(dir);
+        }
+        return c.spawn().map(|_| None);
+    }
+
     let mut missing_libs = if !is_appimage {
         missing_host_shared_libs(path)
     } else {

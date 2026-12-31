@@ -435,7 +435,7 @@ export component Installer inherits Window {
                     HorizontalLayout {
                         alignment: start;
                         Segmented {
-                            width: min(520px, root.width - 60px);
+                            width: min(520px, root.width - (Theme.narrow ? 60px : 400px));
                             items: [@tr("One disk"), @tr("RAID array"), @tr("Manual partitioning")];
                             current: root.manual ? 2 : root.raid-mode ? 1 : 0;
                             selected(i) => { root.set-mode(i); }
@@ -458,9 +458,13 @@ export component Installer inherits Window {
                             clicked => { root.toggle-disk(i); }
                         }
                     }
-                    if root.raid-mode && !root.manual: HorizontalLayout {
+                    // Side by side where there is room, else one under the other: a computer without a driver for its
+                    // graphics shows 800x600.
+                    if root.raid-mode && !root.manual: GridLayout {
                         spacing: 16px;
                         VerticalLayout {
+                            row: 0;
+                            col: 0;
                             horizontal-stretch: 1;
                             spacing: 8px;
                             alignment: start;
@@ -474,6 +478,8 @@ export component Installer inherits Window {
                             }
                         }
                         VerticalLayout {
+                            row: root.width < 1000px ? 1 : 0;
+                            col: root.width < 1000px ? 0 : 1;
                             horizontal-stretch: 1;
                             spacing: 8px;
                             alignment: start;

@@ -49,6 +49,7 @@ struct xdg_activation_v1;
 struct xdg_surface;
 struct xdg_toplevel;
 struct xdg_wm_base;
+struct zwp_idle_inhibit_manager_v1;
 struct zwp_linux_dmabuf_v1;
 struct zwp_pointer_constraints_v1;
 struct zwp_relative_pointer_manager_v1;
@@ -76,6 +77,20 @@ struct Picture {
     bool copied = false;   // it cannot: the pixels are copied
 };
 
+// A layer of a program that goes to the desktop as it is, without SurfaceFlinger drawing it anew.
+struct Plane {
+    int64_t layer = 0;
+    int slot = -1;
+    std::shared_ptr<native_handle_t> handle;
+    android::base::unique_fd fence;  // when it is drawn
+    bool fresh = false;              // a new picture, not the one of the last time
+    bool opaque = false;
+    double crop[4] = {};  // left, top, right, bottom in the picture
+    int frame[4] = {};    // and on the display
+};
+// When the layer's previous picture may be drawn into again.
+using Released = std::vector<std::pair<int64_t, android::base::unique_fd>>;
+
 struct Window;
 
 class Windows {
@@ -94,6 +109,14 @@ class Windows {
     void present(int port, int slot, std::shared_ptr<native_handle_t> new_handle,
                  android::base::unique_fd fence, bool fills);
 
+    // Whether the window can show these layers themselves; `show` does it, lowest first. False when
+    // the desktop refused one of them: from then on SurfaceFlinger composes this window.
+    bool can_show(int port, const std::vector<Plane>& planes);
+    bool show(int port, std::vector<Plane> planes, Released* released);
+    // After `present`: the layers shown before that are off the screen.
+    void leave_planes(int port, Released* released);
+    void forget_layer(int port, int64_t layer);
+
     // Everything below is for the Wayland callbacks of windows.cpp.
     void dispatch_loop();
     void control_loop(int listen_fd);
@@ -109,7 +132,11 @@ class Windows {
     void drop_pictures(Window& w);
     bool copy_picture(Window& w, const Picture& p, wl_surface* to);
     wl_buffer* black();
-    void import(Window& w, int slot);
+    void import(Window& w, Picture& p, int64_t layer, int slot, bool opaque);
+    void lay_planes(Window& w);
+    void hide_planes(Window& w);
+    void drop_plane(struct PlaneSurface& s);
+    void release_wait(std::unique_lock<std::recursive_mutex>& lock, wl_buffer* buffer);
     Window* by_surface(wl_surface* s);
     void key(uint32_t code, bool down);
     void release_keys();
@@ -122,6 +149,9 @@ class Windows {
     void layouts_loop();
     void touch_loop();
     void hold_mouse(Window& w);
+    // Programs that ask to keep the screen on (`favor.awake`, set by Android's power service).
+    void awake_loop();
+    void keep_awake(Window& w);
     // The text field of the program in front, for the keyboard of the desktop.
     void tell_field(bool anew);
     void tell_edges(Window& w);
@@ -148,6 +178,9 @@ class Windows {
     zwp_relative_pointer_v1* relative = nullptr;
     uint32_t enter_serial = 0;
     favor_gesture_exclusion_manager_v1* exclusions = nullptr;
+    zwp_idle_inhibit_manager_v1* idle = nullptr;
+    bool awake_all = false;
+    std::set<int> awake;  // windows
     zwp_text_input_manager_v3* typing = nullptr;
     zwp_text_input_v3* text_input = nullptr;
     bool text_entered = false;  // the desktop listens for the window in front
@@ -159,6 +192,8 @@ class Windows {
     std::recursive_mutex mu;
     std::condition_variable_any resize_cv;
     std::condition_variable_any touch_cv;
+    std::condition_variable_any planes_cv;
+    std::set<wl_buffer*> busy;  // pictures of layers the desktop still reads
     std::map<int, std::unique_ptr<Window>> windows;
     std::set<uint32_t> keys_down;
     std::map<int32_t, int> touches;  // finger -> window
@@ -179,7 +214,9 @@ class Windows {
         int slot;
         android::base::unique_fd fence;
         bool fills;
+        uint64_t seq;
     };
+    uint64_t seq_ = 0;
     Hotplug hotplug_;
     wl_buffer* black_ = nullptr;
     std::mutex jobs_mu_;

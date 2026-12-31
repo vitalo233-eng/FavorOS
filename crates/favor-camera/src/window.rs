@@ -1,13 +1,14 @@
 //! The window: what is touched becomes orders to the camera, its news become the picture.
 
 use crate::desk::Desk;
-use favor_camera::camera::{self, Camera, Kind};
+use favor_camera::camera::{self, Camera, Kind, Side};
 use favor_camera::code::Code;
 use favor_camera::control::STEPS;
 use favor_camera::gl::Shared;
 use favor_camera::isp::Look;
 use favor_camera::mind::Cutout;
 use favor_camera::session::{Flash, Mode, News, Now, Order, Picture, Session, Settings};
+use favor_camera::tuning::Tuning;
 use favor_camera::{film, photo};
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel};
@@ -133,6 +134,7 @@ struct App {
     news: Receiver<News>,
     tell: Sender<News>,
     cams: Vec<Camera>,
+    lenses: Vec<Lens>,
     at: usize,
     kept: Kept,
     set: Settings,
@@ -148,6 +150,59 @@ struct App {
     /// When the window was drawn last; `None` when nobody tells.
     drawn: Option<Instant>,
     timers: Timers,
+}
+
+/// What a camera is beside the others of the device.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Lens {
+    side: Side,
+    zoom: f32,
+    close: bool,
+}
+
+impl Lens {
+    fn of(c: &Camera) -> Self {
+        let t = if matches!(c.kind, Kind::Sensor { .. }) { Tuning::of(camera::chip(&c.name)) } else { Tuning::default() };
+        Self { side: c.side, zoom: t.zoom, close: t.close }
+    }
+
+    fn main(&self) -> bool {
+        self.zoom == 1.0 && !self.close
+    }
+}
+
+/// The camera a side begins with. One that has no main lens beside it stands for itself.
+fn first(all: &[Lens], at: usize) -> usize {
+    let Some(me) = all.get(at) else { return 0 };
+    if me.main() { at } else { all.iter().position(|l| l.side == me.side && l.main()).unwrap_or(at) }
+}
+
+/// The lenses one may turn to: the wide one and that for close things belong to the main one.
+fn sides(all: &[Lens]) -> Vec<usize> {
+    (0..all.len()).filter(|&i| first(all, i) == i).collect()
+}
+
+/// The wide lens beside a main one.
+fn wider(all: &[Lens], at: usize) -> Option<usize> {
+    let main = first(all, at);
+    (0..all.len()).find(|&i| i != main && first(all, i) == main && all[i].zoom < 1.0)
+}
+
+/// The lens for close things beside a main one.
+fn closer(all: &[Lens], at: usize) -> Option<usize> {
+    let main = first(all, at);
+    (0..all.len()).find(|&i| i != main && first(all, i) == main && all[i].close)
+}
+
+/// The lens for a zoom. The main one stays a little below its end, so that fingers near the border
+/// do not change lenses all the time.
+fn for_zoom(all: &[Lens], at: usize, zoom: f32) -> usize {
+    match (all.get(at), wider(all, at)) {
+        (Some(me), Some(w)) if !me.close => {
+            if zoom < if at == w { 0.995 } else { 0.95 } { w } else { first(all, at) }
+        }
+        _ => at,
+    }
 }
 
 #[derive(Default)]
@@ -195,10 +250,13 @@ impl App {
     }
 
     fn found(&mut self, all: Vec<Camera>) {
-        self.at = all.iter().position(|c| c.id == self.kept.camera).unwrap_or(0);
+        self.lenses = all.iter().map(Lens::of).collect();
+        self.at = first(&self.lenses, all.iter().position(|c| c.id == self.kept.camera).unwrap_or(0));
         self.cams = all;
         if let Some(ui) = self.ui.upgrade() {
-            ui.set_cameras(self.cams.len() as i32);
+            ui.set_cameras(sides(&self.lenses).len() as i32);
+            ui.set_zoom(1.0);
+            self.lens_shown(&ui);
             if self.cams.is_empty() {
                 ui.set_live(false);
                 ui.set_trouble("none".into());
@@ -222,6 +280,37 @@ impl App {
         self.awake(true);
     }
 
+    /// What the window offers with this lens.
+    fn lens_shown(&self, ui: &CameraWindow) {
+        let l = &self.lenses;
+        let here = l.get(self.at).copied();
+        let close = here.is_some_and(|h| h.close && !h.main()) && first(l, self.at) != self.at;
+        // Films stay with the lens they were begun with.
+        let least = match (here, wider(l, self.at)) {
+            _ if close => 1.0,
+            (Some(h), _) if ui.get_filming() => h.zoom.min(1.0),
+            (Some(_), Some(w)) => l[w].zoom,
+            _ => 1.0,
+        };
+        ui.set_least(least);
+        ui.set_has_macro(closer(l, self.at).is_some());
+        ui.set_macro(close);
+    }
+
+    /// Goes over to another camera.
+    fn turn_to(&mut self, ui: &CameraWindow, at: usize) {
+        self.at = at;
+        ui.set_live(false);
+        ui.set_faces(ModelRc::default());
+        ui.set_nobody(false);
+        ui.set_held(false);
+        ui.set_has_lamp(false);
+        ui.invoke_quiet();
+        self.now = None;
+        self.lens_shown(ui);
+        self.open();
+    }
+
     fn awake(&mut self, on: bool) {
         if let Some(d) = self.desk.as_mut() {
             d.awake(on);
@@ -230,6 +319,11 @@ impl App {
 
     /// What is set in the window, to the camera.
     fn read(&mut self, ui: &CameraWindow) {
+        let to = for_zoom(&self.lenses, self.at, ui.get_zoom());
+        if to != self.at && !ui.get_filming() && !ui.get_holding() && !ui.get_developing() {
+            // Opening reads all this again.
+            return self.turn_to(ui, to);
+        }
         let k = Kept {
             camera: self.cams.get(self.at).map_or_else(String::new, |c| c.id.clone()),
             shape: ui.get_shape(),
@@ -270,7 +364,7 @@ impl App {
             }
             _ => 0.0,
         };
-        s.zoom = ui.get_zoom();
+        s.zoom = (ui.get_zoom() / self.lenses.get(self.at).map_or(1.0, |l| l.zoom)).max(1.0);
         s.shift = ui.get_shift();
         s.raw = ui.get_raw();
         s.zebra = ui.get_zebra();
@@ -491,6 +585,13 @@ impl App {
                     ui.set_faces(ModelRc::new(VecModel::from(f)));
                 }
             }
+            News::Held(h) => {
+                ui.set_held(h.is_some());
+                if let Some(([x, y, w, h], seen)) = h {
+                    ui.set_held_at(FaceAt { x, y, w, h });
+                    ui.set_held_seen(seen);
+                }
+            }
             News::Nobody(on) => ui.set_nobody(on),
             News::Code(c) => {
                 if let Some(c) = &c {
@@ -522,6 +623,7 @@ impl App {
             }
             News::Filming(on) => {
                 ui.set_filming(on);
+                self.lens_shown(&ui);
                 if on {
                     self.started = Some(Instant::now());
                     ui.set_film_time("00:00".into());
@@ -637,6 +739,7 @@ fn wire(ui: &CameraWindow, kept: Kept) {
         news,
         tell,
         cams: Vec::new(),
+        lenses: Vec::new(),
         at: 0,
         kept,
         set: Settings::default(),
@@ -662,16 +765,22 @@ fn wire(ui: &CameraWindow, kept: Kept) {
     ui.on_swap(|| {
         with(|a| {
             let Some(ui) = a.ui.upgrade() else { return };
-            if a.cams.len() > 1 && !ui.get_filming() && !ui.get_holding() {
-                a.at = (a.at + 1) % a.cams.len();
-                ui.set_live(false);
-                ui.set_faces(ModelRc::default());
-                ui.set_nobody(false);
+            let sides = sides(&a.lenses);
+            if sides.len() > 1 && !ui.get_filming() && !ui.get_holding() {
+                let here = first(&a.lenses, a.at);
+                let next = sides[(sides.iter().position(|&i| i == here).unwrap_or(0) + 1) % sides.len()];
                 ui.set_zoom(1.0);
-                ui.set_has_lamp(false);
-                ui.invoke_quiet();
-                a.now = None;
-                a.open();
+                a.turn_to(&ui, next);
+            }
+        });
+    });
+    ui.on_pick_macro(|| {
+        with(|a| {
+            let Some(ui) = a.ui.upgrade() else { return };
+            if let Some(near) = closer(&a.lenses, a.at).filter(|_| !ui.get_filming() && !ui.get_holding()) {
+                let to = if a.at == near { first(&a.lenses, a.at) } else { near };
+                ui.set_zoom(1.0);
+                a.turn_to(&ui, to);
             }
         });
     });
@@ -826,11 +935,13 @@ pub fn shots(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     ui.set_last(img.clone());
     ui.set_has_last(true);
     ui.set_cameras(2);
+    ui.set_least(0.6);
+    ui.set_has_macro(true);
     ui.set_bare(true);
     ui.set_has_lamp(true);
     ui.set_portraits(true);
     type Change = fn(&CameraWindow);
-    let scenes: [(&str, (u32, u32), f32, Change); 17] = [
+    let scenes: [(&str, (u32, u32), f32, Change); 18] = [
         ("wide-photo", (1520, 918), 1.333, |_| {}),
         ("tall-photo", (952, 1486), 0.75, |ui| ui.set_show_histogram(true)),
         ("wide-pro", (1520, 918), 1.333, |ui| {
@@ -853,6 +964,11 @@ pub fn shots(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         ("wide-portrait", (1520, 918), 1.333, |ui| {
             ui.set_mode(4);
             ui.set_faces(ModelRc::new(VecModel::from(vec![FaceAt { x: 0.4, y: 0.2, w: 0.17, h: 0.3 }])));
+        }),
+        ("wide-held", (1520, 918), 1.333, |ui| {
+            ui.set_held(true);
+            ui.set_held_seen(true);
+            ui.set_held_at(FaceAt { x: 0.55, y: 0.4, w: 0.12, h: 0.16 });
         }),
         ("tall-portrait", (952, 1486), 0.75, |ui| {
             ui.set_mode(4);
@@ -892,6 +1008,7 @@ pub fn shots(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         ui.set_mode(1);
         ui.set_shape(0);
         ui.set_faces(ModelRc::default());
+        ui.set_held(false);
         ui.set_nobody(false);
         ui.set_code_kind(0);
         ui.set_knob(-1);
@@ -958,5 +1075,23 @@ mod tests {
         let k = Kept { raw: true, style: 3, blur: 0.25, camera: "a b".into(), ..Kept::default() };
         assert_eq!(toml::from_str::<Kept>(&toml::to_string(&k).unwrap()).unwrap(), k);
         assert_eq!(toml::from_str::<Kept>("raw = true").unwrap(), Kept { raw: true, ..Kept::default() });
+    }
+
+    #[test]
+    fn lenses_of_one_side_are_one_camera() {
+        let l = |side, zoom, close| Lens { side, zoom, close };
+        // As the Xiaomi 12 lists them: close things, wide, front, main.
+        let all = [l(Side::Back, 1.0, true), l(Side::Back, 0.6, false), l(Side::Front, 1.0, false), l(Side::Back, 1.0, false)];
+        assert_eq!(sides(&all), [2, 3]);
+        assert_eq!((first(&all, 0), first(&all, 1), wider(&all, 3), closer(&all, 3)), (3, 3, Some(1), Some(0)));
+        assert_eq!((wider(&all, 2), closer(&all, 2)), (None, None));
+        assert_eq!([0.6, 0.94, 0.97, 1.0, 5.0].map(|z| for_zoom(&all, 3, z)), [1, 1, 3, 3, 3]);
+        assert_eq!([0.6, 0.97, 1.0].map(|z| for_zoom(&all, 1, z)), [1, 1, 3]);
+        assert_eq!((for_zoom(&all, 0, 0.6), for_zoom(&all, 2, 0.6)), (0, 2));
+        // Nothing known about them: each stands for itself.
+        let plain = [l(Side::Back, 1.0, false), l(Side::Back, 1.0, false), l(Side::Outside, 0.6, false)];
+        assert_eq!(sides(&plain), [0, 1, 2]);
+        assert_eq!(for_zoom(&plain, 2, 0.5), 2);
+        assert!(sides(&[]).is_empty() && first(&[], 0) == 0 && for_zoom(&[], 0, 1.0) == 0);
     }
 }

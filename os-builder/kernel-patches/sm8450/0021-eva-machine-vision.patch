@@ -1,0 +1,1456 @@
+From: FavorOS
+Subject: [PATCH] media: qcom: EVA, the machine-vision block of SM8450
+
+The block scales and straightens pictures, finds motion, points and their
+descriptors. Programs use it through /dev/eva, one at a time; the driver
+writes the addresses into their packets itself. The memory of the hardware's
+lists of commands goes to the protected side first: without this every job
+resets the chip.
+---
+--- a/arch/arm64/boot/dts/qcom/sm8450.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8450.dtsi
+@@ -3366,6 +3366,56 @@
+ 			#power-domain-cells = <1>;
+ 		};
+ 
++		eva: vision@ab00000 {
++			compatible = "qcom,sm8450-eva";
++			reg = <0 0x0ab00000 0 0x100000>;
++			interrupts = <GIC_SPI 234 IRQ_TYPE_LEVEL_HIGH>;
++
++			power-domains = <&videocc VIDEO_CC_MVS1C_GDSC>,
++					<&videocc VIDEO_CC_MVS1_GDSC>,
++					<&rpmhpd RPMHPD_MXC>,
++					<&rpmhpd RPMHPD_MMCX>;
++			power-domain-names = "ctl",
++					     "core",
++					     "mxc",
++					     "mmcx";
++
++			clocks = <&gcc GCC_VIDEO_AXI1_CLK>,
++				 <&videocc VIDEO_CC_MVS1C_CLK>,
++				 <&videocc VIDEO_CC_MVS1_CLK>,
++				 <&videocc VIDEO_CC_MVS1_CLK_SRC>;
++			clock-names = "axi",
++				      "ctl",
++				      "core",
++				      "src";
++
++			resets = <&gcc GCC_VIDEO_AXI1_CLK_ARES>,
++				 <&videocc VIDEO_CC_MVS1C_CLK_ARES>;
++			reset-names = "axi",
++				      "ctl";
++
++			interconnects = <&gem_noc MASTER_APPSS_PROC QCOM_ICC_TAG_ACTIVE_ONLY
++					 &config_noc SLAVE_VENUS_CFG QCOM_ICC_TAG_ACTIVE_ONLY>,
++					<&mmss_noc MASTER_VIDEO_PROC QCOM_ICC_TAG_ALWAYS
++					 &mc_virt SLAVE_EBI1 QCOM_ICC_TAG_ALWAYS>;
++			interconnect-names = "cpu",
++					     "ddr";
++
++			memory-region = <&cvp_mem>;
++			iommus = <&apps_smmu 0x21a0 0x400>;
++			dma-coherent;
++
++			/* The firmware is signed for each board. */
++			status = "disabled";
++
++			/* Lists of commands: seen by the protected side only */
++			list {
++				compatible = "qcom,sm8450-eva-list";
++				iommus = <&apps_smmu 0x21a4 0x400>;
++				dma-noncoherent;
++			};
++		};
++
+ 		cci0: cci@ac15000 {
+ 			compatible = "qcom,sm8450-cci", "qcom,msm8996-cci";
+ 			reg = <0 0x0ac15000 0 0x1000>;
+--- a/drivers/media/platform/qcom/eva/Kconfig
++++ b/drivers/media/platform/qcom/eva/Kconfig
+@@ -0,0 +1,11 @@
++# SPDX-License-Identifier: GPL-2.0-only
++config VIDEO_QCOM_EVA
++	tristate "Qualcomm EVA machine-vision block"
++	depends on ARCH_QCOM && ARM_SMMU && ARM64_4K_PAGES
++	select DMA_SHARED_BUFFER
++	select QCOM_MDT_LOADER
++	select QCOM_SCM
++	help
++	  The block next to the video codec that scales and straightens pictures,
++	  finds motion, points and their descriptors. Programs use it through
++	  /dev/eva. It needs the signed firmware of the board.
+--- a/drivers/media/platform/qcom/eva/Makefile
++++ b/drivers/media/platform/qcom/eva/Makefile
+@@ -0,0 +1,2 @@
++# SPDX-License-Identifier: GPL-2.0-only
++obj-$(CONFIG_VIDEO_QCOM_EVA) += qcom-eva.o
+--- a/drivers/media/platform/qcom/eva/qcom-eva.c
++++ b/drivers/media/platform/qcom/eva/qcom-eva.c
+@@ -0,0 +1,1293 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Qualcomm EVA (also CVP), the machine-vision block of SM8450.
++ *
++ * An Xtensa core with signed firmware takes packets from a queue in memory and
++ * drives four units: scaling and points (FDU), motion (MPU), detection (ODU)
++ * and straightening (ICA). The hardware reads its list of commands through a
++ * stream of its own that is open to the protected side only: the memory of the
++ * list, and the page tables that lead to it, are handed to that side first.
++ * Without this every job ends in a reset of the whole chip.
++ */
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/dma-buf.h>
++#include <linux/dma-mapping.h>
++#include <linux/firmware.h>
++#include <linux/firmware/qcom/qcom_pas.h>
++#include <linux/firmware/qcom/qcom_scm.h>
++#include <linux/idr.h>
++#include <linux/interconnect.h>
++#include <linux/interrupt.h>
++#include <linux/io.h>
++#include <linux/iopoll.h>
++#include <linux/iommu.h>
++#include <linux/miscdevice.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_platform.h>
++#include <linux/of_reserved_mem.h>
++#include <linux/platform_device.h>
++#include <linux/pm_domain.h>
++#include <linux/pm_runtime.h>
++#include <linux/reset.h>
++#include <linux/soc/qcom/llcc-qcom.h>
++#include <linux/soc/qcom/mdt_loader.h>
++#include <uapi/linux/qcom-eva.h>
++
++#include "../../../../iommu/arm/arm-smmu/arm-smmu.h"
++
++MODULE_IMPORT_NS("DMA_BUF");
++
++#define EVA_PAS_ID		26
++
++#define EVA_CPU_IRQ_CLEAR	0xa001c
++#define EVA_CPU_DSP_TABLE	0xa0034
++#define EVA_CPU_DSP_TABLE2	0xa0038
++#define EVA_CPU_DSP_SIZE	0xa003c
++#define EVA_CPU_START		0xa0048
++#define EVA_CPU_STATE		0xa004c
++#define EVA_CPU_TABLE_VALID	0xa0050
++#define EVA_CPU_TABLE		0xa0054
++#define EVA_CPU_VERSION		0xa0058
++#define EVA_CPU_SFR		0xa005c
++#define EVA_CPU_IPCC		0xa0060
++#define EVA_CPU_SHARED		0xa0064
++#define EVA_CPU_SHARED_SIZE	0xa0068
++#define EVA_CPU_AXI_QOS		0xa013c
++#define EVA_CPU_H2X_CLEAR	0xa0148
++#define EVA_CPU_DOORBELL	0xa0150
++#define EVA_CPU_X2RPMH		0xa0168
++#define EVA_WR_IRQ_STATUS	0xb000c
++#define EVA_WR_IRQ_MASK		0xb0010
++#define  EVA_WR_IRQ_WATCHDOG	0x68
++#define EVA_WR_BRIDGE		0xb0054
++#define EVA_WR_BRIDGE_STATE	0xb0058
++#define EVA_WR_CORE_CONFIG	0xb0088
++#define EVA_AON_NOC_LPI		0xe0008
++#define EVA_AON_NOC_LPI_STATE	0xe000c
++
++#define EVA_QUEUE_BYTES		(1024 * 50 * 16)
++#define EVA_TABLE_BYTES		0x1000
++#define EVA_REGION		(SZ_1M * 3)
++#define EVA_SFR_OFF		(EVA_REGION - SZ_4K)
++
++#define EVA_LIST_BYTES		SZ_4M
++#define EVA_MAX_BYTES		(96U << 20)
++#define EVA_MAX_WORDS		600
++#define EVA_MAX_ANSWER		256
++#define EVA_AUTOSUSPEND_MS	2000
++/* a start takes 15 to 36 ms */
++#define EVA_START_US		150000
++#define EVA_STARTS		12
++
++/* messages */
++#define HFI_SYS_INIT		0x10001
++#define HFI_SYS_SET_RESOURCE	0x10003
++#define HFI_SYS_SET_PROPERTY	0x10005
++#define HFI_SESSION_INIT	0x10007
++#define HFI_SESSION_END		0x10008
++#define HFI_SESSION_BUFFERS	0x4011001
++#define HFI_SYS_INIT_DONE	0x20001
++#define HFI_SYS_DEBUG		0x20004
++#define HFI_SESSION_INIT_DONE	0x20006
++#define HFI_SESSION_END_DONE	0x20007
++#define HFI_JOB_ANSWERS		0x4021000
++#define HFI_SYS_ERROR		0x21000
++#define HFI_SESSION_ERROR	0x21001
++
++struct eva_queue {
++	u32 status, start, type, q_size, pkt_size, drop, rx_wm, tx_wm;
++	u32 rx_req, tx_req, rx_irq, tx_irq, rd, wr;
++};
++
++struct eva_table {
++	u32 ver, size, off, hsize, num, active;
++	u64 dev;
++	char name[256];
++};
++
++struct eva_chip {
++	u32 chip;
++	unsigned long rate;
++	unsigned int level;
++	u32 bandwidth;
++	u32 prio[5];
++	u32 ubwc[4];
++};
++
++struct eva_list {
++	struct page *pages;
++	struct device *dev;
++	dma_addr_t iova;
++	phys_addr_t tables[64];
++	int num_tables;
++	bool given, lost;
++};
++
++struct eva {
++	struct device *dev;
++	const struct eva_chip *chip;
++	void __iomem *io;
++	struct clk *axi, *ctl, *core, *src;
++	struct reset_control *raxi, *rctl;
++	struct icc_path *icpu, *iddr;
++	struct dev_pm_domain_list *pd;
++	struct llcc_slice_desc *slice;
++	const char *fw_name;
++	phys_addr_t fw_phys;
++	size_t fw_size;
++	void *shared;
++	dma_addr_t shared_iova, ipcc;
++	int irq;
++	wait_queue_head_t wq;
++	struct mutex lock;	/* the queues, the power and the one session */
++	struct miscdevice misc;
++	unsigned long open;
++	struct eva_list list;
++	bool up, dead, gone;	/* 'up' ends with a sleep of the system */
++	u32 boots, version, session;
++	u32 rx[3072];
++};
++
++struct eva_buf {
++	size_t size;
++	dma_addr_t iova;
++	void *cpu;
++	struct dma_buf *db;
++	struct dma_buf_attachment *att;
++	struct sg_table *sgt;
++};
++
++struct eva_file {
++	struct eva *e;
++	struct idr bufs;
++	size_t bytes;
++	u32 boot;
++	bool session, refused;
++};
++
++/*
++ * What a program may send. 'words' is the exact length, the descriptions of
++ * buffers sit in 'num' places of six words from 'first' on.
++ */
++static const struct eva_cmd {
++	u32 type;
++	u16 words, first, num;
++} eva_cmds[] = {
++	{ 0x4011003, 82, 64, 3 },	/* smaller picture */
++	{ 0x4011004, 36, 18, 3 },	/* points: frame */
++	{ 0x4011005, 51, 0, 0 },	/* points: set-up */
++	{ 0x4011009, 56, 14, 7 },	/* search of a sample: frame */
++	{ 0x401100a, 52, 0, 0 },	/* search of a sample: set-up */
++	{ 0x401100b, 60, 12, 8 },	/* depth of a pair: frame */
++	{ 0x401100c, 30, 0, 0 },	/* depth of a pair: set-up */
++	{ 0x4011030, 45, 15, 5 },	/* descriptors */
++	{ 0x4011031, 25, 0, 0 },	/* descriptors: set-up */
++	{ 0x4011034, 45, 15, 5 },	/* descriptors, with search of the pairs */
++	{ 0x401104d, 23, 11, 2 },	/* working memory */
++	{ 0x4011050, 487, 0, 0 },	/* pyramid: set-up */
++	{ 0x4011051, 201, 39, 27 },	/* pyramid: frame */
++	{ 0x4011059, 31, 0, 0 },	/* motion: set-up */
++	{ 0x401105a, 81, 15, 11 },	/* motion: frame */
++	{ 0x4011062, 87, 0, 0 },	/* straightening: set-up */
++	{ 0x4011063, 74, 14, 10 },	/* straightening: frame */
++	{ 0x4011065, 37, 13, 4 },	/* straightening: working memory */
++};
++
++/* priorities on the bus of the block itself */
++static const u32 eva_noc_prio[] = { 0x13030, 0x13034, 0x13038, 0x13040, 0x13048 };
++
++static u32 eva_rd(struct eva *e, u32 r) { return readl(e->io + r); }
++static void eva_wr(struct eva *e, u32 r, u32 v) { writel(v, e->io + r); }
++
++static struct eva_queue *eva_queue(struct eva *e, int i)
++{
++	return e->shared + sizeof(struct eva_table) + i * sizeof(struct eva_queue);
++}
++
++static u32 *eva_queue_mem(struct eva *e, int i)
++{
++	return e->shared + EVA_TABLE_BYTES + i * EVA_QUEUE_BYTES;
++}
++
++/* ---- the memory of the hardware's own list of commands ---- */
++
++static int eva_assign(phys_addr_t a, size_t n, bool give, bool shared)
++{
++	const struct qcom_scm_vmperm both[] = {
++		{ QCOM_SCM_VMID_HLOS, QCOM_SCM_PERM_RW },
++		{ QCOM_SCM_VMID_CP_NON_PIXEL, QCOM_SCM_PERM_READ },
++	};
++	const struct qcom_scm_vmperm theirs = { QCOM_SCM_VMID_CP_NON_PIXEL, QCOM_SCM_PERM_RW };
++	const struct qcom_scm_vmperm ours = { QCOM_SCM_VMID_HLOS, QCOM_SCM_PERM_RWX };
++	u64 from = give ? BIT(QCOM_SCM_VMID_HLOS) :
++		   BIT(QCOM_SCM_VMID_CP_NON_PIXEL) | (shared ? BIT(QCOM_SCM_VMID_HLOS) : 0);
++
++	return qcom_scm_assign_mem(a, n, &from, !give ? &ours : shared ? both : &theirs,
++				   give && shared ? 2 : 1);
++}
++
++static int eva_find_tables(struct eva_list *l, phys_addr_t table, int level, int entries)
++{
++	u64 *v = phys_to_virt(table);
++	int i, r;
++
++	if (l->num_tables == ARRAY_SIZE(l->tables))
++		return -E2BIG;
++	l->tables[l->num_tables++] = table & PAGE_MASK;
++	for (i = 0; level < 3 && i < entries; i++) {
++		if ((v[i] & 3) != 3)
++			continue;
++		r = eva_find_tables(l, v[i] & GENMASK_ULL(47, 12), level + 1, PTRS_PER_PTE);
++		if (r)
++			return r;
++	}
++	return 0;
++}
++
++static void eva_list_take_back(struct eva_list *l)
++{
++	if (l->given && eva_assign(page_to_phys(l->pages), EVA_LIST_BYTES, false, false))
++		l->lost = true;
++	l->given = false;
++	while (l->num_tables)
++		if (eva_assign(l->tables[--l->num_tables], PAGE_SIZE, false, true))
++			l->lost = true;
++	if (l->lost && l->dev)
++		dev_crit(l->dev, "memory stays with the protected side until the next start\n");
++}
++
++static void eva_list_remove(struct platform_device *p)
++{
++	struct eva *e = dev_get_drvdata(p->dev.parent);
++	struct eva_list *l = &e->list;
++
++	eva_list_take_back(l);
++	if (!l->lost) {
++		dma_unmap_page(&p->dev, l->iova, EVA_LIST_BYTES, DMA_BIDIRECTIONAL);
++		__free_pages(l->pages, get_order(EVA_LIST_BYTES));
++	}
++	l->dev = NULL;
++}
++
++static int eva_list_probe(struct platform_device *p)
++{
++	struct eva *e = dev_get_drvdata(p->dev.parent);
++	struct eva_list *l = &e->list;
++	struct iommu_domain *d = iommu_get_domain_for_dev(&p->dev);
++	struct arm_smmu_domain *s;
++	struct arm_smmu_cb *cb;
++	int r, i, n, bits, levels;
++
++	if (!d || !(d->type & __IOMMU_DOMAIN_PAGING))
++		return dev_err_probe(&p->dev, -ENODEV, "no translation for the stream\n");
++	r = dma_set_mask_and_coherent(&p->dev, DMA_BIT_MASK(29));
++	if (r)
++		return r;
++	l->pages = alloc_pages(GFP_KERNEL | __GFP_ZERO | __GFP_RETRY_MAYFAIL, get_order(EVA_LIST_BYTES));
++	if (!l->pages)
++		return -ENOMEM;
++	l->iova = dma_map_page(&p->dev, l->pages, 0, EVA_LIST_BYTES, DMA_BIDIRECTIONAL);
++	if (dma_mapping_error(&p->dev, l->iova)) {
++		__free_pages(l->pages, get_order(EVA_LIST_BYTES));
++		return -ENOMEM;
++	}
++	l->dev = &p->dev;
++
++	s = container_of(d, struct arm_smmu_domain, domain);
++	cb = &s->smmu->cbs[s->cfg.cbndx];
++	bits = 64 - (cb->tcr[0] & 63);
++	levels = DIV_ROUND_UP(bits - 12, 9);
++	if (cb->tcr[0] >> 14 & 3)
++		r = -EINVAL;	/* not 4 KiB pages */
++	else
++		r = eva_find_tables(l, cb->ttbr[0] & GENMASK_ULL(47, 12), 4 - levels,
++				    1 << (bits - 12 - 9 * (levels - 1)));
++	n = l->num_tables;
++	l->num_tables = 0;
++	for (i = 0; !r && i < n; i++) {
++		r = eva_assign(l->tables[i], PAGE_SIZE, true, true);
++		if (!r)
++			l->num_tables = i + 1;
++	}
++	if (!r)
++		r = eva_assign(page_to_phys(l->pages), EVA_LIST_BYTES, true, false);
++	l->given = !r;
++	if (r) {
++		eva_list_remove(p);
++		return dev_err_probe(&p->dev, r, "the list memory was not accepted\n");
++	}
++	return 0;
++}
++
++static const struct of_device_id eva_list_ids[] = {
++	{ .compatible = "qcom,sm8450-eva-list" },
++	{ }
++};
++
++static struct platform_driver eva_list_driver = {
++	.probe = eva_list_probe,
++	.remove = eva_list_remove,
++	.driver = {
++		.name = "qcom-eva-list",
++		.of_match_table = eva_list_ids,
++		.suppress_bind_attrs = true,
++	},
++};
++
++/* ---- power ---- */
++
++enum { PD_CTL, PD_CORE, PD_MXC, PD_MMCX };
++
++static void eva_bridge_reset(struct eva *e)
++{
++	reset_control_assert(e->raxi);
++	reset_control_assert(e->rctl);
++	usleep_range(1000, 1050);
++	reset_control_deassert(e->raxi);
++	reset_control_deassert(e->rctl);
++}
++
++static int eva_power_on(struct eva *e)
++{
++	struct device **pd = e->pd->pd_devs;
++	int r;
++
++	icc_set_bw(e->icpu, 1000, 1000);
++	icc_set_bw(e->iddr, e->chip->bandwidth, e->chip->bandwidth);
++	dev_pm_genpd_set_performance_state(pd[PD_MXC], e->chip->level);
++	dev_pm_genpd_set_performance_state(pd[PD_MMCX], e->chip->level);
++	r = pm_runtime_resume_and_get(pd[PD_MXC]);
++	if (r)
++		goto bw;
++	r = pm_runtime_resume_and_get(pd[PD_MMCX]);
++	if (r)
++		goto mxc;
++	r = clk_set_rate(e->src, e->chip->rate);
++	if (r)
++		goto mmcx;
++	r = pm_runtime_resume_and_get(pd[PD_CTL]);
++	if (r)
++		goto mmcx;
++	eva_bridge_reset(e);
++	r = clk_prepare_enable(e->axi);
++	if (r)
++		goto ctl;
++	r = clk_prepare_enable(e->ctl);
++	if (r)
++		goto axi;
++	r = pm_runtime_resume_and_get(pd[PD_CORE]);
++	if (r)
++		goto ctlclk;
++	r = clk_prepare_enable(e->src);
++	if (r)
++		goto core;
++	r = clk_prepare_enable(e->core);
++	if (r)
++		goto src;
++	return 0;
++src:
++	clk_disable_unprepare(e->src);
++core:
++	pm_runtime_put_sync(pd[PD_CORE]);
++ctlclk:
++	clk_disable_unprepare(e->ctl);
++axi:
++	clk_disable_unprepare(e->axi);
++ctl:
++	pm_runtime_put_sync(pd[PD_CTL]);
++mmcx:
++	pm_runtime_put_sync(pd[PD_MMCX]);
++mxc:
++	pm_runtime_put_sync(pd[PD_MXC]);
++bw:
++	dev_pm_genpd_set_performance_state(pd[PD_MXC], 0);
++	dev_pm_genpd_set_performance_state(pd[PD_MMCX], 0);
++	icc_set_bw(e->iddr, 0, 0);
++	icc_set_bw(e->icpu, 0, 0);
++	return r;
++}
++
++static void eva_power_off(struct eva *e)
++{
++	struct device **pd = e->pd->pd_devs;
++	u32 v;
++
++	dev_pm_genpd_set_hwmode(pd[PD_CORE], false);
++	pm_runtime_put_sync(pd[PD_CORE]);
++	clk_disable_unprepare(e->core);
++	clk_disable_unprepare(e->src);
++	eva_wr(e, EVA_CPU_X2RPMH, 3);
++	eva_wr(e, EVA_AON_NOC_LPI, 1);
++	if (readl_poll_timeout(e->io + EVA_AON_NOC_LPI_STATE, v, v & 1, 50, 10000))
++		dev_warn(e->dev, "the bus did not go to sleep\n");
++	eva_wr(e, EVA_WR_BRIDGE, 0);
++	readl_poll_timeout(e->io + EVA_WR_BRIDGE_STATE, v, !v, 50, 10000);
++	clk_disable_unprepare(e->ctl);
++	clk_disable_unprepare(e->axi);
++	eva_bridge_reset(e);
++	pm_runtime_put_sync(pd[PD_CTL]);
++	pm_runtime_put_sync(pd[PD_MMCX]);
++	pm_runtime_put_sync(pd[PD_MXC]);
++	dev_pm_genpd_set_performance_state(pd[PD_MXC], 0);
++	dev_pm_genpd_set_performance_state(pd[PD_MMCX], 0);
++	icc_set_bw(e->iddr, 0, 0);
++	icc_set_bw(e->icpu, 0, 0);
++}
++
++/* ---- messages ---- */
++
++static irqreturn_t eva_isr(int irq, void *p)
++{
++	struct eva *e = p;
++	u32 s = eva_rd(e, EVA_WR_IRQ_STATUS);
++
++	eva_wr(e, EVA_CPU_IRQ_CLEAR, 1);
++	if (s & EVA_WR_IRQ_WATCHDOG) {
++		eva_wr(e, EVA_WR_IRQ_MASK, ~0);
++		WRITE_ONCE(e->dead, true);
++	}
++	wake_up(&e->wq);
++	return IRQ_HANDLED;
++}
++
++static int eva_send(struct eva *e, const u32 *p)
++{
++	struct eva_queue *q = eva_queue(e, 0);
++	u32 n = p[0] / 4, size = EVA_QUEUE_BYTES / 4, w = q->wr, i, room;
++
++	if (w >= size)
++		return -EIO;
++	room = (READ_ONCE(q->rd) + size - w - 1) % size;
++	if (room < n)
++		return -ENOSPC;
++	for (i = 0; i < n; i++)
++		eva_queue_mem(e, 0)[(w + i) % size] = p[i];
++	mb();	/* the packet before its place in the queue */
++	WRITE_ONCE(q->wr, (w + n) % size);
++	mb();	/* and that before the bell */
++	eva_wr(e, EVA_CPU_DOORBELL, 1);
++	return 0;
++}
++
++/* One message into e->rx; its length in words, 0 when there is none. */
++static int eva_receive(struct eva *e, int i)
++{
++	struct eva_queue *q = eva_queue(e, i);
++	u32 size = EVA_QUEUE_BYTES / 4, r = READ_ONCE(q->rd), n, k;
++
++	if (r == READ_ONCE(q->wr))
++		return 0;
++	rmb();	/* the place in the queue before the message */
++	if (r >= size)
++		return -EIO;
++	n = eva_queue_mem(e, i)[r] / 4;
++	if (n < 2 || n > ARRAY_SIZE(e->rx)) {
++		WRITE_ONCE(q->rd, READ_ONCE(q->wr));
++		return -EIO;
++	}
++	for (k = 0; k < n; k++)
++		e->rx[k] = eva_queue_mem(e, i)[(r + k) % size];
++	mb();	/* the message is read before its room is given back */
++	WRITE_ONCE(q->rd, (r + n) % size);
++	q->rx_req = i == 1;
++	mb();	/* asks for the next interrupt before the queue is looked at again */
++	return n;
++}
++
++static bool eva_waiting(struct eva *e)
++{
++	struct eva_queue *q = eva_queue(e, 1);
++
++	return READ_ONCE(e->dead) || READ_ONCE(q->rd) != READ_ONCE(q->wr);
++}
++
++/* Waits for a message of the type (0: the answer to a job). */
++static int eva_wait(struct eva *e, u32 type, unsigned int ms)
++{
++	unsigned long end = jiffies + msecs_to_jiffies(ms) + 1;
++	int n;
++
++	for (;;) {
++		while ((n = eva_receive(e, 2)) > 0)
++			if (e->rx[1] == HFI_SYS_DEBUG && n > 6)
++				dev_dbg(e->dev, "%.*s\n", (int)min(n * 4 - 24, 250), (char *)(e->rx + 6));
++		n = eva_receive(e, 1);
++		if (n < 0 || READ_ONCE(e->dead))
++			break;
++		if (n && e->rx[1] == HFI_SYS_ERROR)
++			break;
++		if (n && (type ? e->rx[1] == type : e->rx[1] >= HFI_JOB_ANSWERS))
++			return n;
++		if (n && e->rx[1] == HFI_SESSION_ERROR)
++			return n;
++		if (n)
++			continue;
++		if (time_after(jiffies, end)) {
++			n = -ETIMEDOUT;
++			break;
++		}
++		wait_event_timeout(e->wq, eva_waiting(e), end - jiffies + 1);
++	}
++	e->dead = true;	/* silence, nonsense or a fatal error: only a new start helps */
++	return n == -ETIMEDOUT ? n : -EIO;
++}
++
++#define eva_say(e, ...) ({						\
++	const u32 p_[] = { 0, __VA_ARGS__ };				\
++	u32 q_[ARRAY_SIZE(p_)];						\
++	memcpy(q_, p_, sizeof(p_));					\
++	q_[0] = sizeof(p_);						\
++	eva_send(e, q_); })
++
++/* ---- the firmware ---- */
++
++static int eva_load(struct eva *e)
++{
++	const struct firmware *f;
++	void *v;
++	int r;
++
++	r = request_firmware(&f, e->fw_name, e->dev);
++	if (r)
++		return r;
++	v = memremap(e->fw_phys, e->fw_size, MEMREMAP_WC);
++	if (!v) {
++		release_firmware(f);
++		return -ENOMEM;
++	}
++	r = qcom_mdt_load(e->dev, f, e->fw_name, EVA_PAS_ID, v, e->fw_phys, e->fw_size, NULL);
++	memunmap(v);
++	release_firmware(f);
++	return r ?: qcom_pas_auth_and_reset(EVA_PAS_ID);
++}
++
++static void eva_tables(struct eva *e, u32 off, const char *name)
++{
++	struct eva_table *t = e->shared + off;
++	struct eva_queue *q = (void *)(t + 1);
++	int i;
++
++	memset(t, 0, EVA_TABLE_BYTES);
++	strscpy(t->name, name);
++	t->size = sizeof(*t) + 3 * sizeof(*q);
++	t->off = sizeof(*t);
++	t->hsize = sizeof(*q);
++	t->num = 3;
++	t->active = 3;
++	for (i = 0; i < 3; i++) {
++		q[i].status = 1;
++		q[i].type = 0x01010000 | i;
++		q[i].q_size = EVA_QUEUE_BYTES / 4;
++		q[i].rx_wm = 1;
++		q[i].tx_wm = 1;
++		q[i].rx_req = i != 2;
++		q[i].start = e->shared_iova + off + EVA_TABLE_BYTES + i * EVA_QUEUE_BYTES;
++	}
++}
++
++static int eva_hello(struct eva *e)
++{
++	int r;
++
++	r = eva_say(e, HFI_SYS_INIT, 0) ?: eva_wait(e, HFI_SYS_INIT_DONE, 1000);
++	if (r < 0)
++		return r;
++	if (e->rx[2])
++		return -EIO;
++	/* errors only; an answer to each of these is not given */
++	r = eva_say(e, HFI_SYS_SET_PROPERTY, 1, 1, 0x8, 1);
++	if (!r && e->slice)
++		r = eva_say(e, HFI_SYS_SET_RESOURCE, 0x1234, 2, 1,
++			    (u32)(llcc_get_slice_size(e->slice) / SZ_1K), llcc_get_slice_id(e->slice));
++	if (!r)
++		r = eva_say(e, HFI_SYS_SET_PROPERTY, 1, 8, 40, 0, e->chip->ubwc[0], e->chip->ubwc[1],
++			    e->chip->ubwc[2], e->chip->ubwc[3], 0, 0, 0, 0, 0);
++	if (!r)
++		r = eva_say(e, HFI_SYS_SET_PROPERTY, 1, 4, 1);	/* says when it is idle */
++	if (!r)
++		r = eva_say(e, HFI_SYS_SET_PROPERTY, 1, 5, 1);	/* and switches the core off then */
++	return r;
++}
++
++static int eva_start(struct eva *e)
++{
++	struct device *dev = e->dev;
++	u32 v = 0;
++	int i, r;
++
++	r = eva_power_on(e);
++	if (r)
++		return r;
++	eva_wr(e, EVA_WR_CORE_CONFIG, 0);
++	eva_wr(e, EVA_CPU_AXI_QOS, 0x48);
++	for (i = 0; i < 5; i++)
++		eva_wr(e, eva_noc_prio[i], e->chip->prio[i]);
++	eva_wr(e, EVA_WR_IRQ_MASK, eva_rd(e, EVA_WR_IRQ_MASK) & ~(EVA_WR_IRQ_WATCHDOG | 0x4));
++	eva_wr(e, EVA_WR_BRIDGE, 7);
++	r = eva_load(e);
++	if (r)
++		goto off;
++
++	if (e->slice)
++		llcc_slice_activate(e->slice);
++	eva_tables(e, 0, "msm_cvp");
++	eva_tables(e, EVA_REGION, "cvp_dsp");
++	*(u32 *)(e->shared + EVA_SFR_OFF) = SZ_4K;
++	eva_wr(e, EVA_CPU_SHARED, e->shared_iova);
++	eva_wr(e, EVA_CPU_SHARED_SIZE, EVA_REGION);
++	eva_wr(e, EVA_CPU_TABLE, e->shared_iova);
++	eva_wr(e, EVA_CPU_TABLE_VALID, 1);
++	eva_wr(e, EVA_CPU_SFR, e->shared_iova + EVA_SFR_OFF);
++	eva_wr(e, EVA_CPU_IPCC, e->ipcc);
++	eva_wr(e, EVA_CPU_DSP_TABLE, e->shared_iova + EVA_REGION);
++	eva_wr(e, EVA_CPU_DSP_TABLE2, e->shared_iova + EVA_REGION);
++	eva_wr(e, EVA_CPU_DSP_SIZE, EVA_REGION);
++	r = dev_pm_genpd_set_hwmode(e->pd->pd_devs[PD_CORE], true);
++	if (r)
++		goto fw;
++	eva_wr(e, EVA_CPU_START, 1);
++	r = readl_poll_timeout(e->io + EVA_CPU_STATE, v, v, 500, EVA_START_US);
++	if (r || !(v & 1)) {
++		r = r ? -EAGAIN : -EIO;
++		goto fw;
++	}
++	e->version = eva_rd(e, EVA_CPU_VERSION);
++	eva_wr(e, EVA_CPU_H2X_CLEAR, 1);
++	eva_wr(e, EVA_CPU_X2RPMH, 0);
++	e->dead = false;
++	e->session = 0;
++	e->boots++;
++	enable_irq(e->irq);
++	r = eva_hello(e);
++	if (!r) {
++		e->up = true;
++		return 0;
++	}
++	disable_irq(e->irq);
++fw:
++	if (e->slice)
++		llcc_slice_deactivate(e->slice);
++	qcom_pas_shutdown(EVA_PAS_ID);
++off:
++	eva_power_off(e);
++	if (r != -EAGAIN)
++		dev_err(dev, "no start: %d, state %#x\n", r, v);
++	return r;
++}
++
++/*
++ * Now and then the processor of the block does not begin at all, also with all
++ * clocks, supplies and tables as they are at other times. Waiting longer does
++ * not help, a second start right after the first one does.
++ */
++static int eva_runtime_resume(struct device *dev)
++{
++	struct eva *e = dev_get_drvdata(dev);
++	int r, i;
++
++	for (i = 0; i < EVA_STARTS; i++) {
++		r = eva_start(e);
++		if (r != -EAGAIN)
++			break;
++	}
++	if (r == -EAGAIN) {
++		dev_err(dev, "no start in %d tries\n", i);
++		return -ETIMEDOUT;
++	}
++	if (!r && i)
++		dev_info(dev, "started at try %d\n", i + 1);
++	return r;
++}
++
++static void eva_stop(struct eva *e)
++{
++	if (!e->up)
++		return;
++	e->up = false;
++	disable_irq(e->irq);
++	if (e->slice)
++		llcc_slice_deactivate(e->slice);
++	qcom_pas_shutdown(EVA_PAS_ID);
++	eva_power_off(e);
++	e->session = 0;
++}
++
++static int eva_runtime_suspend(struct device *dev)
++{
++	eva_stop(dev_get_drvdata(dev));
++	return 0;
++}
++
++/*
++ * The block is not started when the system wakes up: its power domains come
++ * back later than the block itself. A program that was at work is told to
++ * begin anew, the next one starts it.
++ */
++static int eva_suspend(struct device *dev)
++{
++	struct eva *e = dev_get_drvdata(dev);
++
++	mutex_lock(&e->lock);
++	eva_stop(e);
++	mutex_unlock(&e->lock);
++	return 0;
++}
++
++/* ---- a program ---- */
++
++static void eva_drop(struct eva *e, struct eva_buf *b)
++{
++	if (b->db) {
++		dma_buf_unmap_attachment_unlocked(b->att, b->sgt, DMA_BIDIRECTIONAL);
++		dma_buf_detach(b->db, b->att);
++		dma_buf_put(b->db);
++	} else {
++		dma_free_coherent(e->dev, b->size, b->cpu, b->iova);
++	}
++	kfree(b);
++}
++
++/* The session of the hardware, new after every start of the firmware. */
++static int eva_session(struct eva *e, struct eva_file *f)
++{
++	u32 id = 0x500;
++	int r;
++
++	if (!e->up)
++		return -ESTALE;
++	if (f->refused)
++		return -EIO;
++	if (f->session)
++		return f->boot == e->boots && !e->dead ? 0 : -ESTALE;
++	r = eva_say(e, HFI_SESSION_INIT, id, 1, 0xffffffff, 0, 0, 0) ?:
++	    eva_wait(e, HFI_SESSION_INIT_DONE, 1000);
++	if (r < 0)
++		return r;
++	if (e->rx[3])
++		return -EIO;
++	r = eva_say(e, HFI_SESSION_BUFFERS, id, 7, 0, 0, 0, 0, 0, 0, (u32)e->list.iova, EVA_LIST_BYTES, 0, 0, 0, 0) ?:
++	    eva_wait(e, 0x4021001, 1000);
++	if (r < 0)
++		return r;
++	if (e->rx[3]) {
++		e->dead = true;
++		return -EIO;
++	}
++	e->session = id;
++	f->boot = e->boots;
++	f->session = true;
++	return 0;
++}
++
++static int eva_get(struct eva *e)
++{
++	int r;
++
++	if (e->gone)
++		return -ENODEV;
++	r = pm_runtime_resume_and_get(e->dev);
++	if (r || (e->up && !e->dead))
++		return r;
++	/* the last job killed the firmware, or the system slept: a new start */
++	pm_runtime_put_sync_suspend(e->dev);
++	return pm_runtime_resume_and_get(e->dev);
++}
++
++static void eva_put(struct eva *e)
++{
++	pm_runtime_mark_last_busy(e->dev);
++	pm_runtime_put_autosuspend(e->dev);
++}
++
++static int eva_open(struct inode *i, struct file *file)
++{
++	struct eva *e = container_of(file->private_data, struct eva, misc);
++	struct eva_file *f;
++	int r;
++
++	if (test_and_set_bit(0, &e->open))
++		return -EBUSY;
++	f = kzalloc(sizeof(*f), GFP_KERNEL);
++	if (!f) {
++		r = -ENOMEM;
++		goto shut;
++	}
++	f->e = e;
++	idr_init(&f->bufs);
++	mutex_lock(&e->lock);
++	r = eva_get(e);
++	mutex_unlock(&e->lock);
++	if (r) {
++		kfree(f);
++		goto shut;
++	}
++	file->private_data = f;
++	return 0;
++shut:
++	clear_bit(0, &e->open);
++	return r;
++}
++
++static int eva_release(struct inode *i, struct file *file)
++{
++	struct eva_file *f = file->private_data;
++	struct eva *e = f->e;
++	struct eva_buf *b;
++	int id;
++
++	mutex_lock(&e->lock);
++	if (e->up && f->session && f->boot == e->boots && !e->dead)
++		if (eva_say(e, HFI_SESSION_END, e->session) ||
++		    eva_wait(e, HFI_SESSION_END_DONE, 1000) < 0)
++			e->dead = true;
++	/* the hardware lets go of the memory before it is given back */
++	if (e->dead || !e->up)
++		pm_runtime_put_sync_suspend(e->dev);
++	else
++		eva_put(e);
++	idr_for_each_entry(&f->bufs, b, id)
++		eva_drop(e, b);
++	idr_destroy(&f->bufs);
++	mutex_unlock(&e->lock);
++	kfree(f);
++	clear_bit(0, &e->open);
++	return 0;
++}
++
++static int eva_add(struct eva_file *f, struct eva_buf *b, struct eva_buffer *u)
++{
++	int id;
++
++	/* memory of other devices is theirs to count */
++	if (!b->db && b->size > EVA_MAX_BYTES - f->bytes)
++		return -ENOSPC;
++	id = idr_alloc(&f->bufs, b, 1, 256, GFP_KERNEL);
++	if (id < 0)
++		return id;
++	if (!b->db)
++		f->bytes += b->size;
++	u->handle = id;
++	u->size = b->size;
++	u->offset = (u64)id << 28;
++	return 0;
++}
++
++static int eva_alloc(struct eva_file *f, struct eva_buffer *u)
++{
++	struct eva_buf *b;
++	int r;
++
++	if (!u->size || u->size > EVA_MAX_BYTES)
++		return -EINVAL;
++	b = kzalloc(sizeof(*b), GFP_KERNEL);
++	if (!b)
++		return -ENOMEM;
++	b->size = PAGE_ALIGN(u->size);
++	b->cpu = dma_alloc_coherent(f->e->dev, b->size, &b->iova, GFP_KERNEL);
++	if (!b->cpu) {
++		kfree(b);
++		return -ENOMEM;
++	}
++	r = eva_add(f, b, u);
++	if (r)
++		eva_drop(f->e, b);
++	return r;
++}
++
++static int eva_import(struct eva_file *f, struct eva_buffer *u)
++{
++	struct eva *e = f->e;
++	struct eva_buf *b;
++	int r;
++
++	b = kzalloc(sizeof(*b), GFP_KERNEL);
++	if (!b)
++		return -ENOMEM;
++	b->db = dma_buf_get(u->fd);
++	if (IS_ERR(b->db)) {
++		r = PTR_ERR(b->db);
++		goto free;
++	}
++	b->att = dma_buf_attach(b->db, e->dev);
++	if (IS_ERR(b->att)) {
++		r = PTR_ERR(b->att);
++		goto put;
++	}
++	b->sgt = dma_buf_map_attachment_unlocked(b->att, DMA_BIDIRECTIONAL);
++	if (IS_ERR(b->sgt)) {
++		r = PTR_ERR(b->sgt);
++		goto detach;
++	}
++	if (b->sgt->nents != 1) {
++		r = -EINVAL;
++		goto unmap;
++	}
++	b->iova = sg_dma_address(b->sgt->sgl);
++	b->size = min_t(size_t, sg_dma_len(b->sgt->sgl), EVA_MAX_BYTES);
++	r = eva_add(f, b, u);
++	if (!r)
++		return 0;
++unmap:
++	dma_buf_unmap_attachment_unlocked(b->att, b->sgt, DMA_BIDIRECTIONAL);
++detach:
++	dma_buf_detach(b->db, b->att);
++put:
++	dma_buf_put(b->db);
++free:
++	kfree(b);
++	return r;
++}
++
++static const struct eva_cmd *eva_find(u32 type)
++{
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(eva_cmds); i++)
++		if (eva_cmds[i].type == type)
++			return &eva_cmds[i];
++	return NULL;
++}
++
++static int eva_run(struct eva_file *f, struct eva_run *u)
++{
++	struct eva_place *pl __free(kfree) = NULL;
++	u32 *p __free(kfree) = NULL;
++	struct eva *e = f->e;
++	const struct eva_cmd *c;
++	struct eva_buf *b;
++	u32 i, k;
++	int r;
++
++	if (u->words < 4 || u->words > EVA_MAX_WORDS || u->num_places > 32 ||
++	    u->timeout_ms > 5000)
++		return -EINVAL;
++	p = memdup_user(u64_to_user_ptr(u->packet), u->words * 4);
++	if (IS_ERR(p))
++		return PTR_ERR(no_free_ptr(p));
++	c = eva_find(p[1]);
++	if (!c || c->words != u->words)
++		return -EINVAL;
++	p[0] = u->words * 4;
++	/* no address of the program's own making */
++	for (i = 0; i < c->num; i++) {
++		k = c->first + i * 6;
++		if (k < c->words)
++			memset(p + k, 0, min(6u, c->words - k) * 4);
++	}
++	if (u->num_places) {
++		pl = memdup_array_user(u64_to_user_ptr(u->places), u->num_places, sizeof(*pl));
++		if (IS_ERR(pl))
++			return PTR_ERR(no_free_ptr(pl));
++	}
++	for (i = 0; i < u->num_places; i++) {
++		k = pl[i].place;
++		b = idr_find(&f->bufs, pl[i].handle);
++		if (!b || k < c->first || (k - c->first) % 6 || (k - c->first) / 6 >= c->num || k + 1 >= c->words)
++			return -EINVAL;
++		p[k] = b->iova;
++		p[k + 1] = b->size;
++	}
++
++	r = eva_session(e, f);
++	if (r)
++		return r;
++	p[2] = e->session;
++	p[3] = 1;
++	r = eva_send(e, p);
++	if (r)
++		return r;
++	r = eva_wait(e, 0, u->timeout_ms ?: 1000);
++	if (r < 0)
++		return r;
++	if (e->rx[1] == HFI_SESSION_ERROR) {
++		/* the session is over, the firmware is not: other work may be under way */
++		f->refused = true;
++		return -EIO;
++	}
++	k = min_t(u32, r, u->answer_words);
++	u->answer_words = r;
++	return copy_to_user(u64_to_user_ptr(u->answer), e->rx, k * 4) ? -EFAULT : 0;
++}
++
++static long eva_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
++{
++	struct eva_file *f = file->private_data;
++	void __user *up = (void __user *)arg;
++	struct eva *e = f->e;
++	union {
++		struct eva_info info;
++		struct eva_buffer buf;
++		struct eva_run run;
++		u32 handle;
++	} a = {};
++	struct eva_buf *b;
++	long r = 0;
++
++	if (_IOC_SIZE(cmd) > sizeof(a))
++		return -ENOTTY;
++	if (_IOC_DIR(cmd) & _IOC_WRITE && copy_from_user(&a, up, _IOC_SIZE(cmd)))
++		return -EFAULT;
++	mutex_lock(&e->lock);
++	switch (cmd) {
++	case EVA_IOC_INFO:
++		a.info.abi = 1;
++		a.info.chip = e->chip->chip;
++		a.info.firmware = e->version;
++		a.info.max_bytes = EVA_MAX_BYTES;
++		break;
++	case EVA_IOC_ALLOC:
++		r = e->gone ? -ENODEV : eva_alloc(f, &a.buf);
++		break;
++	case EVA_IOC_IMPORT:
++		r = e->gone ? -ENODEV : eva_import(f, &a.buf);
++		break;
++	case EVA_IOC_FREE:
++		b = idr_find(&f->bufs, a.handle);
++		/* a session may still know the address: memory goes with the session */
++		if (!b)
++			r = -ENOENT;
++		else if (f->session)
++			r = -EBUSY;
++		else {
++			idr_remove(&f->bufs, a.handle);
++			if (!b->db)
++				f->bytes -= b->size;
++			eva_drop(e, b);
++		}
++		break;
++	case EVA_IOC_RUN:
++		r = e->gone ? -ENODEV : eva_run(f, &a.run);
++		break;
++	default:
++		r = -ENOTTY;
++	}
++	mutex_unlock(&e->lock);
++	if (!r && _IOC_DIR(cmd) & _IOC_READ && copy_to_user(up, &a, _IOC_SIZE(cmd)))
++		r = -EFAULT;
++	return r;
++}
++
++static int eva_mmap(struct file *file, struct vm_area_struct *v)
++{
++	struct eva_file *f = file->private_data;
++	unsigned long id = v->vm_pgoff >> (28 - PAGE_SHIFT);
++	struct eva_buf *b;
++	int r = -EINVAL;
++
++	mutex_lock(&f->e->lock);
++	b = idr_find(&f->bufs, id);
++	if (b && b->cpu && !(v->vm_pgoff & ((1UL << (28 - PAGE_SHIFT)) - 1))) {
++		v->vm_pgoff = 0;
++		r = dma_mmap_coherent(f->e->dev, v, b->cpu, b->iova, b->size);
++	}
++	mutex_unlock(&f->e->lock);
++	return r;
++}
++
++static const struct file_operations eva_fops = {
++	.owner = THIS_MODULE,
++	.open = eva_open,
++	.release = eva_release,
++	.unlocked_ioctl = eva_ioctl,
++	.compat_ioctl = compat_ptr_ioctl,
++	.mmap = eva_mmap,
++};
++
++/* ---- the device ---- */
++
++static void eva_unmap_ipcc(void *p)
++{
++	struct eva *e = p;
++
++	dma_unmap_resource(e->dev, e->ipcc, SZ_1M, DMA_BIDIRECTIONAL, 0);
++}
++
++static void eva_put_slice(void *p) { llcc_slice_putd(p); }
++
++static int eva_probe(struct platform_device *p)
++{
++	const struct dev_pm_domain_attach_data pd = {
++		.pd_names = (const char *[]){ "ctl", "core", "mxc", "mmcx" },
++		.num_pd_names = 4,
++		.pd_flags = PD_FLAG_NO_DEV_LINK,
++	};
++	struct device *dev = &p->dev;
++	struct resource res;
++	struct eva *e;
++	int r;
++
++	if (!qcom_pas_is_available())
++		return -EPROBE_DEFER;
++	/* qcom_pas_supported() says no on SM8450, although the block is started */
++	e = devm_kzalloc(dev, sizeof(*e), GFP_KERNEL);
++	if (!e)
++		return -ENOMEM;
++	e->dev = dev;
++	e->chip = of_device_get_match_data(dev);
++	platform_set_drvdata(p, e);
++	init_waitqueue_head(&e->wq);
++	r = devm_mutex_init(dev, &e->lock);
++	if (r)
++		return r;
++#define EVA_GET(x, how) do {							\
++		e->x = how;							\
++		if (IS_ERR(e->x))						\
++			return dev_err_probe(dev, PTR_ERR(e->x), #x "\n");	\
++	} while (0)
++	EVA_GET(io, devm_platform_ioremap_resource(p, 0));
++	EVA_GET(axi, devm_clk_get(dev, "axi"));
++	EVA_GET(ctl, devm_clk_get(dev, "ctl"));
++	EVA_GET(core, devm_clk_get(dev, "core"));
++	EVA_GET(src, devm_clk_get(dev, "src"));
++	EVA_GET(raxi, devm_reset_control_get_exclusive(dev, "axi"));
++	EVA_GET(rctl, devm_reset_control_get_exclusive(dev, "ctl"));
++	EVA_GET(icpu, devm_of_icc_get(dev, "cpu"));
++	EVA_GET(iddr, devm_of_icc_get(dev, "ddr"));
++	r = devm_pm_domain_attach_list(dev, &pd, &e->pd);
++	if (r < 0)
++		return dev_err_probe(dev, r, "power domains\n");
++	r = of_property_read_string(dev->of_node, "firmware-name", &e->fw_name);
++	if (r)
++		return dev_err_probe(dev, r, "no firmware-name\n");
++	r = of_reserved_mem_region_to_resource(dev->of_node, 0, &res);
++	if (r)
++		return dev_err_probe(dev, r, "no memory-region\n");
++	e->fw_phys = res.start;
++	e->fw_size = resource_size(&res);
++
++	r = dma_set_mask_and_coherent(dev, 0xdaffffffULL);
++	if (r)
++		return r;
++	e->shared = dmam_alloc_coherent(dev, EVA_REGION * 2, &e->shared_iova, GFP_KERNEL);
++	if (!e->shared)
++		return -ENOMEM;
++	e->ipcc = dma_map_resource(dev, 0x400000, SZ_1M, DMA_BIDIRECTIONAL, 0);
++	if (dma_mapping_error(dev, e->ipcc))
++		return -ENOMEM;
++	r = devm_add_action_or_reset(dev, eva_unmap_ipcc, e);
++	if (r)
++		return r;
++	e->slice = llcc_slice_getd(LLCC_CVP);
++	if (IS_ERR(e->slice)) {
++		if (PTR_ERR(e->slice) == -EPROBE_DEFER)
++			return -EPROBE_DEFER;
++		e->slice = NULL;
++	} else {
++		r = devm_add_action_or_reset(dev, eva_put_slice, e->slice);
++		if (r)
++			return r;
++	}
++	e->irq = platform_get_irq(p, 0);
++	if (e->irq < 0)
++		return e->irq;
++	r = devm_request_threaded_irq(dev, e->irq, NULL, eva_isr, IRQF_ONESHOT | IRQF_NO_AUTOEN,
++				      "eva", e);
++	if (r)
++		return r;
++
++	r = of_platform_populate(dev->of_node, NULL, NULL, dev);
++	if (r)
++		return r;
++	if (!e->list.given) {
++		r = dev_err_probe(dev, -EPROBE_DEFER, "no protected memory for the lists yet\n");
++		goto children;
++	}
++
++	pm_runtime_set_autosuspend_delay(dev, EVA_AUTOSUSPEND_MS);
++	pm_runtime_use_autosuspend(dev);
++	pm_runtime_enable(dev);
++
++	e->misc.minor = MISC_DYNAMIC_MINOR;
++	e->misc.name = "eva";
++	e->misc.fops = &eva_fops;
++	e->misc.parent = dev;
++	e->misc.mode = 0600;
++	r = misc_register(&e->misc);
++	if (r)
++		goto pm;
++	return 0;
++pm:
++	pm_runtime_dont_use_autosuspend(dev);
++	pm_runtime_disable(dev);
++children:
++	of_platform_depopulate(dev);
++	return r;
++}
++
++static void eva_remove(struct platform_device *p)
++{
++	struct eva *e = platform_get_drvdata(p);
++
++	misc_deregister(&e->misc);
++	mutex_lock(&e->lock);
++	e->gone = true;
++	mutex_unlock(&e->lock);
++	pm_runtime_dont_use_autosuspend(e->dev);
++	pm_runtime_disable(e->dev);
++	eva_stop(e);
++	of_platform_depopulate(e->dev);
++}
++
++/* Before the next system the protected side gives the memory back. */
++static void eva_shutdown(struct platform_device *p)
++{
++	struct eva *e = platform_get_drvdata(p);
++
++	mutex_lock(&e->lock);
++	e->gone = true;
++	pm_runtime_disable(e->dev);
++	eva_stop(e);
++	eva_list_take_back(&e->list);
++	mutex_unlock(&e->lock);
++}
++
++static const struct dev_pm_ops eva_pm = {
++	RUNTIME_PM_OPS(eva_runtime_suspend, eva_runtime_resume, NULL)
++	SYSTEM_SLEEP_PM_OPS(eva_suspend, NULL)
++};
++
++static const struct eva_chip eva_sm8450 = {
++	.chip = 8450,
++	.rate = 1050000000,
++	.level = 256,
++	.bandwidth = 6533000,
++	.prio = { 0x22222222, 0x33332222, 0x1022, 0x5500, 0xffff },
++	.ubwc = { 7, 8, 32, 16 },
++};
++
++static const struct of_device_id eva_ids[] = {
++	{ .compatible = "qcom,sm8450-eva", .data = &eva_sm8450 },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, eva_ids);
++
++static struct platform_driver eva_driver = {
++	.probe = eva_probe,
++	.remove = eva_remove,
++	.shutdown = eva_shutdown,
++	.driver = {
++		.name = "qcom-eva",
++		.of_match_table = eva_ids,
++		.pm = pm_ptr(&eva_pm),
++		.suppress_bind_attrs = true,
++	},
++};
++
++static struct platform_driver * const eva_drivers[] = { &eva_list_driver, &eva_driver };
++
++static int __init eva_init(void)
++{
++	return platform_register_drivers(eva_drivers, ARRAY_SIZE(eva_drivers));
++}
++module_init(eva_init);
++
++static void __exit eva_exit(void)
++{
++	platform_unregister_drivers(eva_drivers, ARRAY_SIZE(eva_drivers));
++}
++module_exit(eva_exit);
++
++MODULE_DESCRIPTION("Qualcomm EVA machine-vision block");
++MODULE_LICENSE("GPL");
+--- a/drivers/media/platform/qcom/Kconfig
++++ b/drivers/media/platform/qcom/Kconfig
+@@ -3,5 +3,6 @@
+ comment "Qualcomm media platform drivers"
+ 
+ source "drivers/media/platform/qcom/camss/Kconfig"
++source "drivers/media/platform/qcom/eva/Kconfig"
+ source "drivers/media/platform/qcom/iris/Kconfig"
+ source "drivers/media/platform/qcom/venus/Kconfig"
+--- a/drivers/media/platform/qcom/Makefile
++++ b/drivers/media/platform/qcom/Makefile
+@@ -1,4 +1,5 @@
+ # SPDX-License-Identifier: GPL-2.0-only
+ obj-y += camss/
++obj-y += eva/
+ obj-y += iris/
+ obj-y += venus/
+--- a/include/uapi/linux/qcom-eva.h
++++ b/include/uapi/linux/qcom-eva.h
+@@ -0,0 +1,53 @@
++/* SPDX-License-Identifier: GPL-2.0-only WITH Linux-syscall-note */
++/*
++ * Qualcomm EVA, the machine-vision block: scaling, motion, points and their
++ * descriptors, straightening of pictures.
++ *
++ * One program at a time opens /dev/eva. It asks for memory (or brings a
++ * dma-buf), and runs packets of the firmware's own format one after another.
++ * The addresses in a packet are filled in by the driver: 'place' is the word
++ * of the packet where the description of a buffer starts.
++ */
++#ifndef _UAPI_LINUX_QCOM_EVA_H
++#define _UAPI_LINUX_QCOM_EVA_H
++
++#include <linux/ioctl.h>
++#include <linux/types.h>
++
++struct eva_info {
++	__u32 abi;		/* 1 */
++	__u32 chip;		/* 8450 */
++	__u32 firmware;		/* version of the interface of the firmware */
++	__u32 max_bytes;	/* of memory for one program */
++};
++
++struct eva_buffer {
++	__u32 size;		/* in, ALLOC; out, IMPORT */
++	__s32 fd;		/* in, IMPORT: a dma-buf */
++	__u32 handle;		/* out */
++	__u32 pad;
++	__u64 offset;		/* out, ALLOC: for mmap */
++};
++
++struct eva_place {
++	__u32 place;
++	__u32 handle;
++};
++
++struct eva_run {
++	__u64 packet;		/* words; the first one is the size in bytes */
++	__u64 places;		/* struct eva_place */
++	__u64 answer;		/* words of the answer */
++	__u32 words;
++	__u32 num_places;
++	__u32 answer_words;	/* in: room, out: what came */
++	__u32 timeout_ms;
++};
++
++#define EVA_IOC_INFO	_IOR('E', 0x60, struct eva_info)
++#define EVA_IOC_ALLOC	_IOWR('E', 0x61, struct eva_buffer)
++#define EVA_IOC_IMPORT	_IOWR('E', 0x62, struct eva_buffer)
++#define EVA_IOC_FREE	_IOW('E', 0x63, __u32)
++#define EVA_IOC_RUN	_IOWR('E', 0x64, struct eva_run)
++
++#endif

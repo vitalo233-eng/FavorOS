@@ -5,6 +5,7 @@ use crate::pic::Pic;
 use favor_camera::camera::{self, Camera, Kind, Side};
 use favor_camera::hw::v4l::{fourcc, Mode, Node, Stream};
 use favor_camera::session::{decode, News, Order, Picture, Session, Settings};
+use favor_camera::tuning::Tuning;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
 use std::time::Duration;
@@ -96,6 +97,8 @@ pub struct Eye {
     grey: bool,
     /// Whether it turns with the device, so that a face may lie on its side.
     pub turns: bool,
+    /// Living people are often taken for pictures on this camera.
+    pub doubted: bool,
 }
 
 impl Eye {
@@ -106,7 +109,7 @@ impl Eye {
                 let n = Node::open(path).ok_or(Trouble::None)?;
                 let l = n.set(mode.width, mode.height, mode.format).map_err(busy)?;
                 n.set_rate(30.min(mode.fps.round() as u32).max(1));
-                Ok(Self { source: Source::Node(n.start(l, 4).map_err(busy)?), grey: *grey, turns: false })
+                Ok(Self { source: Source::Node(n.start(l, 4).map_err(busy)?), grey: *grey, turns: false, doubted: false })
             }
             Found::Sensor(cam) => {
                 let (tx, news) = channel();
@@ -116,9 +119,9 @@ impl Eye {
                 // Upright as the device is held upright; a mirror as the camera program shows it.
                 s.send(Order::Size(720, 960));
                 // Its own search for faces stays: it sets the light by them.
-                s.send(Order::Set(Box::new(Settings { aspect: 0.75, codes: false, ..Settings::default() })));
+                s.send(Order::Set(Box::new(Settings { aspect: 0.75, codes: false, judge: true, ..Settings::default() })));
                 s.send(Order::Open(cam.clone()));
-                Ok(Self { source: Source::Sensor { news, _session: s }, grey: false, turns: true })
+                Ok(Self { source: Source::Sensor { news, _session: s }, grey: false, turns: true, doubted: Tuning::of(camera::chip(&cam.name)).plain_faces })
             }
         }
     }

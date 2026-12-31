@@ -1,0 +1,31 @@
+# OmniVision OV13B10, ultra-wide camera of the Xiaomi 12.
+# Black level 0x40 at 10 bits. Colour matrices: those of os-builder/arm64/devices/cupid/libcamera (CC0-1.0).
+# The falloff of the lens and the noise are not measured.
+
+# Against the main camera of the device.
+zoom = 0.6
+# Of the full range.
+black = 0.0625
+# Red and blue against green in neutral light of 5000 K, as this kind of sensor sees it. The common
+# curve then agrees with what the sensor gives for lamps and for clouds.
+white = [1.88, 1.54]
+
+[[colour]]
+kelvin = 2000
+matrix = [1.7681, -0.8522, 0.0841, -0.1562, 1.3939, -0.2377, -0.1840, -0.9564, 2.1404]
+
+[[colour]]
+kelvin = 2900
+matrix = [1.8381, -0.8272, -0.0109, -0.1112, 1.2939, -0.1827, -0.0690, -0.9314, 2.0004]
+
+[[colour]]
+kelvin = 3950
+matrix = [1.5992, -0.7052, 0.1060, -0.2038, 1.4409, -0.2371, -0.0609, -0.6411, 1.7020]
+
+[[colour]]
+kelvin = 5000
+matrix = [1.7959, -0.9264, 0.1305, -0.1868, 1.4731, -0.2863, 0.0316, -0.7488, 1.7172]
+
+[[colour]]
+kelvin = 6500
+matrix = [1.8459, -0.8214, -0.0245, -0.1118, 1.4731, -0.3613, 0.0066, -0.7738, 1.7672]

@@ -1,18 +1,21 @@
 //! The camera at work: a thread that takes frames, keeps them well lit and sharp, draws the
 //! finder and collects photos. Another thread develops them, so the finder never stops.
 
-use crate::burst::{Joiner, Shot};
+use crate::burst::{self, Joiner, Shot};
 use crate::camera::{self, Camera, Kind, SensorRun, Side};
 use crate::code::Code;
 use crate::control::{self, Aim, Exposure, Focus, Meter, Program, Stats, White};
 use crate::depth::Depth;
 use crate::film::Film;
+use crate::frame::Made;
 use crate::gl::{Gl, Shared, Store, Texture};
 use crate::hw::v4l::{cid, fourcc, Knobs, Layout, Node, Raw, Stream};
 use crate::isp::{Isp, Light, Look, View};
 use crate::lamp::Lamp;
 use crate::mind::{self, Ask, Cutout, Watch};
 use crate::photo::{self, Facts};
+use crate::hw::eva::Flow;
+use crate::track::{Grey, Track};
 use crate::tuning::Tuning;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
@@ -71,6 +74,8 @@ pub struct Settings {
     pub faces: bool,
     /// Reads QR codes in the finder.
     pub codes: bool,
+    /// Pictures for the check of a live face, not for people. Counts when the camera is opened.
+    pub judge: bool,
     /// How soft the background of a portrait is, 0..1.
     pub blur: f32,
 }
@@ -97,6 +102,7 @@ impl Default for Settings {
             fps: 30,
             faces: true,
             codes: true,
+            judge: false,
             blur: 0.5,
         }
     }
@@ -139,6 +145,12 @@ pub struct Now {
     /// Width against height of all the camera sees, as it stands on the screen.
     pub ratio: f32,
     pub lamp: bool,
+    /// The chip makes the picture.
+    pub chip: bool,
+    /// Milliseconds the machine-vision block took to tell the way of what is followed.
+    pub vision: Option<f32>,
+    /// What the network takes the held thing for.
+    pub thing: Option<usize>,
 }
 
 pub enum News {
@@ -146,6 +158,9 @@ pub enum News {
     Now(Box<Now>),
     /// Left, top, width and height of each face in the finder, of one.
     Faces(Vec<[f32; 4]>),
+    /// Where the thing is that someone pointed at: left, top, width and height in the finder, of
+    /// one, and whether it is seen now. `None` when it is not followed any more.
+    Held(Option<([f32; 4], bool)>),
     /// A portrait without anybody to take it of, or not so any more.
     Nobody(bool),
     /// A code in sight, or none any more.
@@ -163,6 +178,12 @@ pub enum News {
 pub struct Session {
     orders: Option<Sender<Order>>,
     thread: Option<JoinHandle<()>>,
+}
+
+/// The chip fell silent twice in a row on this camera, each time within ten seconds: the video card
+/// takes over.
+fn given_up(failed: &(String, u32), id: &str) -> bool {
+    failed.0 == id && failed.1 > 1
 }
 
 /// Waits until the photos and films that were begun are written and the video card is let go.
@@ -236,20 +257,75 @@ struct Work {
     fps: f32,
     /// Where someone touched the finder.
     touched: Option<Touched>,
-    /// The main face in the finder, and when it was seen.
-    face: Option<([f32; 2], Instant)>,
+    turns: u32,
+    /// The main face in the finder: its middle, its width, and when it was seen.
+    face: Option<([f32; 2], f32, Instant)>,
+    /// What the lens and the light go by, from frame to frame.
+    follow: Option<Follow>,
+    /// The machine-vision block, where there is one that is free.
+    flow: Option<Flow>,
+    vision: Option<f32>,
+    /// The last frame, small.
+    grey: Option<Grey>,
+    /// The scene the lens was set for.
+    scene: Option<Scene>,
+    /// The window knows of a thing that is held.
+    held: bool,
 }
 
-/// A place someone chose counts until the scene is another one.
+/// A thing or a face that is followed.
+struct Follow {
+    track: Track,
+    /// Someone pointed at it; otherwise it is a face that was found.
+    chosen: bool,
+    /// It is a face, so looking for faces helps to keep it.
+    person: bool,
+    /// How wide it was when the lens was set for it.
+    wide: f32,
+    /// Its own sides against those of the square that is followed.
+    shape: [f32; 2],
+}
+
+/// A place someone chose. What is there is followed; where there is nothing to hold on to, the
+/// place counts until the scene is another one.
 struct Touched {
     at: [f32; 2],
-    /// The light of the scene then, and for how many frames it has been another.
+    /// Not looked at yet.
+    fresh: bool,
+    scene: Scene,
+    /// Tells one touch from another.
+    turn: u32,
+    known: Known,
+}
+
+/// What the network said of the thing someone pointed at.
+#[derive(Clone, Copy, PartialEq)]
+enum Known {
+    Unasked,
+    /// Nothing it knows: only the look of the place is followed.
+    Nothing,
+    /// Its kind, and its width in the finder when it was last found.
+    Kind(usize, f32),
+}
+
+/// A question about a thing: the frame, the touch it is about, where the thing was then and
+/// whether it was seen.
+struct Pointed {
+    of: Grey,
+    turn: u32,
+    at: [f32; 2],
+    seen: bool,
+}
+
+/// The light of a scene, and for how many frames it has been another.
+#[derive(Default)]
+struct Scene {
     light: Vec<f32>,
     odd: u32,
 }
 
-impl Touched {
-    /// Whether the place is still good for a scene lit like this.
+impl Scene {
+    /// Whether this is still the same scene.
     fn holds(&mut self, light: Vec<f32>) -> bool {
         if self.light.len() != light.len() {
             self.light = light;
@@ -278,6 +354,7 @@ struct Job {
     frames: Vec<Vec<u8>>,
     layout: Layout,
     raw: Option<Raw>,
+    made: Option<Made>,
     tuning: Tuning,
     light: Light,
     view: View,
@@ -289,14 +366,28 @@ struct Job {
 }
 
 impl Work {
-    fn open(cam: Camera, s: &Settings) -> Result<Self, String> {
+    /// Frames are made by the chip where it can. Only for a photo with all the sensor saw, or
+    /// where the chip `failed`, they come raw.
+    fn open(cam: Camera, s: &Settings, failed: bool) -> Result<Self, String> {
         let tuning = if matches!(cam.kind, Kind::Sensor { .. }) { Tuning::of(&cam.name) } else { Tuning::default() };
+        let tuning = if s.judge { tuning.for_faces() } else { tuning };
         let busy = |e: std::io::Error| if e.kind() == std::io::ErrorKind::ResourceBusy { "busy".to_string() } else { e.to_string() };
         let mut focus = None;
         let exposure = Exposure { time: Duration::from_millis(10), gain: 2.0, after: 1.0 };
         let source = match &cam.kind {
             Kind::Sensor { modes, .. } => {
-                let mut run = SensorRun::start(&cam, modes[0], 6).map_err(busy)?;
+                let m = modes[0];
+                let made = if s.raw || failed { Err(std::io::ErrorKind::Unsupported.into()) } else { SensorRun::start_made(&cam, m, 6, (m.width, m.height), tuning.gains(5000.0)) };
+                let mut run = match made {
+                    Ok(r) => r,
+                    Err(e) if e.kind() == std::io::ErrorKind::ResourceBusy => return Err(busy(e)),
+                    Err(e) => {
+                        if e.kind() != std::io::ErrorKind::Unsupported {
+                            eprintln!("camera: the chip makes no pictures: {e}");
+                        }
+                        SensorRun::start(&cam, m, 6).map_err(busy)?
+                    }
+                };
                 run.expose(exposure.time, exposure.gain);
                 if let Some(r) = run.lens() {
                     let mut f = Focus::new(tuning.lens.unwrap_or([r.min, r.max]), tuning.lens_step);
@@ -327,7 +418,12 @@ impl Work {
         let mut meter = Meter::default();
         meter.given(exposure);
         let lamp = if cam.side == Side::Back { Lamp::find() } else { None };
-        Ok(Self { source, cam, tuning, meter, white: White::default(), focus, light, exposure, wanted: None, lamp, lit: 0, seen: 0, last: Instant::now(), fps: 0.0, touched: None, face: None })
+        // It reads the frames the chip has made, not those of a bare sensor.
+        let flow = match &source {
+            Source::Sensor(r) if r.made().is_some() => Flow::open(r.stream.layout),
+            _ => None,
+        };
+        Ok(Self { source, flow, vision: None, cam, tuning, meter, white: White::default(), focus, light, exposure, wanted: None, lamp, lit: 0, seen: 0, last: Instant::now(), fps: 0.0, touched: None, turns: 0, face: None, follow: None, grey: None, scene: None, held: false })
     }
 
     fn stream(&self) -> &Stream {
@@ -382,6 +478,8 @@ fn run(shared: Option<Shared>, inbox: Receiver<Order>, news: impl Fn(News) + Sen
     let (jobs, work) = channel::<Job>();
     let tell = news.clone();
     let dev = std::thread::Builder::new().name("favor-camera-dev".into()).spawn(move || develop(work, tell)).map_err(|e| e.to_string())?;
+    // The camera whose chip gave nothing.
+    let mut failed = (String::new(), 0);
     // Films that are still being written.
     let mut writers: Vec<JoinHandle<()>> = Vec::new();
     let mut s = Settings::default();
@@ -419,7 +517,8 @@ fn run(shared: Option<Shared>, inbox: Receiver<Order>, news: impl Fn(News) + Sen
                     }
                     // The old camera goes first: both may hang on one receiver.
                     drop(w.take());
-                    match Work::open(*cam, &s) {
+                    isp.leave();
+                    match Work::open(*cam, &s, false) {
                         Ok(n) => {
                             isp.change(n.tuning.clone());
                             w = Some(n);
@@ -429,6 +528,7 @@ fn run(shared: Option<Shared>, inbox: Receiver<Order>, news: impl Fn(News) + Sen
                 }
                 Order::Set(n) => {
                     let again = (n.mode == Mode::Video) != (s.mode == Mode::Video);
+                    let kind = n.raw != s.raw;
                     let hands = n.lens.is_none() && s.lens.is_some();
                     s = *n;
                     if let Some(l) = w.as_mut().filter(|w| w.lit == 0 && w.wanted.is_none()).and_then(|w| w.lamp.as_mut()) {
@@ -438,11 +538,20 @@ fn run(shared: Option<Shared>, inbox: Receiver<Order>, news: impl Fn(News) + Sen
                         if let (Some(f), true) = (x.focus.as_mut(), hands) {
                             f.start();
                         }
-                        if again && matches!(x.source, Source::Ready { .. }) {
+                        let other = match &x.source {
+                            Source::Ready { .. } => again,
+                            // What the sensor saw is there only without the help of the chip.
+                            Source::Sensor(r) => kind && x.wanted.is_none() && (r.made().is_some() || (!s.raw && !given_up(&failed, &x.cam.id))),
+                        };
+                        if other {
                             let cam = x.cam.clone();
                             drop(w.take());
-                            match Work::open(cam, &s) {
-                                Ok(n) => w = Some(n),
+                            isp.leave();
+                            match Work::open(cam, &s, false) {
+                                Ok(n) => {
+                                    isp.change(n.tuning.clone());
+                                    w = Some(n)
+                                }
                                 Err(e) => news(News::Lost(e)),
                             }
                         }
@@ -451,9 +560,11 @@ fn run(shared: Option<Shared>, inbox: Receiver<Order>, news: impl Fn(News) + Sen
                 Order::Size(a, b) => size = (a.clamp(16, 4096), b.clamp(16, 4096)),
                 Order::Touch(p) => {
                     if let Some(w) = w.as_mut() {
-                        w.touched = p.map(|at| Touched { at, light: Vec::new(), odd: 0 });
+                        w.turns = w.turns.wrapping_add(1);
+                        w.touched = p.map(|at| Touched { at, fresh: true, scene: Scene::default(), turn: w.turns, known: Known::Unasked });
+                        w.follow = None;
                         if let Some(f) = w.focus.as_mut() {
-                            f.start();
+                            f.again();
                         }
                     }
                 }
@@ -501,15 +612,22 @@ fn run(shared: Option<Shared>, inbox: Receiver<Order>, news: impl Fn(News) + Sen
         }
         let Some(x) = w.as_mut() else { continue };
         let got = match x.stream().next(Duration::from_millis(1500)) {
-            Ok(Some(f)) => f,
-            Ok(None) => {
+            // Damaged frames alone are no better than none.
+            Ok(Some(f)) if !f.damaged || x.last.elapsed() < Duration::from_millis(1500) => f,
+            Ok(_) => {
                 // A receiver that lost its way is started anew; a camera that never gave a frame,
                 // or falls silent again at once, is told of.
                 let (cam, seen, again) = (x.cam.clone(), x.seen, x.last.elapsed());
-                eprintln!("camera: silent for {again:?} after {seen} frames");
+                let made = matches!(&x.source, Source::Sensor(r) if r.made().is_some());
+                eprintln!("camera: silent for {again:?} after {seen} frames{}", if made { " of the chip" } else { "" });
                 w = None;
-                if seen > 15 {
-                    w = Work::open(cam, &s).ok();
+                isp.leave();
+                if seen > 15 || made {
+                    if made && seen < 300 {
+                        failed = (cam.id.clone(), if failed.0 == cam.id { failed.1 + 1 } else { 1 });
+                    }
+                    let no = given_up(&failed, &cam.id);
+                    w = Work::open(cam, &s, no).ok();
                 }
                 if w.is_none() {
                     news(News::Lost("silent".into()));
@@ -530,6 +648,9 @@ fn run(shared: Option<Shared>, inbox: Receiver<Order>, news: impl Fn(News) + Sen
         x.last = Instant::now();
         x.fps = if x.fps == 0.0 { 1.0 / gap.max(0.001) } else { x.fps * 0.95 + 0.05 / gap.max(0.001) };
         x.seen += 1;
+        if x.seen == 300 && failed.0 == x.cam.id && matches!(&x.source, Source::Sensor(r) if r.made().is_some()) {
+            failed.1 = 0;
+        }
         let step = frame(x, &mut isp, &s, size.0 as f32 / size.1 as f32, got.index, got.used);
         if x.lit > 0 {
             x.lit -= 1;
@@ -538,7 +659,8 @@ fn run(shared: Option<Shared>, inbox: Receiver<Order>, news: impl Fn(News) + Sen
             }
         }
         let layout = x.stream().layout;
-        let raw = if let Source::Sensor(r) = &x.source { Some(r.raw) } else { None };
+        let made = if let Source::Sensor(r) = &x.source { r.made() } else { None };
+        let raw = if let Source::Sensor(r) = &x.source { Some(r.raw).filter(|_| made.is_none()) } else { None };
         if let Some(mut p) = x.wanted.take() {
             if p.skip > 0 {
                 p.skip -= 1;
@@ -562,7 +684,7 @@ fn run(shared: Option<Shared>, inbox: Receiver<Order>, news: impl Fn(News) + Sen
                         height: 0,
                         frames: p.frames.len() as u32,
                     };
-                    let _ = jobs.send(Job { frames: p.frames, layout, raw, tuning: x.tuning.clone(), light: p.light, view: p.view, look: p.look, keep_raw: p.raw && raw.is_some(), blur: p.blur, facts });
+                    let _ = jobs.send(Job { frames: p.frames, layout, raw, made, tuning: x.tuning.clone(), light: p.light, view: p.view, look: p.look, keep_raw: p.raw && raw.is_some(), blur: p.blur, facts });
                 } else {
                     x.wanted = Some(p);
                 }
@@ -585,6 +707,9 @@ fn run(shared: Option<Shared>, inbox: Receiver<Order>, news: impl Fn(News) + Sen
             }
         }
         let portrait = s.mode == Mode::Portrait;
+        if let Some(n) = x.held(&v) {
+            news(News::Held(n));
+        }
         eyes.look(x, &mut isp, &s, &v, size, film.is_some(), &news)?;
         // The window may be slow: then this frame is not shown.
         while let Some(i) = free.iter().position(|t| (t.w, t.h) != size) {
@@ -624,9 +749,12 @@ fn run(shared: Option<Shared>, inbox: Receiver<Order>, news: impl Fn(News) + Sen
                 steps: stats.map_or([0; control::STEPS], |s| s.steps),
                 limits,
                 fps: x.fps,
-                dark: x.meter.scene() < DARK && raw.is_some(),
+                dark: x.meter.scene() < DARK && matches!(x.source, Source::Sensor(_)),
                 ratio: if v.turn % 2 == 0 { layout.width as f32 / layout.height as f32 } else { layout.height as f32 / layout.width as f32 },
                 lamp: x.lamp.is_some(),
+                chip: made.is_some(),
+                vision: x.vision,
+                thing: x.touched.as_ref().and_then(|t| if let Known::Kind(k, _) = t.known { Some(k) } else { None }),
             })));
         }
     }
@@ -654,9 +782,37 @@ struct Eyes {
     /// The code on the screen, and when it was seen.
     code: Option<(Code, Instant)>,
     asked: Option<Instant>,
+    /// The frame the faces are looked for in, small.
+    asked_of: Option<Grey>,
+    /// The thing that is asked about, and when the last question was.
+    pointed: Option<Pointed>,
+    pointed_at: Option<Instant>,
 }
 
 impl Eyes {
+    /// The question about the thing someone pointed at, when it is time for one: at once, then
+    /// now and then to be sure of its edges, and soon when it is lost from sight.
+    fn point(&self, x: &Work, filming: bool, v: &View) -> Option<Pointed> {
+        let (t, of) = (x.touched.as_ref().filter(|t| !t.fresh)?, x.grey.clone()?);
+        // A face has a finder of its own.
+        let f = x.follow.as_ref().filter(|f| f.chosen);
+        if f.is_some_and(|f| f.person) || !mind::Things::there() {
+            return None;
+        }
+        let seen = f.is_none_or(|f| f.track.seen());
+        let wait = match t.known {
+            Known::Nothing => return None,
+            Known::Unasked => 0.0,
+            Known::Kind(..) if !seen => 0.3,
+            Known::Kind(..) => if filming { 2.0 } else { 1.0 },
+        };
+        if self.pointed_at.is_some_and(|p| p.elapsed().as_secs_f32() < wait) {
+            return None;
+        }
+        let at = f.map_or(t.at, |f| unspot(v, f.track.place(&of)));
+        Some(Pointed { of, turn: t.turn, at, seen })
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn look(&mut self, x: &mut Work, isp: &mut Isp, s: &Settings, v: &View, size: (u32, u32), filming: bool, news: &impl Fn(News)) -> Result<(), String> {
         let portrait = s.mode == Mode::Portrait;
@@ -679,7 +835,8 @@ impl Eyes {
                 news(News::Faces(Vec::new()));
             }
         }
-        if !s.faces && !portrait && !codes {
+        let holding = x.touched.is_some() && !x.follow.as_ref().is_some_and(|f| f.person);
+        if !s.faces && !portrait && !codes && !(holding && mind::Things::there()) {
             // Nobody asks: the thread ends and gives its memory back.
             self.watch = None;
             return Ok(());
@@ -690,23 +847,14 @@ impl Eyes {
         let w = self.watch.as_mut().unwrap();
         if let Some(a) = w.answer() {
             if let Some(f) = a.faces.filter(|_| s.faces) {
-                match mind::main_face(&f, x.face.map(|f| f.0)) {
-                    Some(m) => {
-                        // Somebody came: the lens goes to them, unless someone pointed elsewhere.
-                        if x.face.is_none() && x.touched.is_none() && s.lens.is_none() {
-                            if let Some(l) = x.focus.as_mut() {
-                                l.start();
-                            }
-                        }
-                        x.face = Some((m.middle(), Instant::now()));
-                    }
-                    None if x.face.is_some_and(|f| f.1.elapsed() > Duration::from_secs(1)) => x.face = None,
-                    None => {}
-                }
+                x.faces(&f, self.asked_of.take(), v);
                 if self.told || !f.is_empty() {
                     self.told = !f.is_empty();
                     news(News::Faces(f.iter().map(|f| f.at).collect()));
                 }
+            }
+            if let (Some(all), Some(p)) = (a.things, self.pointed.take()) {
+                x.things(&all, p, v);
             }
             match a.code {
                 Some(Some(c)) if codes => {
@@ -739,6 +887,7 @@ impl Eyes {
         if w.free().is_none_or(|t| t < wait) {
             return Ok(());
         }
+        let point = self.point(x, filming, v);
         let v = View { zebra: false, peak: false, ..*v };
         let mut small = |w: u32, h: u32| -> Result<mind::Small, String> {
             let t = isp.gl.texture(w, h, Store::Rgba8, None)?;
@@ -767,7 +916,16 @@ impl Eyes {
         } else {
             None
         };
-        w.ask(Ask { faces, people, code });
+        if faces.is_some() {
+            self.asked_of = x.grey.clone();
+        }
+        let side = mind::THING_SIDE as u32;
+        let things = if point.is_some() { Some(small(side, side)?) } else { None };
+        if things.is_some() {
+            (self.pointed, self.pointed_at) = (point, Some(Instant::now()));
+        }
+        let w = self.watch.as_mut().unwrap();
+        w.ask(Ask { faces, people, code, things, holding });
         Ok(())
     }
 
@@ -821,6 +979,19 @@ fn shoot(w: &mut Work, s: &Settings) {
 /// Works on one frame: into the video card, and what follows for the next ones.
 fn frame(x: &mut Work, isp: &mut Isp, s: &Settings, aspect: f32, index: usize, used: usize) -> Result<Option<Stats>, String> {
     let view = x.view(s, aspect);
+    // The machine-vision block looks at the frame meanwhile; without anything to follow it rests.
+    let mut job = None;
+    if x.follow.is_some() || x.touched.as_ref().is_some_and(|t| t.fresh) {
+        if let Some((mut flow, dma)) = x.stream().dma(index).and_then(|d| x.flow.take().map(|f| (f, d))) {
+            job = Some(std::thread::spawn(move || {
+                let begun = Instant::now();
+                let went = flow.next(index, dma);
+                (flow, went, begun.elapsed())
+            }));
+        }
+    } else if let Some(f) = x.flow.as_mut() {
+        f.rest();
+    }
     match &x.source {
         Source::Ready { stream, knobs } => {
             let l = stream.layout;
@@ -844,51 +1015,105 @@ fn frame(x: &mut Work, isp: &mut Isp, s: &Settings, aspect: f32, index: usize, u
             return Ok(Some(Stats { cells: Vec::new(), full: Vec::new(), steps }));
         }
         Source::Sensor(r) => {
-            let data = r.stream.data(index);
+            let (data, l) = (r.stream.data(index), r.stream.layout);
             let keep = if x.wanted.is_some() || s.mode == Mode::Video { 0.0 } else { 0.72 };
-            isp.take(data, r.stream.layout, r.raw, r.raw.bayer, x.light.noise, keep)?;
+            let taken = match r.made() {
+                // Four pixels in one are calmer than one.
+                Some(m) => isp.take_made(data, r.stream.dma(index).map(|d| (index, d)), l, m, x.light.noise.map(|n| n * 0.5), keep),
+                None => isp.take(data, l, r.raw, r.raw.bayer, x.light.noise, keep),
+            };
+            if let Err(e) = taken {
+                // The block still looks at this frame: it goes back to the camera only after that.
+                if let Some((flow, Ok(_), _)) = job.and_then(|j| j.join().ok()) {
+                    x.flow = Some(flow);
+                }
+                return Err(e);
+            }
         }
     }
     let Source::Sensor(r) = &mut x.source else { unreachable!() };
-    let (l, raw) = (r.stream.layout, r.raw);
-    let stats = Stats::of(r.stream.data(index), l, raw, x.tuning.black);
+    let seen = r.frame(index, x.tuning.black);
+    let stats = seen.stats();
+    let grey = seen.grey();
     let light = x.meter.map(&stats);
-    if x.touched.as_mut().is_some_and(|t| !t.holds(light)) {
+    let mut moved = false;
+    x.vision = None;
+    if let Some((flow, went, took)) = job.and_then(|j| j.join().ok()) {
+        match went {
+            Ok(m) => {
+                (x.flow, moved) = (Some(flow), m);
+                x.vision = m.then(|| took.as_secs_f32() * 1000.0);
+            }
+            // After a sleep, for one: the processor goes on by itself.
+            Err(e) => eprintln!("camera: machine vision: {e}"),
+        }
+    }
+    // What someone pointed at is taken up once, then followed.
+    if let Some(t) = x.touched.as_mut().filter(|t| t.fresh) {
+        t.fresh = false;
+        let on = x.face.is_some_and(|f| (f.0[0] - t.at[0]).hypot(f.0[1] - t.at[1]) < f.1 * 0.7);
+        let (at, wide) = if on { (x.face.unwrap().0, side(&view, r.stream.layout, x.face.unwrap().1)) } else { (t.at, THING) };
+        x.follow = Track::new(&grey, spot(&view, at), wide).map(|track| Follow { wide: track.wide(&grey), track, chosen: true, person: on, shape: [1.0; 2] });
+    } else if let Some(f) = x.follow.as_mut() {
+        let went = x.flow.as_ref().filter(|_| moved).and_then(|w| w.went(f.track.place(&grey), f.track.wide(&grey)));
+        if !f.track.next_near(&grey, went) || (!f.chosen && x.face.is_none()) {
+            if f.chosen {
+                x.touched = None;
+            }
+            x.follow = None;
+        }
+    }
+    if x.follow.is_none() && x.touched.as_mut().is_some_and(|t| !t.scene.holds(light.clone())) {
         x.touched = None;
     }
-    // A place of the finder is another place of the sensor.
-    let spot = |p: [f32; 2]| {
-        let u = if view.mirror { 1.0 - p[0] } else { p[0] };
-        let (a, b) = match view.turn {
-            0 => (u, p[1]),
-            1 => (p[1], 1.0 - u),
-            2 => (1.0 - u, 1.0 - p[1]),
-            _ => (1.0 - p[1], u),
-        };
-        [view.crop[0] + a * view.crop[2], view.crop[1] + b * view.crop[3]]
-    };
-    let aim = match (&x.touched, x.face) {
-        (Some(t), _) => Some(Aim::Touched(spot(t.at))),
-        (None, Some(f)) => Some(Aim::Face(spot(f.0))),
+    if let (Some(f), Some(p)) = (x.follow.as_ref().filter(|f| !f.chosen && f.track.seen()), x.face.as_mut()) {
+        // Between two looks for faces.
+        p.0 = unspot(&view, f.track.place(&grey));
+    }
+    let aim = match (&x.touched, &x.follow, x.face) {
+        (Some(_), Some(f), _) if f.chosen => Some(Aim::Touched(f.track.place(&grey))),
+        (Some(t), ..) => Some(Aim::Touched(spot(&view, t.at))),
+        (None, _, Some(f)) => Some(Aim::Face(spot(&view, f.0))),
         _ => None,
     };
     let (white, kelvin) = match s.kelvin {
         Some(k) => (x.tuning.gains(k), k),
-        None => x.white.next(&stats, &x.tuning),
+        None => x.white.next(&stats, &x.tuning, x.meter.shown().unwrap_or(x.exposure).indoors()),
     };
     if let Some(f) = x.focus.as_mut() {
         let go = match (s.lens, x.tuning.lens.or(r.lens().map(|l| [l.min, l.max]))) {
             (Some(v), Some(l)) => Some(l[0] + ((l[1] - l[0]) as f32 * v.clamp(0.0, 1.0)) as i32),
             _ => {
-                let sharp = control::sharpness(r.stream.data(index), l, raw, x.tuning.black, x.light.noise, aim.map_or([0.5, 0.5], |a| a.place()));
+                let part = match (&aim, &x.follow) {
+                    (Some(_), Some(f)) => (f.track.wide(&grey) * 0.9).clamp(0.08, 0.25),
+                    (Some(_), None) => 0.14,
+                    _ => 0.22,
+                };
+                let sharp = seen.sharpness(x.light.noise, aim.map_or([0.5, 0.5], |a| a.place()), part);
                 let steady = x.meter.shown().is_some_and(|e| (e.sensor() / x.exposure.sensor()).ln().abs() < 0.12);
-                f.next(sharp, steady)
+                // Another scene, or the thing came nearer or went away. Lost from sight it is not
+                // looked for with the lens.
+                let (other, there) = match x.follow.as_mut() {
+                    Some(t) => (!(0.8..1.25).contains(&(t.track.wide(&grey) / t.wide)), t.track.seen()),
+                    None => (!x.scene.get_or_insert_default().holds(light), true),
+                };
+                let was = f.busy();
+                let go = if there || was { f.next(sharp, steady, other) } else { None };
+                if f.busy() || was {
+                    x.scene = None;
+                    if let Some(t) = x.follow.as_mut() {
+                        t.wide = t.track.wide(&grey);
+                    }
+                }
+                go
             }
         };
         if let Some(p) = go {
             r.focus(p);
         }
     }
+    x.grey = Some(grey);
+    r.balance(white);
     if x.wanted.is_none() {
         let limits = r.limits();
         let Source::Sensor(_) = &x.source else { unreachable!() };
@@ -916,6 +1141,139 @@ fn frame(x: &mut Work, isp: &mut Isp, s: &Settings, aspect: f32, index: usize, u
     let shown = x.meter.shown().unwrap_or(x.exposure);
     x.light = Light { white, kelvin, gain: shown.after, noise: crate::sim::noise_at(&x.tuning, shown.gain) };
     Ok(Some(stats))
+}
+
+/// Width of a thing someone points at, against the longer side of the frame.
+const THING: f32 = 0.12;
+
+/// A place of the finder on the sensor.
+fn spot(v: &View, p: [f32; 2]) -> [f32; 2] {
+    let u = if v.mirror { 1.0 - p[0] } else { p[0] };
+    let (a, b) = match v.turn {
+        0 => (u, p[1]),
+        1 => (p[1], 1.0 - u),
+        2 => (1.0 - u, 1.0 - p[1]),
+        _ => (1.0 - p[1], u),
+    };
+    [v.crop[0] + a * v.crop[2], v.crop[1] + b * v.crop[3]]
+}
+
+/// And back.
+fn unspot(v: &View, p: [f32; 2]) -> [f32; 2] {
+    let (a, b) = ((p[0] - v.crop[0]) / v.crop[2], (p[1] - v.crop[1]) / v.crop[3]);
+    let (u, y) = match v.turn {
+        0 => (a, b),
+        1 => (1.0 - b, a),
+        2 => (1.0 - a, 1.0 - b),
+        _ => (b, 1.0 - a),
+    };
+    [if v.mirror { 1.0 - u } else { u }, y]
+}
+
+/// The thing of a question among those the network saw, followed from the frame of the question to
+/// that of now, and its sides against those of the square that is followed.
+fn take_up(all: &[mind::Thing], p: &Pointed, known: &mut Known, now: &Grey, l: Layout, v: &View) -> Option<(Track, [f32; 2])> {
+    let found = match *known {
+        Known::Kind(kind, wide) => mind::again(all, kind, p.at, wide, p.seen),
+        _ => mind::pointed(all, p.at),
+    };
+    let Some(f) = found else {
+        if *known == Known::Unasked {
+            *known = Known::Nothing;
+        }
+        return None;
+    };
+    *known = Known::Kind(f.kind, f.at[2]);
+    let (w, h) = (side(v, l, f.at[2]), tall(v, l, f.at[3]));
+    let mut track = Track::new(&p.of, spot(v, f.middle()), w.min(h))?;
+    let square = track.wide(&p.of).max(1e-3);
+    track.next(now);
+    Some((track, [w / square, h / square]))
+}
+
+/// A height in the finder against the longer side of the frame.
+fn tall(v: &View, l: Layout, h: f32) -> f32 {
+    let px = if v.turn % 2 == 0 { h * v.crop[3] * l.height as f32 } else { h * v.crop[2] * l.width as f32 };
+    px / l.width.max(l.height) as f32
+}
+
+/// A width in the finder against the longer side of the frame.
+fn side(v: &View, l: Layout, w: f32) -> f32 {
+    let px = if v.turn % 2 == 0 { w * v.crop[2] * l.width as f32 } else { w * v.crop[3] * l.height as f32 };
+    px / l.width.max(l.height) as f32
+}
+
+impl Work {
+    /// What is new of the thing that is held, for the window.
+    fn held(&mut self, v: &View) -> Option<Option<([f32; 4], bool)>> {
+        let l = self.stream().layout;
+        let now = self.follow.as_ref().filter(|f| f.chosen).zip(self.grey.as_ref()).map(|(f, g)| {
+            let px = f.track.wide(g) * l.width.max(l.height) as f32;
+            let (w, h) = (px / (v.crop[2] * l.width as f32), px / (v.crop[3] * l.height as f32));
+            let (w, h) = if v.turn % 2 == 0 { (w, h) } else { (h, w) };
+            let (w, h) = (w * f.shape[0], h * f.shape[1]);
+            let p = unspot(v, f.track.place(g));
+            ([p[0] - w / 2.0, p[1] - h / 2.0, w, h], f.track.seen())
+        });
+        let was = std::mem::replace(&mut self.held, now.is_some());
+        (was || now.is_some()).then_some(now)
+    }
+
+    /// The network looked at the frame of a question: the thing gets its true edges, or is found
+    /// again after it was lost.
+    fn things(&mut self, all: &[mind::Thing], p: Pointed, v: &View) {
+        let l = self.stream().layout;
+        let Some(t) = self.touched.as_mut().filter(|t| t.turn == p.turn) else { return };
+        let Some(now) = self.grey.as_ref() else { return };
+        let first = t.known == Known::Unasked;
+        let Some((track, shape)) = take_up(all, &p, &mut t.known, now, l, v) else { return };
+        // Where the way is not clear the one that is followed already stays.
+        if !track.seen() && self.follow.as_ref().is_some_and(|f| f.track.seen()) {
+            return;
+        }
+        let wide = self.follow.as_ref().filter(|_| !first).map_or(track.wide(now), |f| f.wide);
+        self.follow = Some(Follow { wide, track, chosen: true, person: false, shape });
+    }
+
+    /// Faces were found in a frame that is some frames old, `of`.
+    fn faces(&mut self, all: &[mind::Face], of: Option<Grey>, v: &View) {
+        let layout = self.stream().layout;
+        // The one that is followed goes on being the main one.
+        let near = match (&self.follow, &self.grey) {
+            (Some(f), Some(g)) if f.person => Some(unspot(v, f.track.place(g))),
+            _ => self.face.map(|f| f.0),
+        };
+        let Some(m) = mind::main_face(all, near) else {
+            // Turned away for a moment: what was seen of the head is still followed.
+            let most = if self.follow.as_ref().is_some_and(|f| !f.chosen && f.track.seen()) { 3.0 } else { 1.0 };
+            if self.face.is_some_and(|f| f.2.elapsed().as_secs_f32() > most) {
+                self.face = None;
+            }
+            return;
+        };
+        let new = self.face.is_none();
+        self.face = Some((m.middle(), m.at[2], Instant::now()));
+        let chosen = self.follow.as_ref().is_some_and(|f| f.chosen);
+        // A chosen person stays the chosen one: only a face where they are helps.
+        let same = near.is_some_and(|n| (n[0] - m.middle()[0]).hypot(n[1] - m.middle()[1]) < m.at[2] * 1.2);
+        if self.touched.is_some() && !(chosen && self.follow.as_ref().is_some_and(|f| f.person) && same) {
+            return;
+        }
+        if let (Some(old), Some(now)) = (of, self.grey.as_ref()) {
+            if let Some(mut track) = Track::new(&old, spot(v, m.middle()), side(v, layout, m.at[2])) {
+                // From the frame it was found in to that of now.
+                track.next(now);
+                let wide = self.follow.as_ref().map_or(track.wide(now), |f| f.wide);
+                self.follow = Some(Follow { wide, track, chosen, person: true, shape: [1.0; 2] });
+            }
+        }
+        // Somebody came: the lens looks whether they are sharp.
+        if new && self.touched.is_none() {
+            if let Some(f) = self.focus.as_mut().filter(|f| !f.busy()) {
+                f.again();
+            }
+        }
+    }
 }
 
 /// A frame of a USB camera as RGBA.
@@ -1004,10 +1362,10 @@ fn portrait(isp: &Isp, (cut, depth): (&Cutout, &mut Depth), photo: Texture, blur
 
 fn one(isp: &mut Isp, j: &Joiner, people: Option<&mut (Cutout, Depth)>, job: &Job) -> Result<(PathBuf, Vec<u8>, u32, u32), String> {
     let mut count = None;
-    match job.raw {
-        Some(raw) => {
+    match job.raw.map(burst::Kind::Raw).or(job.made.map(burst::Kind::Made)) {
+        Some(kind) => {
             let shots: Vec<Shot> = job.frames.iter().map(|f| Shot { data: f, light: 1.0 }).collect();
-            count = Some(j.join(isp, &shots, job.layout, raw, job.light.noise)?.0);
+            count = Some(j.join(isp, &shots, job.layout, kind, job.light.noise)?.0);
         }
         None => {
             let (px, w, h) = decode(&job.frames[0], job.layout)?;
@@ -1061,6 +1419,85 @@ pub(crate) fn shrink(px: &[u8], w: u32, h: u32, side: u32) -> (Vec<u8>, u32, u32
 mod tests {
     use super::*;
 
+    /// A room with a tall bottle in it, its middle at `at` in points of 192 x 144.
+    fn room(at: Option<[f32; 2]>, seed: u64) -> Grey {
+        let mut dice = crate::sim::Dice(seed);
+        let v = (0..192 * 144)
+            .map(|i| {
+                let (x, y) = ((i % 192) as f32, (i / 192) as f32);
+                let back = 0.5 + 0.1 * (x * 0.11).sin() * (y * 0.13).cos();
+                let on = at.map(|c| (x - c[0], y - c[1])).filter(|d| d.0.abs() < 8.0 && d.1.abs() < 20.0);
+                on.map_or(back, |d| if (d.1 - 3.0).abs() < 5.0 { 0.9 } else if d.0 > 2.0 { 0.15 } else { 0.35 }) + (dice.next() - 0.5) * 0.04
+            })
+            .collect();
+        Grey { w: 192, h: 144, v }
+    }
+
+    /// With FAVOR_CAMERA_MODELS and PICTURE (416 x 416 x 4 bytes, POINT as "0.3,0.6"): the photo
+    /// goes sideways, is covered for a while and comes back elsewhere.
+    #[test]
+    #[ignore]
+    fn a_thing_of_a_photo_is_held() {
+        let px = std::fs::read(std::env::var("PICTURE").unwrap()).unwrap();
+        let at: Vec<f32> = std::env::var("POINT").unwrap().split(',').map(|v| v.parse().unwrap()).collect();
+        let moved = |by: i32| mind::Small { px: (0..416 * 416).flat_map(|i| { let x = (i % 416 - by).clamp(0, 415); let p = ((i / 416 * 416 + x) * 4) as usize; [px[p], px[p + 1], px[p + 2], 255] }).collect(), w: 416, h: 416 };
+        let grey = |s: &mind::Small| {
+            let v = (0..192 * 144).map(|i| { let p = ((i / 192 * 416 / 144) * 416 + i % 192 * 416 / 192) * 4; (s.px[p] as f32 * 0.3 + s.px[p + 1] as f32 * 0.59 + s.px[p + 2] as f32 * 0.11) / 255.0 }).collect();
+            Grey { w: 192, h: 144, v }
+        };
+        let (net, l, v) = (mind::Things::load().unwrap(), Layout { width: 4096, height: 3072, stride: 4096, format: 0 }, View::default());
+        let (mut known, mut place, mut seen, mut start) = (Known::Unasked, [at[0], at[1]], true, None);
+        for (by, there) in [(0, true), (13, true), (30, true), (47, true), (47, false), (90, true)] {
+            if !there {
+                seen = false;
+                continue;
+            }
+            let (s, now) = (moved(by), grey(&moved(by + 6)));
+            let (t, shape) = take_up(&net.find(&s).unwrap(), &Pointed { of: grey(&s), turn: 0, at: place, seen }, &mut known, &now, l, &v).expect("not found");
+            (place, seen) = (t.place(&now), true);
+            let from = *start.get_or_insert(place[0]);
+            println!("moved {by}: kind {}, at {place:.3?}, wide {:.3}, shape {shape:.2?}, seen {}", if let Known::Kind(k, _) = known { k } else { 999 }, t.wide(&now), t.seen());
+            assert!(t.seen() && (place[0] - from - by as f32 / 416.0).abs() < 0.03, "{place:?}");
+        }
+    }
+
+    #[test]
+    fn a_thing_gets_its_edges_and_is_found_again() {
+        let l = Layout { width: 4096, height: 3072, stride: 4096, format: 0 };
+        // Held upright the sensor lies on its side; the finder shows less than it sees.
+        for v in [View::default(), View { turn: 1, ..View::default() }, View { turn: 3, mirror: true, crop: [0.1, 0.1, 0.8, 0.8], ..View::default() }] {
+            // What the network says of a bottle at a place of the sensor.
+            let thing = |at: [f32; 2], kind| {
+                let m = unspot(&v, [at[0] / 192.0, at[1] / 144.0]);
+                let (w, h) = (16.0 / 192.0, 40.0 / 144.0);
+                let (w, h) = if v.turn % 2 == 0 { (w / v.crop[2], h / v.crop[3]) } else { (h / v.crop[3], w / v.crop[2]) };
+                mind::Thing { at: [m[0] - w / 2.0, m[1] - h / 2.0, w, h], kind, sure: 0.7 }
+            };
+            let ask = |of: Option<[f32; 2]>, at: [f32; 2], seen| Pointed { of: room(of, 1), turn: 0, at: unspot(&v, [at[0] / 192.0, at[1] / 144.0]), seen };
+            let mut known = Known::Unasked;
+            // A finger at its neck; meanwhile it went a little on.
+            let all = [thing([60.0, 60.0], 39), thing([150.0, 100.0], 39)];
+            let now = room(Some([63.0, 61.0]), 2);
+            let (t, shape) = take_up(&all, &ask(Some([60.0, 60.0]), [58.0, 48.0], true), &mut known, &now, l, &v).unwrap();
+            let p = t.place(&now);
+            assert!(t.seen() && (p[0] * 192.0 - 63.0).hypot(p[1] * 144.0 - 61.0) < 2.0, "{p:?}");
+            assert!(matches!(known, Known::Kind(39, _)));
+            let long = if v.turn % 2 == 0 { shape[1] / shape[0] } else { shape[0] / shape[1] };
+            assert!((long - 2.5).abs() < 0.05, "{shape:?}");
+            // Gone behind something and out again elsewhere, with a table nearer by.
+            let all = [thing([80.0, 70.0], 60), thing([140.0, 90.0], 39)];
+            let now = room(Some([140.0, 90.0]), 3);
+            let (t, _) = take_up(&all, &ask(Some([140.0, 90.0]), [63.0, 61.0], false), &mut known, &now, l, &v).unwrap();
+            assert!((t.place(&now)[0] * 192.0 - 140.0).abs() < 2.0);
+            // While it is seen another of its kind is not taken for it.
+            assert!(take_up(&all, &ask(Some([63.0, 61.0]), [63.0, 61.0], true), &mut known, &now, l, &v).is_none());
+            assert!(matches!(known, Known::Kind(39, _)));
+            // Nothing the network knows: it is not asked again.
+            let mut known = Known::Unasked;
+            assert!(take_up(&[], &ask(None, [60.0, 60.0], true), &mut known, &now, l, &v).is_none() && known == Known::Nothing);
+        }
+    }
+
     #[test]
     fn the_picture_stands_upright_however_the_tablet_is_held() {
         // A sensor mounted as in most phones: the picture goes a quarter clockwise on a tall screen,
@@ -1074,8 +1511,21 @@ mod tests {
     }
 
     #[test]
+    fn a_place_on_the_sensor_is_found_in_the_finder() {
+        for turn in 0..4 {
+            for mirror in [false, true] {
+                let v = View { turn, mirror, ..View::default() }.part(4000, 3000, 0.6, 1.7, [0.4, 0.6]);
+                for p in [[0.2, 0.3], [0.9, 0.1], [0.5, 0.5]] {
+                    let q = unspot(&v, spot(&v, p));
+                    assert!((q[0] - p[0]).abs() + (q[1] - p[1]).abs() < 1e-5, "{turn} {mirror}: {p:?} {q:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_place_someone_chose_counts_until_the_scene_is_another() {
-        let mut t = Touched { at: [0.5, 0.5], light: Vec::new(), odd: 0 };
+        let mut t = Scene::default();
         assert!(t.holds(vec![1.0; 8]));
         // Somebody walks by: a few cells change, or all of them for a moment.
         assert!((0..100).all(|_| t.holds(vec![1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 3.0])));

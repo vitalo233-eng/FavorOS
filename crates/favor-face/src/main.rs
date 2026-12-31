@@ -100,6 +100,10 @@ enum Frames {
 }
 
 impl Frames {
+    fn doubted(&self) -> bool {
+        matches!(self, Self::Camera(e) if e.doubted)
+    }
+
     fn turns(&self) -> bool {
         matches!(self, Self::Camera(e) if e.turns)
     }
@@ -130,14 +134,28 @@ fn raw(p: &Path) -> Option<Pic> {
     (rgb.len() == width * height * 3).then(|| Pic { width, height, rgb: rgb.to_vec() })
 }
 
+/// Where the time goes, in milliseconds since the start and in numbers only: with `FAVOR_FACE_TIMES` set.
+fn note(what: impl FnOnce() -> String) {
+    static START: std::sync::LazyLock<(Instant, bool)> = std::sync::LazyLock::new(|| (Instant::now(), std::env::var_os("FAVOR_FACE_TIMES").is_some()));
+    if START.1 {
+        eprintln!("{} {}", START.0.elapsed().as_millis(), what());
+    }
+}
+
 /// Loads the models while the camera wakes: both take a moment.
 fn begin(calm: bool) -> (Engine, Frames) {
+    note(|| "start".into());
+    if !calm {
+        favor_face::haste::hurry();
+    }
     let dir = models();
     let engine = std::thread::spawn(move || {
         if calm {
             step_back();
         }
-        Engine::load(&dir)
+        let e = Engine::load(&dir);
+        note(|| "models".into());
+        e
     });
     let frames = match std::env::var_os("FAVOR_FACE_PICTURES") {
         Some(d) => {
@@ -147,6 +165,7 @@ fn begin(calm: bool) -> (Engine, Frames) {
         }
         None => {
             let Some(c) = find() else { end("no-camera") };
+            note(|| "camera found".into());
             Frames::Camera(match Eye::open(&c) {
                 Ok(e) => e,
                 Err(Trouble::Busy) => end("busy"),
@@ -252,12 +271,13 @@ fn look(root: &Path, login: &str) -> Result<(), String> {
             }
         }
     });
-    let (mut look, mut finder) = (Look::default(), Finder { quarters: 0, last: None });
+    let (mut look, mut finder) = (Look::new(frames.doubted()), Finder { quarters: 0, last: None });
     let start = Instant::now();
     let (mut seen, mut free, mut before) = (start, true, String::new());
     loop {
         let mut w = Word::Nobody;
         if let Some(p) = frames.next() {
+            note(|| "frame".into());
             let g = match finder.next(&engine, p, frames.turns())? {
                 Found::Nobody => Glance::Nobody,
                 Found::Face(both, jumped) => {
@@ -278,6 +298,7 @@ fn look(root: &Path, login: &str) -> Result<(), String> {
                     }
                 }
             };
+            note(|| format!("{g:?}"));
             w = look.next(g, start.elapsed());
         }
         loop {
@@ -285,6 +306,7 @@ fn look(root: &Path, login: &str) -> Result<(), String> {
                 Ok((n, near)) => {
                     free = true;
                     let near = near?;
+                    note(|| format!("near {near:.2}"));
                     let a = look.answer(near, n, start.elapsed());
                     if matches!(a, Word::Right | Word::Wrong) {
                         w = a;
@@ -397,10 +419,6 @@ fn read_all(engine: &Engine, turns: bool, asked: &Receiver<Pic>, tell: &Sender<T
                             format!("round {bits}")
                         }
                         Step::Another => "another".into(),
-                        Step::NotLive => {
-                            let _ = tell.send(Told::Ended("not-live"));
-                            return Ok(());
-                        }
                         Step::Done => {
                             let _ = tell.send(Told::Done(learn.result()));
                             return Ok(());

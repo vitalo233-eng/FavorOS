@@ -5,11 +5,36 @@ use crate::live::{Eyes, Judge};
 use crate::pic::Pic;
 use crate::who::{upright, Kind, Reader};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+
+/// The large model, loaded beside the others: a face can be found and judged before it is there, and
+/// whoever asks whose face it is waits for it.
+pub struct Late(LazyLock<Result<Reader, String>, Box<dyn FnOnce() -> Result<Reader, String> + Send>>);
+
+impl Late {
+    fn load(dir: &Path) -> Arc<Self> {
+        let plain = dir.join(MODELS[1].0);
+        let late = Arc::new(Self(LazyLock::new(Box::new(move || {
+            Reader::quick(Path::new(crate::fast::PLACE)).or_else(|e| {
+                eprintln!("favor-face: {e}: the plain engine");
+                Reader::load(&plain, Kind::Centred)
+            })
+        }))));
+        let l = late.clone();
+        std::thread::spawn(move || {
+            LazyLock::force(&l.0);
+        });
+        late
+    }
+
+    pub fn read(&self, upright: &Pic) -> Result<Vec<f32>, String> {
+        self.0.as_ref().map_err(String::clone)?.read(upright)
+    }
+}
 
 pub struct Engine {
     find: Detector,
-    who: Arc<Reader>,
+    who: Arc<Late>,
     live: [Judge; 2],
     eyes: Eyes,
 }
@@ -18,7 +43,7 @@ pub struct Engine {
 #[derive(Clone)]
 pub struct Seen {
     pub face: Face,
-    /// Both eyes are open, 0..1.
+    /// How far the eyes are open: see [`Eyes::open`].
     pub open: f32,
     /// A live face and not a picture of one, 0..1.
     pub live: f32,
@@ -44,7 +69,7 @@ pub const MODELS: [(&str, u64); 5] = [
     ("auraface.onnx", 260_694_151),
     ("minifasnet-v2.onnx", 1_743_581),
     ("minifasnet-v1se.onnx", 1_742_335),
-    ("open-closed-eye.onnx", 46_164),
+    ("face-mesh.onnx", 4_920_979),
 ];
 
 pub fn has_models(dir: &Path) -> bool {
@@ -54,18 +79,9 @@ pub fn has_models(dir: &Path) -> bool {
 impl Engine {
     pub fn load(dir: &Path) -> Result<Self, String> {
         let at = |i: usize| dir.join(MODELS[i].0);
-        // The large one takes most of the time.
-        std::thread::scope(|s| {
-            let who = s.spawn(|| {
-                Reader::quick(Path::new(crate::fast::PLACE)).or_else(|e| {
-                    eprintln!("favor-face: {e}: the plain engine");
-                    Reader::load(&at(1), Kind::Centred)
-                })
-            });
-            let live = [Judge::load(&at(2), 2.7)?, Judge::load(&at(3), 4.0)?];
-            let (find, eyes) = (Detector::load(&at(0))?, Eyes::load(&at(4))?);
-            Ok(Self { find, eyes, live, who: Arc::new(who.join().map_err(|_| "no reader")??) })
-        })
+        let who = Late::load(dir);
+        let live = [Judge::load(&at(2), 2.7)?, Judge::load(&at(3), 4.0)?];
+        Ok(Self { find: Detector::load(&at(0))?, eyes: Eyes::load(&at(4))?, live, who })
     }
 
     /// The nearest face of a picture.
@@ -82,12 +98,14 @@ impl Engine {
         if let Some(h) = unclear(&upright) {
             return Ok(Err(h));
         }
-        let open = self.eyes.open(pic, &face)?;
-        let mut live = 0.0;
-        for j in &self.live {
-            live += j.look(pic, &face)?[1] / 2.0;
-        }
-        Ok(Ok(Seen { face, open: open[0].min(open[1]), live, upright }))
+        // Both at once: somebody waits before the screen.
+        let (open, live) = std::thread::scope(|s| {
+            let open = s.spawn(|| self.eyes.open(pic, &face));
+            let live = crate::live::together(&self.live, pic, &face);
+            (open.join().unwrap_or_else(|_| Err("no eyes".into())), live)
+        });
+        let (open, live) = (open?, live?);
+        Ok(Ok(Seen { face, open, live, upright }))
     }
 
     pub fn who(&self, s: &Seen) -> Result<Vec<f32>, String> {
@@ -95,7 +113,7 @@ impl Engine {
     }
 
     /// The slowest part, for a thread of its own.
-    pub fn reader(&self) -> Arc<Reader> {
+    pub fn reader(&self) -> Arc<Late> {
         self.who.clone()
     }
 }

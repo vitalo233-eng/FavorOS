@@ -1,0 +1,22 @@
+From: FavorOS
+Subject: [PATCH] media: qcom: camss: halve the colour of unscaled pictures too
+
+The colour plane of the pixel path arrives at the MN downscaler in full size.
+The downscaler was on only when the picture itself was scaled, so frames in the
+size of the sensor got one quarter of the colour plane, stretched over the whole
+picture. Seen on SM8450 with 4208x3120 and 3264x2448; checked there.
+
+---
+--- a/drivers/media/platform/qcom/camss/camss-vfe-gen4.c
++++ b/drivers/media/platform/qcom/camss/camss-vfe-gen4.c
+@@ -428,8 +428,9 @@
+ 
+ 	vfe_pix_mnds_config(vfe, TFE_MNDS_Y, in->width, in->height,
+ 			    out->width, out->height, scale);
++	/* colour arrives in full size and is halved here, also for unscaled frames */
+ 	vfe_pix_mnds_config(vfe, TFE_MNDS_C, in->width, in->height,
+-			    out->width / 2, out->height / 2, scale);
++			    out->width / 2, out->height / 2, true);
+ }
+ 
+ /*

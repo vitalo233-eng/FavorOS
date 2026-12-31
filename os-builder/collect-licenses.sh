@@ -57,7 +57,7 @@ if [[ -d "$ROOTFS/usr/share/favoros/face" && -f "$BUILD/face-models/LICENSE.MIT"
     mkdir -p "$OUT/face-models"
     cp "$BUILD"/face-models/LICENSE.* "$OUT/face-models/"
     printf 'YuNet (face detector)\tMIT\tface-models/LICENSE.MIT\n' >> "$INDEX"
-    printf 'AuraFace v1, MiniFASNet, open-closed-eye-0001\tApache-2.0\tface-models/LICENSE.Apache-2.0\n' >> "$INDEX"
+    printf 'AuraFace v1, MiniFASNet, MediaPipe Face Mesh V2\tApache-2.0\tface-models/LICENSE.Apache-2.0\n' >> "$INDEX"
 fi
 if [[ -f "$BUILD/xodus/LICENSE" ]]; then
     mkdir -p "$OUT/xodus"

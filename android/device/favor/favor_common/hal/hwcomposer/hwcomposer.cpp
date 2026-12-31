@@ -1,7 +1,8 @@
 // AIDL Hardware Composer 3 of FavorOS (`IComposer/default`).
 //
-// SurfaceFlinger composes every display itself and hands over the finished picture; `Windows` shows
-// it in the display's window on the desktop. Display 0 is Android's own and is not shown.
+// Every display but 0, which is Android's own and not shown, is a window on the desktop. A few plain
+// layers go there as they are (`Windows::show`): the desktop puts them together with everything else
+// on the screen. Whatever it could not show the same way SurfaceFlinger composes into one picture.
 
 #define LOG_TAG "FavorHWC3"
 
@@ -16,8 +17,10 @@
 #include <string.h>
 #include <time.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <map>
 #include <memory>
@@ -96,6 +99,7 @@ class FavorComposerClient final : public hwc3::BnComposerClient {
     ScopedAStatus destroyLayer(int64_t display, int64_t layer) override {
         std::lock_guard<std::mutex> lock(mu_);
         displays_[display].layers.erase(layer);
+        windows_->forget_layer(static_cast<int>(display), layer);
         return ScopedAStatus::ok();
     }
 
@@ -123,20 +127,40 @@ class FavorComposerClient final : public hwc3::BnComposerClient {
                 if (lc.layerLifecycleBatchCommandType ==
                     hwc3::LayerLifecycleBatchCommandType::DESTROY) {
                     d.layers.erase(lc.layer);
+                    windows_->forget_layer(static_cast<int>(cmd.display), lc.layer);
                     continue;
                 }
                 Layer& l = d.layers[lc.layer];
                 if (lc.composition) l.type = lc.composition->composition;
                 if (lc.displayFrame) l.frame = *lc.displayFrame;
+                if (lc.sourceCrop) l.crop = *lc.sourceCrop;
+                if (lc.transform) l.transform = lc.transform->transform;
+                if (lc.blendMode) l.blend = lc.blendMode->blendMode;
+                if (lc.planeAlpha) l.alpha = lc.planeAlpha->alpha;
+                if (lc.dataspace) l.dataspace = lc.dataspace->dataspace;
+                if (lc.z) l.z = lc.z->z;
+                if (lc.color) l.color = *lc.color;
+                if (lc.colorTransform) l.tinted = !identity(*lc.colorTransform);
+                if (lc.brightness) l.dimmed = lc.brightness->brightness < 0.999f;
+                if (lc.luts) l.luts = lc.luts->pfd.get() >= 0;
+                if (lc.bufferSlotsToClear) {
+                    for (int slot : *lc.bufferSlotsToClear) l.slots.erase(slot);
+                }
+                if (lc.buffer) {
+                    if (lc.buffer->handle && !lc.buffer->handle->fds.empty()) {
+                        l.slots[lc.buffer->slot] = keep(*lc.buffer->handle);
+                    }
+                    l.slot = lc.buffer->slot;
+                    l.fence.reset(lc.buffer->fence.get() >= 0 ? dup(lc.buffer->fence.get()) : -1);
+                    l.fresh = true;
+                }
             }
+            if (cmd.colorTransformMatrix) d.tinted = !identity(*cmd.colorTransformMatrix);
             if (cmd.clientTarget) {
                 const auto& b = cmd.clientTarget->buffer;
                 if (b.handle && !b.handle->fds.empty()) {
                     // Kept until the picture is shown; the window layer takes it over.
-                    d.handle.reset(::android::dupFromAidl(*b.handle), [](native_handle_t* h) {
-                        native_handle_close(h);
-                        native_handle_delete(h);
-                    });
+                    d.handle = keep(*b.handle);
                 }
                 d.slot = b.slot;
                 d.fence.reset(b.fence.get() >= 0 ? dup(b.fence.get()) : -1);
@@ -148,11 +172,14 @@ class FavorComposerClient final : public hwc3::BnComposerClient {
                     pov.result = hwc3::PresentOrValidate::Result::Validated;
                     results->push_back(Result::make<Result::presentOrValidateResult>(pov));
                 }
-                // All of it is composed by SurfaceFlinger.
+                // Nobody sees display 0. Elsewhere SurfaceFlinger composes either all or nothing.
+                d.direct = cmd.display == kPrimary || direct(cmd.display, d);
                 hwc3::ChangedCompositionTypes changed{};
                 changed.display = cmd.display;
-                for (const auto& [id, l] : d.layers) {
-                    if (l.type == hwc3::Composition::CLIENT) continue;
+                for (auto& [id, l] : d.layers) {
+                    if (d.direct || l.type == hwc3::Composition::CLIENT) continue;
+                    // SurfaceFlinger asks anew with the next picture.
+                    l.type = hwc3::Composition::CLIENT;
                     hwc3::ChangedCompositionLayer cl{};
                     cl.layer = id;
                     cl.composition = hwc3::Composition::CLIENT;
@@ -166,20 +193,46 @@ class FavorComposerClient final : public hwc3::BnComposerClient {
             if (cmd.presentDisplay) {
                 // Shown as soon as it is drawn: that moment paces the programs. Without a fence the
                 // picture is ready already.
-                if (d.fence.get() >= 0) {
+                Released free;
+                if (d.direct && cmd.display != kPrimary) {
+                    std::vector<Plane> planes = planes_of(d, true);
+                    for (const auto& p : planes) {
+                        if (p.fence < 0) continue;
+                        hwc3::PresentFence shown{};
+                        shown.display = cmd.display;
+                        shown.fence = ndk::ScopedFileDescriptor(dup(p.fence));
+                        results->push_back(Result::make<Result::presentFence>(std::move(shown)));
+                        break;
+                    }
+                    if (!windows_->show(static_cast<int>(cmd.display), std::move(planes), &free)) {
+                        refresh(cmd.display);
+                    }
+                } else if (d.fence.get() >= 0) {
                     hwc3::PresentFence shown{};
                     shown.display = cmd.display;
                     shown.fence = ndk::ScopedFileDescriptor(dup(d.fence.get()));
                     results->push_back(Result::make<Result::presentFence>(std::move(shown)));
                 }
-                if (cmd.display != kPrimary && d.slot >= 0) {
+                if (!d.direct && cmd.display != kPrimary && d.slot >= 0) {
                     windows_->present(static_cast<int>(cmd.display), d.slot, std::move(d.handle),
                                       std::move(d.fence), filled(cmd.display, d));
+                    windows_->leave_planes(static_cast<int>(cmd.display), &free);
                 }
                 d.handle.reset();
                 d.fence.reset();
                 hwc3::ReleaseFences rf{};
                 rf.display = cmd.display;
+                for (auto& [id, fd] : free) {
+                    if (fd < 0) continue;
+                    hwc3::ReleaseFences::Layer rl{};
+                    rl.layer = id;
+                    rl.fence = ndk::ScopedFileDescriptor(fd.release());
+                    rf.layers.push_back(std::move(rl));
+                }
+                for (auto& [id, l] : d.layers) {
+                    l.fresh = false;
+                    l.fence.reset();
+                }
                 results->push_back(Result::make<Result::releaseFences>(std::move(rf)));
             }
         }
@@ -425,6 +478,18 @@ class FavorComposerClient final : public hwc3::BnComposerClient {
     struct Layer {
         hwc3::Composition type = hwc3::Composition::DEVICE;
         common::Rect frame;
+        common::FRect crop;
+        common::Transform transform = common::Transform::NONE;
+        common::BlendMode blend = common::BlendMode::NONE;
+        common::Dataspace dataspace = common::Dataspace::UNKNOWN;
+        hwc3::Color color;
+        float alpha = 1;
+        int z = 0;
+        bool tinted = false, dimmed = false, luts = false;
+        std::map<int, std::shared_ptr<native_handle_t>> slots;
+        int slot = -1;
+        ::android::base::unique_fd fence;
+        bool fresh = false;  // a picture came with this command
     };
 
     struct Display {
@@ -432,7 +497,89 @@ class FavorComposerClient final : public hwc3::BnComposerClient {
         std::shared_ptr<native_handle_t> handle;
         ::android::base::unique_fd fence;
         int slot = -1;
+        bool tinted = false;
+        bool direct = false;  // its layers go to the window as they are
     };
+
+    static bool identity(const std::vector<float>& m) {
+        for (size_t i = 0; i < m.size(); i++) {
+            if (std::abs(m[i] - (i % 5 == 0 ? 1.f : 0.f)) > 0.001f) return false;
+        }
+        return true;
+    }
+
+    static std::shared_ptr<native_handle_t> keep(
+        const ::aidl::android::hardware::common::NativeHandle& handle) {
+        return {::android::dupFromAidl(handle), [](native_handle_t* h) {
+                    native_handle_close(h);
+                    native_handle_delete(h);
+                }};
+    }
+
+    static bool nothing(const Layer& l) {
+        // Black under everything is what the window has anyway.
+        return l.type == hwc3::Composition::SOLID_COLOR && l.color.r == 0 && l.color.g == 0 &&
+               l.color.b == 0;
+    }
+
+    // Lowest first. `take`: with their fences.
+    static std::vector<Plane> planes_of(Display& d, bool take) {
+        std::vector<std::pair<int64_t, Layer*>> order;
+        for (auto& [id, l] : d.layers) {
+            if (!nothing(l)) order.emplace_back(id, &l);
+        }
+        std::stable_sort(order.begin(), order.end(),
+                         [](const auto& a, const auto& b) { return a.second->z < b.second->z; });
+        std::vector<Plane> planes;
+        for (auto& [id, l] : order) {
+            Plane p;
+            p.layer = id;
+            p.slot = l->slot;
+            auto h = l->slots.find(l->slot);
+            if (h != l->slots.end()) p.handle = h->second;
+            if (take) p.fence = std::move(l->fence);
+            p.fresh = l->fresh;
+            p.opaque = l->blend == common::BlendMode::NONE;
+            p.crop[0] = l->crop.left, p.crop[1] = l->crop.top;
+            p.crop[2] = l->crop.right, p.crop[3] = l->crop.bottom;
+            p.frame[0] = l->frame.left, p.frame[1] = l->frame.top;
+            p.frame[2] = l->frame.right, p.frame[3] = l->frame.bottom;
+            planes.push_back(std::move(p));
+        }
+        return planes;
+    }
+
+    bool direct(int64_t display, Display& d) {
+        if (d.tinted) return false;
+        int lowest = INT32_MAX;
+        for (const auto& [id, l] : d.layers) {
+            if (!nothing(l)) lowest = std::min(lowest, l.z);
+        }
+        for (const auto& [id, l] : d.layers) {
+            if (nothing(l)) {
+                if (l.z > lowest && l.color.a * l.alpha > 0) return false;
+                continue;
+            }
+            if (l.type != hwc3::Composition::DEVICE || l.transform != common::Transform::NONE ||
+                l.alpha < 0.999f || l.tinted || l.dimmed || l.luts ||
+                (l.blend != common::BlendMode::NONE &&
+                 l.blend != common::BlendMode::PREMULTIPLIED) ||
+                (l.dataspace != common::Dataspace::UNKNOWN &&
+                 l.dataspace != common::Dataspace::SRGB)) {
+                return false;
+            }
+        }
+        return windows_->can_show(static_cast<int>(display), planes_of(d, false));
+    }
+
+    void refresh(int64_t display) {
+        std::shared_ptr<hwc3::IComposerCallback> cb;
+        {
+            std::lock_guard<std::mutex> lock(cb_mu_);
+            cb = callback_;
+        }
+        if (cb) cb->onRefresh(display);
+    }
 
     // Plain colours fill the display whatever the program behind them does.
     bool filled(int64_t display, const Display& d) {

@@ -12,6 +12,9 @@ void *facenet_load(const char *param, const char *bin, int threads)
     // Newer ARM processors would count in half precision: quicker, but the answers move, and the limit that keeps a
     // stranger out was measured with exact ones.
     net->opt.use_fp16_packed = net->opt.use_fp16_storage = net->opt.use_fp16_arithmetic = net->opt.use_bf16_storage = false;
+    // Getting the weights ready for this one takes as long as reading a whole face, and a look reads only a few. The
+    // answers are the same without it.
+    net->opt.use_winograd43_convolution = false;
     net->opt.num_threads = threads > 0 ? threads : 1;
     if (net->load_param(param) == 0 && net->load_model(bin) == 0) return net;
     delete net;

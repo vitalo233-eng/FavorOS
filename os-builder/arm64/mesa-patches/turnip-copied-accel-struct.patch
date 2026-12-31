@@ -1,0 +1,60 @@
+From: vitalo233-eng <vitalo233-eng@users.noreply.github.com>
+Subject: [PATCH] tu: point a copied acceleration structure at its own BVH
+
+The header holds absolute addresses of the BVH and of itself. A copy took
+them over, so a TLAS built from a compacted BLAS led to the BVH of the
+original. Applications destroy the original right after the compaction: the
+shaders then read freed memory, thousands of SMMU faults per second and a GPU
+hang in the ray traced scenes of AnTuTu on an Adreno 840.
+---
+diff --git a/src/freedreno/vulkan/bvh/copy.comp b/src/freedreno/vulkan/bvh/copy.comp
+index 3eda0ea54..00d0d74eb 100644
+--- a/src/freedreno/vulkan/bvh/copy.comp
++++ b/src/freedreno/vulkan/bvh/copy.comp
+@@ -78,6 +78,20 @@ main(void)
+ 
+       /* Do the adjustment inline in the same invocation that copies the data so that we don't have
+        * to synchronize. */
++      if (args.mode != TU_COPY_MODE_SERIALIZE) {
++         /* The pointers in the header are absolute. Without this a copy would
++          * still lead to the BVH of its source, which is usually destroyed
++          * right after a compaction.
++          */
++         REF(tu_accel_struct_header) dst_header = REF(tu_accel_struct_header)(copy_dst_addr);
++         if (offset == TU_HEADER_BVH_PTR_OFFSET / 16 * 16) {
++            uint64_t base = args.mode == TU_COPY_MODE_COPY ? args.src_addr : DEREF(header).self_ptr;
++            DEREF(dst_header).bvh_ptr = copy_dst_addr + (DEREF(header).bvh_ptr - base);
++         } else if (offset == TU_HEADER_SELF_PTR_OFFSET / 16 * 16) {
++            DEREF(dst_header).self_ptr = copy_dst_addr;
++         }
++      }
++
+       if (offset < instance_end && offset >= instance_offset &&
+           (offset - instance_offset) % SIZEOF(tu_instance_descriptor) == 0) {
+          uint64_t idx = (offset - instance_offset) / SIZEOF(tu_instance_descriptor);
+diff --git a/src/freedreno/vulkan/bvh/tu_bvh_defines.h b/src/freedreno/vulkan/bvh/tu_bvh_defines.h
+index b6296074c..a3b42d909 100644
+--- a/src/freedreno/vulkan/bvh/tu_bvh_defines.h
++++ b/src/freedreno/vulkan/bvh/tu_bvh_defines.h
+@@ -68,6 +68,10 @@ struct tu_accel_struct_header {
+    uint32_t padding[10];
+ };
+ 
++/* offsetof() for copy.comp */
++#define TU_HEADER_BVH_PTR_OFFSET  24
++#define TU_HEADER_SELF_PTR_OFFSET 80
++
+ /* See
+  * https://gitlab.freedesktop.org/freedreno/freedreno/-/wikis/a7xx-ray-tracing
+  * for details of the encoding.
+diff --git a/src/freedreno/vulkan/tu_acceleration_structure.cc b/src/freedreno/vulkan/tu_acceleration_structure.cc
+--- a/src/freedreno/vulkan/tu_acceleration_structure.cc
++++ b/src/freedreno/vulkan/tu_acceleration_structure.cc
+@@ -46,5 +46,7 @@
+ 
+ static_assert(sizeof(struct tu_instance_descriptor) == AS_RECORD_SIZE);
+ static_assert(sizeof(struct tu_accel_struct_header) == AS_RECORD_SIZE);
++static_assert(offsetof(struct tu_accel_struct_header, bvh_ptr) == TU_HEADER_BVH_PTR_OFFSET);
++static_assert(offsetof(struct tu_accel_struct_header, self_ptr) == TU_HEADER_SELF_PTR_OFFSET);
+ static_assert(sizeof(struct tu_internal_node) == AS_NODE_SIZE);
+ static_assert(sizeof(struct tu_leaf_node) == AS_NODE_SIZE);

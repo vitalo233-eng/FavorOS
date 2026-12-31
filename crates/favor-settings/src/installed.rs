@@ -205,6 +205,9 @@ pub(crate) fn label(e: &Entry) -> String {
             "debian" => "Debian",
             "fedora" => "Fedora",
             "arch" => "Arch Linux",
+            "x86ubuntu" => "Ubuntu (x86-64)",
+            "x86fedora" => "Fedora (x86-64)",
+            "x86arch" => "Arch Linux (x86-64)",
             o => o,
         }
         .to_string(),

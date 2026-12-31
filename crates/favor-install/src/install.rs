@@ -445,7 +445,7 @@ pub fn execute_real_install(
         let uefi = Path::new("/sys/firmware/efi").exists();
         for disk in &plan.disks {
             let res = match images {
-                Some(dir) => crate::bios_boot::install(&disk.dev_path, &crate::storage::partition_path(&disk.dev_path, 3), dir, !uefi),
+                Some(dir) => crate::bios_boot::install(&disk.dev_path, &crate::storage::partition_path(&disk.dev_path, 3), dir),
                 None => Err("BIOS boot images not found".to_string()),
             };
             if let Err(e) = res {

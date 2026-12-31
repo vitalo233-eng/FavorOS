@@ -7,6 +7,7 @@
 //!   favor-device thp PANEL_VENDOR FILE
 //!                                   the calibration of a touch screen that sends raw frames, from
 //!                                   the factory partition of the tablet, unless FILE is there
+//!   favor-device speakers           put the protection of the speakers into their amplifiers
 //!   favor-device kernel FOLDER      put in the kernel for this board from FOLDER/NAME
 //!                                   (kernel.json, Image.gz), on trial; once more after the
 //!                                   restart: keep it. favor-init does both by itself.
@@ -37,6 +38,7 @@ fn main() {
         ["bt-address", file] => bt_address(Path::new(file)),
         ["wlan-address", interface] => wlan_address(interface, Path::new("/var/lib/favoros/device/wlan-address")),
         ["thp", vendor, file] => thp::write(Path::new(vendor), Path::new(file)),
+        ["speakers"] => favor_sys::speaker_protection::start().map(|on| println!("Speakers: {}", if on { "protected" } else { "nothing to do" })),
         ["kernel", boards] => {
             favor_sys::board_kernel::tend(Path::new(boards), Path::new("/var/lib/favoros/system/board-kernel"))
                 .map(|o| println!("{o:?}"))
@@ -52,7 +54,7 @@ fn main() {
             .and_then(|()| favor_sys::systems::publish(Path::new(boards)))
             .map_err(Error::other),
         _ => {
-            eprintln!("favor-device bt-address FILE | wlan-address INTERFACE | thp PANEL_VENDOR FILE | kernel FOLDER | systems FOLDER | start FOLDER PARTITION");
+            eprintln!("favor-device bt-address FILE | wlan-address INTERFACE | thp PANEL_VENDOR FILE | speakers | kernel FOLDER | systems FOLDER | start FOLDER PARTITION");
             std::process::exit(2);
         }
     };

@@ -1,0 +1,439 @@
+media: iris: SM8450: encode, with the persistent area in protected memory
+
+The phone reset the moment the encoder got its first picture. The vendor driver,
+built for this kernel, did the same once its persistent area (ARP) lay in
+ordinary memory, and recorded with the area where it puts it: in the range of
+protected non-pixel content, also for a video that is not protected.
+
+The hypervisor asks for all of it: the memory belongs to the VM of that content,
+stream 0x2184 has a context bank of its own, and the same VM may read the
+translation tables of the bank.
+
+On the Xiaomi 12: H.264 and HEVC, 640x480 to 3840x2160, 47 to 49 dB against the
+source at 1280x720; four recordings and two playbacks at once; again after the
+driver was loaded anew and after two sleeps.
+
+---
+--- a/arch/arm64/boot/dts/qcom/sm8450.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8450.dtsi
+@@ -3344,6 +3344,12 @@
+ 							<&rpmhpd_opp_nom>;
+ 				};
+ 			};
++
++			/* Protected data of the encoder that is not a picture */
++			non-pixel-secure {
++				iommus = <&apps_smmu 0x2184 0x400>;
++				dma-noncoherent;
++			};
+ 		};
+ 
+ 		videocc: clock-controller@aaf0000 {
+--- a/drivers/media/platform/qcom/iris/Makefile
++++ b/drivers/media/platform/qcom/iris/Makefile
+@@ -1,3 +1,6 @@
++# the translation tables of a protected context bank
++CFLAGS_iris_secure.o := -I$(srctree)/drivers/iommu/arm/arm-smmu
++
+ qcom-iris-objs += iris_buffer.o \
+              iris_common.o \
+              iris_core.o \
+@@ -17,6 +20,7 @@
+              iris_power.o \
+              iris_probe.o \
+              iris_resources.o \
++             iris_secure.o \
+              iris_state.o \
+              iris_utils.o \
+              iris_vidc.o \
+--- a/drivers/media/platform/qcom/iris/iris_buffer.c
++++ b/drivers/media/platform/qcom/iris/iris_buffer.c
+@@ -9,6 +9,7 @@
+ #include "iris_buffer.h"
+ #include "iris_instance.h"
+ #include "iris_power.h"
++#include "iris_secure.h"
+ #include "iris_vpu_buffer.h"
+ 
+ #define PIXELS_4K 4096
+@@ -533,6 +534,7 @@
+ 	struct iris_buffers *buffers = &inst->buffers[buffer_type];
+ 	struct iris_core *core = inst->core;
+ 	struct iris_buffer *buffer;
++	int ret;
+ 
+ 	if (!buffers->size)
+ 		return 0;
+@@ -547,6 +549,16 @@
+ 	buffer->buffer_size = buffers->size;
+ 	buffer->dma_attrs = DMA_ATTR_WRITE_COMBINE | DMA_ATTR_NO_KERNEL_MAPPING;
+ 
++	if (buffer_type == BUF_ARP && core->iris_platform_data->secure_arp) {
++		ret = iris_secure_alloc(core, buffer);
++		if (ret) {
++			kfree(buffer);
++			return ret;
++		}
++		list_add_tail(&buffer->list, &buffers->list);
++		return 0;
++	}
++
+ 	buffer->kvaddr = dma_alloc_attrs(core->dev, buffer->buffer_size,
+ 					 &buffer->device_addr, GFP_KERNEL, buffer->dma_attrs);
+ 	if (!buffer->kvaddr) {
+@@ -653,8 +665,11 @@
+ 	struct iris_core *core = inst->core;
+ 
+ 	list_del(&buffer->list);
+-	dma_free_attrs(core->dev, buffer->buffer_size, buffer->kvaddr,
+-		       buffer->device_addr, buffer->dma_attrs);
++	if (buffer->type == BUF_ARP && core->iris_platform_data->secure_arp)
++		iris_secure_free(core, buffer);
++	else
++		dma_free_attrs(core->dev, buffer->buffer_size, buffer->kvaddr,
++			       buffer->device_addr, buffer->dma_attrs);
+ 	kfree(buffer);
+ }
+ 
+--- a/drivers/media/platform/qcom/iris/iris_core.h
++++ b/drivers/media/platform/qcom/iris/iris_core.h
+@@ -129,6 +129,10 @@
+ 	struct platform_inst_fw_cap		inst_fw_caps_dec[INST_FW_CAP_MAX];
+ 	struct platform_inst_fw_cap		inst_fw_caps_enc[INST_FW_CAP_MAX];
+ 	struct dma_iova_state			*iova_state;
++	/* the stream of protected non-pixel content, see iris_secure.c */
++	struct device				*secure_dev;
++	struct list_head			secure_tables;
++	struct mutex				secure_lock; /* the two above */
+ };
+ 
+ int iris_core_init(struct iris_core *core);
+--- a/drivers/media/platform/qcom/iris/iris_platform_common.h
++++ b/drivers/media/platform/qcom/iris/iris_platform_common.h
+@@ -328,7 +328,8 @@
+ 	u32 max_core_mbpf;
+ 	/* The firmware refuses HFI_CMD_RESUME with the reason in it */
+ 	bool resume_without_payload;
+-	bool decoder_only;
++	/* The encoder resets the phone unless its ARP is protected memory */
++	bool secure_arp;
+ 	/* max number of macroblocks per second supported */
+ 	u32 max_core_mbps;
+ };
+--- a/drivers/media/platform/qcom/iris/iris_platform_vpu2.c
++++ b/drivers/media/platform/qcom/iris/iris_platform_vpu2.c
+@@ -195,8 +195,7 @@
+ 	.tz_cp_config_data_size = ARRAY_SIZE(tz_cp_config_vpu2),
+ 	.num_vpp_pipe = 4,
+ 	.resume_without_payload = true,
+-	/* Encoding resets the whole phone, the cause is not known */
+-	.decoder_only = true,
++	.secure_arp = true,
+ 	.max_session_count = 16,
+ 	.max_core_mbpf = NUM_MBS_8K * 2,
+ 	.max_core_mbps = ((7680 * 4320) / 256) * 60,
+--- a/drivers/media/platform/qcom/iris/iris_probe.c
++++ b/drivers/media/platform/qcom/iris/iris_probe.c
+@@ -14,6 +14,7 @@
+ 
+ #include "iris_core.h"
+ #include "iris_ctrls.h"
++#include "iris_secure.h"
+ #include "iris_vidc.h"
+ 
+ static int iris_init_icc(struct iris_core *core)
+@@ -260,8 +261,10 @@
+ 
+ 	v4l2_device_unregister(&core->v4l2_dev);
+ 
++	iris_secure_deinit(core);
+ 	iris_unreserve_iova_region(core->dev, core->iova_state);
+ 
++	mutex_destroy(&core->secure_lock);
+ 	mutex_destroy(&core->lock);
+ }
+ 
+@@ -295,6 +298,7 @@
+ 		return -ENOMEM;
+ 
+ 	INIT_LIST_HEAD(&core->instances);
++	mutex_init(&core->secure_lock);
+ 	INIT_DELAYED_WORK(&core->sys_error_handler, iris_sys_error_handler);
+ 
+ 	core->reg_base = devm_platform_ioremap_resource(pdev, 0);
+@@ -341,11 +345,9 @@
+ 	if (ret)
+ 		goto err_v4l2_unreg;
+ 
+-	if (!core->iris_platform_data->decoder_only) {
+-		ret = iris_register_video_device(core, ENCODER);
+-		if (ret)
+-			goto err_vdev_unreg_dec;
+-	}
++	ret = iris_register_video_device(core, ENCODER);
++	if (ret)
++		goto err_vdev_unreg_dec;
+ 
+ 	platform_set_drvdata(pdev, core);
+ 
+--- /dev/null
++++ b/drivers/media/platform/qcom/iris/iris_secure.c
+@@ -0,0 +1,242 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * The hypervisor of some phones lets the encoder reach its persistent area
++ * (ARP) only as protected non-pixel content, also when the video itself is not
++ * protected. With the area in ordinary memory the whole phone resets at the
++ * first picture. The vendor kernel does what is done here: the area is given to
++ * the VM of that content, and is reached through a stream of its own, in a
++ * context bank whose translation tables the same VM may read.
++ */
++
++#include <linux/dma-mapping.h>
++#include <linux/firmware/qcom/qcom_scm.h>
++#include <linux/gfp.h>
++#include <linux/io-pgtable.h>
++#include <linux/iommu.h>
++#include <linux/of.h>
++#include <linux/of_device.h>
++#include <linux/platform_device.h>
++#include <dt-bindings/firmware/qcom,scm.h>
++
++#include "arm-smmu.h"
++#include "iris_core.h"
++#include "iris_secure.h"
++
++/* The non-pixel range told to the secure world, see tz_cp_config */
++#define IRIS_NP_START	0x01000000
++#define IRIS_NP_END	0x25800000
++
++#define PTE_IS_TABLE(pte)	(((pte) & 3) == 3)
++#define PTE_ADDR(pte)		((pte) & GENMASK_ULL(47, 12))
++
++struct iris_secure_table {
++	struct list_head	list;
++	phys_addr_t		phys;
++	u64			owners;
++};
++
++static int iris_secure_give_table(struct iris_core *core, phys_addr_t phys)
++{
++	static const struct qcom_scm_vmperm to[] = {
++		{ QCOM_SCM_VMID_HLOS, QCOM_SCM_PERM_RW },
++		{ QCOM_SCM_VMID_CP_NON_PIXEL, QCOM_SCM_PERM_READ },
++	};
++	struct iris_secure_table *table;
++	int ret;
++
++	list_for_each_entry(table, &core->secure_tables, list)
++		if (table->phys == phys)
++			return 0;
++
++	table = kzalloc_obj(*table);
++	if (!table)
++		return -ENOMEM;
++
++	table->phys = phys;
++	table->owners = BIT_ULL(QCOM_SCM_VMID_HLOS);
++	ret = qcom_scm_assign_mem(phys, SZ_4K, &table->owners, to, ARRAY_SIZE(to));
++	if (ret) {
++		kfree(table);
++		return ret;
++	}
++	list_add(&table->list, &core->secure_tables);
++
++	return 0;
++}
++
++static int iris_secure_give_tables(struct iris_core *core, phys_addr_t phys, u32 level, u32 entries)
++{
++	u64 *pte = phys_to_virt(phys);
++	int ret;
++	u32 i;
++
++	for (i = 0; level < 3 && i < entries; i++) {
++		if (!PTE_IS_TABLE(pte[i]))
++			continue;
++		ret = iris_secure_give_tables(core, PTE_ADDR(pte[i]), level + 1, 512);
++		if (ret)
++			return ret;
++	}
++
++	return iris_secure_give_table(core, ALIGN_DOWN(phys, SZ_4K));
++}
++
++/* A mapping can bring new tables, those given before are left alone */
++static int iris_secure_update_tables(struct iris_core *core)
++{
++	struct iommu_domain *domain = iommu_get_domain_for_dev(core->secure_dev);
++	struct arm_smmu_domain *smmu_domain;
++	struct io_pgtable_cfg *cfg;
++	u32 bits, levels;
++
++	if (!domain || !(domain->type & __IOMMU_DOMAIN_PAGING))
++		return -ENODEV;
++
++	smmu_domain = container_of(domain, struct arm_smmu_domain, domain);
++	cfg = &io_pgtable_ops_to_pgtable(smmu_domain->pgtbl_ops)->cfg;
++	if (smmu_domain->cfg.fmt != ARM_SMMU_CTX_FMT_AARCH64 || !(cfg->pgsize_bitmap & SZ_4K))
++		return -EOPNOTSUPP;
++
++	bits = cfg->ias - 12;
++	levels = DIV_ROUND_UP(bits, 9);
++
++	return iris_secure_give_tables(core, cfg->arm_lpae_s1_cfg.ttbr & GENMASK_ULL(47, 5),
++				       4 - levels, 1 << (bits - 9 * (levels - 1)));
++}
++
++static int iris_secure_init(struct iris_core *core)
++{
++	struct platform_device_info info = { };
++	struct platform_device *pdev;
++	struct device_node *np;
++	int ret;
++
++	if (core->secure_dev)
++		return 0;
++
++	np = of_get_child_by_name(core->dev->of_node, "non-pixel-secure");
++	if (!np)
++		return -ENODEV;
++
++	info.fwnode = of_fwnode_handle(np);
++	info.parent = core->dev;
++	info.name = "iris-non-pixel";
++	info.id = PLATFORM_DEVID_AUTO;
++	info.dma_mask = IRIS_NP_END - 1;
++
++	pdev = platform_device_register_full(&info);
++	of_node_put(np);
++	if (IS_ERR(pdev))
++		return PTR_ERR(pdev);
++
++	ret = of_dma_configure(&pdev->dev, pdev->dev.of_node, true);
++	if (!ret)
++		ret = dma_set_mask_and_coherent(&pdev->dev, IRIS_NP_END - 1);
++	if (!ret && !device_iommu_mapped(&pdev->dev))
++		ret = -ENODEV;
++	if (ret) {
++		platform_device_unregister(pdev);
++		return ret;
++	}
++
++	INIT_LIST_HEAD(&core->secure_tables);
++	core->secure_dev = &pdev->dev;
++
++	return 0;
++}
++
++static int __iris_secure_alloc(struct iris_core *core, struct iris_buffer *buffer)
++{
++	static const struct qcom_scm_vmperm to = {
++		QCOM_SCM_VMID_CP_NON_PIXEL, QCOM_SCM_PERM_RW
++	};
++	size_t size = PAGE_ALIGN(buffer->buffer_size);
++	u64 owners = BIT_ULL(QCOM_SCM_VMID_HLOS);
++	int ret;
++
++	ret = iris_secure_init(core);
++	if (ret)
++		return ret;
++
++	buffer->kvaddr = alloc_pages_exact(size, GFP_KERNEL | __GFP_ZERO | __GFP_RETRY_MAYFAIL);
++	if (!buffer->kvaddr)
++		return -ENOMEM;
++
++	buffer->device_addr = dma_map_single(core->secure_dev, buffer->kvaddr, size,
++					     DMA_BIDIRECTIONAL);
++	if (dma_mapping_error(core->secure_dev, buffer->device_addr)) {
++		ret = -ENOMEM;
++		goto err_free;
++	}
++	if (buffer->device_addr < IRIS_NP_START) {
++		ret = -ENOSPC;
++		goto err_unmap;
++	}
++
++	ret = iris_secure_update_tables(core);
++	if (ret)
++		goto err_unmap;
++
++	ret = qcom_scm_assign_mem(virt_to_phys(buffer->kvaddr), size, &owners, &to, 1);
++	if (ret)
++		goto err_unmap;
++
++	return 0;
++
++err_unmap:
++	dma_unmap_single(core->secure_dev, buffer->device_addr, size, DMA_BIDIRECTIONAL);
++err_free:
++	free_pages_exact(buffer->kvaddr, size);
++	buffer->kvaddr = NULL;
++
++	return ret;
++}
++
++int iris_secure_alloc(struct iris_core *core, struct iris_buffer *buffer)
++{
++	int ret;
++
++	mutex_lock(&core->secure_lock);
++	ret = __iris_secure_alloc(core, buffer);
++	mutex_unlock(&core->secure_lock);
++	if (ret)
++		dev_err(core->dev, "no protected memory for the encoder: %d\n", ret);
++
++	return ret;
++}
++
++void iris_secure_free(struct iris_core *core, struct iris_buffer *buffer)
++{
++	static const struct qcom_scm_vmperm to = { QCOM_SCM_VMID_HLOS, QCOM_SCM_PERM_RWX };
++	size_t size = PAGE_ALIGN(buffer->buffer_size);
++	u64 owners = BIT_ULL(QCOM_SCM_VMID_CP_NON_PIXEL);
++
++	/* Memory that does not come back must never be used again */
++	if (WARN_ON(qcom_scm_assign_mem(virt_to_phys(buffer->kvaddr), size, &owners, &to, 1)))
++		return;
++
++	dma_unmap_single(core->secure_dev, buffer->device_addr, size, DMA_BIDIRECTIONAL);
++	free_pages_exact(buffer->kvaddr, size);
++}
++
++void iris_secure_deinit(struct iris_core *core)
++{
++	static const struct qcom_scm_vmperm to = { QCOM_SCM_VMID_HLOS, QCOM_SCM_PERM_RWX };
++	struct iris_secure_table *table, *next;
++	bool lost = false;
++
++	if (!core->secure_dev)
++		return;
++
++	list_for_each_entry_safe(table, next, &core->secure_tables, list) {
++		if (qcom_scm_assign_mem(table->phys, SZ_4K, &table->owners, &to, 1))
++			lost = true;
++		list_del(&table->list);
++		kfree(table);
++	}
++
++	/* The device holds its tables, so it stays when one did not come back */
++	if (!WARN_ON(lost))
++		platform_device_unregister(to_platform_device(core->secure_dev));
++	core->secure_dev = NULL;
++}
+--- /dev/null
++++ b/drivers/media/platform/qcom/iris/iris_secure.h
+@@ -0,0 +1,13 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++
++#ifndef __IRIS_SECURE_H__
++#define __IRIS_SECURE_H__
++
++struct iris_buffer;
++struct iris_core;
++
++int iris_secure_alloc(struct iris_core *core, struct iris_buffer *buffer);
++void iris_secure_free(struct iris_core *core, struct iris_buffer *buffer);
++void iris_secure_deinit(struct iris_core *core);
++
++#endif

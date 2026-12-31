@@ -1,0 +1,7 @@
+# Protection of the speakers (favor-sys, speaker_protection.rs): cirrus/cs35l41-dsp1-spk-prot-*
+board        xiaomi,cupid
+card         hw:0
+calibration  persist:audio/crus_calr.bin
+# The upper one is first in the maker's file.
+amplifier    SpkrLeft
+amplifier    SpkrRight

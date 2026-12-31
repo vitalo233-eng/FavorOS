@@ -106,7 +106,7 @@ fn measure(c: &camera::Camera, m: camera::SensorMode) -> std::io::Result<()> {
                 for k in 0..5 {
                     if let Some(f) = run.stream.next(Duration::from_secs(1))? {
                         if k == 4 {
-                            sharp = crate::control::sharpness(run.stream.data(f.index), l, raw, t.black, crate::sim::noise_at(&t, e.1), [0.5, 0.5]) * 1e4;
+                            sharp = crate::control::sharpness(run.stream.data(f.index), l, raw, t.black, crate::sim::noise_at(&t, e.1), [0.5, 0.5], 0.2).v * 1e4;
                         }
                         run.stream.give_back(f.index)?;
                     }

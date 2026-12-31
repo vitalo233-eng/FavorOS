@@ -9,6 +9,8 @@
 #include <drm/drm_fourcc.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <android-base/properties.h>
+#include <android-base/strings.h>
 #include <linux/dma-buf.h>
 #include <linux/input-event-codes.h>
 #include <dirent.h>
@@ -22,6 +24,7 @@
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/system_properties.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -33,6 +36,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "favor-gesture-exclusion-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
+#include "idle-inhibit-unstable-v1-client-protocol.h"
 #include "linux-dmabuf-unstable-v1-client-protocol.h"
 #include "pointer-constraints-unstable-v1-client-protocol.h"
 #include "relative-pointer-unstable-v1-client-protocol.h"
@@ -65,6 +69,21 @@ struct Area {
     bool holds(double px, double py) const {
         return px >= x && py >= y && px < x + w && py < y + h;
     }
+};
+
+// A layer shown by itself: a piece of the window's surface.
+struct PlaneSurface {
+    int64_t layer = 0;
+    wl_surface* surface = nullptr;
+    wl_subsurface* sub = nullptr;
+    wp_viewport* viewport = nullptr;
+    std::map<int, Picture> pictures;
+    int slot = -1;  // on the screen; -1: hidden
+    bool opaque = false;
+    double crop[4] = {};
+    int frame[4] = {};
+    int still = 0;       // pictures of the window since its own last one
+    bool empty = false;  // nothing in it but transparency
 };
 
 struct Window {
@@ -100,6 +119,11 @@ struct Window {
     wl_subsurface* sub = nullptr;
     wp_viewport* inner_viewport = nullptr;
     bool barred = false;
+    // The program's layers themselves, lowest first, over black.
+    std::vector<std::unique_ptr<PlaneSurface>> planes;
+    bool direct = false;     // they are what is on the screen
+    bool no_direct = false;  // the desktop cannot use one of them
+    uint64_t seq = 0;        // older finished pictures are not shown any more
     // The copy, when the compositor cannot take Android's memory.
     wl_buffer* copy[2] = {};
     bool copy_busy[2] = {};
@@ -116,6 +140,7 @@ struct Window {
     std::string program;
     std::unique_ptr<TouchMap> map;
     zwp_locked_pointer_v1* mouse_lock = nullptr;
+    zwp_idle_inhibitor_v1* inhibitor = nullptr;  // the screen stays on while it is seen
     std::string hints;
     bool hinted = false;  // the hints of this layout are on the screen
     bool told = false;    // some hints are
@@ -159,9 +184,18 @@ static const cros_gralloc_handle* gralloc(const native_handle_t* h) {
 
 // ---- pictures --------------------------------------------------------------------------------
 
+static void plane_released(void* data, wl_buffer* buffer) {
+    auto* all = static_cast<Windows*>(data);
+    Lock lock(all->mu);
+    all->busy.erase(buffer);
+    all->planes_cv.notify_all();
+}
+static const wl_buffer_listener kPlane = {.release = plane_released};
+
 struct Import {
     Windows* all;
     int port;
+    int64_t layer;  // 0: the picture SurfaceFlinger composed
     int slot;
     std::shared_ptr<native_handle_t> handle;
 };
@@ -173,8 +207,14 @@ static void import_done(void* data, zwp_linux_buffer_params_v1* params, wl_buffe
     auto it = in->all->windows.find(in->port);
     Picture* p = nullptr;
     if (it != in->all->windows.end()) {
-        auto pic = it->second->pictures.find(in->slot);
-        if (pic != it->second->pictures.end() && pic->second.handle == in->handle) p = &pic->second;
+        auto* pictures = in->layer ? nullptr : &it->second->pictures;
+        for (auto& s : it->second->planes) {
+            if (in->layer && s->layer == in->layer) pictures = &s->pictures;
+        }
+        if (pictures) {
+            auto pic = pictures->find(in->slot);
+            if (pic != pictures->end() && pic->second.handle == in->handle) p = &pic->second;
+        }
     }
     if (!p) {
         if (buffer) wl_buffer_destroy(buffer);
@@ -183,6 +223,11 @@ static void import_done(void* data, zwp_linux_buffer_params_v1* params, wl_buffe
     p->pending = false;
     p->buffer = buffer;
     p->copied = !buffer;
+    if (in->layer) {
+        if (buffer) wl_buffer_add_listener(buffer, &kPlane, in->all);
+        in->all->planes_cv.notify_all();
+        return;
+    }
     if (!buffer) ALOGW("window %d: the desktop cannot use this memory, copying", in->port);
     if (it->second->slot == in->slot && it->second->dirty) in->all->commit(*it->second);
 }
@@ -194,17 +239,15 @@ static const zwp_linux_buffer_params_v1_listener kImport = {
     .failed = import_failed,
 };
 
-void Windows::import(Window& w, int slot) {
-    Picture& p = w.pictures[slot];
+void Windows::import(Window& w, Picture& p, int64_t layer, int slot, bool opaque) {
     const auto* g = gralloc(p.handle.get());
     if (!g || !dmabuf) {
         p.copied = true;
         return;
     }
-    // Android composes over black: the window has nothing to show through.
     uint32_t format = g->format;
-    if (format == DRM_FORMAT_ABGR8888) format = DRM_FORMAT_XBGR8888;
-    if (format == DRM_FORMAT_ARGB8888) format = DRM_FORMAT_XRGB8888;
+    if (opaque && format == DRM_FORMAT_ABGR8888) format = DRM_FORMAT_XBGR8888;
+    if (opaque && format == DRM_FORMAT_ARGB8888) format = DRM_FORMAT_XRGB8888;
     auto* params = zwp_linux_dmabuf_v1_create_params(dmabuf);
     uint32_t planes = std::min<uint32_t>(g->num_planes, DRV_MAX_PLANES);
     for (uint32_t i = 0; i < planes; i++) {
@@ -214,7 +257,7 @@ void Windows::import(Window& w, int slot) {
     }
     p.pending = true;
     zwp_linux_buffer_params_v1_add_listener(params, &kImport,
-                                            new Import{this, w.port, slot, p.handle});
+                                            new Import{this, w.port, layer, slot, p.handle});
     zwp_linux_buffer_params_v1_create(params, g->width, g->height, format, 0);
 }
 
@@ -321,6 +364,7 @@ void Windows::commit(Window& w) {
     Area a = w.area();
     bool bars = a.w != w.w || a.h != w.h;
     wl_surface* to = bars ? w.inner : w.surface;
+    if (w.direct) hide_planes(w);
     if (it->second.copied) {
         if (!copy_picture(w, it->second, to)) return;
     } else {
@@ -343,6 +387,7 @@ void Windows::commit(Window& w) {
 
 // Lays out what is on the screen for the size of the window.
 void Windows::stretch(Window& w) {
+    if (w.direct) lay_planes(w);
     if (w.barred) {
         Area a = w.area();
         wl_subsurface_set_position(w.sub, a.x, a.y);
@@ -354,8 +399,329 @@ void Windows::stretch(Window& w) {
     flush();
 }
 
+// ---- layers without SurfaceFlinger ------------------------------------------------------------
+//
+// A game's picture is as large as the screen and new every frame. Composing it costs the video card as
+// much as a good part of the game; the desktop composes once more anyway, so it gets the layers.
+
+static constexpr size_t kMaxPlanes = 4;
+// A layer over a game is mostly empty: once it rests, it is looked through and left out.
+static constexpr int kStill = 20;
+
+static bool whole(double v) { return fabs(v - round(v)) < 0.02; }
+
+bool Windows::can_show(int port, const std::vector<Plane>& planes) {
+    Lock lock(mu);
+    auto it = windows.find(port);
+    if (it == windows.end() || !viewporter || !subcompositor || !dmabuf || !black()) return false;
+    const Window& w = *it->second;
+    if (w.no_direct || !w.configured || w.awaiting || w.resizing || w.mode.width <= 0 ||
+        w.mode.height <= 0 || planes.empty() || planes.size() > kMaxPlanes) {
+        return false;
+    }
+    Area a = w.area();
+    double sx = static_cast<double>(a.w) / w.mode.width, sy = static_cast<double>(a.h) / w.mode.height;
+    for (const auto& p : planes) {
+        const auto* g = gralloc(p.handle.get());
+        if (!g) return false;
+        switch (g->format) {
+            case DRM_FORMAT_ABGR8888:
+            case DRM_FORMAT_XBGR8888:
+            case DRM_FORMAT_ARGB8888:
+            case DRM_FORMAT_XRGB8888:
+            case DRM_FORMAT_RGB565: break;
+            default: return false;
+        }
+        if (p.crop[0] < 0 || p.crop[1] < 0 || p.crop[2] - p.crop[0] < 1 ||
+            p.crop[3] - p.crop[1] < 1 || p.crop[2] > g->width || p.crop[3] > g->height) {
+            return false;
+        }
+        const int* f = p.frame;
+        if (f[0] < 0 || f[1] < 0 || f[2] <= f[0] || f[3] <= f[1] || f[2] > w.mode.width ||
+            f[3] > w.mode.height) {
+            return false;
+        }
+        // The desktop places in its own units: what falls between them would be blurred.
+        if (!whole(f[0] * sx) || !whole(f[2] * sx) || !whole(f[1] * sy) || !whole(f[3] * sy)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void Windows::drop_plane(PlaneSurface& s) {
+    for (auto& [slot, p] : s.pictures) {
+        if (!p.buffer) continue;
+        busy.erase(p.buffer);
+        wl_buffer_destroy(p.buffer);
+    }
+    s.pictures.clear();
+    wp_viewport_destroy(s.viewport);
+    wl_subsurface_destroy(s.sub);
+    wl_surface_destroy(s.surface);
+    planes_cv.notify_all();
+}
+
+void Windows::forget_layer(int port, int64_t layer) {
+    Lock lock(mu);
+    auto it = windows.find(port);
+    if (it == windows.end()) return;
+    auto& planes = it->second->planes;
+    for (auto s = planes.begin(); s != planes.end(); ++s) {
+        // One that is on the screen goes with the next picture.
+        if ((*s)->layer != layer || (*s)->slot >= 0) continue;
+        drop_plane(**s);
+        planes.erase(s);
+        break;
+    }
+}
+
+void Windows::hide_planes(Window& w) {
+    for (auto& s : w.planes) {
+        s->slot = -1;
+        wl_surface_attach(s->surface, nullptr, 0, 0);
+        wl_surface_commit(s->surface);
+    }
+    w.direct = false;
+    planes_cv.notify_all();
+}
+
+void Windows::lay_planes(Window& w) {
+    Area a = w.area();
+    double sx = static_cast<double>(a.w) / w.mode.width, sy = static_cast<double>(a.h) / w.mode.height;
+    for (auto& s : w.planes) {
+        if (s->slot < 0) continue;
+        int x = a.x + lround(s->frame[0] * sx), y = a.y + lround(s->frame[1] * sy);
+        int width = std::max<int>(1, a.x + lround(s->frame[2] * sx) - x);
+        int height = std::max<int>(1, a.y + lround(s->frame[3] * sy) - y);
+        wl_subsurface_set_position(s->sub, x, y);
+        wp_viewport_set_source(s->viewport, wl_fixed_from_double(s->crop[0]),
+                               wl_fixed_from_double(s->crop[1]),
+                               wl_fixed_from_double(s->crop[2] - s->crop[0]),
+                               wl_fixed_from_double(s->crop[3] - s->crop[1]));
+        wp_viewport_set_destination(s->viewport, width, height);
+        if (s->opaque) {
+            wl_region* all = wl_compositor_create_region(compositor);
+            wl_region_add(all, 0, 0, width, height);
+            wl_surface_set_opaque_region(s->surface, all);
+            wl_region_destroy(all);
+        } else {
+            wl_surface_set_opaque_region(s->surface, nullptr);
+        }
+        wl_surface_commit(s->surface);
+    }
+}
+
+// Every pixel of it is transparent black.
+static bool nothing_in(const Picture& p) {
+    const auto* g = gralloc(p.handle.get());
+    if (!g || g->format_modifier != DRM_FORMAT_MOD_LINEAR || g->format == DRM_FORMAT_RGB565) return false;
+    size_t size = g->offsets[0] + static_cast<size_t>(g->strides[0]) * g->height;
+    void* m = mmap(nullptr, size, PROT_READ, MAP_SHARED, g->fds[0], 0);
+    if (m == MAP_FAILED) return false;
+    dma_buf_sync sync{.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ};
+    ioctl(g->fds[0], DMA_BUF_IOCTL_SYNC, &sync);
+    bool empty = true;
+    for (uint32_t y = 0; empty && y < g->height; y++) {
+        const auto* line = reinterpret_cast<const uint32_t*>(
+            static_cast<uint8_t*>(m) + g->offsets[0] + static_cast<size_t>(g->strides[0]) * y);
+        uint32_t any = 0;
+        for (uint32_t x = 0; x < g->width; x++) any |= line[x];
+        empty = any == 0;
+    }
+    sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ;
+    ioctl(g->fds[0], DMA_BUF_IOCTL_SYNC, &sync);
+    munmap(m, size);
+    return empty;
+}
+
+// The desktop lets a picture go once it has the next one; two beats are more than it ever needs.
+void Windows::release_wait(std::unique_lock<std::recursive_mutex>& lock, wl_buffer* buffer) {
+    auto patience = std::chrono::nanoseconds(2LL * period_ns) + std::chrono::milliseconds(10);
+    planes_cv.wait_for(lock, patience, [&] { return !busy.count(buffer); });
+}
+
+// The desktop's video card may still read what the desktop has let go: that is in the memory's fences.
+static unique_fd free_again(const std::shared_ptr<native_handle_t>& handle) {
+    const auto* g = gralloc(handle.get());
+    dma_buf_export_sync_file out{.flags = DMA_BUF_SYNC_WRITE, .fd = -1};
+    if (!g || ioctl(g->fds[0], DMA_BUF_IOCTL_EXPORT_SYNC_FILE, &out) != 0) return unique_fd();
+    return unique_fd(out.fd);
+}
+
+bool Windows::show(int port, std::vector<Plane> planes, Released* released) {
+    for (auto& p : planes) {
+        if (p.fence < 0) continue;
+        pollfd f{.fd = p.fence, .events = POLLIN};
+        while (poll(&f, 1, 1000) < 0 && errno == EINTR) {
+        }
+    }
+    std::unique_lock<std::recursive_mutex> lock(mu);
+    auto it = windows.find(port);
+    if (it == windows.end()) return true;
+    Window& w = *it->second;
+
+    // The surfaces of these layers, in their order; those of others go.
+    std::vector<std::unique_ptr<PlaneSurface>> now;
+    bool changed = !w.direct || planes.size() != w.planes.size();
+    for (size_t i = 0; i < planes.size(); i++) {
+        auto s = std::find_if(w.planes.begin(), w.planes.end(),
+                              [&](const auto& o) { return o && o->layer == planes[i].layer; });
+        if (s != w.planes.end()) {
+            changed |= static_cast<size_t>(s - w.planes.begin()) != i;
+            now.push_back(std::move(*s));
+            continue;
+        }
+        changed = true;
+        auto n = std::make_unique<PlaneSurface>();
+        n->layer = planes[i].layer;
+        n->surface = wl_compositor_create_surface(compositor);
+        n->sub = wl_subcompositor_get_subsurface(subcompositor, n->surface, w.surface);
+        n->viewport = wp_viewporter_get_viewport(viewporter, n->surface);
+        // The mouse and fingers stay with the window.
+        wl_region* none = wl_compositor_create_region(compositor);
+        wl_surface_set_input_region(n->surface, none);
+        wl_region_destroy(none);
+        now.push_back(std::move(n));
+    }
+    for (auto& s : w.planes) {
+        if (s) drop_plane(*s);
+    }
+    w.planes = std::move(now);
+
+    for (size_t i = 0; i < planes.size(); i++) {
+        PlaneSurface& s = *w.planes[i];
+        if (s.opaque != planes[i].opaque) {
+            // Imported with or without its transparency: anew.
+            for (auto& [slot, p] : s.pictures) {
+                if (p.buffer) {
+                    busy.erase(p.buffer);
+                    wl_buffer_destroy(p.buffer);
+                }
+            }
+            s.pictures.clear();
+            s.opaque = planes[i].opaque;
+            if (s.slot >= 0) s.slot = -1;
+        }
+        Picture& p = s.pictures[planes[i].slot];
+        if (p.handle == planes[i].handle) continue;
+        if (p.buffer) {
+            busy.erase(p.buffer);
+            wl_buffer_destroy(p.buffer);
+        }
+        p = Picture{.handle = planes[i].handle};
+        if (s.slot == planes[i].slot) s.slot = -1;
+        import(w, p, s.layer, planes[i].slot, s.opaque);
+    }
+    flush();
+    auto ready = [&] {
+        for (size_t i = 0; i < planes.size() && i < w.planes.size(); i++) {
+            if (w.planes[i]->pictures[planes[i].slot].pending) return false;
+        }
+        return true;
+    };
+    bool in_time = planes_cv.wait_for(lock, std::chrono::milliseconds(200), [&] {
+        return !windows.count(port) || ready();
+    });
+    // The window may have been closed meanwhile.
+    it = windows.find(port);
+    if (it == windows.end() || it->second.get() != &w) return true;
+    for (size_t i = 0; i < planes.size(); i++) {
+        if (!in_time || w.planes[i]->pictures[planes[i].slot].copied) {
+            ALOGW("window %d: the desktop does not take a layer, composing", port);
+            w.no_direct = true;
+            return false;
+        }
+    }
+
+    struct Old {
+        int64_t layer;
+        wl_buffer* buffer;
+        std::shared_ptr<native_handle_t> handle;
+    };
+    std::vector<Old> old;
+    for (size_t i = 0; i < planes.size(); i++) {
+        const Plane& n = planes[i];
+        PlaneSurface& s = *w.planes[i];
+        std::copy(std::begin(n.crop), std::end(n.crop), s.crop);
+        std::copy(std::begin(n.frame), std::end(n.frame), s.frame);
+        if (n.fresh) {
+            s.still = 0;
+            s.empty = false;
+        } else if (!s.opaque && !s.empty && ++s.still == kStill) {
+            s.empty = nothing_in(s.pictures[n.slot]);
+        }
+        int want = s.empty ? -1 : n.slot;
+        if (want == s.slot && !n.fresh) continue;
+        if (s.slot >= 0 && s.slot != want) {
+            Picture& was = s.pictures[s.slot];
+            old.push_back({s.layer, was.buffer, was.handle});
+        }
+        s.slot = want;
+        if (want < 0) {
+            wl_surface_attach(s.surface, nullptr, 0, 0);
+            wl_surface_commit(s.surface);
+            continue;
+        }
+        wl_buffer* b = s.pictures[want].buffer;
+        busy.insert(b);
+        wl_surface_attach(s.surface, b, 0, 0);
+        wl_surface_damage_buffer(s.surface, 0, 0, INT32_MAX, INT32_MAX);
+    }
+    if (changed) {
+        wl_surface* below = w.inner ? w.inner : w.surface;
+        for (auto& s : w.planes) {
+            wl_subsurface_place_above(s->sub, below);
+            below = s->surface;
+        }
+    }
+    if (!w.direct) {
+        wl_surface_attach(w.surface, black(), 0, 0);
+        wl_surface_damage_buffer(w.surface, 0, 0, INT32_MAX, INT32_MAX);
+        if (w.barred) wl_surface_attach(w.inner, nullptr, 0, 0);
+        w.barred = false;
+        w.direct = true;
+        w.slot = -1;
+        w.dirty = false;
+    }
+    w.drawn = true;
+    w.seq = ++seq_;
+    stretch(w);
+    for (auto& o : old) {
+        release_wait(lock, o.buffer);
+        released->emplace_back(o.layer, free_again(o.handle));
+    }
+    return true;
+}
+
+void Windows::leave_planes(int port, Released* released) {
+    std::unique_lock<std::recursive_mutex> lock(mu);
+    auto it = windows.find(port);
+    if (it == windows.end() || !it->second->direct) return;
+    struct Old {
+        int64_t layer;
+        wl_buffer* buffer;
+        std::shared_ptr<native_handle_t> handle;
+    };
+    std::vector<Old> old;
+    for (auto& s : it->second->planes) {
+        if (s->slot >= 0) old.push_back({s->layer, s->pictures[s->slot].buffer, s->pictures[s->slot].handle});
+    }
+    planes_cv.wait_for(lock, std::chrono::milliseconds(60), [&] {
+        auto w = windows.find(port);
+        return w == windows.end() || !w->second->direct;
+    });
+    for (auto& o : old) {
+        release_wait(lock, o.buffer);
+        released->emplace_back(o.layer, free_again(o.handle));
+    }
+}
+
+// ---- pictures composed by SurfaceFlinger ------------------------------------------------------
+
 void Windows::present(int port, int slot, std::shared_ptr<native_handle_t> handle, unique_fd fence,
                       bool fills) {
+    uint64_t seq;
     {
         Lock lock(mu);
         auto it = windows.find(port);
@@ -367,12 +733,14 @@ void Windows::present(int port, int slot, std::shared_ptr<native_handle_t> handl
             p = Picture{.handle = std::move(handle)};
             // What is on the screen stays there; this slot is another picture now.
             if (w.slot == slot && w.awaiting) w.slot = -1;
-            import(w, slot);
+            // Android composes over black: the window has nothing to show through.
+            import(w, p, 0, slot, true);
             flush();
         }
+        seq = ++seq_;
     }
     std::lock_guard<std::mutex> lock(jobs_mu_);
-    jobs_.push_back({port, slot, std::move(fence), fills});
+    jobs_.push_back({port, slot, std::move(fence), fills, seq});
     jobs_cv_.notify_one();
 }
 
@@ -395,6 +763,7 @@ void Windows::present_loop() {
             auto it = windows.find(job.port);
             if (it == windows.end() || !it->second->pictures.count(job.slot)) continue;
             Window& w = *it->second;
+            if (job.seq < w.seq) continue;
             if (w.awaiting) {
                 // First come the old picture squeezed into the new display, then the program in its
                 // old size: neither is shown.
@@ -634,6 +1003,7 @@ void Windows::open_window(int port, int w, int h, const std::string& app_id,
         send_touch(this, *p, action, finger, a.x + x * a.w, a.y + y * a.h, 0);
     });
     load_layout(*p);
+    keep_awake(*p);
     windows[port] = std::move(win);
     wl_surface_commit(p->surface);
     flush();
@@ -645,10 +1015,13 @@ void Windows::close_window(int port, bool tell) {
     Window& w = *it->second;
     if (tell && w.connected && hotplug_) hotplug_(port, false);
     if (w.mouse_lock) zwp_locked_pointer_v1_destroy(w.mouse_lock);
+    if (w.inhibitor) zwp_idle_inhibitor_v1_destroy(w.inhibitor);
     if (pointer_port == port) pointer_port = 0;
     if (keyboard_port == port) keyboard_port = 0;
     for (auto t = touches.begin(); t != touches.end();) t = t->second == port ? touches.erase(t) : ++t;
     drop_pictures(w);
+    for (auto& s : w.planes) drop_plane(*s);
+    w.planes.clear();
     if (w.decoration) zxdg_toplevel_decoration_v1_destroy(w.decoration);
     if (w.fraction) wp_fractional_scale_v1_destroy(w.fraction);
     if (w.viewport) wp_viewport_destroy(w.viewport);
@@ -662,6 +1035,45 @@ void Windows::close_window(int port, bool tell) {
     wl_surface_destroy(w.surface);
     windows.erase(it);
     flush();
+}
+
+// ---- the screen stays on ---------------------------------------------------------------------
+
+void Windows::keep_awake(Window& w) {
+    bool on = idle && (awake_all || awake.count(w.port));
+    if (on == (w.inhibitor != nullptr)) return;
+    if (on) {
+        w.inhibitor = zwp_idle_inhibit_manager_v1_create_inhibitor(idle, w.surface);
+    } else {
+        zwp_idle_inhibitor_v1_destroy(w.inhibitor);
+        w.inhibitor = nullptr;
+    }
+}
+
+// `favor.awake`: the displays whose programs hold the screen, "3,5", or "all" for a program that
+// did not say where.
+void Windows::awake_loop() {
+    std::string last;
+    uint32_t serial = 0;
+    for (;;) {
+        std::string now = android::base::GetProperty("favor.awake", "");
+        if (now != last) {
+            last = now;
+            Lock lock(mu);
+            awake.clear();
+            awake_all = now == "all";
+            if (!awake_all) {
+                for (const auto& p : android::base::Split(now, ",")) {
+                    if (int port = atoi(p.c_str())) awake.insert(port);
+                }
+            }
+            for (auto& [port, w] : windows) keep_awake(*w);
+            flush();
+        }
+        const prop_info* info = __system_property_find("favor.awake");
+        // Until somebody sets it for the first time, any property wakes this up.
+        __system_property_wait(info, serial, &serial, nullptr);
+    }
 }
 
 // ---- keys, the mouse and gamepads as fingers -------------------------------------------------
@@ -1328,6 +1740,9 @@ static void registry_global(void* data, wl_registry* r, uint32_t name, const cha
     } else if (is(favor_gesture_exclusion_manager_v1_interface)) {
         all->exclusions = static_cast<favor_gesture_exclusion_manager_v1*>(
             bind(favor_gesture_exclusion_manager_v1_interface, 1));
+    } else if (is(zwp_idle_inhibit_manager_v1_interface)) {
+        all->idle = static_cast<zwp_idle_inhibit_manager_v1*>(
+            bind(zwp_idle_inhibit_manager_v1_interface, 1));
     } else if (is(zwp_text_input_manager_v3_interface)) {
         all->typing = static_cast<zwp_text_input_manager_v3*>(
             bind(zwp_text_input_manager_v3_interface, 1));
@@ -1384,6 +1799,7 @@ bool Windows::start(const char* socket_path, int control_fd) {
     std::thread([this] { resize_loop(); }).detach();
     std::thread([this] { touch_loop(); }).detach();
     std::thread([this] { layouts_loop(); }).detach();
+    if (idle) std::thread([this] { awake_loop(); }).detach();
     pads_.button = [this](int code, bool down) {
         Lock lock(mu);
         Window* w = in_front();

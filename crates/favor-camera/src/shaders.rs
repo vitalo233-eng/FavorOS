@@ -42,6 +42,45 @@ void main() {
     o = vec4(px(q + red), px(q + ivec2(other.x, red.y)), px(q + ivec2(red.x, other.y)), px(q + other));
 }";
 
+/// A picture the chip finished back to planes: its brightness and colour to the light of the sensor
+/// before the white balance. `curve` holds the light behind every byte.
+const MADE: &str = "
+uniform sampler2D bright, colour, curve; uniform vec2 white;
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    // The mean of four pixels in one read.
+    float y = textureLod(bright, vec2(p * 2 + 1) / vec2(textureSize(bright, 0)), 0.0).r;
+    vec2 c = texelFetch(colour, p, 0).rg - 128.0 / 255.0;
+    vec3 v = clamp(vec3(y + 1.402 * c.g, y - 0.344136 * c.r - 0.714136 * c.g, y + 1.772 * c.r), 0.0, 1.0);
+    vec2 at = vec2(0.5 / 256.0, 0.5);
+    float r = textureLod(curve, at + vec2(v.r * 255.0 / 256.0, 0.0), 0.0).r, g = textureLod(curve, at + vec2(v.g * 255.0 / 256.0, 0.0), 0.0).r, b = textureLod(curve, at + vec2(v.b * 255.0 / 256.0, 0.0), 0.0).r;
+    o = vec4(r / white.x, g, g, b / white.y);
+}";
+
+/// For photos every pixel counts: the brightness of four of them in a texel, as light.
+const FOUR: &str = "
+uniform sampler2D bright, curve;
+float at(ivec2 p) { return textureLod(curve, vec2((texelFetch(bright, p, 0).r * 255.0 + 0.5) / 256.0, 0.5), 0.0).r; }
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy) * 2;
+    o = vec4(at(p), at(p + ivec2(1, 0)), at(p + ivec2(0, 1)), at(p + 1));
+}";
+
+/// Brightness of four pixels and their colour (behind the count of frames) to a colour for each
+/// pixel, as light after the white balance.
+const WHOLE: &str = "
+uniform sampler2D src, count, curve; uniform float pieces;
+float screen(float x) { return x <= 0.0031308 ? x * 12.92 : 1.055 * pow(x, 1.0 / 2.4) - 0.055; }
+float light(float v) { return textureLod(curve, vec2((clamp(v, 0.0, 1.0) * 255.0 + 0.5) / 256.0, 0.5), 0.0).r; }
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy), k = p & 1;
+    float x = clamp(texelFetch(src, p >> 1, 0)[k.y * 2 + k.x], 0.0, 1.0) * pieces, i = min(floor(x), pieces - 1.0);
+    float y = mix(screen(i / pieces), screen((i + 1.0) / pieces), x - i);
+    vec3 n = textureLod(count, gl_FragCoord.xy / vec2(textureSize(src, 0) * 2), 0.0).rgb;
+    vec2 c = n.gb / max(n.r, 1e-3) - 128.0 / 255.0;
+    o = vec4(light(y + 1.402 * c.g), light(y - 0.344136 * c.r - 0.714136 * c.g), light(y + 1.772 * c.r), 1.0);
+}";
+
 /// The new frame into the running mean where nothing moved: less noise in the finder.
 const STEADY: &str = "
 uniform sampler2D now, before; uniform vec2 noise; uniform float keep;
@@ -140,7 +179,7 @@ vec3 look(vec3 c, vec2 uv) {
 /// The finder and photos of cameras that make the picture themselves.
 const VIEW: &str = "
 uniform sampler2D src, falloff; uniform int ready, has_falloff, zebra, peak; uniform vec3 white; uniform vec4 crop; uniform ivec2 turn;
-uniform vec2 size; uniform ivec2 red; uniform float calm; uniform vec2 noise;
+uniform vec2 size; uniform ivec2 red; uniform int whole; uniform float calm; uniform vec2 noise;
 vec4 at(vec2 uv, vec2 off, float lod) { return textureLod(src, uv + off / vec2(textureSize(src, 0)), lod); }
 void main() {
     vec2 u = gl_FragCoord.xy / size;
@@ -153,8 +192,8 @@ void main() {
     } else {
         vec2 step_ = crop.zw * vec2(textureSize(src, 0)) / (turn.x % 2 == 0 ? size : size.yx);
         float lod = max(log2(max(step_.x, step_.y)), 0.0);
-        // Each colour of a block sits in its own corner.
-        vec2 r = 0.25 - vec2(red) * 0.5, b = -r;
+        // Each colour of a block sits in its own corner, unless the chip has brought them together.
+        vec2 r = whole == 1 ? vec2(0.0) : 0.25 - vec2(red) * 0.5, b = -r;
         vec4 t = vec4(at(uv, r, lod).r, at(uv, vec2(b.x, r.y), lod).g, at(uv, vec2(r.x, b.y), lod).b, at(uv, b, lod).a);
         c = vec3(t.r, (t.g + t.b) * 0.5, t.a);
         if (calm > 0.0) {
@@ -323,6 +362,15 @@ void main() {
 
 pub fn planes() -> String {
     format!("{HEAD}{PLANES}")
+}
+pub fn made() -> String {
+    format!("{HEAD}{MADE}")
+}
+pub fn four() -> String {
+    format!("{HEAD}{FOUR}")
+}
+pub fn whole() -> String {
+    format!("{HEAD}{WHOLE}")
 }
 pub fn steady() -> String {
     format!("{HEAD}{STEADY}")

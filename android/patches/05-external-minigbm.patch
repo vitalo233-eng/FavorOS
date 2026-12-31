@@ -57,7 +57,7 @@ index a483fa6..69c59d7 100644
  			goto destroy_hnd;
  
 diff --git a/dma_heap.c b/dma_heap.c
-index b3f9395..f7c6231 100644
+index b3f9395..ac7ed59 100644
 --- a/dma_heap.c
 +++ b/dma_heap.c
 @@ -9,8 +9,11 @@
@@ -72,7 +72,7 @@ index b3f9395..f7c6231 100644
  #include <unistd.h>
  
  #include "drv_helpers.h"
-@@ -19,32 +22,111 @@
+@@ -19,32 +22,120 @@
  #include "external/dma-heap.h"
  #include "util.h"
  
@@ -102,6 +102,9 @@ index b3f9395..f7c6231 100644
 +/* Radeon wants 256 bytes, the others less. */
 +#define DMA_HEAP_STRIDE_ALIGN 256
 +#define DMA_HEAP_SPARE_LINES 16
++/* The video hardware of Qualcomm writes and reads no other layout of a video picture. */
++#define QCOM_VIDEO_STRIDE_ALIGN 128
++#define QCOM_VIDEO_LINES_ALIGN 32
  
  static bool bo_is_supported(const struct bo *bo, const uint64_t *modifiers, uint32_t count)
  {
@@ -134,10 +137,16 @@ index b3f9395..f7c6231 100644
 +		return 0;
 +	}
 +
++#ifdef __aarch64__
++	if (format == DRM_FORMAT_NV12 || format == DRM_FORMAT_NV21) {
++		stride = ALIGN(width, QCOM_VIDEO_STRIDE_ALIGN);
++		height = ALIGN(height, QCOM_VIDEO_LINES_ALIGN);
++	} else
++#endif
 +	stride = ALIGN(drv_stride_from_format(format, width, 0), DMA_HEAP_STRIDE_ALIGN);
 +	if (format == DRM_FORMAT_YVU420_ANDROID || format == DRM_FORMAT_YVU420)
 +		stride = ALIGN(stride, 2 * DMA_HEAP_STRIDE_ALIGN);
- 
++
 +	ret = drv_bo_from_format(bo, stride, 1, height, format);
 +	/* Renderers work in blocks of lines and touch some below the last one. */
 +	bo->meta.total_size += DMA_HEAP_SPARE_LINES * stride;
@@ -169,7 +178,7 @@ index b3f9395..f7c6231 100644
 +		ret = -errno;
 +		goto out_fd;
 +	}
-+
+ 
 +	args.memfd = fd;
 +	ret = ioctl(dev, UDMABUF_CREATE, &args);
 +	if (ret < 0) {
@@ -194,7 +203,7 @@ index b3f9395..f7c6231 100644
  }
  
  static int dma_heap_bo_create_from_metadata(struct bo *bo)
-@@ -55,6 +137,9 @@ static int dma_heap_bo_create_from_metadata(struct bo *bo)
+@@ -55,6 +146,9 @@ static int dma_heap_bo_create_from_metadata(struct bo *bo)
  	};
  	int ret;
  
@@ -204,7 +213,7 @@ index b3f9395..f7c6231 100644
  	ret = ioctl(bo->drv->fd, DMA_HEAP_IOCTL_ALLOC, &args);
  	if (ret)
  		return -errno;
-@@ -66,6 +151,8 @@ static int dma_heap_bo_create_from_metadata(struct bo *bo)
+@@ -66,6 +160,8 @@ static int dma_heap_bo_create_from_metadata(struct bo *bo)
  
  static int dma_heap_bo_destroy(struct bo *bo)
  {
@@ -213,7 +222,7 @@ index b3f9395..f7c6231 100644
  	return close(bo->handle.fd);
  }
  
-@@ -147,8 +234,17 @@ static int dma_heap_bo_flush(struct bo *bo, struct mapping *mapping)
+@@ -147,8 +243,17 @@ static int dma_heap_bo_flush(struct bo *bo, struct mapping *mapping)
  
  static int dma_heap_init(struct driver *drv)
  {

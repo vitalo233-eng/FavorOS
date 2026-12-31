@@ -1,6 +1,8 @@
 //! Finds the cameras of the machine and opens them: bare sensors behind the receivers of a chip
 //! (tablets, phones, many laptops) and cameras that make the picture themselves (USB).
 
+use crate::frame::{Frame, Made};
+use std::collections::VecDeque;
 use crate::hw::media::{self, Media, Step};
 use crate::hw::v4l::{self, cid, Knobs, Layout, Mode, Node, Range, Raw, Stream};
 use std::io;
@@ -168,6 +170,32 @@ pub fn code_of_gain(r: Range, gain: f32) -> i32 {
     })
 }
 
+/// Frames until new gains of the chip show.
+const WHITE_DELAY: usize = 2;
+
+fn unit(v: f32) -> i32 {
+    (v * 1024.0).round() as i32
+}
+
+/// The chip balances white and bends the brightness; matrix, contrast and gain stay ours, for they
+/// go by the light of each place.
+fn plain(k: &Knobs, white: [f32; 2]) -> io::Result<()> {
+    for (id, v) in [(cid::RED_BALANCE, unit(white[0])), (cid::BLUE_BALANCE, unit(white[1])), (cid::DIGITAL_GAIN, 1024), (cid::CONTRAST, 0)] {
+        k.set(id, v);
+    }
+    if let Some(r) = k.range(cid::SATURATION) {
+        k.set(cid::SATURATION, r.default);
+    }
+    k.set_all(cid::COLOUR_MATRIX, &[1024, 0, 0, 0, 1024, 0, 0, 0, 1024])
+}
+
+/// The curve of the front ends since the SM8750 has 64 straight pieces, that of those before 256.
+fn pieces() -> u32 {
+    let of = std::fs::read("/sys/firmware/devicetree/base/compatible").unwrap_or_default();
+    let of = String::from_utf8_lossy(&of);
+    if ["sm8750", "sm8850"].iter().any(|c| of.contains(c)) { 64 } else { 256 }
+}
+
 /// A bare sensor at work.
 pub struct SensorRun {
     pub stream: Stream,
@@ -180,6 +208,9 @@ pub struct SensorRun {
     blank: i32,
     /// The part of the chip that makes the picture, when it does.
     maker: Option<Knobs>,
+    pieces: u32,
+    /// Gains of red and blue the chip was given last, the oldest first: they show frames later.
+    whites: VecDeque<[f32; 2]>,
     _media: Media,
 }
 
@@ -188,13 +219,15 @@ impl SensorRun {
         Self::begin(cam, mode, buffers, None)
     }
 
-    /// The same, but the chip makes the picture (NV12, full range) of this size by itself.
-    /// Fails with `Unsupported` where it cannot.
-    pub fn start_made(cam: &Camera, mode: SensorMode, buffers: u32, to: (u32, u32)) -> io::Result<Self> {
-        Self::begin(cam, mode, buffers, Some(to))
+    /// The same, but the chip makes the picture (NV12, full range) of this size by itself, with
+    /// these gains of red and blue. Fails with `Unsupported` where it cannot.
+    pub fn start_made(cam: &Camera, mode: SensorMode, buffers: u32, to: (u32, u32), white: [f32; 2]) -> io::Result<Self> {
+        let mut run = Self::begin(cam, mode, buffers, Some((to, white)))?;
+        run.whites.push_back(white);
+        Ok(run)
     }
 
-    fn begin(cam: &Camera, mode: SensorMode, buffers: u32, made: Option<(u32, u32)>) -> io::Result<Self> {
+    fn begin(cam: &Camera, mode: SensorMode, buffers: u32, made: Option<((u32, u32), [f32; 2])>) -> io::Result<Self> {
         let Kind::Sensor { media, sensor, lens, .. } = &cam.kind else { return Err(io::ErrorKind::InvalidInput.into()) };
         let mut m = Media::open(media)?;
         m.lock().map_err(|_| io::Error::from(io::ErrorKind::ResourceBusy))?;
@@ -205,7 +238,7 @@ impl SensorRun {
             if maker.is_some() != made.is_some() {
                 continue;
             }
-            match Self::carry(&mut m, &way, mode, made) {
+            match Self::carry(&mut m, &way, mode, made.map(|m| m.0)) {
                 Ok((node, layout, raw)) => {
                     let mut knobs = Knobs::open(sensor)?;
                     knobs.refresh();
@@ -214,9 +247,13 @@ impl SensorRun {
                     let rate = knobs.get64(cid::PIXEL_RATE).unwrap_or(0) as f64;
                     let across = (mode.width as i32 + knobs.get(cid::HBLANK).unwrap_or(0)) as f64;
                     let line = if rate > 0.0 { across / rate } else { 1.0 / 30.0 / mode.height as f64 };
-                    let blank = knobs.range(cid::VBLANK).map_or(0, |r| r.default);
+                    // A sensor keeps the long frames of the last night picture.
+                    let blank = knobs.get(cid::VBLANK).unwrap_or(0);
+                    if let (Some(k), Some((_, white))) = (&maker, made) {
+                        plain(k, white)?;
+                    }
                     let stream = node.start(layout, buffers)?;
-                    return Ok(Self { stream, mode, raw, knobs, lens, line, blank, maker, _media: m });
+                    return Ok(Self { stream, mode, raw, knobs, lens, line, blank, maker, pieces: pieces(), whites: VecDeque::new(), _media: m });
                 }
                 Err(e) => last = e,
             }
@@ -239,7 +276,8 @@ impl SensorRun {
                 v4l::sub_scale(&from, way[i - 1].to.1, to)?;
                 let (w, h, _) = v4l::sub_format(&from, s.from.1, None)?;
                 let node = Node::open(&file(s.to.0)?.1).ok_or(io::ErrorKind::Unsupported)?;
-                let l = node.set(w, h, v4l::fourcc(b"NV12"))?;
+                // Lines lie as far apart as video cards like them.
+                let l = node.set_wide(w, h, v4l::fourcc(b"NV12"), w.next_multiple_of(256))?;
                 return if (l.width, l.height) == (w, h) { Ok((node, l, mode.raw)) } else { Err(io::ErrorKind::Unsupported.into()) };
             }
             let got = v4l::sub_format(&from, s.from.1, Some(now))?;
@@ -312,15 +350,46 @@ impl SensorRun {
         (Duration::from_secs_f64(l as f64 * self.line), gain_of_code(g, code))
     }
 
+    /// The chip makes the picture.
+    pub fn made(&self) -> Option<Made> {
+        self.maker.as_ref().map(|_| Made { white: self.whites.front().copied().unwrap_or([1.0; 2]), pieces: self.pieces })
+    }
+
+    /// A frame with all that is known of it.
+    pub fn frame(&self, index: usize, black: f32) -> Frame<'_> {
+        let (data, l) = (self.stream.data(index), self.stream.layout);
+        match self.made() {
+            Some(made) => Frame::Made { data, l, made },
+            None => Frame::Raw { data, l, raw: self.raw, black },
+        }
+    }
+
+    /// Tells the chip what is white, once for every frame.
+    pub fn balance(&mut self, white: [f32; 2]) {
+        let Some(k) = &self.maker else { return };
+        // Steps nobody sees are not worth an order.
+        let last = self.whites.back().copied().unwrap_or([0.0; 2]);
+        let next = if last.iter().zip(&white).any(|(a, b)| (a / b - 1.0).abs() > 0.004) {
+            k.set(cid::RED_BALANCE, unit(white[0]));
+            k.set(cid::BLUE_BALANCE, unit(white[1]));
+            white
+        } else {
+            last
+        };
+        self.whites.push_back(next);
+        while self.whites.len() > WHITE_DELAY + 1 {
+            self.whites.pop_front();
+        }
+    }
+
     /// Colours and brightness of a picture the chip makes: gains of red and blue, a gain for all,
     /// the matrix row by row.
     pub fn paint(&self, white: [f32; 2], gain: f32, matrix: [f32; 9]) -> io::Result<()> {
         let k = self.maker.as_ref().ok_or(io::ErrorKind::Unsupported)?;
-        let q = |v: f32| (v * 1024.0).round() as i32;
-        k.set(cid::RED_BALANCE, q(white[0]));
-        k.set(cid::BLUE_BALANCE, q(white[1]));
-        k.set(cid::DIGITAL_GAIN, q(gain));
-        k.set_all(cid::COLOUR_MATRIX, &matrix.map(q))
+        k.set(cid::RED_BALANCE, unit(white[0]));
+        k.set(cid::BLUE_BALANCE, unit(white[1]));
+        k.set(cid::DIGITAL_GAIN, unit(gain));
+        k.set_all(cid::COLOUR_MATRIX, &matrix.map(unit))
     }
 
     pub fn lens(&self) -> Option<Range> {

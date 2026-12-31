@@ -1,3 +1,5 @@
 # The neural module of a Snapdragon, for programs of the desktop user (group render, as the graphics card). It takes them
 # unsigned and keeps them apart. The door for programs signed by the chip's maker (-secure) stays closed.
 SUBSYSTEM=="misc", KERNEL=="fastrpc-cdsp", GROUP="render", MODE="0660"
+# The machine-vision block: takes only checked commands, one program at a time.
+SUBSYSTEM=="misc", KERNEL=="eva", GROUP="render", MODE="0660"

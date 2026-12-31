@@ -192,6 +192,16 @@ pub fn launch(id: &str) -> Result<(), String> {
     Command::new("favor-box").args(["launch", b, name]).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Why an installed package cannot start on this device (one for another processor, put in by an
+/// older FavorOS). Asks the package manager: not for the interface's thread.
+pub fn why_not(id: &str) -> Option<String> {
+    let (source, name) = split(id)?;
+    let b = if source == "aur" { "arch" } else { source };
+    let out = Command::new("favor-box").args(["usable", b, name]).stderr(Stdio::null()).output().ok()?;
+    let why = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.code() == Some(1) && !why.is_empty()).then_some(why)
+}
+
 /// A tile for packages without their own icon (before install).
 pub const PACKAGE_ICON_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
 <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="0.55" stop-color="#6366F1"/><stop offset="1" stop-color="#A855F7"/></linearGradient>

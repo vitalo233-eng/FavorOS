@@ -13,6 +13,15 @@ pub struct Tuning {
     pub black: f32,
     #[serde(default = "white")]
     pub white: [f32; 2],
+    /// How near things look against the main camera of the device: 0.6 for a wide one.
+    #[serde(default = "one")]
+    pub zoom: f32,
+    /// The lens is made for things a few centimetres away.
+    #[serde(default, rename = "macro")]
+    pub close: bool,
+    /// The check for a live face knows this sensor better in the common colours.
+    #[serde(default)]
+    pub plain_faces: bool,
     pub lens: Option<[i32; 2]>,
     #[serde(default = "lens_step")]
     pub lens_step: i32,
@@ -47,6 +56,9 @@ fn black() -> f32 {
 fn white() -> [f32; 2] {
     [1.8, 1.6]
 }
+fn one() -> f32 {
+    1.0
+}
 fn lens_step() -> i32 {
     0
 }
@@ -54,11 +66,15 @@ fn noise() -> [f32; 3] {
     [1.8e-4, 4.0e-8, 4.5e-7]
 }
 
-const BUILT_IN: [(&str, &str); 4] = [
+const BUILT_IN: [(&str, &str); 8] = [
     ("s5kjns", include_str!("../tuning/s5kjns.toml")),
     ("gc08a8", include_str!("../tuning/gc08a8.toml")),
     ("s5kjn1", include_str!("../tuning/s5kjn1.toml")),
     ("ov32d40", include_str!("../tuning/ov32d40.toml")),
+    ("imx766", include_str!("../tuning/imx766.toml")),
+    ("ov13b10", include_str!("../tuning/ov13b10.toml")),
+    ("ov32b40", include_str!("../tuning/ov32b40.toml")),
+    ("s5k5e9", include_str!("../tuning/s5k5e9.toml")),
 ];
 
 /// A mild matrix for a sensor without one: more colour, grey stays grey.
@@ -80,6 +96,11 @@ impl Tuning {
             .chain(BUILT_IN.iter().filter(|b| b.0 == chip).map(|b| b.1.to_string()))
             .find_map(|s| toml::from_str::<Self>(&s).ok().filter(Self::whole))
             .unwrap_or_default()
+    }
+
+    /// For the check of a live face, which was made for pictures of common cameras.
+    pub fn for_faces(self) -> Self {
+        if self.plain_faces { Self { black: self.black, noise: self.noise, lens: self.lens, lens_step: self.lens_step, ..Self::default() } } else { self }
     }
 
     fn whole(&self) -> bool {
@@ -117,6 +138,25 @@ impl Tuning {
         [self.white[0] * (a.1 + (b.1 - a.1) * t), self.white[1] * (a.2 + (b.2 - a.2) * t)]
     }
 
+    /// White paper under common lamps that are greener than daylight: red and blue against green.
+    pub fn lamps(&self) -> [[f32; 2]; 3] {
+        LAMPS.map(|l| [l[0] / self.white[0], l[1] / self.white[1]])
+    }
+
+    /// How far a colour (red and blue against green) is from white under a common lamp, by the
+    /// logarithm.
+    pub fn off_lamps(&self, c: [f32; 2]) -> f32 {
+        let known = self.lamps();
+        let ln = |v: [f32; 2]| v.map(|v| v.max(1e-4).ln());
+        let c = ln(c);
+        known.windows(2).fold(f32::MAX, |least, w| {
+            let (a, b) = (ln(w[0]), ln(w[1]));
+            let d = [b[0] - a[0], b[1] - a[1]];
+            let t = (((c[0] - a[0]) * d[0] + (c[1] - a[1]) * d[1]) / (d[0] * d[0] + d[1] * d[1]).max(1e-9)).clamp(0.0, 1.0);
+            least.min((c[0] - a[0] - d[0] * t).hypot(c[1] - a[1] - d[1] * t))
+        })
+    }
+
     /// The colour of the light that these gains make neutral.
     pub fn kelvin(&self, gains: [f32; 2]) -> f32 {
         let want = (gains[0] / gains[1]).ln();
@@ -133,6 +173,11 @@ impl Tuning {
         (lo + hi) / 2.0
     }
 }
+
+/// White under lamps against white at 5000 K, for 5000, 4000 and 3500 K. Counted, not measured: light
+/// as far on the green side as ANSI C78.377 lets white lamps be (Duv 0.006), brought back through
+/// `PLAIN` and `CURVE` to what a sensor sees.
+const LAMPS: [[f32; 2]; 3] = [[0.95, 0.94], [1.10, 0.77], [1.21, 0.67]];
 
 /// Kelvin, red gain and blue gain, both against those at 5000 K.
 const CURVE: [(f32, f32, f32); 8] = [
@@ -166,13 +211,22 @@ mod tests {
     fn the_files_of_known_sensors_are_whole() {
         for (chip, text) in BUILT_IN {
             let t: Tuning = toml::from_str(text).unwrap();
-            assert!(t.whole() && !t.colour.is_empty() && matches!(t.falloff.len(), 0 | 4), "{chip}");
+            assert!(t.whole() && !t.colour.is_empty() && matches!(t.falloff.len(), 0 | 3 | 4), "{chip}");
             for c in &t.colour {
                 for r in t.matrix(c.kelvin).chunks(3) {
                     assert!((r.iter().sum::<f32>() - 1.0).abs() < 1e-4, "grey stays grey: {chip} {}", c.kelvin);
                 }
             }
         }
+    }
+
+    #[test]
+    fn faces_are_judged_in_common_colours_where_that_was_measured() {
+        let t = Tuning::of("ov32b40");
+        assert!(!t.colour.is_empty());
+        let f = t.for_faces();
+        assert!(f.colour.is_empty() && f.white == white() && f.matrix(4000.0) == PLAIN);
+        assert!(!Tuning::of("gc08a8").for_faces().colour.is_empty(), "the others stay as they are");
     }
 
     #[test]

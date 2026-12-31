@@ -4,6 +4,7 @@
 //! (Hasinoff et al. 2016); the code is our own.
 
 use crate::gl::{Gl, Program, Store, Texture, V};
+use crate::frame::{lights, Made};
 use crate::hw::v4l::{Layout, Raw};
 use crate::isp::Isp;
 
@@ -76,6 +77,20 @@ impl Grey {
                 let s = two[x * 2] as u32 + two[x * 2 + 1] as u32 + sum[x * 2] as u32 + sum[x * 2 + 1] as u32;
                 // Sensors of 14 bits would not fit otherwise.
                 *o = if raw.bits > 12 { s >> 2 } else { s } as u16;
+            }
+        });
+        Self { w, h, v }
+    }
+
+    /// The same of a frame the chip finished, in steps of a sensor of 10 bits.
+    pub fn of_made(data: &[u8], l: Layout, made: Made) -> Self {
+        let (w, h, st) = (l.width as usize / 2, l.height as usize / 2, l.stride as usize);
+        let lut = lights(made.pieces).map(|v| (v * 1023.0).round() as u16);
+        let mut v = vec![0u16; w * h];
+        rows(&mut v, w, |y, out| {
+            let (a, b) = (&data[y * 2 * st..][..w * 2], &data[(y * 2 + 1) * st..][..w * 2]);
+            for ((o, p), q) in out.iter_mut().zip(a.chunks_exact(2)).zip(b.chunks_exact(2)) {
+                *o = lut[p[0] as usize] + lut[p[1] as usize] + lut[q[0] as usize] + lut[q[1] as usize];
             }
         });
         Self { w, h, v }
@@ -212,7 +227,7 @@ impl Tower {
 
 const JOIN: &str = "#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
-uniform sampler2D first, next, sum, count, shifts; uniform vec2 noise; uniform int tile; uniform vec2 level;
+uniform sampler2D first, next, sum, count, shifts, colour; uniform int coloured; uniform vec2 noise; uniform int tile; uniform vec2 level;
 layout(location = 0) out vec4 o; layout(location = 1) out vec4 n;
 ivec2 last;
 vec4 f(ivec2 p) { return texelFetch(first, clamp(p, ivec2(0), last), 0); }
@@ -227,7 +242,7 @@ void main() {
     vec2 t = (vec2(p) + 0.5) / float(tile) - 0.5; ivec2 t0 = ivec2(floor(t)); vec2 k = t - vec2(t0);
     k = smoothstep(0.2, 0.8, k);
     ivec2 most = textureSize(shifts, 0) - 1;
-    vec4 s = vec4(0.0); float w = 0.0; ivec2 done[4]; float got[4]; vec4 val[4];
+    vec4 s = vec4(0.0); float w = 0.0; vec2 c2 = vec2(0.0); ivec2 done[4]; float got[4]; vec4 val[4];
     for (int i = 0; i < 4; i++) {
         ivec2 c = ivec2(i & 1, i >> 1);
         ivec2 d = ivec2(round(texelFetch(shifts, clamp(t0 + c, ivec2(0), most), 0).rg));
@@ -243,11 +258,12 @@ void main() {
             val[i] = g(p + d);
         }
         done[i] = d; s += val[i] * got[i] * part; w += got[i] * part;
+        if (coloured == 1) c2 += texelFetch(colour, clamp(p + d, ivec2(0), last), 0).rg * got[i] * part;
     }
     // A full pixel knows nothing: only the first frame speaks there, so that its edge is one.
     float full = smoothstep(0.93, 0.98, max(max(mean.r, mean.a), max(mean.g, mean.b)));
-    s *= 1.0 - full; w *= 1.0 - full;
-    o = texelFetch(sum, p, 0) + s; n = vec4(texelFetch(count, p, 0).r + w, 0.0, 0.0, 1.0);
+    s *= 1.0 - full; w *= 1.0 - full; c2 *= 1.0 - full;
+    o = texelFetch(sum, p, 0) + s; n = vec4(texelFetch(count, p, 0).rgb + vec3(w, c2), 1.0);
 }";
 
 const DIVIDE: &str = "#version 300 es
@@ -258,12 +274,19 @@ void main() { ivec2 p = ivec2(gl_FragCoord.xy); o = texelFetch(sum, p, 0) / texe
 const COPY: &str = "#version 300 es
 precision highp float; precision highp sampler2D;
 uniform sampler2D src; uniform int one; out vec4 o;
-void main() { o = one == 1 ? vec4(1.0) : texelFetch(src, ivec2(gl_FragCoord.xy), 0); }";
+void main() { o = one == 1 ? vec4(1.0) : one == 2 ? vec4(1.0, texelFetch(src, ivec2(gl_FragCoord.xy), 0).rg, 1.0) : texelFetch(src, ivec2(gl_FragCoord.xy), 0); }";
 
 pub struct Joiner {
     join: Program,
     divide: Program,
     copy: Program,
+}
+
+/// Who made the frames of a burst.
+#[derive(Clone, Copy)]
+pub enum Kind {
+    Raw(Raw),
+    Made(Made),
 }
 
 /// One frame of a burst with the light it got against the first one.
@@ -279,14 +302,20 @@ impl Joiner {
 
     /// Joins the frames onto the sharpest of the first ones and leaves the result in the picture
     /// maker. Returns how many frames each place got (as a texture) and the mean of it.
-    pub fn join(&self, isp: &mut Isp, shots: &[Shot], l: Layout, raw: Raw, noise: [f32; 2]) -> Result<(Texture, f32), String> {
+    pub fn join(&self, isp: &mut Isp, shots: &[Shot], l: Layout, kind: Kind, noise: [f32; 2]) -> Result<(Texture, f32), String> {
         if shots.is_empty() {
             return Err("no frames".into());
         }
-        let towers: Vec<Tower> = shots.iter().map(|s| Tower::new(Grey::of(s.data, l, raw))).collect();
+        let towers: Vec<Tower> = shots.iter().map(|s| Tower::new(match kind {
+            Kind::Raw(raw) => Grey::of(s.data, l, raw),
+            Kind::Made(m) => Grey::of_made(s.data, l, m),
+        })).collect();
         // A sensor may take its orders late, and somebody may switch a lamp: frames that got
         // another light than most of them do not count.
-        let black = isp.black() * ((1u32 << raw.bits) - 1) as f32 * if raw.bits > 12 { 1.0 } else { 4.0 };
+        let black = match kind {
+            Kind::Raw(raw) => isp.black() * ((1u32 << raw.bits) - 1) as f32 * if raw.bits > 12 { 1.0 } else { 4.0 },
+            Kind::Made(_) => 0.0,
+        };
         let levels: Vec<f32> = towers.iter().zip(shots).map(|(t, s)| t.0[0].level(black).max(1.0) / s.light).collect();
         let mut sorted = levels.clone();
         sorted.sort_by(|a, b| a.total_cmp(b));
@@ -296,23 +325,30 @@ impl Joiner {
         let base = (0..shots.len().min(6)).filter(like).max_by(|a, b| towers[*a].0[0].detail().total_cmp(&towers[*b].0[0].detail())).unwrap_or_else(|| (0..shots.len()).find(|i| fits(*i)).unwrap_or(0));
         let (w, h) = (l.width / 2, l.height / 2);
         let new = |isp: &Isp| isp.gl.texture(w, h, Store::Half, None);
-        isp.take(shots[base].data, l, raw, raw.bayer, noise, 0.0)?;
+        let take = |isp: &mut Isp, data: &[u8]| match kind {
+            Kind::Raw(raw) => isp.take(data, l, raw, raw.bayer, noise, 0.0),
+            Kind::Made(m) => isp.take_four(data, l, m),
+        };
+        take(isp, shots[base].data)?;
         let first = new(isp)?;
         isp.gl.draw(&self.copy, &first, &[("src", isp.planes().unwrap())], &[("one", V::I(0))]);
         let (mut sum, mut count, mut sum2, mut count2) = (new(isp)?, new(isp)?, new(isp)?, new(isp)?);
         isp.gl.draw(&self.copy, &sum, &[("src", &first)], &[("one", V::I(0))]);
-        isp.gl.draw(&self.copy, &count, &[("src", &first)], &[("one", V::I(1))]);
+        match isp.colour() {
+            Some(c) => isp.gl.draw(&self.copy, &count, &[("src", c)], &[("one", V::I(2))]),
+            None => isp.gl.draw(&self.copy, &count, &[("src", &first)], &[("one", V::I(1))]),
+        }
         for (i, s) in shots.iter().enumerate().filter(|(i, _)| *i != base && fits(*i)) {
             let d = towers[base].shifts(&towers[i]);
             let px: Vec<u8> = d.v.iter().flat_map(|(x, y)| [*x as f32, *y as f32, 0.0]).flat_map(|v| v.to_ne_bytes()).collect();
             let shifts = isp.gl.texture(d.w as u32, d.h as u32, Store::Rgb16f, Some(&px))?;
-            isp.take(s.data, l, raw, raw.bayer, noise, 0.0)?;
+            take(isp, s.data)?;
             let level = shots[base].light / s.light;
             isp.gl.draw_both(
                 &self.join,
                 [&sum2, &count2],
-                &[("first", &first), ("next", isp.planes().unwrap()), ("sum", &sum), ("count", &count), ("shifts", &shifts)],
-                &[("noise", V::F2(noise)), ("tile", V::I(TILE as i32)), ("level", V::F2([level, 0.0]))],
+                &[("first", &first), ("next", isp.planes().unwrap()), ("sum", &sum), ("count", &count), ("shifts", &shifts), ("colour", isp.colour().unwrap_or(&first))],
+                &[("noise", V::F2(noise)), ("tile", V::I(TILE as i32)), ("level", V::F2([level, 0.0])), ("coloured", V::I(isp.colour().is_some() as i32))],
             )?;
             std::mem::swap(&mut sum, &mut sum2);
             std::mem::swap(&mut count, &mut count2);
@@ -325,7 +361,7 @@ impl Joiner {
         for t in [first, sum, sum2, count2] {
             isp.gl.free(t);
         }
-        isp.take_planes(out, raw.bayer);
+        isp.take_planes(out);
         Ok((count, small))
     }
 }
@@ -380,7 +416,7 @@ mod tests {
         let frames: Vec<_> = [0.13, 0.25, 0.25, 0.25].iter().enumerate().map(|(i, light)| s.raw(&t, 5000.0, *light, 16.0, Bayer::Grbg, (0, 0), 7 + i as u64)).collect();
         let shots: Vec<Shot> = frames.iter().map(|f| Shot { data: &f.0, light: 1.0 }).collect();
         let (l, raw) = (frames[0].1, frames[0].2);
-        let (count, mean) = j.join(&mut isp, &shots, l, raw, noise_at(&t, 16.0)).unwrap();
+        let (count, mean) = j.join(&mut isp, &shots, l, Kind::Raw(raw), noise_at(&t, 16.0)).unwrap();
         isp.gl.free(count);
         assert!((2.5..3.01).contains(&mean), "{mean} frames");
         let green = |v: &[f32]| v.chunks_exact(4).map(|c| c[1]).sum::<f32>();
@@ -403,7 +439,7 @@ mod tests {
         let mut noisy = Vec::new();
         for n in [1, 8] {
             let shots: Vec<Shot> = frames[..n].iter().map(|f| Shot { data: &f.0, light: 1.0 }).collect();
-            let (count, mean) = j.join(&mut isp, &shots, l, raw, noise).unwrap();
+            let (count, mean) = j.join(&mut isp, &shots, l, Kind::Raw(raw), noise).unwrap();
             if n == 8 {
                 assert!(mean > 5.0, "only {mean} frames fit");
             }

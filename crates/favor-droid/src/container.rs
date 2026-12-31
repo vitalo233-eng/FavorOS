@@ -95,6 +95,28 @@ pub fn kernel_supports_binderfs() -> bool {
 const PHONE_PROCESSOR: [&str; 4] =
     ["ro.soc.manufacturer=QTI", "ro.soc.model=SM8850", "ro.board.platform=canoe", "ro.chipname=SM8850"];
 
+/// What the firmware of an ARM computer calls its processor, and what its own Android calls it.
+const PROCESSORS: [(&str, &str, &str); 5] = [
+    ("qcom,sm8450", "SM8450", "taro"),
+    ("qcom,sm8550", "SM8550", "kalama"),
+    ("qcom,sm8650", "SM8650", "pineapple"),
+    ("qcom,sm8750", "SM8750", "sun"),
+    ("qcom,kaanapali", "SM8850", "canoe"),
+];
+
+/// The same names of the processor of this ARM computer, by `/proc/device-tree/compatible`.
+fn own_processor(compatible: &str) -> Vec<String> {
+    let Some((_, model, platform)) = PROCESSORS.iter().find(|p| compatible.split('\0').any(|c| c == p.0)) else {
+        return Vec::new();
+    };
+    vec![
+        "ro.soc.manufacturer=QTI".into(),
+        format!("ro.soc.model={model}"),
+        format!("ro.board.platform={platform}"),
+        format!("ro.chipname={model}"),
+    ]
+}
+
 /// Generates container-specific `favor.prop`, copied to `/data/favor.prop` before Android starts,
 /// reflecting host language, dark theme and ADB state.
 pub fn generate_runtime_props(
@@ -119,6 +141,8 @@ pub fn generate_runtime_props(
     // name of its own.
     if cfg!(target_arch = "x86_64") {
         lines.extend(PHONE_PROCESSOR.map(String::from));
+    } else {
+        lines.extend(own_processor(&fs::read_to_string("/proc/device-tree/compatible").unwrap_or_default()));
     }
 
     // Language & dark mode from FavorOS settings (`59.5`).
@@ -1508,6 +1532,14 @@ fn run_checked(cmd: &mut Command, label: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_arm_computer_names_its_own_processor() {
+        let legion = own_processor("lenovo,baldur\0qcom,kaanapali\0");
+        assert!(legion.contains(&"ro.soc.model=SM8850".to_string()));
+        assert!(own_processor("xiaomi,cupid\0qcom,sm8450\0").contains(&"ro.board.platform=taro".to_string()));
+        assert!(own_processor("raspberrypi,5\0").is_empty());
+    }
 
     #[test]
     fn programs_are_closed_and_scripts_stay_readable() {

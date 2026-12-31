@@ -1,0 +1,25 @@
+# Sony IMX766, main camera of the Xiaomi 12.
+# Black level 0x40 at 10 bits. Colour matrices: those of os-builder/arm64/devices/cupid/libcamera (CC0-1.0).
+# The falloff of the lens and the noise are not measured.
+
+# Of the full range.
+black = 0.0625
+# Red and blue against green in neutral light of 5000 K, as this kind of sensor sees it. The common
+# curve then agrees with what the sensor gives for lamps and for clouds.
+white = [2.11, 1.75]
+
+[[colour]]
+kelvin = 3000
+matrix = [1.8862, -0.8582, -0.0280, -0.2435, 1.2518, -0.0083, 0.0448, -1.2113, 2.1665]
+
+[[colour]]
+kelvin = 4000
+matrix = [1.6550, -0.7031, 0.0481, -0.2954, 1.3510, -0.0556, 0.0949, -1.0027, 1.9078]
+
+[[colour]]
+kelvin = 5000
+matrix = [1.7096, -0.8000, 0.0904, -0.1376, 1.1066, 0.0310, 0.1200, -1.0202, 1.9002]
+
+[[colour]]
+kelvin = 6500
+matrix = [1.5215, -0.5970, 0.0755, -0.1139, 1.1650, -0.0511, 0.0922, -0.7105, 1.6183]

@@ -60,6 +60,18 @@ PRODUCT_VENDOR_PROPERTIES += \
     debug.c2.use_dmabufheaps=1 \
     debug.stagefright.c2inputsurface=-1
 
+# And the video hardware of the PC, where the kernel offers it as a stateful V4L2 codec.
+PRODUCT_SOONG_NAMESPACES += external/v4l2_codec2
+PRODUCT_PACKAGES += \
+    android.hardware.media.c2-service-v4l2-favor \
+    libc2plugin_store
+PRODUCT_COPY_FILES += \
+    device/favor/favor_common/media_codecs_c2.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_codecs_c2.xml
+
+# A layer goes to the desktop only when it is drawn (hal/hwcomposer, Windows::show).
+PRODUCT_VENDOR_PROPERTIES += \
+    debug.sf.auto_latch_unsignaled=false
+
 # Graphics stack: ANGLE (OpenGL ES over Vulkan) + Mesa Lavapipe Vulkan fallback + minigbm.
 PRODUCT_PACKAGES += \
     libEGL_angle \

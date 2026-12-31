@@ -1,0 +1,796 @@
+# Target AOSP sub-repo: external/v4l2_codec2
+# Video hardware through the AIDL interface; lines of 256 bytes; devices past /dev/video9.
+diff --git a/components/DecodeInterface.cpp b/components/DecodeInterface.cpp
+index 53689bd..7d68990 100644
+--- a/components/DecodeInterface.cpp
++++ b/components/DecodeInterface.cpp
+@@ -29,6 +29,10 @@ constexpr size_t k4KArea = 3840 * 2160;
+ constexpr size_t kInputBufferSizeFor1080p = 2 * 1024 * 1024;  // 2MB
+ // Input bitstream buffer size for up to 4k streams.
+ constexpr size_t kInputBufferSizeFor4K = 4 * kInputBufferSizeFor1080p;
++// FavorOS: the driver may ask for more whatever the size of the picture, and a smaller buffer cannot
++// be queued. Qualcomm's wants half a raw 4K picture, for VP9 a whole one.
++constexpr size_t kLeastInputBufferSize = kInputBufferSizeFor4K;
++constexpr size_t kLeastInputBufferSizeForVP9 = 2 * kInputBufferSizeFor4K;
+ 
+ size_t calculateInputBufferSize(size_t area) {
+     if (area > k4KArea) {
+@@ -97,10 +101,12 @@ C2R DecodeInterface::MergedColorAspectsSetter(bool /* mayBlock */,
+ }
+ 
+ // static
++template <size_t least>
+ C2R DecodeInterface::MaxInputBufferSizeCalculator(
+         bool /* mayBlock */, C2P<C2StreamMaxBufferSizeInfo::input>& me,
+         const C2P<C2StreamPictureSizeInfo::output>& size) {
+-    size_t calculatedSize = calculateInputBufferSize(size.v.width * size.v.height);
++    size_t calculatedSize =
++            std::max(least, calculateInputBufferSize(size.v.width * size.v.height));
+ 
+     if (me.v.value < calculatedSize) me.set().value = calculatedSize;
+ 
+@@ -305,12 +311,17 @@ DecodeInterface::DecodeInterface(const std::string& name,
+ 
+     addParameter(
+             DefineParam(mMaxInputSize, C2_PARAMKEY_INPUT_MAX_BUFFER_SIZE)
+-                    .withDefault(new C2StreamMaxBufferSizeInfo::input(0u, kInputBufferSizeFor1080p))
++                    .withDefault(new C2StreamMaxBufferSizeInfo::input(
++                            0u, *mVideoCodec == VideoCodec::VP9 ? kLeastInputBufferSizeForVP9
++                                                                : kLeastInputBufferSize))
+                     .withFields({
+                             C2F(mMaxInputSize, value).any(),
+                     })
+                     .withSetter(InputSizeSetter)
+-                    .calculatedAs(MaxInputBufferSizeCalculator, mSize)
++                    .calculatedAs(*mVideoCodec == VideoCodec::VP9
++                                          ? MaxInputBufferSizeCalculator<kLeastInputBufferSizeForVP9>
++                                          : MaxInputBufferSizeCalculator<kLeastInputBufferSize>,
++                                  mSize)
+                     .build());
+ 
+     bool secureMode = name.find(".secure") != std::string::npos;
+diff --git a/components/EncodeInterface.cpp b/components/EncodeInterface.cpp
+index 12152e6..551b2cd 100644
+--- a/components/EncodeInterface.cpp
++++ b/components/EncodeInterface.cpp
+@@ -315,8 +315,11 @@ void EncodeInterface::Initialize(const C2String& name, const SupportedCapabiliti
+                     .build());
+ 
+     addParameter(DefineParam(mInputMemoryUsage, C2_PARAMKEY_INPUT_STREAM_USAGE)
++                         // FavorOS: the processor turns RGBA into NV12 (FormatConverter), and our
++                         // allocator holds a buffer to the use it was made for.
+                          .withConstValue(new C2StreamUsageTuning::input(
+-                                 0u, static_cast<uint64_t>(BufferUsage::VIDEO_ENCODER)))
++                                 0u, static_cast<uint64_t>(BufferUsage::VIDEO_ENCODER) |
++                                             static_cast<uint64_t>(C2MemoryUsage::CPU_READ)))
+                          .build());
+ 
+     addParameter(
+diff --git a/components/VideoFramePool.cpp b/components/VideoFramePool.cpp
+index 9927acf..e05d11e 100644
+--- a/components/VideoFramePool.cpp
++++ b/components/VideoFramePool.cpp
+@@ -36,6 +36,11 @@ std::optional<uint32_t> VideoFramePool::getBufferIdFromGraphicBlock(C2BlockPool&
+     switch (blockPool.getAllocatorId()) {
+     case V4L2AllocatorId::SECURE_GRAPHIC:
+         FALLTHROUGH;
++    // FavorOS: pools of the AIDL service; a picture of theirs is one dma-buf as well.
++    case C2PlatformAllocatorStore::IGBA:
++        FALLTHROUGH;
++    case C2PlatformAllocatorStore::GRALLOC:
++        FALLTHROUGH;
+     case C2PlatformAllocatorStore::BUFFERQUEUE: {
+         auto dmabufId = android::getDmabufId(block.handle()->data[0]);
+         if (!dmabufId) {
+@@ -43,8 +48,6 @@ std::optional<uint32_t> VideoFramePool::getBufferIdFromGraphicBlock(C2BlockPool&
+         }
+         return dmabufId.value();
+     }
+-    case C2PlatformAllocatorStore::GRALLOC:
+-        FALLTHROUGH;
+     case V4L2AllocatorId::SECURE_LINEAR: {
+         std::shared_ptr<_C2BlockPoolData> blockPoolData =
+                 _C2BlockFactory::GetGraphicBlockPoolData(block);
+@@ -93,12 +96,11 @@ VideoFramePool::VideoFramePool(std::shared_ptr<C2BlockPool> blockPool, const siz
+                                C2MemoryUsage memoryUsage,
+                                scoped_refptr<::base::SequencedTaskRunner> taskRunner)
+       : mBlockPool(std::move(blockPool)),
+-        mMaxBufferCount(maxBufferCount),
+         mSize(size),
+         mPixelFormat(pixelFormat),
+         mMemoryUsage(memoryUsage),
+         mClientTaskRunner(std::move(taskRunner)) {
+-    ALOGV("%s(size=%dx%d)", __func__, size.width, size.height);
++    ALOGV("%s(size=%dx%d, %zu buffers)", __func__, size.width, size.height, maxBufferCount);
+     ALOG_ASSERT(mClientTaskRunner->RunsTasksInCurrentSequence());
+     DCHECK(mBlockPool);
+     DCHECK(mClientTaskRunner);
+@@ -137,18 +139,6 @@ void VideoFramePool::destroyTask() {
+     mFetchWeakThisFactory.InvalidateWeakPtrs();
+ }
+ 
+-bool VideoFramePool::shouldDropBuffer(uint32_t bufferId) {
+-    if (mBuffers.size() < mMaxBufferCount) {
+-        return false;
+-    }
+-
+-    if (mBuffers.find(bufferId) != mBuffers.end()) {
+-        return false;
+-    }
+-
+-    return true;
+-}
+-
+ bool VideoFramePool::getVideoFrame(GetVideoFrameCB cb) {
+     ALOGV("%s()", __func__);
+     ALOG_ASSERT(mClientTaskRunner->RunsTasksInCurrentSequence());
+@@ -224,14 +214,6 @@ void VideoFramePool::getVideoFrameTask() {
+ 
+         if (bufferId) {
+             ALOGV("%s(): Got buffer with id = %u", __func__, *bufferId);
+-
+-            if (shouldDropBuffer(*bufferId)) {
+-                // We drop buffer, since we got more then needed.
+-                ALOGV("%s(): Dropping allocated buffer with id = %u", __func__, *bufferId);
+-                bufferId = std::nullopt;
+-                block.reset();
+-                err = C2_TIMED_OUT;
+-            }
+         }
+     }
+ 
+@@ -264,7 +246,6 @@ void VideoFramePool::getVideoFrameTask() {
+         // Only pass the frame + id pair if both have successfully been obtained.
+         // Otherwise exit the loop so a nullopt is passed to the client.
+         frameWithBlockId = std::make_pair(std::move(frame), *bufferId);
+-        mBuffers.insert(*bufferId);
+     } else {
+         ALOGE("%s(): Failed to generate VideoFrame or get the buffer id.", __func__);
+     }
+diff --git a/components/include/v4l2_codec2/components/DecodeInterface.h b/components/include/v4l2_codec2/components/DecodeInterface.h
+index 7e513c5..d50acde 100644
+--- a/components/include/v4l2_codec2/components/DecodeInterface.h
++++ b/components/include/v4l2_codec2/components/DecodeInterface.h
+@@ -41,6 +41,7 @@ private:
+     static C2R ProfileLevelSetter(bool mayBlock, C2P<C2StreamProfileLevelInfo::input>& info);
+     static C2R SizeSetter(bool mayBlock, C2P<C2StreamPictureSizeInfo::output>& videoSize);
+     static C2R InputSizeSetter(bool mayBlock, C2P<C2StreamMaxBufferSizeInfo::input>& inputSize);
++    template <size_t least>
+     static C2R MaxInputBufferSizeCalculator(bool mayBlock,
+                                             C2P<C2StreamMaxBufferSizeInfo::input>& me,
+                                             const C2P<C2StreamPictureSizeInfo::output>& size);
+diff --git a/components/include/v4l2_codec2/components/VideoFramePool.h b/components/include/v4l2_codec2/components/VideoFramePool.h
+index 6bebc37..f6c5668 100644
+--- a/components/include/v4l2_codec2/components/VideoFramePool.h
++++ b/components/include/v4l2_codec2/components/VideoFramePool.h
+@@ -60,19 +60,12 @@ private:
+     void getVideoFrameTask();
+     void onVideoFrameReady(std::optional<FrameWithBlockId> frameWithBlockId);
+ 
+-    // Returns true if a buffer shall not be handed to client.
+-    bool shouldDropBuffer(uint32_t bufferId);
+ 
+     static std::optional<uint32_t> getBufferIdFromGraphicBlock(C2BlockPool& blockPool,
+                                                                const C2Block2D& block);
+ 
+     std::shared_ptr<C2BlockPool> mBlockPool;
+ 
+-    // Holds the number of maximum amount of buffers that VideoFramePool
+-    // should provide to client.
+-    size_t mMaxBufferCount;
+-    // Contains known buffer ids that are valid for the pool.
+-    std::set<uint32_t> mBuffers;
+ 
+     const ui::Size mSize;
+     const HalPixelFormat mPixelFormat;
+diff --git a/service/Android.bp b/service/Android.bp
+index 7a0bc41..85c32cb 100644
+--- a/service/Android.bp
++++ b/service/Android.bp
+@@ -35,6 +35,45 @@ cc_defaults {
+     required: ["android.hardware.media.c2-default-seccomp_policy"],
+ }
+ 
++// FavorOS: the same codecs through the AIDL interface, only those the computer has.
++cc_binary {
++    name: "android.hardware.media.c2-service-v4l2-favor",
++    vendor: true,
++    relative_install_path: "hw",
++    defaults: [
++        "libcodec2-hidl-defaults",
++        "libcodec2-aidl-defaults",
++    ],
++    srcs: [
++        "favor_codecs.cpp",
++        "service_favor.cpp",
++    ],
++    shared_libs: [
++        "libavservices_minijail",
++        "libchrome",
++        "libcutils",
++        "liblog",
++        "libutils",
++        "libv4l2_codec2_common",
++        "libv4l2_codec2_components",
++        "libv4l2_codec2_v4l2",
++    ],
++    init_rc: ["android.hardware.media.c2-service-v4l2-favor.rc"],
++    vintf_fragments: ["android.hardware.media.c2-service-v4l2-favor.xml"],
++    required: [
++        "android.hardware.media.c2-default-seccomp_policy",
++        "android.hardware.media.c2-service-v4l2-favor-seccomp_policy",
++    ],
++}
++
++prebuilt_etc {
++    name: "android.hardware.media.c2-service-v4l2-favor-seccomp_policy",
++    vendor: true,
++    sub_dir: "seccomp_policy",
++    src: "android.hardware.media.c2-service-v4l2-favor.policy",
++    filename_from_src: false,
++}
++
+ cc_binary {
+     name: "android.hardware.media.c2@1.2-service-v4l2",
+ 
+diff --git a/service/android.hardware.media.c2-service-v4l2-favor.policy b/service/android.hardware.media.c2-service-v4l2-favor.policy
+new file mode 100644
+index 0000000..02bac45
+--- /dev/null
++++ b/service/android.hardware.media.c2-service-v4l2-favor.policy
+@@ -0,0 +1,2 @@
++# What waiting for the video hardware needs beyond the codecs in software.
++eventfd2: 1
+diff --git a/service/android.hardware.media.c2-service-v4l2-favor.rc b/service/android.hardware.media.c2-service-v4l2-favor.rc
+new file mode 100644
+index 0000000..94ea29e
+--- /dev/null
++++ b/service/android.hardware.media.c2-service-v4l2-favor.rc
+@@ -0,0 +1,6 @@
++service android-hardware-media-c2-hal /vendor/bin/hw/android.hardware.media.c2-service-v4l2-favor
++    class hal
++    user mediacodec
++    group camera mediadrm drmrpc
++    ioprio rt 4
++    task_profiles ProcessCapacityHigh
+diff --git a/service/android.hardware.media.c2-service-v4l2-favor.xml b/service/android.hardware.media.c2-service-v4l2-favor.xml
+new file mode 100644
+index 0000000..4081560
+--- /dev/null
++++ b/service/android.hardware.media.c2-service-v4l2-favor.xml
+@@ -0,0 +1,7 @@
++<manifest version="1.0" type="device">
++  <hal format="aidl">
++    <name>android.hardware.media.c2</name>
++    <version>1</version>
++    <fqname>IComponentStore/default</fqname>
++  </hal>
++</manifest>
+diff --git a/service/favor_codecs.cpp b/service/favor_codecs.cpp
+new file mode 100644
+index 0000000..db792b4
+--- /dev/null
++++ b/service/favor_codecs.cpp
+@@ -0,0 +1,40 @@
++// FavorOS: the codecs of this computer. Apart from service_favor.cpp: libchrome and libbase both define
++// LOG and its levels.
++
++#define LOG_TAG "FavorV4L2Codecs"
++
++#include <C2Component.h>
++#include <log/log.h>
++
++#include <v4l2_codec2/components/ComponentStore.h>
++#include <v4l2_codec2/v4l2/V4L2ComponentCommon.h>
++#include <v4l2_codec2/v4l2/V4L2ComponentFactory.h>
++#include <v4l2_codec2/v4l2/V4L2Device.h>
++
++using namespace android;
++
++std::shared_ptr<C2ComponentStore> codecs() {
++    auto builder = ComponentStore::Builder("android.componentStore.v4l2");
++    const std::pair<const std::string&, VideoCodec> decoders[] = {
++            {V4L2ComponentName::kH264Decoder, VideoCodec::H264},
++            {V4L2ComponentName::kHEVCDecoder, VideoCodec::HEVC},
++            {V4L2ComponentName::kVP8Decoder, VideoCodec::VP8},
++            {V4L2ComponentName::kVP9Decoder, VideoCodec::VP9},
++    };
++    for (const auto& [name, codec] : decoders) {
++        if (V4L2Device::queryDecodingCapabilities(codec).supportedProfiles.empty()) continue;
++        ALOGI("%s", name.c_str());
++        builder.decoder(name, codec, &V4L2ComponentFactory::create);
++    }
++    const std::pair<const std::string&, VideoCodec> encoders[] = {
++            {V4L2ComponentName::kH264Encoder, VideoCodec::H264},
++            {V4L2ComponentName::kVP8Encoder, VideoCodec::VP8},
++            {V4L2ComponentName::kVP9Encoder, VideoCodec::VP9},
++    };
++    for (const auto& [name, codec] : encoders) {
++        if (V4L2Device::queryEncodingCapabilities(codec).supportedProfiles.empty()) continue;
++        ALOGI("%s", name.c_str());
++        builder.encoder(name, codec, &V4L2ComponentFactory::create);
++    }
++    return std::move(builder).build();
++}
+diff --git a/service/service_favor.cpp b/service/service_favor.cpp
+new file mode 100644
+index 0000000..c380ca4
+--- /dev/null
++++ b/service/service_favor.cpp
+@@ -0,0 +1,41 @@
++// FavorOS: Codec2's IComponentStore over the video hardware the kernel offers (V4L2, stateful). Only
++// codecs that are there are named; without any the store is empty, and programs get the software ones.
++
++#define LOG_TAG "FavorV4L2Codecs"
++
++#include <C2Component.h>
++#include <android/binder_manager.h>
++#include <android/binder_process.h>
++#include <codec2/aidl/ComponentStore.h>
++#include <codec2/aidl/InputBufferManager.h>
++#include <log/log.h>
++#include <minijail.h>
++#include <signal.h>
++
++using namespace android;
++
++static constexpr char kPolicy[] =
++        "/vendor/etc/seccomp_policy/android.hardware.media.c2-default-seccomp_policy";
++static constexpr char kMorePolicy[] =
++        "/vendor/etc/seccomp_policy/android.hardware.media.c2-service-v4l2-favor-seccomp_policy";
++
++std::shared_ptr<C2ComponentStore> codecs();
++
++int main() {
++    signal(SIGPIPE, SIG_IGN);
++    SetUpMinijail(kPolicy, kMorePolicy);
++
++    using namespace ::aidl::android::hardware::media::c2;
++    ABinderProcess_setThreadPoolMaxThreadCount(8);
++    ABinderProcess_startThreadPool();
++    // A decoder holds its input back until it shows the picture (V4L2ComponentFactory).
++    utils::InputBufferManager::setNotificationInterval(100'000'000);
++    auto store = ::ndk::SharedRefBase::make<utils::ComponentStore>(codecs());
++    const std::string name = std::string(IComponentStore::descriptor) + "/default";
++    if (AServiceManager_addService(store->asBinder().get(), name.c_str()) != STATUS_OK) {
++        ALOGE("cannot register %s", name.c_str());
++        return 1;
++    }
++    ABinderProcess_joinThreadPool();
++    return 0;
++}
+diff --git a/v4l2/V4L2Decoder.cpp b/v4l2/V4L2Decoder.cpp
+index 182c196..1c5c301 100644
+--- a/v4l2/V4L2Decoder.cpp
++++ b/v4l2/V4L2Decoder.cpp
+@@ -106,9 +106,6 @@ V4L2Decoder::~V4L2Decoder() {
+         mDevice->stopPolling();
+         mDevice = nullptr;
+     }
+-    if (mInitialEosBuffer) {
+-        mInitialEosBuffer = nullptr;
+-    }
+ }
+ 
+ bool V4L2Decoder::start(const VideoCodec& codec, const size_t inputBufferSize,
+@@ -169,10 +166,8 @@ bool V4L2Decoder::start(const VideoCodec& codec, const size_t inputBufferSize,
+         ALOGE("Failed to setup input format.");
+         return false;
+     }
+-    if (!setupInitialOutput()) {
+-        ALOGE("Unable to setup initial output");
+-        return false;
+-    }
++    // FavorOS: the output queue starts when the stream has told its size, as V4L2 has it for stateful
++    // decoders. Upstream starts it here with one small picture; Qualcomm's firmware gives up on that.
+ 
+     if (!mDevice->startPolling(mTaskRunner,
+                                ::base::BindRepeating(&V4L2Decoder::serviceDeviceTask, mWeakThis),
+@@ -199,12 +194,18 @@ bool V4L2Decoder::setupInputFormat(const uint32_t inputPixelFormat, const size_t
+     }
+ 
+     // Setup the input format.
+-    auto format = mInputQueue->setFormat(inputPixelFormat, ui::Size(), inputBufferSize, 0);
++    // FavorOS: an empty ui::Size() is -1x-1; 0x0 is what leaves the size to the stream.
++    auto format = mInputQueue->setFormat(inputPixelFormat, ui::Size(0, 0), inputBufferSize, 0);
+     if (!format) {
+         ALOGE("Failed to call IOCTL to set input format.");
+         return false;
+     }
+     ALOG_ASSERT(format->fmt.pix_mp.pixelformat == inputPixelFormat);
++    if (format->fmt.pix_mp.plane_fmt[0].sizeimage > inputBufferSize) {
++        ALOGE("The device wants input buffers of %u bytes, ours have %zu.",
++              format->fmt.pix_mp.plane_fmt[0].sizeimage, inputBufferSize);
++        return false;
++    }
+ 
+     if (mInputQueue->allocateBuffers(kNumInputBuffers, V4L2_MEMORY_DMABUF) == 0) {
+         ALOGE("Failed to allocate input buffer.");
+@@ -217,74 +218,6 @@ bool V4L2Decoder::setupInputFormat(const uint32_t inputPixelFormat, const size_t
+     return true;
+ }
+ 
+-bool V4L2Decoder::setupInitialOutput() {
+-    ATRACE_CALL();
+-    ALOGV("%s()", __func__);
+-    ALOG_ASSERT(mTaskRunner->RunsTasksInCurrentSequence());
+-
+-    if (!setupMinimalOutputFormat()) {
+-        ALOGE("Failed to set minimal resolution for initial output buffers");
+-        return false;
+-    }
+-
+-    if (!startOutputQueue(1, V4L2_MEMORY_DMABUF)) {
+-        ALOGE("Failed to start initialy output queue");
+-        return false;
+-    }
+-
+-    std::optional<V4L2WritableBufferRef> eosBuffer = mOutputQueue->getFreeBuffer();
+-    if (!eosBuffer) {
+-        ALOGE("Failed to acquire initial EOS buffer");
+-        return false;
+-    }
+-
+-    mInitialEosBuffer =
+-            new GraphicBuffer(mCodedSize.getWidth(), mCodedSize.getHeight(),
+-                              static_cast<PixelFormat>(HalPixelFormat::YCBCR_420_888),
+-                              GraphicBuffer::USAGE_HW_VIDEO_ENCODER, "V4L2DecodeComponent");
+-
+-    if (mInitialEosBuffer->initCheck() != NO_ERROR) {
+-        return false;
+-    }
+-
+-    std::vector<int> fds;
+-    for (size_t i = 0; i < mInitialEosBuffer->handle->numFds; i++) {
+-        fds.push_back(mInitialEosBuffer->handle->data[i]);
+-    }
+-
+-    if (!std::move(*eosBuffer).queueDMABuf(fds)) {
+-        ALOGE("Failed to queue initial EOS buffer");
+-        return false;
+-    }
+-
+-    return true;
+-}
+-
+-bool V4L2Decoder::setupMinimalOutputFormat() {
+-    ui::Size minResolution, maxResolution;
+-
+-    for (const uint32_t& pixfmt :
+-         mDevice->enumerateSupportedPixelformats(V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE)) {
+-        if (std::find(kSupportedOutputFourccs.begin(), kSupportedOutputFourccs.end(), pixfmt) ==
+-            kSupportedOutputFourccs.end()) {
+-            ALOGD("Pixel format %s is not supported, skipping...", fourccToString(pixfmt).c_str());
+-            continue;
+-        }
+-
+-        mDevice->getSupportedResolution(pixfmt, &minResolution, &maxResolution);
+-        if (minResolution.isEmpty()) {
+-            minResolution.set(128, 128);
+-        }
+-
+-        if (mOutputQueue->setFormat(pixfmt, minResolution, 0) != std::nullopt) {
+-            return true;
+-        }
+-    }
+-
+-    ALOGE("Failed to find supported pixel format");
+-    return false;
+-}
+-
+ bool V4L2Decoder::startOutputQueue(size_t minOutputBuffersCount, enum v4l2_memory memory) {
+     ALOGV("%s()", __func__);
+     ALOG_ASSERT(mTaskRunner->RunsTasksInCurrentSequence());
+@@ -296,6 +229,18 @@ bool V4L2Decoder::startOutputQueue(size_t minOutputBuffersCount, enum v4l2_memor
+     }
+     *numOutputBuffers = std::max(*numOutputBuffers, minOutputBuffersCount);
+ 
++    // FavorOS: read before the format is set, which makes the whole picture visible.
++    const Rect visibleRect =
++            getVisibleRect(ui::Size(format->fmt.pix_mp.width, format->fmt.pix_mp.height));
++
++    // FavorOS: before the format, which cannot change while the queue has buffers.
++    if (mOutputQueue->isStreaming()) {
++        mOutputQueue->streamoff();
++    }
++    if (mOutputQueue->allocatedBuffersCount() > 0) {
++        mOutputQueue->deallocateBuffers();
++    }
++
+     const ui::Size codedSize(format->fmt.pix_mp.width, format->fmt.pix_mp.height);
+     if (!setupOutputFormat(codedSize)) {
+         return false;
+@@ -306,7 +251,7 @@ bool V4L2Decoder::startOutputQueue(size_t minOutputBuffersCount, enum v4l2_memor
+         return false;
+     }
+     mCodedSize.set(adjustedFormat->fmt.pix_mp.width, adjustedFormat->fmt.pix_mp.height);
+-    mVisibleRect = getVisibleRect(mCodedSize);
++    mVisibleRect = visibleRect;
+ 
+     ALOGI("Need %zu output buffers. coded size: %s, visible rect: %s", *numOutputBuffers,
+           toString(mCodedSize).c_str(), toString(mVisibleRect).c_str());
+@@ -315,13 +260,6 @@ bool V4L2Decoder::startOutputQueue(size_t minOutputBuffersCount, enum v4l2_memor
+         return false;
+     }
+ 
+-    if (mOutputQueue->isStreaming()) {
+-        mOutputQueue->streamoff();
+-    }
+-    if (mOutputQueue->allocatedBuffersCount() > 0) {
+-        mOutputQueue->deallocateBuffers();
+-    }
+-
+     mFrameAtDevice.clear();
+     mBlockIdToV4L2Id.clear();
+     while (!mReuseFrameQueue.empty()) {
+@@ -363,7 +301,7 @@ void V4L2Decoder::decode(std::unique_ptr<ConstBitstreamBuffer> buffer, DecodeCB
+     // To determine if the DRC is pending, the access to the frame data is
+     // required. It's not possible to access the frame directly for the secure
+     // playback, so this check must be skipped. b/279834186
+-    if (!mIsSecure && mInitialEosBuffer && !mPendingDRC)
++    if (!mIsSecure && !mSizeKnown && !mPendingDRC)
+         mPendingDRC = waitForDRC(buffer->dmabuf, mCodec);
+ 
+     mDecodeRequests.push(DecodeRequest(std::move(buffer), std::move(decodeCb)));
+@@ -422,6 +360,16 @@ void V4L2Decoder::pumpDecodeRequest() {
+                 return;
+             }
+ 
++            // FavorOS: nothing was sent that would make a picture.
++            if (!mSizeKnown && !mPendingDRC) {
++                ALOGV("Terminate drain, because there was no stream");
++                auto request = std::move(mDecodeRequests.front());
++                mDecodeRequests.pop();
++                mTaskRunner->PostTask(FROM_HERE, ::base::BindOnce(std::move(request.decodeCb),
++                                                                  VideoDecoder::DecodeStatus::kOk));
++                return;
++            }
++
+             // If output queue is not streaming, then device is unable to notify
+             // whenever draining is finished. (EOS frame cannot be dequeued).
+             // This is likely to happen in the event of that the first resolution
+@@ -434,21 +382,6 @@ void V4L2Decoder::pumpDecodeRequest() {
+             auto request = std::move(mDecodeRequests.front());
+             mDecodeRequests.pop();
+ 
+-            // There is one more case that EOS frame cannot be dequeued because
+-            // the first resolution change event wasn't dequeued before - output
+-            // queues on the host are not streaming but ARCVM has no knowledge about
+-            // it. Check if first resolution change event was received and if there
+-            // was no previously sent non-empty frame (other than SPS/PPS/EOS) that
+-            // may trigger config from host side.
+-            // Drain can only be finished if we are sure there was no stream = no
+-            // single frame in the stack.
+-            if (mInitialEosBuffer && !mPendingDRC) {
+-                ALOGV("Terminate drain, because there was no stream");
+-                mTaskRunner->PostTask(FROM_HERE, ::base::BindOnce(std::move(request.decodeCb),
+-                                                                  VideoDecoder::DecodeStatus::kOk));
+-                return;
+-            }
+-
+             if (!sendV4L2DecoderCmd(false)) {
+                 std::move(request.decodeCb).Run(VideoDecoder::DecodeStatus::kError);
+                 onError();
+@@ -594,6 +527,13 @@ void V4L2Decoder::flush() {
+         return;
+     }
+ 
++    // FavorOS: the last picture of the old size went with the others.
++    if (mChangeAtLast) {
++        mLastSeen = true;
++        mTaskRunner->PostTask(
++                FROM_HERE, ::base::BindOnce(&V4L2Decoder::serviceDeviceTask, mWeakThis, false));
++    }
++
+     setState(State::Idle);
+ }
+ 
+@@ -666,11 +606,16 @@ void V4L2Decoder::serviceDeviceTask(bool event) {
+         auto frame = std::move(it->second);
+         mFrameAtDevice.erase(it);
+ 
++        // FavorOS: the last picture of the old size.
++        if (isLast && (!mDrainCb || mChangeAtLast)) mLastSeen = true;
++
+         if (bytesUsed > 0) {
+             ALOGV("Send output frame(bitstreamId=%d) to client", bitstreamId);
+             frame->setBitstreamId(bitstreamId);
+             frame->setVisibleRect(mVisibleRect);
+             mOutputCb.Run(std::move(frame));
++        } else if (mLastSeen) {
++            break;
+         } else {
+             // Workaround(b/168750131): If the buffer is not enqueued before the next drain is done,
+             // then the driver will fail to notify EOS. So we recycle the buffer immediately.
+@@ -687,7 +632,7 @@ void V4L2Decoder::serviceDeviceTask(bool event) {
+             mFrameAtDevice.insert(std::make_pair(bufferId, std::move(frame)));
+         }
+ 
+-        if (mDrainCb && isLast) {
++        if (mDrainCb && isLast && !mLastSeen) {
+             ALOGV("All buffers are drained.");
+             sendV4L2DecoderCmd(true);
+             std::move(mDrainCb).Run(VideoDecoder::DecodeStatus::kOk);
+@@ -696,7 +641,9 @@ void V4L2Decoder::serviceDeviceTask(bool event) {
+     }
+ 
+     // Handle resolution change event.
+-    if (event && dequeueResolutionChangeEvent()) {
++    // FavorOS: pictures of the old size are still to come; they end with a "last" one.
++    if (event && dequeueResolutionChangeEvent()) mChangeAtLast = true;
++    if (mChangeAtLast && (mLastSeen || !mOutputQueue->isStreaming())) {
+         if (!changeResolution()) {
+             onError();
+             return;
+@@ -736,9 +683,9 @@ bool V4L2Decoder::changeResolution() {
+     ALOGV("%s()", __func__);
+     ALOG_ASSERT(mTaskRunner->RunsTasksInCurrentSequence());
+ 
+-    if (mInitialEosBuffer) {
+-        mInitialEosBuffer = nullptr;
+-    }
++    mSizeKnown = true;
++    mLastSeen = false;
++    mChangeAtLast = false;
+ 
+     if (!startOutputQueue(mMinNumOutputBuffers, V4L2_MEMORY_DMABUF)) {
+         ALOGE("Failed to start output queue during DRC.");
+@@ -865,9 +812,15 @@ void V4L2Decoder::onVideoFrameReady(
+         outputBuffer = mOutputQueue->getFreeBuffer(v4l2BufferId);
+         ALOG_ASSERT(v4l2BufferId == outputBuffer->bufferId());
+     } else {
+-        // If this happens, this is a bug in VideoFramePool. It should never
+-        // provide more blocks than we have V4L2 buffers.
+-        ALOGE("Got more different blocks than we have V4L2 buffers for.");
++        // FavorOS: the pool has more blocks than there are V4L2 buffers as soon as the client keeps
++        // some of them. Any block may go into any free buffer.
++        outputBuffer = mOutputQueue->getFreeBuffer();
++        if (outputBuffer) {
++            const size_t v4l2BufferId = outputBuffer->bufferId();
++            std::erase_if(mBlockIdToV4L2Id,
++                          [&](const auto& el) { return el.second == v4l2BufferId; });
++            mBlockIdToV4L2Id.emplace(blockId, v4l2BufferId);
++        }
+     }
+ 
+     if (!outputBuffer) {
+diff --git a/v4l2/V4L2Device.cpp b/v4l2/V4L2Device.cpp
+index 0190deb..49641a4 100644
+--- a/v4l2/V4L2Device.cpp
++++ b/v4l2/V4L2Device.cpp
+@@ -2483,7 +2483,8 @@ const V4L2Device::DeviceInfos& V4L2Device::getDeviceInfosForType(V4L2Device::Typ
+     }
+ 
+     DeviceInfos deviceInfos;
+-    for (int i = 0; i < 10; ++i) {
++    // FavorOS: a tablet has cameras before its decoder; on the Legion that is number 17.
++    for (int i = 0; i < 64; ++i) {
+         std::string path = base::StringPrintf("%s%d", kVideoDevicePattern, i);
+ 
+         scoped_refptr<V4L2Device> device = V4L2Device::create();
+diff --git a/v4l2/V4L2Encoder.cpp b/v4l2/V4L2Encoder.cpp
+index 730827c..c2aa6a2 100644
+--- a/v4l2/V4L2Encoder.cpp
++++ b/v4l2/V4L2Encoder.cpp
+@@ -18,6 +18,7 @@
+ #include <ui/Rect.h>
+ 
+ #include <v4l2_codec2/common/EncodeHelpers.h>
++#include <v4l2_codec2/common/H264NalParser.h>
+ #include <v4l2_codec2/common/Fourcc.h>
+ #include <v4l2_codec2/components/BitstreamBuffer.h>
+ #include <v4l2_codec2/v4l2/V4L2Device.h>
+@@ -193,6 +194,16 @@ bool V4L2Encoder::setFramerate(uint32_t framerate) {
+         ALOGE("Setting framerate to %u failed", framerate);
+         return false;
+     }
++
++    // FavorOS: that was the rate frames come at. The rate of the stream, which bitrate control
++    // counts by, belongs to the other queue (V4L2 stateful encoder interface).
++    memset(&parms, 0, sizeof(v4l2_streamparm));
++    parms.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
++    parms.parm.capture.timeperframe.numerator = 1;
++    parms.parm.capture.timeperframe.denominator = framerate;
++    if (mDevice->ioctl(VIDIOC_S_PARM, &parms) != 0) {
++        ALOGW("Setting framerate of the stream to %u failed", framerate);
++    }
+     return true;
+ }
+ 
+@@ -487,6 +498,18 @@ bool V4L2Encoder::configureInputFormat(VideoPixelFormat inputFormat, uint32_t st
+         return false;
+     }
+ 
++    // FavorOS: a device may count its lines from the width alone. Ours are longer: they become the
++    // width, and the visible rectangle below leaves the picture as it is.
++    if (stride > format->fmt.pix_mp.plane_fmt[0].bytesperline && !mInputQueue->isStreaming()) {
++        format = mInputQueue->setFormat(format->fmt.pix_mp.pixelformat,
++                                        ui::Size(static_cast<int32_t>(stride), mVisibleSize.height),
++                                        0, stride);
++    }
++    if (!format || format->fmt.pix_mp.plane_fmt[0].bytesperline != stride) {
++        ALOGE("The device does not read lines of %u bytes", stride);
++        return false;
++    }
++
+     // Check whether the negotiated input format is valid. The coded size might be adjusted to match
+     // encoder minimums, maximums and alignment requirements of the currently selected formats.
+     auto layout = V4L2Device::v4L2FormatToVideoFrameLayout(*format);
+@@ -940,11 +963,20 @@ bool V4L2Encoder::dequeueOutputBuffer() {
+     std::unique_ptr<BitstreamBuffer> bitstreamBuffer =
+             std::move(mOutputBuffers[buffer->bufferId()]);
+     if (encodedDataSize > 0) {
++        // FavorOS: iris does not mark key frames of its encoder, the stream itself does.
++        bool isKeyframe = buffer->isKeyframe();
++        if (!isKeyframe) {
++            C2ConstLinearBlock block = bitstreamBuffer->dmabuf->share(
++                    bitstreamBuffer->dmabuf->offset(), encodedDataSize, C2Fence());
++            C2ReadView view = block.map().get();
++            isKeyframe = view.error() == C2_OK &&
++                         H264NalParser(view.data(), encodedDataSize).locateIDR();
++        }
+         if (!mInjectParamsBeforeIDR) {
+             // No need to inject SPS or PPS before IDR frames, we can just return the buffer as-is.
+             mOutputBufferDoneCb.Run(encodedDataSize, timestamp.InMicroseconds(),
+-                                    buffer->isKeyframe(), std::move(bitstreamBuffer));
+-        } else if (!buffer->isKeyframe()) {
++                                    isKeyframe, std::move(bitstreamBuffer));
++        } else if (!isKeyframe) {
+             // We need to inject SPS and PPS before IDR frames, but this frame is not a key frame.
+             // We can return the buffer as-is, but need to update our SPS and PPS cache if required.
+             C2ConstLinearBlock constBlock = bitstreamBuffer->dmabuf->share(
+@@ -952,7 +984,7 @@ bool V4L2Encoder::dequeueOutputBuffer() {
+             C2ReadView readView = constBlock.map().get();
+             extractSPSPPS(readView.data(), encodedDataSize, &mCachedSPS, &mCachedPPS);
+             mOutputBufferDoneCb.Run(encodedDataSize, timestamp.InMicroseconds(),
+-                                    buffer->isKeyframe(), std::move(bitstreamBuffer));
++                                    isKeyframe, std::move(bitstreamBuffer));
+         } else {
+             // We need to inject our cached SPS and PPS NAL units to the IDR frame. It's possible
+             // this frame already has SPS and PPS NAL units attached, in which case we only need to
+@@ -975,11 +1007,11 @@ bool V4L2Encoder::dequeueOutputBuffer() {
+             size_t newSize = prependSPSPPSToIDR(readView.data(), encodedDataSize, writeView.data(),
+                                                 writeView.size(), &mCachedSPS, &mCachedPPS);
+             if (newSize > 0) {
+-                mOutputBufferDoneCb.Run(newSize, timestamp.InMicroseconds(), buffer->isKeyframe(),
++                mOutputBufferDoneCb.Run(newSize, timestamp.InMicroseconds(), isKeyframe,
+                                         std::move(prependedBitstreamBuffer));
+             } else {
+                 mOutputBufferDoneCb.Run(encodedDataSize, timestamp.InMicroseconds(),
+-                                        buffer->isKeyframe(), std::move(bitstreamBuffer));
++                                        isKeyframe, std::move(bitstreamBuffer));
+             }
+         }
+     }
+diff --git a/v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h b/v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h
+index e537f0c..e920af4 100644
+--- a/v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h
++++ b/v4l2/include/v4l2_codec2/v4l2/V4L2Decoder.h
+@@ -76,9 +76,7 @@ private:
+ 
+     // Sets minimal resolution and allocates minimal amount of output buffers for
+     // drain done signaling.
+-    bool setupInitialOutput();
+     // Find the first output format and sets output to its minimal resolution.
+-    bool setupMinimalOutputFormat();
+     // Allocates the at least |minOutputBuffersCount| of output buffers using set format
+     bool startOutputQueue(size_t minOutputBuffersCount, enum v4l2_memory memory);
+ 
+@@ -110,12 +108,16 @@ private:
+     scoped_refptr<V4L2Queue> mOutputQueue;
+ 
+     // Contains the initial EOS buffer, until DRC event is dequeued.
+-    sp<GraphicBuffer> mInitialEosBuffer;
+ 
+     std::queue<DecodeRequest> mDecodeRequests;
+     std::map<int32_t, DecodeCB> mPendingDecodeCbs;
+     // Marks that we need to wait for DRC before drain can complete.
+     bool mPendingDRC = false;
++    // FavorOS: the stream has told its size.
++    bool mSizeKnown = false;
++    // FavorOS: a new size waits for the last picture of the old one; that one was there.
++    bool mChangeAtLast = false;
++    bool mLastSeen = false;
+     // Holds information about secure playback, which won't allow decoder to
+     // access frames in order to provide extra meta information (like checking
+     // for pending DRC).

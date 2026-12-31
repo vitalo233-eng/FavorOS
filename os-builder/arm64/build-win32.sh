@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Windows programs on arm64, built on the x86_64 PC: Wine with our patches, the FEX translator,
-# DXVK/VKD3D, the driver bridges and Xodus. A part is built when its result is missing; name it to
-# build it again:  os-builder/arm64/build-win32.sh [wine|fex|runtime|dxvk|mono|bridges|xodus]…
+# Windows programs on arm64, built on the x86_64 PC: Wine with our patches, the FEX translator (also
+# the one for Linux programs), DXVK/VKD3D, the driver bridges and Xodus. A part is built when its result is missing; name it to
+# build it again:  os-builder/arm64/build-win32.sh [wine|fex|fex-linux|mesa-x86|runtime|dxvk|mono|bridges|xodus]…
 #   LLVM_MINGW  llvm-mingw (ucrt, with arm64ec)      WINE_TOOLS  build dir of an x86_64 Wine build
 #   DXVK_FAVOR  ready result of os-builder/build-dxvk.sh, to take instead of building (optional)
 set -euo pipefail
@@ -14,6 +14,8 @@ PARTS="$*"
 
 want wine "${BUILD_DIR}/wine-favor/opt/wine-stable/FAVOROS-BUILD" && WINE_HOST=aarch64 "${ROOT_DIR}/os-builder/build-wine.sh"
 want fex "${BUILD_DIR}/fex/VERSION" && "${ROOT_DIR}/os-builder/arm64/build-fex.sh"
+want fex-linux "${BUILD_DIR}/fex-linux/FEX" && FAVOR_BUILD_DIR="${BUILD_DIR}" ARM64_ROOT="${SYS}" "${ROOT_DIR}/os-builder/arm64/build-fex-linux.sh"
+want mesa-x86 "${BUILD_DIR}/fex-linux/mesa/32" && FAVOR_BUILD_DIR="${BUILD_DIR}" "${ROOT_DIR}/os-builder/arm64/build-mesa-x86.sh"
 if want runtime "${BUILD_DIR}/win32-runtime/opt/favoros/runtime/dxvk/x64/dxgi.dll"; then
     # The runtime script starts from an empty directory: keep wine-mono and wine-gecko (fetch-extras).
     keep="${BUILD_DIR}/win32-share-wine"

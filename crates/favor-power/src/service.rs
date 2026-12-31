@@ -4,7 +4,8 @@
 //! The mode the person chose stays saved. What the service sets is temporary: it is set once
 //! when the charger or the charge changes, so a choice made after that is not fought.
 //!
-//! It also keeps what was chosen for the processor (see `cpu`).
+//! It also keeps what was chosen for the processor (see `cpu`), and lets a tablet get as warm as the game
+//! mode of its maker does (see `heat`).
 //!
 //! With the battery empty it turns the device off properly, whoever is signed in or nobody.
 
@@ -20,6 +21,7 @@ use favor_config::PowerProfile;
 use favor_sys::power::{self, BatteryState, PowerBackend, PowerMode};
 
 use crate::cpu::Processor;
+use crate::heat::{self, Heat};
 use crate::hw::{LimitError, LimitKind, Sys};
 use crate::{Failure, Request, State, LIMITS};
 
@@ -31,6 +33,8 @@ const LOOK_EVERY: Duration = Duration::from_secs(30);
 const SETTLED: Duration = Duration::from_secs(1);
 /// How the processor was before the first change since the start.
 const CPU_BEFORE: &str = "/run/favor-powerd-cpu.json";
+/// The everyday temperature thresholds of the board.
+const HEAT_BEFORE: &str = "/run/favor-powerd-heat.json";
 
 /// The power modes of the computer, or made-up ones in tests.
 pub trait Modes {
@@ -82,11 +86,12 @@ pub struct Service<M> {
     /// Since when the battery is empty, by a clock that goes on in sleep.
     empty_since: Option<Duration>,
     cpu: Processor,
+    heat: Heat,
 }
 
 impl<M: Modes> Service<M> {
-    pub fn new(root: &Path, sys: Sys, modes: M, cpu: Processor) -> Self {
-        Self { cpu, root: root.into(), sys, modes, config: PowerTuningConfig::load(root), ours: None, low: false, refused: None, top: 0, empty_since: None }
+    pub fn new(root: &Path, sys: Sys, modes: M, cpu: Processor, heat: Heat) -> Self {
+        Self { cpu, heat, root: root.into(), sys, modes, config: PowerTuningConfig::load(root), ours: None, low: false, refused: None, top: 0, empty_since: None }
     }
 
     fn wanted(&mut self) -> Option<PowerMode> {
@@ -142,6 +147,19 @@ impl<M: Modes> Service<M> {
         }
         // After the mode: it may have written over a choice made for the processor.
         self.cpu.look();
+        if self.heat.exists() {
+            self.heat.look(self.modes.now());
+        }
+    }
+
+    /// The files that tell of a change made by another program.
+    fn watched(&self) -> Vec<PathBuf> {
+        let mut files = self.cpu.watched();
+        // The power mode is switched past the service.
+        if self.heat.exists() {
+            files.extend(self.cpu.governors().into_iter().filter(|g| !files.contains(g)).collect::<Vec<_>>());
+        }
+        files
     }
 
     pub fn answer_cpu(&mut self, req: &crate::cpu::CpuRequest) -> Result<crate::cpu::CpuState, Failure> {
@@ -391,7 +409,8 @@ pub fn run() -> std::io::Result<()> {
     std::fs::set_permissions(crate::SOCKET, std::fs::Permissions::from_mode(0o666))?;
     let root = favor_config::favor_root();
     let cpu = Processor::new(&root, favor_sys::cpu::Root::default(), Path::new(CPU_BEFORE));
-    let mut sv = Service::new(&root, Sys::default(), Real, cpu);
+    let heat = Heat::new(&Sys::default(), &favor_sys::phone_boot::compatible(), Path::new(HEAT_BEFORE));
+    let mut sv = Service::new(&root, Sys::default(), Real, cpu, heat);
     let news = uevents();
     serve(&mut sv, &socket, news.as_ref())
 }
@@ -406,7 +425,7 @@ fn serve<M: Modes>(sv: &mut Service<M>, socket: &UnixListener, news: Option<&Own
     let mut written = false;
     let mut anew = false;
     loop {
-        writes.follow(sv.cpu.watched(), std::mem::take(&mut anew));
+        writes.follow(sv.watched(), std::mem::take(&mut anew));
         sv.cpu.meter.close_if_left();
         let empty = sv.empty_since;
         if sv.runs_out(clock(libc::CLOCK_BOOTTIME)) {
@@ -429,6 +448,8 @@ fn serve<M: Modes>(sv: &mut Service<M>, socket: &UnixListener, news: Option<&Own
             Some(SETTLED)
         } else if sv.cpu.meter.is_open() {
             Some(crate::cpu_live::LEFT)
+        } else if sv.heat.raised() {
+            Some(heat::WATCH)
         } else {
             watched.then_some(LOOK_EVERY)
         };
@@ -502,7 +523,8 @@ mod tests {
 
     fn service(f: &Fake, saved: Option<PowerMode>) -> Service<Pretend> {
         let cpu = Processor::new(f.0.path(), favor_sys::cpu::Root(f.0.path().join("cpu")), &f.0.path().join("before"));
-        Service::new(f.0.path(), f.sys(), Pretend { now: saved.unwrap_or(Balanced), saved, sets: 0 }, cpu)
+        let heat = Heat::new(&f.sys(), &[], &f.0.path().join("heat"));
+        Service::new(f.0.path(), f.sys(), Pretend { now: saved.unwrap_or(Balanced), saved, sets: 0 }, cpu, heat)
     }
 
     #[test]

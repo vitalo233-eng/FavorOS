@@ -21,6 +21,11 @@ struct Seen {
     /// Most faces at once, and whether a portrait lacks a person.
     faces: usize,
     nobody: Option<bool>,
+    /// How often the lens set out to look, and how far it went in all.
+    searches: u32,
+    way: f32,
+    /// The thing that is followed.
+    held: Option<([f32; 4], bool)>,
 }
 
 fn watch(rx: &Receiver<News>, most: Duration, until: impl Fn(&Seen) -> bool) -> Seen {
@@ -36,12 +41,19 @@ fn watch(rx: &Receiver<News>, most: Duration, until: impl Fn(&Seen) -> bool) -> 
                     s.light = s.colour[1];
                 }
             }
-            Ok(News::Now(n)) => s.now = Some(*n),
+            Ok(News::Now(n)) => {
+                if let Some(o) = &s.now {
+                    s.searches += (n.searching && !o.searching) as u32;
+                    s.way += n.lens.zip(o.lens).map_or(0.0, |(a, b)| (a - b).abs());
+                }
+                s.now = Some(*n)
+            }
             Ok(News::Taken) => s.taken = Some(from.elapsed()),
             Ok(News::Saved { path, w, h, .. }) => s.saved = Some((path, from.elapsed(), w, h)),
             Ok(News::Failed(e) | News::Lost(e)) => s.failed.push(e),
             Ok(News::Faces(f)) => s.faces = s.faces.max(f.len()),
             Ok(News::Nobody(n)) => s.nobody = Some(n),
+            Ok(News::Held(h)) => s.held = h,
             Ok(News::Filming(_) | News::Code(_)) | Err(_) => {}
         }
     }
@@ -70,7 +82,9 @@ pub fn run(which: Option<&str>) {
     });
     for c in camera::all().into_iter().filter(|c| which.is_none_or(|w| c.name.contains(w) || c.id.contains(w))) {
         println!("\n{} | {:?}", c.name, c.side);
-        let mut set = Settings { raw: true, ..Settings::default() };
+        let name = c.name.clone();
+        // `CAMERA_CARD=1`: the video card alone, for a comparison.
+        let mut set = Settings { raw: std::env::var_os("CAMERA_CARD").is_some(), ..Settings::default() };
         s.send(Order::Size(1280, 960));
         s.send(Order::Set(Box::new(set.clone())));
         s.send(Order::Open(Box::new(c)));
@@ -83,6 +97,7 @@ pub fn run(which: Option<&str>) {
         println!("  finder: {:.1} pictures a second, brightness {:.0}, colour {:.0?} {:?}", a.pictures as f32 / 4.0, a.light, a.colour, a.failed);
         println!("  faces: {}", a.faces);
         if let Some(n) = &a.now {
+            println!("  made by {}", if n.chip { "the chip" } else { "the video card" });
             println!("  light {:?} gain {:.2}, {:.0} K, lens {:?} searching {}, camera {:.1} fps, dark {}", n.time, n.gain, n.kelvin, n.lens, n.searching, n.fps, n.dark);
         }
         let mut ways = vec![(Mode::Photo, Flash::Off), (Mode::Night, Flash::Off)];
@@ -110,13 +125,24 @@ pub fn run(which: Option<&str>) {
             print!("  {mode:?}, flash {flash:?}: frames taken after {:?}, ", a.taken);
             match &a.saved {
                 Some((p, t, w, h)) => {
+                    // For a look at them afterwards.
+                    if let Some(to) = std::env::var_os("CAMERA_PICTURES") {
+                        let _ = std::fs::copy(p, Path::new(&to).join(format!("{name}-{mode:?}-{flash:?}.jpg")));
+                    }
                     let kb = |e: &str| std::fs::metadata(p.with_extension(e)).map_or(0, |m| m.len() / 1024);
                     println!("saved after {t:?}, {w}x{h}, jpg {} KB, dng {} KB, brightness {:.0?}", kb("jpg"), kb("dng"), image::open(p).map(|i| *i.thumbnail_exact(1, 1).to_luma8().get_pixel(0, 0)));
                 }
                 None => println!("not saved {:?}", a.failed),
             }
         }
-        (set.mode, set.flash) = (Mode::Video, Flash::Off);
+        // Everything the sensor saw: then the chip does not help.
+        (set.mode, set.flash, set.raw) = (Mode::Photo, Flash::Off, true);
+        s.send(Order::Set(Box::new(set.clone())));
+        let a = watch(&rx, Duration::from_millis(2500), |_| false);
+        s.send(Order::Shoot);
+        let b = watch(&rx, Duration::from_secs(20), |s| s.saved.is_some() || !s.failed.is_empty());
+        println!("  with raw: by the chip {:?}, dng {} KB {:?}{:?}", a.now.map(|n| n.chip), b.saved.map_or(0, |s| std::fs::metadata(s.0.with_extension("dng")).map_or(0, |m| m.len() / 1024)), a.failed, b.failed);
+        (set.mode, set.raw) = (Mode::Video, false);
         s.send(Order::Set(Box::new(set)));
         let a = watch(&rx, Duration::from_secs(1), |_| false);
         if !a.failed.is_empty() {
@@ -134,6 +160,78 @@ pub fn run(which: Option<&str>) {
     }
     drop(s);
     let _ = std::fs::remove_dir_all(&home);
+}
+
+/// `favor-camera focus [camera] [seconds]`: how calm the lens is, and whether a thing in the middle
+/// is followed.
+pub fn focus(which: Option<&str>, seconds: u64) {
+    let (tx, rx) = channel();
+    let s = Session::start(None, move |n| {
+        let _ = tx.send(n);
+    });
+    for c in camera::all().into_iter().filter(|c| which.is_none_or(|w| c.name.contains(w) || c.id.contains(w))) {
+        println!("\n{} | {:?}", c.name, c.side);
+        s.send(Order::Size(1280, 960));
+        s.send(Order::Set(Box::new(Settings { raw: std::env::var_os("CAMERA_CARD").is_some(), ..Settings::default() })));
+        s.send(Order::Open(Box::new(c)));
+        let a = watch(&rx, Duration::from_secs(4), |s| s.now.as_ref().is_some_and(|n| n.lens.is_none() && !n.searching) && s.pictures > 60);
+        let Some(n) = a.now else {
+            println!("  no pictures {:?}", a.failed);
+            continue;
+        };
+        println!("  made by {}, {:.1} fps, lens {:?} after {} searches", if n.chip { "the chip" } else { "the video card" }, n.fps, n.lens, a.searches);
+        let a = watch(&rx, Duration::from_secs(seconds), |_| false);
+        println!("  left alone for {seconds} s: {} searches, the lens went {:.2} of its way, now {:?}, light {:?}", a.searches, a.way, a.now.as_ref().and_then(|n| n.lens), a.now.as_ref().map(|n| (n.time, n.gain)));
+        if a.now.as_ref().is_some_and(|n| n.dark && n.lamp) {
+            s.send(Order::Set(Box::new(Settings { flash: Flash::Torch, ..Settings::default() })));
+            watch(&rx, Duration::from_secs(2), |_| false);
+        }
+        s.send(Order::Touch(Some([0.5, 0.5])));
+        let a = watch(&rx, Duration::from_secs(4), |_| false);
+        println!("  pointed at the middle: {} searches, lens {:?}, held {:?}, {} pictures in 4 s, machine vision {:?} ms, thing {:?}", a.searches, a.now.as_ref().and_then(|n| n.lens), a.held, a.pictures, a.now.as_ref().and_then(|n| n.vision), a.now.as_ref().and_then(|n| n.thing));
+    }
+}
+
+/// `favor-camera vision [name]`: the frames of each camera through the machine-vision block, whatever
+/// is in front of it: how long it takes and how much of the picture it says moved.
+pub fn vision(which: Option<&str>) {
+    for c in camera::all().into_iter().filter(|c| which.is_none_or(|w| c.name.contains(w) || c.id.contains(w))) {
+        let camera::Kind::Sensor { modes, .. } = &c.kind else { continue };
+        println!("\n{} | {:?}", c.name, c.side);
+        let m = modes[0];
+        let r = (|| -> std::io::Result<()> {
+            let mut run = camera::SensorRun::start_made(&c, m, 6, (m.width, m.height), [2.0, 1.6])?;
+            run.expose(Duration::from_millis(30), 32.0);
+            let l = run.stream.layout;
+            let t = Instant::now();
+            let Some(mut flow) = crate::hw::eva::Flow::open(l) else {
+                println!("  {}x{}: no block for it", l.width, l.height);
+                return Ok(());
+            };
+            let opened = t.elapsed();
+            let (mut n, mut took, mut most, mut told, mut far) = (0u32, Duration::ZERO, Duration::ZERO, 0, 0f32);
+            let from = Instant::now();
+            while n < 60 && from.elapsed() < Duration::from_secs(4) {
+                let Some(f) = run.stream.next(Duration::from_secs(1))? else { break };
+                let t = Instant::now();
+                let dma = run.stream.dma(f.index).ok_or(std::io::ErrorKind::Unsupported)?;
+                if flow.next(f.index, dma)? {
+                    if let Some((d, _)) = flow.went([0.5, 0.5], 0.3) {
+                        told += 1;
+                        far = far.max(d[0].hypot(d[1]));
+                    }
+                }
+                let t = t.elapsed();
+                (n, took, most) = (n + 1, took + t, most.max(t));
+                run.stream.give_back(f.index)?;
+            }
+            println!("  {}x{}, stride {}: opened in {opened:.1?}, {n} frames at {:.1} a second, {:.1?} each, {most:.1?} at most; the middle moved together in {told}, by {:.1}% at most", l.width, l.height, l.stride, n as f32 / from.elapsed().as_secs_f32(), took / n.max(1), far * 100.0);
+            Ok(())
+        })();
+        if let Err(e) = r {
+            println!("  {e}");
+        }
+    }
 }
 
 /// `favor-camera bench`: what the finder costs the video card, without any camera.
@@ -242,7 +340,7 @@ pub fn compare(to: &Path) -> Result<(), String> {
             if i < 40 {
                 // Until the light and the colours are found.
                 let s = Stats::of(run.stream.data(f.index), run.stream.layout, run.raw, t.black);
-                (light.white, light.kelvin) = white.next(&s, &t);
+                (light.white, light.kelvin) = white.next(&s, &t, meter.shown().map_or(1.0, |e| e.indoors()));
                 let lim = run.limits();
                 let p = Program { time: (lim.exposure.0, Duration::from_millis(33)), steady: Duration::from_millis(33), gain: lim.gain.1, blink: Duration::from_millis(10) };
                 e = meter.next(&s, light.white, &p, 0.0, None);
@@ -267,7 +365,7 @@ pub fn compare(to: &Path) -> Result<(), String> {
         isp.gl.free(out);
         drop(run);
         let one: Vec<u8> = px.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
-        let mut run = match SensorRun::start_made(&cam, m, 6, size) {
+        let mut run = match SensorRun::start_made(&cam, m, 6, size, light.white) {
             Ok(r) => r,
             Err(e) => {
                 println!("  chip: {e}");

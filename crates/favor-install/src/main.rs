@@ -730,6 +730,14 @@ mod shots {
         // Small screen (VMware's default 1024×768): the user page scrolls, the buttons stay visible.
         ui.set_step(2);
         snap_sized(&dir.join("install-2-1024x768.png"), 1024, 768)?;
+        // No driver for the graphics: 800×600.
+        for step in 0..4 {
+            ui.set_step(step);
+            snap_sized(&dir.join(format!("install-{step}-800x600.png")), 800, 600)?;
+        }
+        ui.invoke_set_mode(1);
+        ui.set_step(1);
+        snap_sized(&dir.join("install-1-raid-800x600.png"), 800, 600)?;
         // A phone held upright.
         set_touch(ui, true);
         for (step, name) in [(0, "language"), (2, "user"), (3, "review")] {

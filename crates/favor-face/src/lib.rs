@@ -6,6 +6,7 @@ pub mod camera;
 pub mod detect;
 pub mod engine;
 pub mod fast;
+pub mod haste;
 pub mod learn;
 pub mod live;
 pub mod look;

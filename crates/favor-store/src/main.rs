@@ -1129,6 +1129,12 @@ fn wire(ui: &StoreWindow) {
                     None => return,
                 }
             } else if packages::is_pkg(&id) {
+                let (weak, asked) = (weak.clone(), id.to_string());
+                std::thread::spawn(move || {
+                    if let Some(why) = packages::why_not(&asked) {
+                        let _ = weak.upgrade_in_event_loop(move |ui| ui.set_error(why.into()));
+                    }
+                });
                 packages::launch(&id)
             } else if let Some(argv) =
                 flatpak::builtin(&id).filter(|_| STATE.with(|s| !s.borrow().installed.contains_key(id.as_str())))

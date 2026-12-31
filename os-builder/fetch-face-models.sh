@@ -29,9 +29,9 @@ get auraface.onnx a7933ea5330113b01c9b60351d8f4c33003f145d8470ac5f0e52ee2effe25c
 # A live face or a picture. MiniFASNet V2 and V1SE, Apache-2.0.
 get minifasnet-v2.onnx b32929adc2d9c34b9486f8c4c7bc97c1b69bc0ea9befefc380e4faae4e463907 "${FAS}/MiniFASNetV2.onnx"
 get minifasnet-v1se.onnx ebab7f90c7833fbccd46d3a555410e78d969db5438e169b6524be444862b3676 "${FAS}/MiniFASNetV1SE.onnx"
-# Eyes open or closed. Open Model Zoo, Apache-2.0.
-get open-closed-eye.onnx 4daa100034482525a26c9afb9297c16580a531189e66e3d2b2ac7d32becfd593 \
-    "https://storage.openvinotoolkit.org/repositories/open_model_zoo/public/2022.1/open-closed-eye-0001/open_closed_eye.onnx"
+# Points of the face: are the eyes open. MediaPipe Face Mesh V2 as ONNX, Apache-2.0.
+get face-mesh.onnx d16e5a55e6a480284d468ee32469692464049518c311662ab3956681de31e3e9 \
+    "https://huggingface.co/fernandotonon/QtMeshEditor-facemesh-onnx/resolve/32714088ed9830a98df6ee653ad406a3b83ef014/face_landmarks.onnx"
 get LICENSE.MIT c83b8120c50ccbd4c4f96edf53141bdd566ebb8f8e9227e415326aa1b1aba958 "${ZOO_RAW}/models/face_detection_yunet/LICENSE"
 get LICENSE.Apache-2.0 c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4 "${ZOO_RAW}/LICENSE"
 echo "Face models: $(du -sh "${OUT}" | cut -f1) in ${OUT}"

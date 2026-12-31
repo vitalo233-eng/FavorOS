@@ -40,6 +40,12 @@ fn hands(all: bool) -> Arc<ThreadPool> {
     Arc::new(ThreadPool::with_num_threads(if all { n.min(8) } else { (n / 3).clamp(1, 4) }))
 }
 
+/// A model that comes with the system.
+fn model(name: &str) -> Option<PathBuf> {
+    let own = std::env::var_os("FAVOR_CAMERA_MODELS").map(PathBuf::from);
+    Some(own.unwrap_or_else(|| PathBuf::from("/usr/share/favoros/camera")).join(name)).filter(|p| p.exists())
+}
+
 struct Net {
     model: Model,
     pool: Arc<ThreadPool>,
@@ -127,11 +133,7 @@ fn apart(mut all: Vec<Face>) -> Vec<Face> {
     all.sort_by(|a, b| b.sure.total_cmp(&a.sure));
     let mut out: Vec<Face> = Vec::new();
     for f in all {
-        let on = |o: &Face| {
-            let side = |i: usize| ((o.at[i] + o.at[i + 2]).min(f.at[i] + f.at[i + 2]) - o.at[i].max(f.at[i])).max(0.0);
-            let both = side(0) * side(1);
-            both / (o.size() + f.size() - both).max(1e-9) > 0.3
-        };
+        let on = |o: &Face| both(&o.at, &f.at) > 0.3;
         if out.len() < 12 && !out.iter().any(on) {
             out.push(f);
         }
@@ -150,14 +152,134 @@ pub fn main_face(all: &[Face], before: Option<[f32; 2]>) -> Option<Face> {
     all.iter().copied().max_by(|a, b| worth(a).total_cmp(&worth(b)))
 }
 
+/// A thing of a kind the network knows (0 is a person, 41 a cup, and so on: the 80 of COCO).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Thing {
+    /// Left, top, width and height, of one.
+    pub at: [f32; 4],
+    pub kind: usize,
+    pub sure: f32,
+}
+
+impl Thing {
+    pub fn middle(&self) -> [f32; 2] {
+        [self.at[0] + self.at[2] / 2.0, self.at[1] + self.at[3] / 2.0]
+    }
+    fn size(&self) -> f32 {
+        self.at[2] * self.at[3]
+    }
+}
+
+/// Finds things and their edges (NanoDet-Plus, Apache 2.0). Asked only about what someone pointed at.
+pub struct Things(Net);
+
+/// The picture is stretched to a square, as it was when the network learned.
+pub const THING_SIDE: usize = 416;
+const KINDS: usize = 80;
+/// Each edge is told as a spread over so many steps.
+const EDGE: usize = 8;
+
+impl Things {
+    fn file() -> Option<PathBuf> {
+        model("things.onnx")
+    }
+
+    pub fn there() -> bool {
+        Self::file().is_some()
+    }
+
+    pub fn load() -> Result<Self, String> {
+        let p = Self::file().ok_or("no model of things")?;
+        Ok(Self(Net { model: Model::load_file(p).map_err(|e| e.to_string())?, pool: hands(false) }))
+    }
+
+    /// The picture must have `THING_SIDE` on both sides.
+    pub fn find(&self, s: &Small) -> Result<Vec<Thing>, String> {
+        let n = THING_SIDE * THING_SIDE;
+        if s.px.len() != n * 4 {
+            return Err("a picture of another size".into());
+        }
+        let mut data = vec![0f32; n * 3];
+        for (i, p) in s.px.chunks_exact(4).enumerate() {
+            for (c, (mean, wide)) in [(103.53, 57.375), (116.28, 57.12), (123.675, 58.395)].into_iter().enumerate() {
+                data[c * n + i] = (p[2 - c] as f32 - mean) / wide;
+            }
+        }
+        let x = Tensor::from_data(&[1, 3, THING_SIDE, THING_SIDE], data);
+        let out = self.0.run(x.view().as_dyn(), &[])?.into_iter().next().ok_or("nothing came out")?;
+        things(&out)
+    }
+}
+
+/// What the numbers of the network say, one row for each cell of its four grids.
+fn things(out: &[f32]) -> Result<Vec<Thing>, String> {
+    let cells: usize = [8, 16, 32, 64].iter().map(|s| THING_SIDE.div_ceil(*s).pow(2)).sum();
+    if out.len() != cells * (KINDS + 4 * EDGE) {
+        return Err("numbers of another network".into());
+    }
+    let (mut rows, mut all) = (out.chunks_exact(KINDS + 4 * EDGE), Vec::new());
+    for step in [8usize, 16, 32, 64] {
+        let across = THING_SIDE.div_ceil(step);
+        for (i, r) in rows.by_ref().take(across * across).enumerate() {
+            let (kind, sure) = r[..KINDS].iter().copied().enumerate().fold((0, 0.0), |a, b| if b.1 > a.1 { b } else { a });
+            if sure < 0.35 {
+                continue;
+            }
+            let c = [(i % across * step) as f32, (i / across * step) as f32];
+            let e: Vec<f32> = r[KINDS..].chunks_exact(EDGE).map(|e| {
+                let top = e.iter().copied().fold(f32::MIN, f32::max);
+                let (sum, far) = e.iter().enumerate().fold((0.0, 0.0), |a, (k, v)| { let w = (v - top).exp(); (a.0 + w, a.1 + w * k as f32) });
+                far / sum * step as f32
+            }).collect();
+            let of = |v: f32| (v / THING_SIDE as f32).clamp(0.0, 1.0);
+            let (l, t, r, b) = (of(c[0] - e[0]), of(c[1] - e[1]), of(c[0] + e[2]), of(c[1] + e[3]));
+            all.push(Thing { at: [l, t, r - l, b - t], kind, sure });
+        }
+    }
+    all.sort_by(|a: &Thing, b| b.sure.total_cmp(&a.sure));
+    let mut kept: Vec<Thing> = Vec::new();
+    for f in all {
+        if kept.len() < 32 && !kept.iter().any(|o| o.kind == f.kind && both(&o.at, &f.at) > 0.6) {
+            kept.push(f);
+        }
+    }
+    Ok(kept)
+}
+
+/// How much two boxes are the same one: what they share of what they cover.
+fn both(a: &[f32; 4], b: &[f32; 4]) -> f32 {
+    let side = |i: usize| ((a[i] + a[i + 2]).min(b[i] + b[i + 2]) - a[i].max(b[i])).max(0.0);
+    let on = side(0) * side(1);
+    on / (a[2] * a[3] + b[2] * b[3] - on).max(1e-9)
+}
+
+/// The thing under a finger: the smallest one there, for a cup stands on a table. One that fills
+/// the picture is a background.
+pub fn pointed(all: &[Thing], at: [f32; 2]) -> Option<Thing> {
+    let on = |t: &&Thing| (0..2).all(|i| at[i] >= t.at[i] - 0.01 && at[i] <= t.at[i] + t.at[i + 2] + 0.01) && t.size() < 0.7;
+    all.iter().filter(on).min_by(|a, b| a.size().total_cmp(&b.size())).copied()
+}
+
+/// Kinds the network takes for each other from one look to the next: cars, animals, what one drinks
+/// from, seats, screens.
+fn akin(a: usize, b: usize) -> bool {
+    let kin: [&[usize]; 5] = [&[2, 5, 7], &[15, 16, 17, 18, 19, 21], &[39, 40, 41, 45, 75], &[56, 57, 59], &[62, 63, 67]];
+    a == b || kin.iter().any(|k| k.contains(&a) && k.contains(&b))
+}
+
+/// The same thing found again: of its kind, about as large, and where it was if it is `seen`.
+pub fn again(all: &[Thing], kind: usize, at: [f32; 2], wide: f32, seen: bool) -> Option<Thing> {
+    let far = |t: &Thing| (t.middle()[0] - at[0]).hypot(t.middle()[1] - at[1]);
+    let like = |t: &&Thing| akin(t.kind, kind) && (0.4..2.5).contains(&(t.at[2] / wide.max(1e-3))) && (!seen || far(t) < t.at[2].max(t.at[3]) * 0.6);
+    all.iter().filter(like).min_by(|a, b| far(a).total_cmp(&far(b))).copied()
+}
+
 /// Tells people from what is behind them (MODNet, Apache 2.0).
 pub struct Cutout(Net);
 
 impl Cutout {
     fn file() -> Option<PathBuf> {
-        let own = std::env::var_os("FAVOR_CAMERA_MODELS").map(PathBuf::from);
-        let d = own.unwrap_or_else(|| PathBuf::from("/usr/share/favoros/camera"));
-        Some(d.join("modnet.onnx")).filter(|p| p.exists())
+        model("modnet.onnx")
     }
 
     /// Whether portraits are possible here.
@@ -214,6 +336,9 @@ pub struct Ask {
     pub people: Option<Small>,
     /// For a code to read.
     pub code: Option<Small>,
+    /// Where someone pointed at a thing, and whether that thing is still held.
+    pub things: Option<Small>,
+    pub holding: bool,
 }
 
 pub struct Seen {
@@ -222,6 +347,7 @@ pub struct Seen {
     pub people: Option<(Small, f32)>,
     /// Asked for a code, and what was in it.
     pub code: Option<Option<Code>>,
+    pub things: Option<Vec<Thing>>,
 }
 
 /// Looks at frames beside the camera's work, one at a time.
@@ -239,13 +365,19 @@ impl Watch {
         std::thread::Builder::new()
             .name("favor-camera-ai".into())
             .spawn(move || {
-                let (mut faces, mut people) = (None, None);
+                let (mut faces, mut people, mut things) = (None, None, None);
                 let mut was: Vec<f32> = Vec::new();
                 while let Ok(a) = work.recv() {
-                    let mut s = Seen { faces: None, people: None, code: a.code.as_ref().map(|p| std::panic::catch_unwind(|| code::read(p)).unwrap_or(None)) };
+                    let mut s = Seen { faces: None, people: None, things: None, code: a.code.as_ref().map(|p| std::panic::catch_unwind(|| code::read(p)).unwrap_or(None)) };
                     if let Some(p) = &a.faces {
                         let f = faces.get_or_insert_with(Faces::new);
                         s.faces = f.as_ref().ok().and_then(|f| f.find(p).ok());
+                    }
+                    if let Some(p) = &a.things {
+                        let n = things.get_or_insert_with(|| Things::load().inspect_err(|e| eprintln!("camera: things: {e}")));
+                        s.things = Some(n.as_ref().ok().and_then(|n| n.find(p).ok()).unwrap_or_default());
+                    } else if !a.holding {
+                        things = None;
                     }
                     match &a.people {
                         Some(p) => {
@@ -320,6 +452,49 @@ mod tests {
         assert_eq!(main_face(&all, None), Some(all[1]));
         assert_eq!(main_face(&all, Some([0.2, 0.5])), Some(all[0]));
         assert_eq!(main_face(&[], None), None);
+    }
+
+    #[test]
+    fn a_thing_is_where_the_numbers_say() {
+        let row = KINDS + 4 * EDGE;
+        let mut out = vec![0f32; (52 * 52 + 26 * 26 + 13 * 13 + 7 * 7) * row];
+        // The third cell of the second row at step 16: a cup, two steps to each side and three down.
+        let r = &mut out[(52 * 52 + 26 + 2) * row..][..row];
+        r[41] = 0.8;
+        for (e, k) in [2, 1, 2, 3].into_iter().enumerate() {
+            r[KINDS + e * EDGE + k] = 50.0;
+        }
+        let t = things(&out).unwrap();
+        assert_eq!((t.len(), t[0].kind), (1, 41));
+        let want = [0.0, 0.0, 64.0 / 416.0, 64.0 / 416.0];
+        assert!(t[0].at.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-4), "{t:?}");
+        assert!(things(&out[1..]).is_err());
+    }
+
+    #[test]
+    fn a_finger_takes_the_cup_and_not_the_table() {
+        let t = |x: f32, w: f32, kind| Thing { at: [x, 0.3, w, w], kind, sure: 0.6 };
+        let all = [t(0.05, 0.6, 60), t(0.2, 0.1, 41), t(0.5, 0.1, 40), t(0.0, 0.95, 0)];
+        assert_eq!(pointed(&all, [0.25, 0.35]), Some(all[1]));
+        assert_eq!(pointed(&all, [0.4, 0.5]), Some(all[0]));
+        assert_eq!(pointed(&all, [0.9, 0.9]), None);
+        // It went behind something and came out farther on.
+        assert_eq!(again(&all, 41, [0.45, 0.35], 0.1, false), Some(all[2]));
+        assert_eq!(again(&all, 41, [0.45, 0.35], 0.1, true), None);
+        assert_eq!(again(&all, 41, [0.26, 0.35], 0.1, true), Some(all[1]));
+        assert_eq!(again(&all, 41, [0.26, 0.35], 0.5, false), None);
+    }
+
+    /// With FAVOR_CAMERA_MODELS and PICTURE (416 x 416 x 4 bytes): what is seen, and how long it takes.
+    #[test]
+    #[ignore]
+    fn things_of_a_picture() {
+        let s = Small { px: std::fs::read(std::env::var("PICTURE").unwrap()).unwrap(), w: 416, h: 416 };
+        let n = Things::load().unwrap();
+        println!("{:#?}", n.find(&s).unwrap());
+        let t = Instant::now();
+        (0..10).for_each(|_| assert!(n.find(&s).is_ok()));
+        println!("{:.1} ms each", t.elapsed().as_secs_f32() * 100.0);
     }
 
     #[test]

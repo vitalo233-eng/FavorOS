@@ -9,6 +9,11 @@
     <!-- When to sleep is for the PC to decide. -->
     <bool name="config_useAutoSuspend">false</bool>
 
+    <!-- Programs draw as often as the screen of the desktop shows. The default of AOSP holds every
+         window at 60 frames a second; one of the two has to be set, and this one is above any screen. -->
+    <integer name="config_defaultRefreshRate">0</integer>
+    <integer name="config_defaultPeakRefreshRate">1000</integer>
+
     <!-- Bars and the lock screen are those of the desktop. -->
     <!-- Nobody draws a wallpaper here: waiting for one held every start for 30 seconds. -->
     <bool name="config_checkWallpaperAtBoot">false</bool>

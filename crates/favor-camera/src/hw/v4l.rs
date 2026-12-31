@@ -340,11 +340,17 @@ impl Node {
     }
 
     pub fn set(&self, width: u32, height: u32, format: u32) -> io::Result<Layout> {
+        self.set_wide(width, height, format, 0)
+    }
+
+    /// The same with lines at least `stride` bytes apart, where the node takes such a wish.
+    pub fn set_wide(&self, width: u32, height: u32, format: u32, stride: u32) -> io::Result<Layout> {
         let multi = self.kind == CAPTURE_MULTI;
         let mut a = Arg::<208>::default().set(0, self.kind).set(8, width).set(12, height).set(16, format);
         if multi {
             a.put(20, 1);
             a.0[8 + 180] = 1;
+            a.put(8 + 20 + 4, stride);
         } else {
             a.put(20, 1);
         }
@@ -468,8 +474,8 @@ impl Stream {
     }
 
     /// The memory of a frame for the video card.
-    pub fn dma(&self, index: usize) -> Option<&OwnedFd> {
-        self.bufs[index].dma.as_ref()
+    pub fn dma(&self, index: usize) -> Option<std::os::fd::RawFd> {
+        self.bufs[index].dma.as_ref().map(|d| d.as_raw_fd())
     }
 
     pub fn len(&self) -> usize {

@@ -88,7 +88,22 @@ fi
     # shellcheck disable=SC1091
     source build/envsetup.sh
     lunch "${PRODUCT}" cp4a user
-    m -j"${AOSP_JOBS}" --force-low-j systemimage vendorimage
+    # soong_build can take all the memory of a 64 GB machine within a minute, and the desktop falls
+    # with it: Go collects sooner, and the build stops itself while an eighth is still free.
+    total=$(awk '/MemTotal/{print $2}' /proc/meminfo)
+    export GOGC=40 GOMEMLIMIT=$((total / 2))KiB
+    set -m
+    m -j"${AOSP_JOBS}" --force-low-j systemimage vendorimage &
+    build=$!
+    set +m
+    while kill -0 "$build" 2>/dev/null; do
+        if [ "$(awk '/MemAvailable/{print $2}' /proc/meminfo)" -lt $((total / 8)) ]; then
+            echo "ERROR: memory is running out, the build is stopped" >&2
+            kill -- -"$build"
+        fi
+        sleep 0.5
+    done
+    wait "$build"
 )
 
 PRODUCT_OUT="${AOSP_DIR}/out/target/product/${PRODUCT}"

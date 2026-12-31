@@ -32,6 +32,22 @@ mod usb_quirks;
 mod wifi;
 
 const BINFMT_PE_RULE: &str = ":FavorOS-PE:M::MZ::/usr/bin/favor-exec:OC\n";
+/// Linux programs of PCs on ARM devices: through FEX (os-builder/arm64/build-fex-linux.sh). F: the
+/// kernel keeps the translator open, so it also starts programs inside containers; P, O, C: the
+/// program keeps its name, may be unreadable and keeps its set-user-ID bit (sudo).
+const X86_TRANSLATOR: &str = "/usr/lib/favoros/x86/FEX";
+const BINFMT_X86: [(&str, &str, &str); 2] = [
+    (
+        "FavorOS-x86-64",
+        r"\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x3e\x00",
+        r"\xff\xff\xff\xff\xff\xfe\xfe\x00\x00\x00\x00\xff\xff\xff\xff\xff\xfe\xff\xff\xff",
+    ),
+    (
+        "FavorOS-x86",
+        r"\x7fELF\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x03\x00",
+        r"\xff\xff\xff\xff\xff\xfe\xfe\x00\x00\x00\x00\xff\xff\xff\xff\xff\xfe\xff\xff\xff",
+    ),
+];
 const MS_RDONLY: libc::c_ulong = 1;
 
 fn main() {
@@ -1749,6 +1765,19 @@ fn run_stage2() {
         println!("[favor-init] Предупреждение: не удалось зарегистрировать PE-загрузчик в ядре");
     }
 
+    if cfg!(target_arch = "aarch64") && Path::new(X86_TRANSLATOR).exists() {
+        if !Path::new("/proc/sys/fs/binfmt_misc/register").exists() && modprobe_module("binfmt_misc") {
+            // A module in the kernels of some devices.
+            mount_fs("binfmt_misc", "/proc/sys/fs/binfmt_misc", "binfmt_misc", 0, None);
+        }
+        for (name, magic, mask) in BINFMT_X86 {
+            let known = Path::new("/proc/sys/fs/binfmt_misc").join(name).exists();
+            if !known && fs::write("/proc/sys/fs/binfmt_misc/register", format!(":{name}:M:0:{magic}:{mask}:{X86_TRANSLATOR}:POCF")).is_err() {
+                println!("[favor-init] Предупреждение: переводчик программ для ПК не зарегистрирован в ядре ({name})");
+            }
+        }
+    }
+
     // 4. Verify kernel /dev/ntsync
     if Path::new("/dev/ntsync").exists() {
         println!("[favor-init] Ядерный драйвер /dev/ntsync активен");
@@ -3356,6 +3385,14 @@ fn bring_up_network(favor_root: &Path) {
                 .stderr(Stdio::null())
                 .spawn();
         }
+        // Amplifiers with a processor of their own: without its program the sound goes past it.
+        if Path::new("/usr/share/favoros/speaker-protection").is_file() {
+            std::thread::spawn(|| match Command::new("/usr/bin/favor-device").arg("speakers").stdin(Stdio::null()).output() {
+                Ok(o) if o.status.success() => println!("[favor-init] {}", String::from_utf8_lossy(&o.stdout).trim()),
+                Ok(o) => println!("[favor-init] Speakers without protection: {}", String::from_utf8_lossy(&o.stderr).trim()),
+                Err(e) => println!("[favor-init] Speakers without protection: {e}"),
+            });
+        }
         // A Snapdragon phone: its modem runs only while it is served by this program.
         let modem = "/usr/bin/favor-modem";
         if Path::new("/sys/class/rmtfs").is_dir() && Path::new(modem).is_file() {
@@ -4705,10 +4742,12 @@ mod power {
             favor_sys::timesync::remember_time(std::path::Path::new(super::CLOCK_FILE));
             libc::sync();
         }
-        unmount_all();
-        unsafe {
-            libc::sync();
+        // Read-only first: a disk whose folders are all unmounted can stay open, and out of reach.
+        let open = favor_sys::disks_end::close();
+        if !open.is_empty() {
+            println!("[favor-init] Не закрыты на запись: {}", open.join(", "));
         }
+        unmount_all();
         println!("[favor-init] {what}.");
         unsafe {
             libc::reboot(cmd);
@@ -4808,13 +4847,6 @@ mod power {
     }
 }
 
-/// An Adreno GPU (phones, tablets, Snapdragon laptops) described by the device tree.
-fn has_adreno(platform_devices: &Path) -> bool {
-    fs::read_dir(platform_devices).into_iter().flatten().flatten().any(|e| {
-        fs::read(e.path().join("of_node/compatible")).is_ok_and(|c| c.split(|b| *b == 0).any(|s| s.starts_with(b"qcom,adreno-")))
-    })
-}
-
 /// Links every file of `from` over the same path in `to` and returns how many.
 fn link_over(from: &Path, to: &Path) -> std::io::Result<usize> {
     fs::create_dir_all(to)?;
@@ -4838,7 +4870,7 @@ fn link_over(from: &Path, to: &Path) -> std::io::Result<usize> {
 /// distribution's one, which serves every other GPU. The root is an overlay: nothing is lost.
 fn use_board_mesa() {
     let own = Path::new("/usr/lib/favoros/mesa-adreno");
-    if !own.is_dir() || !has_adreno(Path::new("/sys/bus/platform/devices")) {
+    if !own.is_dir() || !favor_config::arch::has_adreno(Path::new("/sys/bus/platform/devices")) {
         return;
     }
     match link_over(own, Path::new("/usr/lib/aarch64-linux-gnu")) {
@@ -4997,9 +5029,9 @@ mod swap_tests {
         assert_eq!(fs::read_to_string(lib.join("libc.so.6")).unwrap(), "libc");
         fs::create_dir_all(dev.join("3d00000.gpu/of_node")).unwrap();
         fs::write(dev.join("3d00000.gpu/of_node/compatible"), b"arm,mali\0").unwrap();
-        assert!(!has_adreno(&dev));
+        assert!(!favor_config::arch::has_adreno(&dev));
         fs::write(dev.join("3d00000.gpu/of_node/compatible"), b"qcom,adreno-44050001\0qcom,adreno\0").unwrap();
-        assert!(has_adreno(&dev));
+        assert!(favor_config::arch::has_adreno(&dev));
         fs::remove_dir_all(d).unwrap();
     }
 

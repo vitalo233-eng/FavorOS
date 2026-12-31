@@ -138,7 +138,12 @@ export component CameraWindow inherits Window {
     in property <float> ratio: 1.333;
     in property <bool> bare;
     in property <bool> has-lamp;
+    // Sides one may turn to, and the smallest zoom: below one another lens sees more.
     in property <int> cameras: 0;
+    in property <float> least: 1;
+    // There is a lens for close things, and it is in use.
+    in property <bool> has-macro;
+    in-out property <bool> macro;
     // Work in progress.
     in property <bool> holding;
     in property <bool> developing;
@@ -154,6 +159,10 @@ export component CameraWindow inherits Window {
     in property <[Knob]> knobs;
     in property <bool> searching;
     in property <[FaceAt]> faces;
+    // The thing someone pointed at and the camera follows; `held-seen` while it is in sight.
+    in property <FaceAt> held-at;
+    in property <bool> held;
+    in property <bool> held-seen;
     // Portraits are possible, and one lacks a person.
     in property <bool> portraits;
     in property <bool> nobody;
@@ -185,6 +194,7 @@ export component CameraWindow inherits Window {
     callback set();
     callback shoot();
     callback swap();
+    callback pick-macro();
     callback open-last();
     callback use-code();
     callback again();
@@ -247,7 +257,7 @@ export component CameraWindow inherits Window {
         if root.place + by >= 0 && root.place + by < root.order.length { root.pick-mode(root.order[root.place + by]); }
     }
     function zoom-to(z: float) {
-        root.zoom = clamp(z, 1, 10);
+        root.zoom = clamp(z, root.least, 10);
         root.set();
     }
     public function open-menu(m: int) { root.menu = m; }
@@ -326,6 +336,11 @@ export component CameraWindow inherits Window {
                     } else if !self.sliding {
                         if abs(self.mouse-x - self.pressed-x) > 90px {
                             root.next-mode(self.mouse-x < self.pressed-x ? 1 : -1);
+                        } else if root.live && root.held && abs(self.mouse-x / self.width - root.held-at.x - root.held-at.w / 2) < root.held-at.w / 2 && abs(self.mouse-y / self.height - root.held-at.y - root.held-at.h / 2) < root.held-at.h / 2 {
+                            // Touched once more it is let go.
+                            Theme.feel("tap");
+                            ring.seen = false;
+                            root.everywhere();
                         } else if root.live && abs(self.mouse-y - self.pressed-y) < 30px {
                             root.shift = 0;
                             ring.show-at(self.mouse-x, self.mouse-y);
@@ -373,21 +388,24 @@ export component CameraWindow inherits Window {
                 settle.running = true;
                 wake();
             }
-            width: fresh ? 104px : 76px;
-            height: self.width;
-            x: at-x - self.width / 2;
-            y: at-y - self.height / 2;
+            // While a thing is followed the ring lies around it and goes with it.
+            property <bool> goes: root.held && root.mode != 3;
+            width: fresh ? 104px : goes ? max(48px, root.held-at.w * finder.width) : 76px;
+            height: fresh ? 104px : goes ? max(48px, root.held-at.h * finder.height) : 76px;
+            x: (goes && !fresh ? (root.held-at.x + root.held-at.w / 2) * finder.width : at-x) - self.width / 2;
+            y: (goes && !fresh ? (root.held-at.y + root.held-at.h / 2) * finder.height : at-y) - self.height / 2;
             border-radius: 16px;
             border-width: 2px;
             border-color: root.searching ? #FFFFFF : Theme.accent;
-            opacity: seen ? 1 : 0;
-            animate width { duration: fresh ? 0ms : Theme.normal; easing: ease-out-back; }
+            opacity: goes ? (root.held-seen ? 1 : 0.35) : seen ? 1 : 0;
+            animate width, height { duration: fresh ? 0ms : Theme.normal; easing: ease-out-back; }
+            animate x, y { duration: goes && !fresh ? 90ms : 0ms; easing: linear; }
             animate opacity, border-color { duration: Theme.normal; }
             settle := Timer { interval: 16ms; running: false; triggered => { ring.fresh = false; self.running = false; } }
             sleep := Timer { interval: 4s; running: false; triggered => { ring.seen = false; self.running = false; } }
 
-            if root.mode != 3: Rectangle {
-                property <bool> left: ring.at-x > finder.width - 90px;
+            if root.mode != 3 && ring.seen: Rectangle {
+                property <bool> left: ring.x + ring.width / 2 > finder.width - 90px;
                 x: self.left ? -40px : parent.width + 14px;
                 y: (parent.height - self.height) / 2;
                 width: 26px;
@@ -547,11 +565,14 @@ export component CameraWindow inherits Window {
         property <float> near: root.zoom;
         x: root.wide ? min(finder.x + finder.width, root.width - root.rail) - self.width - 14px : (root.width - self.width) / 2;
         y: root.wide ? (root.height - self.height) / 2 : root.floor - self.height - 14px;
-        width: root.wide ? 50px : 150px;
-        height: root.wide ? 150px : 50px;
+        property <[float]> steps: root.least < 1 ? [root.least, 1, 2, 5] : [1, 2, 5];
+        property <length> long: self.steps.length * 50px;
+        width: root.wide ? 50px : self.long;
+        height: root.wide ? self.long : 50px;
         border-radius: 25px;
-        for step[i] in [1, 2, 5]: Rectangle {
-            property <bool> on: i == 0 ? parent.near < 2 : i == 1 ? parent.near >= 2 && parent.near < 5 : parent.near >= 5;
+        animate width, height { duration: Theme.normal; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
+        for step[i] in self.steps: Rectangle {
+            property <bool> on: (i == 0 || parent.near >= step - 0.005) && (i == parent.steps.length - 1 || parent.near < parent.steps[i + 1] - 0.005);
             x: root.wide ? 4px : 4px + i * 50px;
             y: root.wide ? 4px + i * 50px : 4px;
             width: 42px;
@@ -567,6 +588,19 @@ export component CameraWindow inherits Window {
             }
             TouchArea { mouse-cursor: pointer; clicked => { Theme.feel("tap"); root.zoom-to(step); } }
         }
+    }
+
+    // Things a few centimetres away.
+    if root.has-macro && root.live && root.trouble == "" && !root.filming: Dot {
+        width: 50px;
+        height: 50px;
+        border-radius: 25px;
+        x: root.wide ? min(finder.x + finder.width, root.width - root.rail) - self.width - 14px : root.width / 2 + (root.least < 1 ? 100px : 75px) + 10px;
+        y: root.wide ? root.height / 2 + (root.least < 1 ? 100px : 75px) + 10px : root.floor - self.height - 14px;
+        icon: @image-url("macro.svg");
+        label: @tr("Close-up");
+        on: root.macro;
+        clicked => { root.pick-macro(); }
     }
 
     // What the program can do with light, time and style.

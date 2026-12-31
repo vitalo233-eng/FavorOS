@@ -329,6 +329,10 @@ if [[ -f "${BUILD_DIR}/camera-models/modnet.onnx" ]]; then
     install -D -m 0644 "${BUILD_DIR}/camera-models/modnet.onnx" "${ROOTFS_DIR}/usr/share/favoros/camera/modnet.onnx"
     install -D -m 0644 "${BUILD_DIR}/camera-models/LICENSE" "${ROOTFS_DIR}/usr/share/licenses/modnet/LICENSE"
 fi
+if [[ -f "${BUILD_DIR}/camera-models/things.onnx" ]]; then
+    install -D -m 0644 "${BUILD_DIR}/camera-models/things.onnx" "${ROOTFS_DIR}/usr/share/favoros/camera/things.onnx"
+    install -D -m 0644 "${BUILD_DIR}/camera-models/LICENSE-nanodet" "${ROOTFS_DIR}/usr/share/licenses/nanodet/LICENSE"
+fi
 # curl.exe and tar.exe of Windows 10 and later, for the shared C: (os-builder/config/wine/wine).
 "${ROOT_DIR}/os-builder/build-win-tools.sh" || true
 if [[ -f "${BUILD_DIR}/win-tools/x64/tar.exe" ]]; then
@@ -2093,6 +2097,14 @@ cp "${ROOTFS_DIR}/usr/share/applications/mimeapps.list" "${ROOTFS_DIR}/etc/xdg/m
 UDD=$(command -v update-desktop-database || echo "${EXTRA_DRIVERS}/usr/bin/update-desktop-database")
 [[ -x "$UDD" ]] && "$UDD" -q "${ROOTFS_DIR}/usr/share/applications" || echo "WARNING: no mimeinfo.cache for /usr/share/applications" >&2
 
+# Linux programs made for PCs: the translator, a folder with its own C library (mounted into boxes).
+if [[ "${ARCH}" == aarch64 && -x "${BUILD_DIR}/fex-linux/FEX" ]]; then
+    echo "  + translator of Linux programs: $(cat "${BUILD_DIR}/fex-linux/VERSION")"
+    mkdir -p "${ROOTFS_DIR}/usr/lib/favoros" "${ROOTFS_DIR}/usr/share/licenses/fex"
+    rm -rf "${ROOTFS_DIR}/usr/lib/favoros/x86"
+    cp -a "${BUILD_DIR}/fex-linux" "${ROOTFS_DIR}/usr/lib/favoros/x86"
+    cp "${BUILD_DIR}/fex-linux/LICENSE" "${ROOTFS_DIR}/usr/share/licenses/fex/LICENSE"
+fi
 # Components the system cannot work without: a build tree missing one of them (e.g. a new build
 # machine without build/win32-runtime) must fail here, not ship an image without them.
 missing_parts=()
@@ -2100,7 +2112,9 @@ REQUIRED_PARTS=("opt/wine-stable/bin/wine:Wine (os-builder/fetch-win32-runtime.s
     "opt/favoros/runtime/win-tools/x64/tar.exe:curl.exe and tar.exe (os-builder/build-win-tools.sh)"
     "opt/favoros/runtime/dxvk/FAVOROS-BUILD:DXVK for games of the Xbox app and the Store (os-builder/build-dxvk.sh)")
 [[ "${ARCH}" != x86_64 ]] || REQUIRED_PARTS+=("opt/favoros/powershell/pwsh.exe:PowerShell (os-builder/fetch-powershell.sh)")
-[[ "${ARCH}" == x86_64 ]] || REQUIRED_PARTS+=("opt/wine-stable/lib/wine/aarch64-windows/xtajit.dll:FEX (os-builder/arm64/build-win32.sh)")
+[[ "${ARCH}" == x86_64 ]] || REQUIRED_PARTS+=("opt/wine-stable/lib/wine/aarch64-windows/xtajit.dll:FEX (os-builder/arm64/build-win32.sh)"
+    "usr/lib/favoros/x86/FEX:FEX for Linux programs (os-builder/arm64/build-fex-linux.sh)"
+    "usr/lib/favoros/x86/mesa/32/libvulkan_freedreno.so:the Adreno driver for programs of PCs (os-builder/arm64/build-mesa-x86.sh)")
 for need in ${REQUIRED_PARTS[@]+"${REQUIRED_PARTS[@]}"} \
     "usr/lib/7zip/7z:7-Zip (os-builder/fetch-extras.sh)" \
     "usr/lib/7zip/Codecs/Rar.so:RAR decoder of 7-Zip (os-builder/fetch-extras.sh)" \
@@ -2117,6 +2131,7 @@ for need in ${REQUIRED_PARTS[@]+"${REQUIRED_PARTS[@]}"} \
     "usr/sbin/ModemManager:mobile networks (package modemmanager)" \
     "usr/share/polkit-1/actions/org.freedesktop.ModemManager1.policy:the permissions of ModemManager" \
     "usr/share/favoros/camera/modnet.onnx:portraits of the camera (os-builder/fetch-camera-models.sh)" \
+    "usr/share/favoros/camera/things.onnx:things the camera follows (os-builder/fetch-camera-models.sh)" \
     "usr/bin/whisper-cli:the speech recognizer (os-builder/build-whisper.sh)" \
     "usr/share/favoros/denoise/DeepFilterNet3_onnx.tar.gz:the strongest noise suppression (os-builder/fetch-denoise-model.sh, crate favor-denoise)" \
     "usr/bin/fsapfsmount:the reader of Mac disks (os-builder/build-apfs.sh)" \

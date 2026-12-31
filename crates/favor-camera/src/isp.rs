@@ -1,6 +1,7 @@
 //! Makes the picture out of what a sensor saw: the finder many times a second and a photo with
 //! everything the sensor gave. Runs on the video card of any vendor.
 
+use crate::frame::{lights, Made};
 use crate::gl::{Gl, Program, Store, Texture, V};
 use crate::hw::v4l::{Bayer, Layout, Raw};
 use crate::shaders;
@@ -83,6 +84,9 @@ const SMALL: (u32, u32) = (160, 120);
 
 struct Programs {
     planes: Program,
+    made: Program,
+    four: Program,
+    whole: Program,
     steady: Program,
     small: Program,
     blur: Program,
@@ -106,12 +110,24 @@ pub struct Isp {
     tuning: Tuning,
     red: (u32, u32),
     fresh: bool,
+    /// The chip made the picture, in so many pieces of its curve.
+    made: Option<Made>,
+    /// The planes hold the brightness of four pixels, not three colours.
+    four: bool,
+    curve: Option<(u32, Texture)>,
+    /// Frames of the chip as the card reads them where they lie, by their number; and a place
+    /// for copies where it cannot.
+    there: Vec<Option<(Texture, Texture)>>,
+    copy: Option<(Texture, Texture)>,
 }
 
 impl Isp {
     pub fn new(gl: Gl, tuning: Tuning) -> Result<Self, String> {
         let p = Programs {
             planes: gl.program(&shaders::planes())?,
+            made: gl.program(&shaders::made())?,
+            four: gl.program(&shaders::four())?,
+            whole: gl.program(&shaders::whole())?,
             steady: gl.program(&shaders::steady())?,
             small: gl.program(&shaders::small(SMALL.0, SMALL.1))?,
             blur: gl.program(&shaders::blur(9))?,
@@ -124,7 +140,7 @@ impl Isp {
             finish: gl.program(&shaders::finish())?,
         };
         let small = [gl.texture(SMALL.0, SMALL.1, Store::Half, None)?, gl.texture(SMALL.0, SMALL.1, Store::Half, None)?];
-        Ok(Self { gl, p, raw: None, ready: None, small, falloff: None, tuning, red: (0, 0), fresh: true })
+        Ok(Self { gl, p, raw: None, ready: None, small, falloff: None, tuning, red: (0, 0), fresh: true, made: None, four: false, curve: None, there: Vec::new(), copy: None })
     }
 
     /// Another camera: nothing of the one before is left.
@@ -135,6 +151,7 @@ impl Isp {
                     self.gl.free(t);
                 }
         }
+        self.leave();
         if let Some(t) = self.ready.take() {
             self.gl.free(t);
         }
@@ -142,6 +159,116 @@ impl Isp {
             self.gl.free(t);
         }
         self.fresh = true;
+    }
+
+    /// Lets go of the memory of frames.
+    pub fn leave(&mut self) {
+        for (a, b) in self.there.drain(..).flatten().chain(self.copy.take()) {
+            self.gl.free(a);
+            self.gl.free(b);
+        }
+    }
+
+    fn curve(&mut self, pieces: u32) -> Result<(), String> {
+        if self.curve.as_ref().is_none_or(|c| c.0 != pieces) {
+            let bytes: Vec<u8> = lights(pieces).iter().flat_map(|v| [*v; 3]).flat_map(|v| v.to_ne_bytes()).collect();
+            if let Some((_, t)) = self.curve.replace((pieces, self.gl.texture(256, 1, Store::Rgb16f, Some(&bytes))?)) {
+                self.gl.free(t);
+            }
+        }
+        Ok(())
+    }
+
+    /// Room for planes of `w`×`h`, for frames that do not come as bytes of a sensor.
+    fn room(&mut self, w: u32, h: u32) -> Result<(), String> {
+        if self.raw.as_ref().is_none_or(|r| (r.0.w, r.1.w, r.1.h) != (1, w, h)) {
+            if let Some((a, b, c)) = self.raw.take() {
+                for t in [a, b, c] {
+                    self.gl.free(t);
+                }
+            }
+            self.raw = Some((self.gl.texture(1, 1, Store::Bytes, None)?, self.gl.deep(w, h, Store::Half)?, self.gl.deep(w, h, Store::Half)?));
+            self.fresh = true;
+        }
+        Ok(())
+    }
+
+    /// Brightness and colour of a finished frame as textures.
+    fn upload(&mut self, data: &[u8], l: Layout) -> Result<(), String> {
+        let (w, h) = (l.width & !1, l.height & !1);
+        if self.copy.as_ref().is_none_or(|t| (t.0.w, t.0.h) != (w, h)) {
+            if let Some((a, b)) = self.copy.take() {
+                self.gl.free(a);
+                self.gl.free(b);
+            }
+            self.copy = Some((self.gl.texture(w, h, Store::One, None)?, self.gl.texture(w / 2, h / 2, Store::Two, None)?));
+        }
+        let (a, b) = self.copy.as_ref().unwrap();
+        let (st, h) = (l.stride as usize, l.height as usize);
+        self.gl.fill(a, data, st);
+        self.gl.fill(b, data.get(st * h..).ok_or("a torn frame")?, st);
+        Ok(())
+    }
+
+    /// Takes a frame the chip has finished. `from` is its number and its memory: the card reads it
+    /// there if it can, and is done with it when this returns.
+    pub fn take_made(&mut self, data: &[u8], from: Option<(usize, std::os::fd::RawFd)>, l: Layout, made: Made, noise: [f32; 2], keep: f32) -> Result<(), String> {
+        let (w, h) = (l.width & !1, l.height & !1);
+        self.curve(made.pieces)?;
+        self.room(w / 2, h / 2)?;
+        let mut at = None;
+        if let Some((i, fd)) = from {
+            if self.there.len() <= i {
+                self.there.resize_with(i + 1, || None);
+            }
+            // Once it could not, it is not asked again.
+            if self.there[i].is_none() && self.copy.is_none() {
+                self.there[i] = self.gl.import(fd, 0, l.stride, (w, h), Store::One).and_then(|a| match self.gl.import(fd, l.stride * l.height, l.stride, (w / 2, h / 2), Store::Two) {
+                    Some(b) => Some((a, b)),
+                    None => {
+                        self.gl.free(a);
+                        None
+                    }
+                });
+            }
+            at = self.there[i].is_some().then_some(i);
+        }
+        if at.is_none() {
+            self.upload(data, l)?;
+        }
+        let (_, now, before) = self.raw.as_mut().unwrap();
+        std::mem::swap(now, before);
+        let (a, b) = at.map_or_else(|| self.copy.as_ref().unwrap(), |i| self.there[i].as_ref().unwrap());
+        let inputs = [("bright", a), ("colour", b), ("curve", &self.curve.as_ref().unwrap().1)];
+        let values = [("white", V::F2(made.white))];
+        if keep <= 0.0 || self.fresh {
+            self.gl.draw(&self.p.made, now, &inputs, &values);
+        } else {
+            let t = self.gl.texture(now.w, now.h, Store::Half, None)?;
+            self.gl.draw(&self.p.made, &t, &inputs, &values);
+            self.gl.draw(&self.p.steady, now, &[("now", &t), ("before", before)], &[("noise", V::F2(noise)), ("keep", V::F(keep))]);
+            self.gl.free(t);
+        }
+        (self.fresh, self.made, self.four) = (false, Some(made), false);
+        self.gl.copies(&self.raw.as_ref().unwrap().1);
+        if at.is_some() {
+            // The chip writes there again as soon as it is given back.
+            self.gl.finish();
+        }
+        Ok(())
+    }
+
+    /// Takes a finished frame for a photo: the planes hold the brightness of every pixel,
+    /// `colour` its colour.
+    pub fn take_four(&mut self, data: &[u8], l: Layout, made: Made) -> Result<(), String> {
+        self.curve(made.pieces)?;
+        self.room((l.width & !1) / 2, (l.height & !1) / 2)?;
+        self.upload(data, l)?;
+        let (y, _) = self.copy.as_ref().unwrap();
+        self.gl.draw(&self.p.four, &self.raw.as_ref().unwrap().1, &[("bright", y), ("curve", &self.curve.as_ref().unwrap().1)], &[]);
+        self.gl.copies(&self.raw.as_ref().unwrap().1);
+        (self.fresh, self.made, self.four) = (true, Some(made), true);
+        Ok(())
     }
 
     /// Takes a raw frame. `keep` is how much of the frames before stays where nothing moves.
@@ -174,7 +301,7 @@ impl Isp {
             self.gl.draw(&self.p.steady, now, &[("now", &t), ("before", before)], &[("noise", V::F2(noise)), ("keep", V::F(keep))]);
             self.gl.free(t);
         }
-        self.fresh = false;
+        (self.fresh, self.made, self.four) = (false, None, false);
         self.gl.copies(&self.raw.as_ref().unwrap().1);
         Ok(())
     }
@@ -241,14 +368,18 @@ impl Isp {
     }
 
     /// Takes planes made elsewhere: several frames in one.
-    pub fn take_planes(&mut self, t: Texture, bayer: Bayer) {
-        self.red = bayer.red();
+    pub fn take_planes(&mut self, t: Texture) {
         self.gl.copies(&t);
         if let Some(r) = self.raw.as_mut() {
             self.gl.free(std::mem::replace(&mut r.1, t));
         }
         // What comes next must not mix with this.
         self.fresh = true;
+    }
+
+    /// Colour of the frame `take_four` took last.
+    pub fn colour(&self) -> Option<&Texture> {
+        self.copy.as_ref().filter(|_| self.four).map(|c| &c.1)
     }
 
     /// Black of the sensor in parts of the full range.
@@ -306,7 +437,7 @@ impl Isp {
             &self.p.small,
             a,
             &[("src", src), ("falloff", f.unwrap_or(none))],
-            &[("ready", V::I(ready as i32)), ("white", V::F3(Self::white(light))), ("gain", V::F(light.gain)), ("has_falloff", V::I(f.is_some() as i32))],
+            &[("ready", V::I(ready as i32)), ("white", V::F3(if self.four { [1.0; 3] } else { Self::white(light) })), ("gain", V::F(light.gain)), ("has_falloff", V::I(f.is_some() as i32))],
         );
         for (p, from, to, x, y) in [(true, a, b, 1, 0), (true, b, a, 0, 1), (false, a, b, 0, 0), (true, b, a, 1, 0), (true, a, b, 0, 1)] {
             if p {
@@ -350,6 +481,7 @@ impl Isp {
         u.extend([
             ("ready", V::I(ready as i32)),
             ("has_falloff", V::I(f.is_some() as i32)),
+            ("whole", V::I(self.made.is_some() as i32)),
             ("zebra", V::I(v.zebra as i32)),
             ("peak", V::I(v.peak as i32)),
             ("calm", V::F(look.calm.min(1.0))),
@@ -388,8 +520,13 @@ impl Isp {
         let red = || ("red", V::I2(self.red.0 as i32, self.red.1 as i32));
         let mut a = self.gl.texture(fw, fh, Store::Half, None)?;
         let mut b = self.gl.texture(fw, fh, Store::Half, None)?;
-        self.gl.draw(&self.p.green, &a, &[("src", src)], &[red(), ("white", V::F3(white))]);
-        self.gl.draw(&self.p.colours, &b, &[("src", &a)], &[red()]);
+        match (self.made.filter(|_| self.four), count) {
+            (Some(m), Some(c)) => self.gl.draw(&self.p.whole, &b, &[("src", src), ("count", c), ("curve", &self.curve.as_ref().ok_or("no curve")?.1)], &[("pieces", V::F(m.pieces as f32))]),
+            _ => {
+                self.gl.draw(&self.p.green, &a, &[("src", src)], &[red(), ("white", V::F3(white))]);
+                self.gl.draw(&self.p.colours, &b, &[("src", &a)], &[red()]);
+            }
+        }
         let noise = || ("noise", V::F2(light.noise));
         // Stretched colours have stretched noise.
         let more = ((white[0] + white[1] + white[2]) / 3.0).max(1.0).sqrt();

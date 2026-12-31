@@ -960,7 +960,8 @@
 };
 
 &i2c15 {
-	clock-frequency = <100000>;
+	/* At 100 kHz the program of the amplifiers (20 KiB in one transfer) runs into the timeout */
+	clock-frequency = <400000>;
 	status = "okay";
 
 	cs35l41_b: speaker-amp@40 {
@@ -978,6 +979,7 @@
 		cirrus,gpio2-output-enable;
 		cirrus,asp-sdout-hiz = <3>;
 		sound-name-prefix = "SpkrRight";
+		cirrus,subsystem-id = "xiaomi-cupid";
 		#sound-dai-cells = <1>;
 	};
 
@@ -996,6 +998,7 @@
 		cirrus,gpio2-output-enable;
 		cirrus,asp-sdout-hiz = <3>;
 		sound-name-prefix = "SpkrLeft";
+		cirrus,subsystem-id = "xiaomi-cupid";
 		#sound-dai-cells = <1>;
 	};
 };
@@ -1124,6 +1127,11 @@
 
 &pon_resin {
 	linux,code = <KEY_VOLUMEDOWN>;
+	status = "okay";
+};
+
+&eva {
+	firmware-name = "qcom/sm8450/cupid/evass.mbn";
 	status = "okay";
 };
 

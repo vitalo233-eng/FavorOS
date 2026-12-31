@@ -1,0 +1,15 @@
+--- a/Source/Tools/LinuxEmulation/LinuxSyscalls/Syscalls.cpp
++++ b/Source/Tools/LinuxEmulation/LinuxSyscalls/Syscalls.cpp
+@@ -314,8 +314,11 @@
+ 
+   // If the FEX interpreter is installed then just execve the ELF file
+   // This will stay inside of our emulated environment since binfmt_misc will capture it
++  // So do scripts when the guest sees the real file system: the kernel starts their interpreter the same way.
++  // Started through /proc/self/exe instead, a script would have children that lose set-user-ID (sudo in makepkg).
++  const auto RunType = IsShebang && RootFS.empty() ? InterpreterType : Type;
+   const bool IsBinfmtCompatible = SyscallHandler->IsInterpreterInstalled() && !NeedsFDCopy &&
+-                                  (Type == ELFLoader::ELFContainer::ELFType::TYPE_X86_32 || Type == ELFLoader::ELFContainer::ELFType::TYPE_X86_64);
++                                  (RunType == ELFLoader::ELFContainer::ELFType::TYPE_X86_32 || RunType == ELFLoader::ELFContainer::ELFType::TYPE_X86_64);
+   // Without a visible binfmt interpreter, the next FEX process resolves guest paths through RootFS.
+   // Keep the already resolved host ELF open so a binary outside that RootFS can still be executed.
+   const bool NeedsLoaderFD = !IsFDExec && !SyscallHandler->IsInterpreterInstalled() &&

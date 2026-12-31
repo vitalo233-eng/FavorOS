@@ -33,7 +33,6 @@ pub fn prepare(
     core_img: &[u8],
     part_start: u64,
     part_sectors: u64,
-    mark_active: bool,
 ) -> Result<(Vec<u8>, Vec<u8>), String> {
     if old_mbr.len() < SECTOR || boot_img.len() != SECTOR || core_img.len() < SECTOR {
         return Err("BIOS boot: bad boot.img/core.img".into());
@@ -56,22 +55,25 @@ pub fn prepare(
     mbr[DRIVE_CHECK] = 0x90;
     mbr[DRIVE_CHECK + 1] = 0x90;
     mbr[TABLE].copy_from_slice(&old_mbr[TABLE]);
-    // Many BIOSes boot a disk only when an MBR partition is marked active: the protective one.
-    // UEFI wants the opposite: with that mark a strict firmware does not take the disk for GPT,
-    // finds no EFI partition and shows no boot device at all. So the mark is set only on a
-    // computer that itself started without UEFI, and cleared otherwise.
+    // Many BIOSes boot a disk only when an MBR partition is marked active. UEFI wants the opposite
+    // of the protective one: with that mark a strict firmware does not take the disk for GPT,
+    // finds no EFI partition and shows no boot device at all. So the mark goes to an empty entry
+    // of its own, as on our install media, and the disk starts either way, however the
+    // computer was started when it was installed.
+    let entry = |i: usize| 0x1be + 16 * i;
     for i in 0..4 {
-        let e = 0x1be + 16 * i;
-        if mbr[e + 4] == 0xee {
-            mbr[e] = if mark_active { 0x80 } else { 0x00 };
-        }
+        mbr[entry(i)] = 0x00;
+    }
+    if let Some(i) = (0..4).find(|i| mbr[entry(*i) + 4] == 0) {
+        // Type 0, one sector at 0: no partition for anybody.
+        mbr[entry(i)..entry(i) + 16].copy_from_slice(&[0x80, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0]);
     }
     Ok((mbr, core))
 }
 
 /// Writes BIOS boot onto `disk` (e.g. `/dev/sda`) whose BIOS boot partition is `part`
 /// (e.g. `/dev/sda3`), from GRUB's images in `images` (`boot.img`, `core.img`).
-pub fn install(disk: &str, part: &str, images: &Path, mark_active: bool) -> Result<(), String> {
+pub fn install(disk: &str, part: &str, images: &Path) -> Result<(), String> {
     let name = Path::new(part).file_name().and_then(|n| n.to_str()).ok_or("BIOS boot: partition name")?;
     let sys = |f: &str| -> Result<u64, String> {
         fs::read_to_string(format!("/sys/class/block/{name}/{f}"))
@@ -80,17 +82,17 @@ pub fn install(disk: &str, part: &str, images: &Path, mark_active: bool) -> Resu
             .parse()
             .map_err(|e| format!("BIOS boot: {part} {f}: {e}"))
     };
-    write(disk, sys("start")?, sys("size")?, images, mark_active)
+    write(disk, sys("start")?, sys("size")?, images)
 }
 
 /// [`install`] with the partition's position given (sectors of 512 bytes).
-pub fn write(disk: &str, part_start: u64, part_sectors: u64, images: &Path, mark_active: bool) -> Result<(), String> {
+pub fn write(disk: &str, part_start: u64, part_sectors: u64, images: &Path) -> Result<(), String> {
     let boot_img = fs::read(images.join("boot.img")).map_err(|e| format!("boot.img: {e}"))?;
     let core_img = fs::read(images.join("core.img")).map_err(|e| format!("core.img: {e}"))?;
     let mut dev = OpenOptions::new().read(true).write(true).open(disk).map_err(|e| format!("{disk}: {e}"))?;
     let mut old = vec![0u8; SECTOR];
     dev.read_exact(&mut old).map_err(|e| format!("{disk}: {e}"))?;
-    let (mbr, core) = prepare(&old, &boot_img, &core_img, part_start, part_sectors, mark_active)?;
+    let (mbr, core) = prepare(&old, &boot_img, &core_img, part_start, part_sectors)?;
     dev.seek(SeekFrom::Start(part_start * SECTOR as u64)).map_err(|e| format!("{disk}: {e}"))?;
     dev.write_all(&core).map_err(|e| format!("{disk}: {e}"))?;
     dev.seek(SeekFrom::Start(0)).map_err(|e| format!("{disk}: {e}"))?;
@@ -111,21 +113,25 @@ mod tests {
         old[0x1ff] = 0xaa;
         let boot = vec![0xaau8; SECTOR];
         let core = vec![0x11u8; SECTOR * 3 + 7];
-        let (mbr, c) = prepare(&old, &boot, &core, 2048, 2048, true).unwrap();
+        let (mbr, c) = prepare(&old, &boot, &core, 2048, 2048).unwrap();
         assert_eq!(u64::from_le_bytes(mbr[0x5c..0x64].try_into().unwrap()), 2048);
         assert_eq!(mbr[0x64], 0xff);
         assert_eq!(&mbr[0x1b8..0x1bc], &[1, 2, 3, 4]);
-        assert_eq!(mbr[0x1be], 0x80, "protective MBR entry is active");
+        assert_eq!(mbr[0x1be], 0x00, "a strict UEFI wants the protective entry inactive");
+        assert_eq!((mbr[0x1ce], mbr[0x1d2]), (0x80, 0), "a BIOS wants an active one: an empty entry");
         assert_eq!(&mbr[0x1fe..], &[0x55, 0xaa]);
         assert_eq!(c.len(), SECTOR * 4);
         assert_eq!(u64::from_le_bytes(c[0x1f4..0x1fc].try_into().unwrap()), 2049);
         assert_eq!(u16::from_le_bytes([c[0x1fc], c[0x1fd]]), 3);
         assert_eq!(u16::from_le_bytes([c[0x1fe], c[0x1ff]]), 0x820);
-        assert!(prepare(&old, &boot, &vec![0u8; SECTOR * 5], 2048, 4, true).is_err());
-        // Installed from a UEFI start: the protective entry stays inactive (and an old mark goes).
+        assert!(prepare(&old, &boot, &vec![0u8; SECTOR * 5], 2048, 4).is_err());
+        // Written again, over the mark of an older version: the same table, no second empty entry.
+        old = mbr;
         old[0x1be] = 0x80;
-        let (mbr, _) = prepare(&old, &boot, &core, 2048, 2048, false).unwrap();
-        assert_eq!(mbr[0x1be], 0x00, "UEFI: protective MBR entry is not active");
+        let (again, _) = prepare(&old, &boot, &core, 2048, 2048).unwrap();
+        assert_eq!(again[0x1be], 0x00);
+        assert_eq!((0..4).filter(|i| again[0x1be + 16 * i] == 0x80).count(), 1);
+        assert_eq!(prepare(&again, &boot, &core, 2048, 2048).unwrap().0, again);
     }
 
     /// Writes BIOS boot onto a disk image named by `FAVOR_BIOS_TEST_DISK` (GPT, BIOS boot
@@ -135,6 +141,6 @@ mod tests {
     fn write_test_disk() {
         let disk = std::env::var("FAVOR_BIOS_TEST_DISK").unwrap();
         let images = std::env::var("FAVOR_BIOS_TEST_IMAGES").unwrap();
-        write(&disk, 2048, 2048, Path::new(&images), true).unwrap();
+        write(&disk, 2048, 2048, Path::new(&images)).unwrap();
     }
 }

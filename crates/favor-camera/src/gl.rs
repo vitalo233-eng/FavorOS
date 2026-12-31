@@ -130,6 +130,9 @@ pub enum Store {
     /// Four numbers with a fraction.
     Half,
     Rgb16f,
+    /// One byte, and two: brightness and colour of a finished picture.
+    One,
+    Two,
 }
 
 impl Store {
@@ -139,6 +142,8 @@ impl Store {
             Store::Rgba8 => (glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE),
             Store::Half => (glow::RGBA16F, glow::RGBA, glow::HALF_FLOAT),
             Store::Rgb16f => (glow::RGB16F, glow::RGB, glow::FLOAT),
+            Store::One => (glow::R8, glow::RED, glow::UNSIGNED_BYTE),
+            Store::Two => (glow::RG8, glow::RG, glow::UNSIGNED_BYTE),
         }
     }
 }
@@ -205,8 +210,14 @@ impl Gl {
     /// buffer: the video card sorts them into its own order, for which a processor takes long.
     pub fn fill(&self, t: &Texture, data: &[u8], stride: usize) {
         let (_, format, kind) = t.store.of();
-        let (line, h) = (t.w as usize * 4, t.h as usize);
-        assert!(t.store == Store::Bytes && stride <= line && data.len() >= stride * h);
+        let bytes = match t.store {
+            Store::One => 1,
+            Store::Two => 2,
+            _ => 4,
+        };
+        let (line, h) = (t.w as usize * bytes, t.h as usize);
+        let some = stride.min(line);
+        assert!(matches!(t.store, Store::Bytes | Store::One | Store::Two) && data.len() >= stride * (h - 1) + some);
         let gl = &self.gl;
         // SAFETY: the lengths were checked; the buffer is as long as the texture.
         unsafe {
@@ -222,17 +233,59 @@ impl Gl {
                 gl.bind_buffer(glow::PIXEL_UNPACK_BUFFER, None);
                 return;
             }
-            if stride == line {
+            if stride == line && data.len() >= line * h {
                 std::ptr::copy_nonoverlapping(data.as_ptr(), to, line * h);
             } else {
                 for y in 0..h {
-                    std::ptr::copy_nonoverlapping(data.as_ptr().add(y * stride), to.add(y * line), stride);
+                    std::ptr::copy_nonoverlapping(data.as_ptr().add(y * stride), to.add(y * line), some);
                 }
             }
             gl.unmap_buffer(glow::PIXEL_UNPACK_BUFFER);
             gl.bind_texture(glow::TEXTURE_2D, Some(t.id));
             gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, t.w as i32, t.h as i32, format, kind, glow::PixelUnpackData::BufferOffset(0));
             gl.bind_buffer(glow::PIXEL_UNPACK_BUFFER, None);
+        }
+    }
+
+    /// The memory of a frame as a texture, without a copy; `None` where the card cannot read it.
+    pub fn import(&self, fd: std::os::fd::RawFd, at: u32, stride: u32, (w, h): (u32, u32), store: Store) -> Option<Texture> {
+        type Create = extern "system" fn(*mut c_void, *mut c_void, u32, *mut c_void, *const i32) -> *mut c_void;
+        type Destroy = extern "system" fn(*mut c_void, *mut c_void) -> u32;
+        type Target = extern "system" fn(u32, *mut c_void);
+        let f = |n| self.egl.get_proc_address(n);
+        let (c, d, t) = (f("eglCreateImageKHR")?, f("eglDestroyImageKHR")?, f("glEGLImageTargetTexture2DOES")?);
+        // SAFETY: the functions have these signatures by their extensions.
+        let (create, destroy, target): (Create, Destroy, Target) = unsafe { (std::mem::transmute(c), std::mem::transmute(d), std::mem::transmute(t)) };
+        let code = i32::from_le_bytes(match store {
+            Store::One => *b"R8  ",
+            Store::Two => *b"GR88",
+            _ => return None,
+        });
+        // Width, height, format, file, place and stride of the one plane.
+        let attr = [0x3057, w as i32, 0x3056, h as i32, 0x3271, code, 0x3272, fd, 0x3273, at as i32, 0x3274, stride as i32, egl::NONE];
+        const DMA_BUF: u32 = 0x3270;
+        let image = create(self.display.as_ptr(), std::ptr::null_mut(), DMA_BUF, std::ptr::null_mut(), attr.as_ptr());
+        if image.is_null() {
+            return None;
+        }
+        let gl = &self.gl;
+        // SAFETY: a context is current; the texture keeps the memory after the image goes.
+        unsafe {
+            while gl.get_error() != glow::NO_ERROR {}
+            let id = gl.create_texture().ok();
+            gl.bind_texture(glow::TEXTURE_2D, id);
+            target(glow::TEXTURE_2D, image);
+            let good = gl.get_error() == glow::NO_ERROR;
+            destroy(self.display.as_ptr(), image);
+            let id = id?;
+            if !good {
+                gl.delete_texture(id);
+                return None;
+            }
+            for (k, v) in [(glow::TEXTURE_MIN_FILTER, glow::LINEAR), (glow::TEXTURE_MAG_FILTER, glow::LINEAR), (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE), (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE)] {
+                gl.tex_parameter_i32(glow::TEXTURE_2D, k, v as i32);
+            }
+            Some(Texture { id, fb: None, w, h, store, levels: 1 })
         }
     }
 

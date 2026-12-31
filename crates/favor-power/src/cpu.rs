@@ -94,6 +94,11 @@ impl Processor {
         self.sys.policies().iter().flat_map(|p| names.iter().map(|n| p.dir.join(n)).collect::<Vec<_>>()).collect()
     }
 
+    /// What the power mode writes to where there is nothing better.
+    pub fn governors(&self) -> Vec<PathBuf> {
+        self.sys.policies().iter().map(|p| p.dir.join("scaling_governor")).collect()
+    }
+
     pub fn look(&mut self) {
         if self.is_set() {
             self.remember();

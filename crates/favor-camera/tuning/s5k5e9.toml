@@ -1,0 +1,31 @@
+# Samsung S5K5E9, macro camera of the Xiaomi 12.
+# Black level 0x40 at 10 bits. Colour matrices: those of os-builder/arm64/devices/cupid/libcamera (CC0-1.0).
+# The falloff of the lens and the noise are not measured.
+
+# Made for things a few centimetres away.
+macro = true
+# Of the full range.
+black = 0.0625
+# Red and blue against green in neutral light of 5000 K, as this kind of sensor sees it. The common
+# curve then agrees with what the sensor gives for lamps and for clouds.
+white = [1.99, 1.53]
+
+[[colour]]
+kelvin = 2000
+matrix = [1.7909, -0.9877, 0.1968, -0.2576, 1.1976, 0.0600, -0.2069, -0.7258, 1.9327]
+
+[[colour]]
+kelvin = 3000
+matrix = [1.7648, -0.8574, 0.0926, -0.2571, 1.3988, -0.1417, -0.0905, -0.6921, 1.7826]
+
+[[colour]]
+kelvin = 4150
+matrix = [1.8600, -1.0323, 0.1723, -0.3182, 1.5116, -0.1934, 0.0342, -0.5731, 1.5389]
+
+[[colour]]
+kelvin = 5000
+matrix = [1.9585, -1.0839, 0.1254, -0.1401, 1.2325, -0.0924, 0.0664, -0.7546, 1.6882]
+
+[[colour]]
+kelvin = 6500
+matrix = [1.9320, -0.9685, 0.0365, -0.1487, 1.4230, -0.2743, 0.0608, -0.5552, 1.4944]
