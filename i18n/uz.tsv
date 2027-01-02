@@ -96,7 +96,14 @@
 <not installed>	<o‘rnatilmagan>
 === PE analysis: {} ===	=== PE tahlili: {} ===
 Bring the pen closer to the tablet.	Qalamni planshetga yaqinlashtiring.
+Changed: {}	Oʻzgartirildi: {}
+Clock and voltage of each step	Har bir pogʻona chastotasi va kuchlanishi
 Connect the pen	Qalamni ulash
+Factory	Zavod qiymati
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Emulyatorlar, strategiyalar va hisob-kitoblar uchun: grafika faqat protsessordan qolganini oladi
+For games: the processor takes only what the graphics leave	O‘yinlar uchun: protsessor faqat grafikadan qolganini oladi
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	U belgilanganidan sekin ishlayapti. Kuchlanishni oshiring yoki zavod sozlamalariga qayting: Sozlamalar → Grafika.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	U oʻzi sekinlashmoqda: belgilangani {}, aslida {}. Kuchlanishni oshiring yoki chastotani pasaytiring.
 Its button and its charge work only over Bluetooth	Qalam tugmasi va quvvati faqat Bluetooth orqali ishlaydi
 Looking for the pen…	Qalam qidirilmoqda…
 Pen found, connecting…	Qalam topildi, ulanmoqda…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Ulash rejimini
 Programs appear here once they have played something	Dasturlar biror narsa ijro etgach shu yerda paydo boʻladi
 Programs in the player	Pleyerdagi dasturlar
 System memory	Operativ xotira
+The GPU lacks voltage	Videokartaga kuchlanish yetmayapti
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Protsessor va grafika bitta chip va uning issiqligini bo‘lishadi. Ustuvori tezligini saqlaydi, ikkinchisiga qolgani tegadi.
 The program sees only what you choose here.	Dastur faqat shu yerda tanlaganingizni koʻradi.
+The system decides: in games the processor gives way a little	Tizim hal qiladi: o‘yinlarda protsessor biroz yon beradi
 Turn off those whose music and video the player should not show	Musiqa va videosini pleyer koʻrsatmasligi kerak boʻlganlarini oʻchiring
 [Preview] Checking {} selected disks and clearing old metadata...	[Oldindan ko‘rish] Tanlangan {} ta disk tekshirilmoqda va eski metama’lumotlar tozalanmoqda...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Oldindan ko‘rish] FavorOS 0.5 va C:\\Users\\{} profili joylashtirilmoqda (parol: {}, avtokirish: {})
@@ -1514,6 +1524,7 @@ For most computers	Ko‘p kompyuterlar uchun
 For pen displays: touch four marks so that lines run right under the tip	Qalamli ekranlar uchun: chiziqlar uchi ostidan chiqishi uchun to‘rt belgiga tegining
 For programs started while the profile is on	Profil yoniqligida ishga tushirilgan dasturlar uchun
 For tablets and older computers	Planshetlar va eski kompyuterlar uchun
+For those who know what they do: too little voltage makes the GPU slower or stops it	Nima qilayotganini biladiganlar uchun: kuchlanish yetmasa, videokarta sekinlashadi yoki toʻxtaydi
 Force quit	Majburan yopish
 Forget	Unutish
 Forget password immediately	Parolni darhol unutish
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} ekraningizni koʻrishni soʻramoqda
 Unlock the screen to answer	Javob berish uchun ekran qulfini oching
+Speed mode	Tezlik rejimi
+Now: {}	Hozir: {}
+Full speed all the time	Doimo toʻliq tezlik
+The frequencies stay up even at rest: hotter, and more power used	Chastotalar boʻsh turganda ham pasaymaydi: koʻproq qiziydi va koʻproq quvvat sarflaydi
+Cores up to {}, fast cores up to {}, graphics up to {}	Yadrolar {} gacha, tez yadrolar {} gacha, grafika {} gacha
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Ishlab chiqaruvchi tizimining oʻyinlar uchun chegaralari. Ustunlar — yadrolar, tez yadrolar va grafika.
 This program is built for {0} processors and will not start on this device.	Bu dastur {0} protsessorlari uchun yigʻilgan va bu qurilmada ishga tushmaydi.
 This package is built for another processor and will not start on this device.	Bu paket boshqa protsessor uchun yigʻilgan va bu qurilmada ishga tushmaydi.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Bu dastur kompyuterlar uchun yaratilgan va FavorOS ularni tarjima qilishni o‘rganishidan oldin o‘rnatilgan. Uni olib tashlab, qayta o‘rnating.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Bu dastur kompyuterlar uchun yaratilgan. Bunday dasturlar uchun alohida muhit bir marta yuklab olinadi, taxminan 1 GB…
 Downloading the libraries for 32-bit programs, once…	32 bitli dasturlar uchun kutubxonalar bir marta yuklab olinmoqda…
+Key password	Kalit paroli
+If the key file is protected	Kalit fayli himoyalangan boʻlsa
+Wrong user name or password	Foydalanuvchi nomi yoki parol notoʻgʻri
+The VPN server does not answer	VPN serveri javob bermayapti
+Wrong key password	Kalit paroli notoʻgʻri
+The key file is protected. Add the profile again with the key password	Kalit fayli himoyalangan. Profilni kalit paroli bilan qayta qoʻshing
+The profile needs more files. Put them next to it and add it again	Profilga fayllar yetishmayapti. Ularni yoniga qoʻying va profilni qayta qoʻshing
+Networks behind it	Ortidagi tarmoqlar
+The network address is wrong	Tarmoq manzili notoʻgʻri

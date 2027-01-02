@@ -96,7 +96,14 @@
 <not installed>	<neįdiegta>
 === PE analysis: {} ===	=== PE analizė: {} ===
 Bring the pen closer to the tablet.	Priartinkite rašiklį prie planšetės.
+Changed: {}	Pakeista: {}
+Clock and voltage of each step	Kiekvienos pakopos dažnis ir įtampa
 Connect the pen	Prijungti rašiklį
+Factory	Gamyklinė
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Emuliatoriams, strategijoms ir skaičiavimams: grafika ima tik tai, ką palieka procesorius
+For games: the processor takes only what the graphics leave	Žaidimams: procesorius ima tik tai, ką palieka grafika
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Ji veikia lėčiau, nei nustatyta. Padidinkite įtampą arba grąžinkite gamyklinius nustatymus: Nustatymai → Vaizdo plokštė.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Ji pati lėtėja: nustatyta {}, iš tikrųjų {}. Padidinkite įtampą arba sumažinkite dažnį.
 Its button and its charge work only over Bluetooth	Rašiklio mygtukas ir įkrova veikia tik per „Bluetooth“
 Looking for the pen…	Ieškoma rašiklio…
 Pen found, connecting…	Rašiklis rastas, jungiamasi…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Laikykite nusp
 Programs appear here once they have played something	Programos čia atsiranda, kai ką nors paleidžia
 Programs in the player	Programos grotuve
 System memory	Operatyvioji atmintis
+The GPU lacks voltage	Vaizdo plokštei trūksta įtampos
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Procesorius ir grafika dalijasi vienu lustu ir jo šiluma. Kas turi pirmenybę, išlaiko greitį, kitam tenka likutis.
 The program sees only what you choose here.	Programa matys tik tai, ką čia pasirinksite.
+The system decides: in games the processor gives way a little	Sprendžia sistema: žaidimuose procesorius šiek tiek nusileidžia
 Turn off those whose music and video the player should not show	Išjunkite tas, kurių muzikos ir vaizdo įrašų grotuvas neturi rodyti
 [Preview] Checking {} selected disks and clearing old metadata...	[Peržiūra] Tikrinami {} pasirinkti diskai ir valomi seni metaduomenys...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Peržiūra] Diegiama FavorOS 0.5 ir profilis C:\\Users\\{} (slaptažodis: {}, automatinis prisijungimas: {})
@@ -1514,6 +1524,7 @@ For most computers	Daugumai kompiuterių
 For pen displays: touch four marks so that lines run right under the tip	Rašiklio ekranams: palieskite keturias žymes, kad linijos eitų tiksliai po galiuku
 For programs started while the profile is on	Programoms, paleistoms, kol profilis įjungtas
 For tablets and older computers	Planšetėms ir senesniems kompiuteriams
+For those who know what they do: too little voltage makes the GPU slower or stops it	Tiems, kurie žino, ką daro: trūkstant įtampos vaizdo plokštė sulėtėja arba sustoja
 Force quit	Priverstinai baigti
 Forget	Pamiršti
 Forget password immediately	Nedelsiant pamiršti slaptažodį
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} prašo matyti jūsų ekraną
 Unlock the screen to answer	Atrakinkite ekraną, kad atsakytumėte
+Speed mode	Greičio režimas
+Now: {}	Dabar: {}
+Full speed all the time	Nuolat visas greitis
+The frequencies stay up even at rest: hotter, and more power used	Dažniai nemažėja net ramybėje: daugiau šilumos ir didesnės sąnaudos
+Cores up to {}, fast cores up to {}, graphics up to {}	Branduoliai iki {}, spartieji branduoliai iki {}, grafika iki {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Gamintojo sistemos ribos žaidimams. Stulpeliai – branduoliai, spartieji branduoliai ir grafika.
 This program is built for {0} processors and will not start on this device.	Ši programa sukurta {0} procesoriams ir šiame įrenginyje nepasileis.
 This package is built for another processor and will not start on this device.	Šis paketas sukurtas kitam procesoriui ir šiame įrenginyje nepasileis.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Ši programa skirta kompiuteriams ir buvo įdiegta anksčiau, nei FavorOS išmoko tokias versti. Pašalinkite ją ir įdiekite iš naujo.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Ši programa skirta kompiuteriams. Tokioms programoms vieną kartą atsisiunčiama atskira aplinka, apie 1 GB…
 Downloading the libraries for 32-bit programs, once…	Vieną kartą atsisiunčiamos 32 bitų programų bibliotekos…
+Key password	Rakto slaptažodis
+If the key file is protected	Jei rakto failas apsaugotas
+Wrong user name or password	Neteisingas naudotojo vardas arba slaptažodis
+The VPN server does not answer	VPN serveris neatsako
+Wrong key password	Neteisingas rakto slaptažodis
+The key file is protected. Add the profile again with the key password	Rakto failas apsaugotas. Pridėkite profilį iš naujo su rakto slaptažodžiu
+The profile needs more files. Put them next to it and add it again	Profiliui trūksta failų. Padėkite juos šalia ir pridėkite jį iš naujo
+Networks behind it	Tinklai už jo
+The network address is wrong	Neteisingas tinklo adresas

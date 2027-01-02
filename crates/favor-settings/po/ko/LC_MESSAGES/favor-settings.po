@@ -843,6 +843,15 @@ msgstr "카드가 잠자는 중입니다"
 msgid "It wakes up when a program needs it."
 msgstr "프로그램이 필요로 하면 깨어납니다."
 
+msgid "Clock and voltage of each step"
+msgstr "단계별 클럭과 전압"
+
+msgid "For those who know what they do: too little voltage makes the GPU slower or stops it"
+msgstr "무엇을 하는지 아는 사용자용: 전압이 부족하면 그래픽 카드가 느려지거나 멈춥니다"
+
+msgid "Changed: {}"
+msgstr "변경됨: {}"
+
 msgid "Your settings of the card are left out"
 msgstr "카드 설정이 적용되지 않았습니다"
 
@@ -863,6 +872,9 @@ msgstr "AMD GPU의 전력, 팬, 전압을 모두 제어할 수 있게 합니다(
 
 msgid "Unlock"
 msgstr "잠금 해제"
+
+msgid "The GPU lacks voltage"
+msgstr "그래픽 카드의 전압이 부족합니다"
 
 msgid "Profiles"
 msgstr "프로필"
@@ -1304,6 +1316,18 @@ msgstr "제한 해제"
 
 msgid "The frequencies of this processor cannot be changed here."
 msgstr "이 프로세서의 주파수는 여기서 변경할 수 없습니다."
+
+msgid "Priority"
+msgstr "우선순위"
+
+msgid "The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left."
+msgstr "프로세서와 그래픽은 하나의 칩과 그 열을 함께 씁니다. 우선하는 쪽이 속도를 유지하고 다른 쪽은 남은 만큼 씁니다."
+
+msgid "Speed mode"
+msgstr "속도 모드"
+
+msgid "The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics."
+msgstr "제조사 시스템이 게임용으로 정한 한도입니다. 막대는 코어, 고속 코어, 그래픽입니다."
 
 msgid "Behavior"
 msgstr "동작"
@@ -1769,6 +1793,15 @@ msgstr "서버"
 
 msgid "If the server asks for it"
 msgstr "서버가 요청하는 경우"
+
+msgid "Key password"
+msgstr "키 비밀번호"
+
+msgid "If the key file is protected"
+msgstr "키 파일이 보호된 경우"
+
+msgid "Networks behind it"
+msgstr "VPN 너머의 네트워크"
 
 msgid "Require encryption (MPPE 128-bit)"
 msgstr "암호화 필요 (MPPE 128비트)"

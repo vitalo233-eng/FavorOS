@@ -843,6 +843,15 @@ msgstr "การ์ดกำลังหลับ"
 msgid "It wakes up when a program needs it."
 msgstr "การ์ดจะตื่นเมื่อโปรแกรมต้องการใช้"
 
+msgid "Clock and voltage of each step"
+msgstr "ความถี่และแรงดันของแต่ละขั้น"
+
+msgid "For those who know what they do: too little voltage makes the GPU slower or stops it"
+msgstr "สำหรับผู้ที่รู้ว่ากำลังทำอะไร: หากแรงดันไม่พอ การ์ดจอจะช้าลงหรือหยุดทำงาน"
+
+msgid "Changed: {}"
+msgstr "เปลี่ยนแล้ว: {}"
+
 msgid "Your settings of the card are left out"
 msgstr "ไม่ได้ใช้การตั้งค่าการ์ดของคุณ"
 
@@ -863,6 +872,9 @@ msgstr "ปลดล็อกการควบคุมพลังงาน �
 
 msgid "Unlock"
 msgstr "ปลดล็อก"
+
+msgid "The GPU lacks voltage"
+msgstr "แรงดันของการ์ดจอไม่พอ"
 
 msgid "Profiles"
 msgstr "โปรไฟล์"
@@ -1304,6 +1316,18 @@ msgstr "ลบขีดจำกัด"
 
 msgid "The frequencies of this processor cannot be changed here."
 msgstr "ไม่สามารถเปลี่ยนความถี่ของโปรเซสเซอร์นี้ได้ที่นี่"
+
+msgid "Priority"
+msgstr "ลำดับความสำคัญ"
+
+msgid "The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left."
+msgstr "โปรเซสเซอร์และกราฟิกใช้ชิปและความร้อนร่วมกัน ฝ่ายที่มาก่อนจะรักษาความเร็วไว้ อีกฝ่ายใช้ส่วนที่เหลือ"
+
+msgid "Speed mode"
+msgstr "โหมดความเร็ว"
+
+msgid "The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics."
+msgstr "ขีดจำกัดของระบบจากผู้ผลิตสำหรับเกม แท่งคือคอร์ คอร์เร็ว และกราฟิก"
 
 msgid "Behavior"
 msgstr "พฤติกรรม"
@@ -1769,6 +1793,15 @@ msgstr "เซิร์ฟเวอร์"
 
 msgid "If the server asks for it"
 msgstr "หากเซิร์ฟเวอร์ร้องขอ"
+
+msgid "Key password"
+msgstr "รหัสผ่านของคีย์"
+
+msgid "If the key file is protected"
+msgstr "หากไฟล์คีย์มีการป้องกัน"
+
+msgid "Networks behind it"
+msgstr "เครือข่ายเบื้องหลัง"
 
 msgid "Require encryption (MPPE 128-bit)"
 msgstr "ต้องมีการเข้ารหัส (MPPE 128-bit)"

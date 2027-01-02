@@ -556,7 +556,7 @@ fn degrees(p: &Path) -> Option<f32> {
 }
 
 /// `/proc/stat`: busy and all ticks, of the whole (`None`) and of each processor.
-fn ticks(stat: &str) -> HashMap<Option<u32>, (u64, u64)> {
+pub fn ticks(stat: &str) -> HashMap<Option<u32>, (u64, u64)> {
     stat.lines()
         .filter_map(|l| l.strip_prefix("cpu"))
         .filter_map(|l| {

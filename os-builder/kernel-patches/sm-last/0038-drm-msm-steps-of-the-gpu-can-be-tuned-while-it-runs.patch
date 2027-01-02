@@ -1,0 +1,465 @@
+drm/msm: the steps of the GPU can be tuned while it runs
+
+The frequencies and voltage levels of the GPU came from the device tree only, so
+another clock or a lower voltage needed a changed boot image and a restart.
+
+The GMU gets its tables each time it starts. gpu_steps, beside the GPU, shows
+the steps and takes other frequencies and levels for them; the GPU finishes its
+work, goes off for a moment and starts with the new tables. The names of the
+steps stay those of the device tree for devfreq and the cooling. Only levels
+the power controller knows are taken, both columns must rise, and nothing above
+five quarters of the fastest step. gpu_levels lists the levels,
+gpu_steps_pending tells that the GPU was held on and has not started since.
+
+Setting nothing leaves everything as it was.
+
+--- a/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
++++ b/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
+@@ -1397,6 +1397,8 @@
+ 	gmu_write(gmu, REG_A6XX_GMU_GMU2HOST_INTR_MASK, ~A6XX_HFI_IRQ_MASK);
+ 	enable_irq(gmu->hfi_irq);
+ 
++	gmu->tuning_pending = false;
++
+ 	/* Set the GPU to the current freq */
+ 	a6xx_gmu_set_initial_freq(gpu, gmu);
+ 
+@@ -1737,7 +1739,7 @@
+ }
+ 
+ static int a6xx_gmu_rpmh_arc_votes_init(struct device *dev, u32 *votes,
+-		unsigned long *freqs, int freqs_count,
++		const u32 *levels, int freqs_count,
+ 		const char *pri_id, const char *sec_id)
+ {
+ 	int i, j;
+@@ -1766,7 +1768,7 @@
+ 	/* Construct a vote for each frequency */
+ 	for (i = 0; i < freqs_count; i++) {
+ 		u8 pindex = 0, sindex = 0;
+-		unsigned int level = a6xx_gmu_get_arc_level(dev, freqs[i]);
++		unsigned int level = levels[i];
+ 
+ 		/* Get the primary index that matches the arc level */
+ 		for (j = 0; j < pri_count; j++) {
+@@ -1814,7 +1816,7 @@
+ }
+ 
+ static int a6xx_gmu_rpmh_dep_votes_init(struct device *dev, u32 *votes,
+-		unsigned long *freqs, int freqs_count)
++		const u32 *levels, int freqs_count)
+ {
+ 	const u16 *mx;
+ 	size_t count;
+@@ -1835,7 +1837,7 @@
+ 
+ 	/* Construct a vote for rest of the corners */
+ 	for (int i = 1; i < freqs_count; i++) {
+-		unsigned int level = a6xx_gmu_get_arc_level(dev, freqs[i]);
++		unsigned int level = levels[i];
+ 		u8 j, index = 0;
+ 
+ 		/* Get the primary index that matches the arc level */
+@@ -1872,33 +1874,62 @@
+  * and BCM parameters to build the votes.
+  */
+ 
++static const char *a6xx_gmu_gx_sec_id(void)
++{
++	const u16 *gmxc = cmd_db_read_aux_data("gmxc.lvl", NULL);
++
++	if (gmxc == ERR_PTR(-EPROBE_DEFER))
++		return ERR_PTR(-EPROBE_DEFER);
++
++	/* If GMxC is present, prefer that as secondary rail for GX votes */
++	return IS_ERR_OR_NULL(gmxc) ? "mx.lvl" : "gmxc.lvl";
++}
++
++/* Votes for the GPU rails, from the levels in gmu->tuned_levels */
++static int a6xx_gmu_gx_votes(struct a6xx_gmu *gmu, u32 *gx, u32 *dep)
++{
++	struct a6xx_gpu *a6xx_gpu = container_of(gmu, struct a6xx_gpu, gmu);
++	struct device *dev = &a6xx_gpu->base.base.pdev->dev;
++	const char *sec_id = a6xx_gmu_gx_sec_id();
++	int ret;
++
++	if (IS_ERR(sec_id))
++		return PTR_ERR(sec_id);
++
++	ret = a6xx_gmu_rpmh_arc_votes_init(dev, gx, gmu->tuned_levels,
++		gmu->nr_gpu_freqs, "gfx.lvl", sec_id);
++
++	return ret | a6xx_gmu_rpmh_dep_votes_init(dev, dep, gmu->tuned_levels,
++		gmu->nr_gpu_freqs);
++}
++
+ static int a6xx_gmu_rpmh_votes_init(struct a6xx_gmu *gmu)
+ {
+ 	struct a6xx_gpu *a6xx_gpu = container_of(gmu, struct a6xx_gpu, gmu);
+ 	struct adreno_gpu *adreno_gpu = &a6xx_gpu->base;
+ 	const struct a6xx_info *info = adreno_gpu->info->a6xx;
+ 	struct msm_gpu *gpu = &adreno_gpu->base;
+-	const char *sec_id;
+-	const u16 *gmxc;
+-	int ret;
++	u32 cx_levels[GMU_MAX_CX_FREQS];
++	int i, ret;
+ 
+-	gmxc = cmd_db_read_aux_data("gmxc.lvl", NULL);
+-	if (gmxc == ERR_PTR(-EPROBE_DEFER))
+-		return -EPROBE_DEFER;
++	for (i = 0; i < gmu->nr_gpu_freqs; i++) {
++		gmu->tuned_freqs[i] = gmu->gpu_freqs[i];
++		gmu->factory_levels[i] = a6xx_gmu_get_arc_level(&gpu->pdev->dev,
++								gmu->gpu_freqs[i]);
++		gmu->tuned_levels[i] = gmu->factory_levels[i];
++	}
+ 
+-	/* If GMxC is present, prefer that as secondary rail for GX votes */
+-	sec_id = IS_ERR_OR_NULL(gmxc) ? "mx.lvl" : "gmxc.lvl";
++	for (i = 0; i < gmu->nr_gmu_freqs; i++)
++		cx_levels[i] = a6xx_gmu_get_arc_level(gmu->dev, gmu->gmu_freqs[i]);
+ 
+ 	/* Build the GX votes */
+-	ret = a6xx_gmu_rpmh_arc_votes_init(&gpu->pdev->dev, gmu->gx_arc_votes,
+-		gmu->gpu_freqs, gmu->nr_gpu_freqs, "gfx.lvl", sec_id);
+-
+-	ret |= a6xx_gmu_rpmh_dep_votes_init(&gpu->pdev->dev, gmu->dep_arc_votes,
+-		gmu->gpu_freqs, gmu->nr_gpu_freqs);
++	ret = a6xx_gmu_gx_votes(gmu, gmu->gx_arc_votes, gmu->dep_arc_votes);
++	if (ret == -EPROBE_DEFER)
++		return ret;
+ 
+ 	/* Build the CX votes */
+ 	ret |= a6xx_gmu_rpmh_arc_votes_init(gmu->dev, gmu->cx_arc_votes,
+-		gmu->gmu_freqs, gmu->nr_gmu_freqs, "cx.lvl", "mx.lvl");
++		cx_levels, gmu->nr_gmu_freqs, "cx.lvl", "mx.lvl");
+ 
+ 	/* Build the interconnect votes */
+ 	if (info->bcms && gmu->nr_gpu_bws > 1)
+@@ -2084,6 +2115,207 @@
+ 	return 0;
+ }
+ 
++/*
++ * The steps of the GPU can be tuned while it is in use: another frequency or
++ * voltage level for a step. The GMU reads its tables when it starts, so a change
++ * turns the GPU off for a moment and needs no restart of the system.
++ *
++ * gpu_steps, read: "<step> <factory level> <frequency> <level>" in kHz, a line
++ * for each step. Write: "<step> <frequency> <level>" for the steps that differ
++ * from the factory; the others, or all with "factory", return to it.
++ */
++static struct a6xx_gmu *dev_to_gmu(struct device *dev)
++{
++	struct msm_gpu *gpu = dev_to_gpu(dev);
++
++	return gpu ? &to_a6xx_gpu(to_adreno_gpu(gpu))->gmu : NULL;
++}
++
++static bool a6xx_gmu_has_level(u32 level)
++{
++	size_t count;
++	const u16 *lvl = cmd_db_read_aux_data("gfx.lvl", &count);
++
++	if (IS_ERR_OR_NULL(lvl) || !level)
++		return false;
++
++	for (count >>= 1; count; count--, lvl++)
++		if (*lvl == level)
++			return true;
++
++	return false;
++}
++
++/* The maker may have tested this frequency, even if only for better chips */
++static bool a6xx_gmu_acd_of(struct device *dev, unsigned long freq, u32 *val)
++{
++	struct device_node *table = of_parse_phandle(dev->of_node, "operating-points-v2", 0);
++	struct device_node *np;
++	bool found = false;
++	u64 hz;
++
++	if (!table)
++		return false;
++
++	for_each_available_child_of_node(table, np) {
++		if (!of_property_read_u64(np, "opp-hz", &hz) && hz == freq) {
++			found = !of_property_read_u32(np, "qcom,opp-acd-level", val);
++			of_node_put(np);
++			break;
++		}
++	}
++	of_node_put(table);
++
++	return found;
++}
++
++static ssize_t gpu_steps_show(struct device *dev, struct device_attribute *attr,
++			      char *buf)
++{
++	struct a6xx_gmu *gmu = dev_to_gmu(dev);
++	int i, len = 0;
++
++	if (!gmu)
++		return -ENODEV;
++
++	guard(mutex)(&gmu->lock);
++
++	for (i = 1; i < gmu->nr_gpu_freqs; i++)
++		len += sysfs_emit_at(buf, len, "%lu %u %lu %u\n",
++				     gmu->gpu_freqs[i] / 1000, gmu->factory_levels[i],
++				     gmu->tuned_freqs[i] / 1000, gmu->tuned_levels[i]);
++
++	return len;
++}
++
++static ssize_t gpu_steps_store(struct device *dev, struct device_attribute *attr,
++			       const char *buf, size_t count)
++{
++	struct a6xx_gmu *gmu = dev_to_gmu(dev);
++	unsigned long freqs[GMU_MAX_GX_FREQS];
++	u32 levels[GMU_MAX_GX_FREQS], old_levels[GMU_MAX_GX_FREQS];
++	u32 gx[GMU_MAX_GX_FREQS], dep[GMU_MAX_GX_FREQS];
++	unsigned long top;
++	char *text, *rest, *line;
++	int i, acd, ret = 0;
++
++	if (!gmu)
++		return -ENODEV;
++
++	memcpy(freqs, gmu->gpu_freqs, sizeof(freqs));
++	memcpy(levels, gmu->factory_levels, sizeof(levels));
++	top = gmu->gpu_freqs[gmu->nr_gpu_freqs - 1];
++
++	text = kstrndup(buf, count, GFP_KERNEL);
++	if (!text)
++		return -ENOMEM;
++
++	rest = strim(text);
++	if (!strcmp(rest, "factory"))
++		rest = NULL;
++
++	while (!ret && (line = strsep(&rest, "\n"))) {
++		unsigned long step, khz;
++		u32 level;
++
++		if (sscanf(line, "%lu %lu %u", &step, &khz, &level) != 3) {
++			ret = -EINVAL;
++			break;
++		}
++
++		for (i = 1; i < gmu->nr_gpu_freqs; i++)
++			if (gmu->gpu_freqs[i] / 1000 == step)
++				break;
++
++		/* A quarter above the fastest step is more than any chip does */
++		if (i == gmu->nr_gpu_freqs || !khz || khz > top / 1000 * 5 / 4 ||
++		    !a6xx_gmu_has_level(level)) {
++			ret = -EINVAL;
++			break;
++		}
++
++		if (khz != step)
++			freqs[i] = khz * 1000;
++		levels[i] = level;
++	}
++	kfree(text);
++
++	for (i = 2; !ret && i < gmu->nr_gpu_freqs; i++)
++		if (freqs[i] < freqs[i - 1] || levels[i] < levels[i - 1])
++			ret = -EINVAL;
++	if (ret)
++		return ret;
++
++	scoped_guard (mutex, &gmu->lock) {
++		memcpy(old_levels, gmu->tuned_levels, sizeof(levels));
++		memcpy(gmu->tuned_levels, levels, sizeof(levels));
++
++		if (a6xx_gmu_gx_votes(gmu, gx, dep)) {
++			memcpy(gmu->tuned_levels, old_levels, sizeof(levels));
++			return -EINVAL;
++		}
++
++		memcpy(gmu->tuned_freqs, freqs, sizeof(freqs));
++		memcpy(gmu->gx_arc_votes, gx, sizeof(gx));
++		memcpy(gmu->dep_arc_votes, dep, sizeof(dep));
++
++		for (i = 1, acd = 0; i < gmu->nr_gpu_freqs; i++) {
++			if (!(gmu->acd_table.enable_by_level & BIT(i)))
++				continue;
++			gmu->acd_table.data[acd] = gmu->factory_acd.data[acd];
++			if (freqs[i] != gmu->gpu_freqs[i])
++				a6xx_gmu_acd_of(dev, freqs[i], &gmu->acd_table.data[acd]);
++			acd++;
++		}
++
++		gmu->tuning_pending = true;
++	}
++
++	/* If the GPU is held on now, the change waits for its next start */
++	adreno_power_cycle(dev_to_gpu(dev));
++
++	return count;
++}
++static DEVICE_ATTR_RW(gpu_steps);
++
++static ssize_t gpu_steps_pending_show(struct device *dev,
++				      struct device_attribute *attr, char *buf)
++{
++	struct a6xx_gmu *gmu = dev_to_gmu(dev);
++
++	return gmu ? sysfs_emit(buf, "%d\n", READ_ONCE(gmu->tuning_pending)) : -ENODEV;
++}
++static DEVICE_ATTR_RO(gpu_steps_pending);
++
++static ssize_t gpu_levels_show(struct device *dev, struct device_attribute *attr,
++			       char *buf)
++{
++	size_t count;
++	const u16 *lvl = cmd_db_read_aux_data("gfx.lvl", &count);
++	int len = 0;
++
++	if (IS_ERR_OR_NULL(lvl))
++		return -ENODEV;
++
++	for (count >>= 1; count; count--, lvl++)
++		if (*lvl)
++			len += sysfs_emit_at(buf, len, "%u ", *lvl);
++	len += sysfs_emit_at(buf, len, "\n");
++
++	return len;
++}
++static DEVICE_ATTR_RO(gpu_levels);
++
++static struct attribute *a6xx_gmu_tuning_attrs[] = {
++	&dev_attr_gpu_steps.attr,
++	&dev_attr_gpu_steps_pending.attr,
++	&dev_attr_gpu_levels.attr,
++	NULL
++};
++static const struct attribute_group a6xx_gmu_tuning_group = {
++	.attrs = a6xx_gmu_tuning_attrs,
++};
++
+ static int a6xx_gmu_clocks_probe(struct a6xx_gmu *gmu)
+ {
+ 	int ret = devm_clk_bulk_get_all(gmu->dev, &gmu->clocks);
+@@ -2498,6 +2730,8 @@
+ 	if (ret)
+ 		goto detach_gxpd;
+ 
++	gmu->factory_acd = gmu->acd_table;
++
+ 	/* Set up the HFI queues */
+ 	a6xx_hfi_init(gmu);
+ 
+@@ -2507,6 +2741,9 @@
+ 	mutex_init(&gmu->lock);
+ 	gmu->initialized = true;
+ 
++	if (devm_device_add_group(&a6xx_gpu->base.base.pdev->dev, &a6xx_gmu_tuning_group))
++		DRM_DEV_ERROR(gmu->dev, "Couldn't show the steps of the GPU\n");
++
+ 	return 0;
+ 
+ detach_gxpd:
+--- a/drivers/gpu/drm/msm/adreno/a6xx_gmu.h
++++ b/drivers/gpu/drm/msm/adreno/a6xx_gmu.h
+@@ -101,6 +101,18 @@
+ 	u32 dep_arc_votes[GMU_MAX_GX_FREQS];
+ 	struct a6xx_hfi_acd_table acd_table;
+ 
++	/*
++	 * What the GMU is told for each step of gpu_freqs[], which stays the
++	 * name of the step for everybody else. The factory_ tables are those of
++	 * the device tree.
++	 */
++	unsigned long tuned_freqs[GMU_MAX_GX_FREQS];
++	u32 tuned_levels[GMU_MAX_GX_FREQS];
++	u32 factory_levels[GMU_MAX_GX_FREQS];
++	struct a6xx_hfi_acd_table factory_acd;
++	/* The GMU has not been started since the last change */
++	bool tuning_pending;
++
+ 	int nr_gpu_bws;
+ 	unsigned long gpu_bw_table[GMU_MAX_GX_FREQS];
+ 	u32 gpu_ib_votes[GMU_MAX_GX_FREQS][GMU_MAX_BCMS];
+--- a/drivers/gpu/drm/msm/adreno/a6xx_hfi.c
++++ b/drivers/gpu/drm/msm/adreno/a6xx_hfi.c
+@@ -269,7 +269,7 @@
+ 
+ 	for (i = 0; i < gmu->nr_gpu_freqs; i++) {
+ 		msg.gx_votes[i].vote = gmu->gx_arc_votes[i];
+-		msg.gx_votes[i].freq = gmu->gpu_freqs[i] / 1000;
++		msg.gx_votes[i].freq = gmu->tuned_freqs[i] / 1000;
+ 	}
+ 
+ 	for (i = 0; i < gmu->nr_gmu_freqs; i++) {
+@@ -307,7 +307,7 @@
+ 
+ 		entry->data[base+0] = gmu->gx_arc_votes[i];
+ 		entry->data[base+1] = gmu->dep_arc_votes[i];
+-		entry->data[base+2] = gmu->gpu_freqs[i] / 1000;
++		entry->data[base+2] = gmu->tuned_freqs[i] / 1000;
+ 	}
+ 
+ 	/* Then fill CX votes */
+@@ -346,7 +346,7 @@
+ 	for (i = 0; i < gmu->nr_gpu_freqs; i++) {
+ 		msg.gx_votes[i].vote = gmu->gx_arc_votes[i];
+ 		msg.gx_votes[i].acd = 0xffffffff;
+-		msg.gx_votes[i].freq = gmu->gpu_freqs[i] / 1000;
++		msg.gx_votes[i].freq = gmu->tuned_freqs[i] / 1000;
+ 	}
+ 
+ 	for (i = 0; i < gmu->nr_gmu_freqs; i++) {
+--- a/drivers/gpu/drm/msm/adreno/adreno_device.c
++++ b/drivers/gpu/drm/msm/adreno/adreno_device.c
+@@ -382,6 +382,35 @@
+ 	}
+ }
+ 
++/*
++ * Lets the GPU finish what it has and turns it off once, so that the next
++ * submit starts it anew. Programs only notice a pause. Returns -EBUSY when it
++ * could not be turned off, because somebody holds it on.
++ */
++int adreno_power_cycle(struct msm_gpu *gpu)
++{
++	struct device *dev = &gpu->pdev->dev;
++	unsigned long end = jiffies + msecs_to_jiffies(1000);
++	int ret = -EBUSY;
++
++	suspend_scheduler(gpu);
++
++	if (wait_event_timeout(gpu->retire_event, gpu->active_submits == 0,
++			       msecs_to_jiffies(1000))) {
++		do {
++			ret = pm_runtime_suspend(dev);
++			if (ret >= 0 || pm_runtime_suspended(dev))
++				break;
++			usleep_range(1000, 2000);
++		} while (time_before(jiffies, end));
++		ret = pm_runtime_suspended(dev) ? 0 : ret < 0 ? -EBUSY : 0;
++	}
++
++	resume_scheduler(gpu);
++
++	return ret;
++}
++
+ static int adreno_system_suspend(struct device *dev)
+ {
+ 	struct msm_gpu *gpu = dev_to_gpu(dev);
+--- a/drivers/gpu/drm/msm/adreno/adreno_gpu.h
++++ b/drivers/gpu/drm/msm/adreno/adreno_gpu.h
+@@ -641,6 +641,8 @@
+ void adreno_dump_info(struct msm_gpu *gpu);
+ void adreno_dump(struct msm_gpu *gpu);
+ void adreno_wait_ring(struct msm_ringbuffer *ring, uint32_t ndwords);
++
++int adreno_power_cycle(struct msm_gpu *gpu);
+ struct msm_ringbuffer *adreno_active_ring(struct msm_gpu *gpu);
+ 
+ int adreno_gpu_ocmem_init(struct device *dev, struct adreno_gpu *adreno_gpu,

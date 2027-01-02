@@ -1,0 +1,45 @@
+From: vitalo233-eng <vitalo233-eng@users.noreply.github.com>
+Subject: [PATCH] tu/a8xx: do not write SP_UPDATE_CNTL when descriptor sets change
+
+The register has no bindless fields on A8XX any more, so this wrote a zero
+with every new set of descriptors.
+---
+diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
+index 9c94b339a..736081a2e 100644
+--- a/src/freedreno/vulkan/tu_cmd_buffer.cc
++++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
+@@ -5067,6 +5067,7 @@ tu6_emit_descriptor_sets(struct tu_cmd_buffer *cmd,
+       tu_get_descriptors_state(cmd, bind_point);
+    uint32_t sp_bindless_base_reg, hlsq_bindless_base_reg;
+    struct tu_cs *cs, state_cs;
++   const bool update_cntl = CHIP < A8XX;
+ 
+    if (bind_point == VK_PIPELINE_BIND_POINT_GRAPHICS) {
+       sp_bindless_base_reg = __SP_GFX_BINDLESS_BASE_DESCRIPTOR<CHIP>(0, {}).reg;
+@@ -5084,7 +5085,7 @@ tu6_emit_descriptor_sets(struct tu_cmd_buffer *cmd,
+       } else {
+          cmd->state.desc_sets =
+             tu_cs_draw_state(&cmd->sub_cs, &state_cs,
+-                             2 + bindless_pkt_size +
++                             (update_cntl ? 2 : 0) + bindless_pkt_size +
+                              (descriptors_state->max_dynamic_offset_size ? 3 : 0));
+       }
+       cs = &state_cs;
+@@ -5121,10 +5122,13 @@ tu6_emit_descriptor_sets(struct tu_cmd_buffer *cmd,
+       }
+    }
+ 
+-   tu_cs_emit_regs(cs, SP_UPDATE_CNTL(CHIP,
+-      .cs_bindless = bind_point == VK_PIPELINE_BIND_POINT_COMPUTE ? CHIP == A6XX ? 0x1f : 0xff : 0,
+-      .gfx_bindless = bind_point == VK_PIPELINE_BIND_POINT_GRAPHICS ? CHIP == A6XX ? 0x1f : 0xff : 0,
+-   ));
++   /* A8XX has no bindless fields in this register any more. */
++   if (update_cntl) {
++      tu_cs_emit_regs(cs, SP_UPDATE_CNTL(CHIP,
++         .cs_bindless = bind_point == VK_PIPELINE_BIND_POINT_COMPUTE ? CHIP == A6XX ? 0x1f : 0xff : 0,
++         .gfx_bindless = bind_point == VK_PIPELINE_BIND_POINT_GRAPHICS ? CHIP == A6XX ? 0x1f : 0xff : 0,
++      ));
++   }
+ 
+    if (bind_point == VK_PIPELINE_BIND_POINT_GRAPHICS) {
+       assert(cs->cur == cs->end); /* validate draw state size */

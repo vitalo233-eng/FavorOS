@@ -190,7 +190,7 @@ pub fn run_bridge(paths: UserPaths) -> Result<(), String> {
         });
     }
 
-    crate::cameras::follow(paths.rootfs_dir.join("dev"));
+    crate::cameras::follow(paths.clone());
     crate::pads::follow(paths.rootfs_dir.join("dev"));
 
     {

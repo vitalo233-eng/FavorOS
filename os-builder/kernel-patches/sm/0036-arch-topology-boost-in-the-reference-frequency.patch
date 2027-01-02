@@ -1,0 +1,57 @@
+arch_topology: count the boost frequencies into the reference frequency
+
+cpufreq enables the boost frequencies after CPUFREQ_CREATE_POLICY, so capacity_freq_ref stays at the
+highest frequency without them. schedutil then never asks for more than that: on the Snapdragon 8 Elite
+Gen 5 the big cores stopped at 4397 MHz of 4608 MHz.
+
+---
+--- a/drivers/base/arch_topology.c
++++ b/drivers/base/arch_topology.c
+@@ -386,17 +386,38 @@
+ static void parsing_done_workfn(struct work_struct *work);
+ static DECLARE_WORK(parsing_done_work, parsing_done_workfn);
+ 
++/*
++ * The highest frequency of the policy, those of boost included. They are only
++ * enabled after CPUFREQ_CREATE_POLICY and are not in cpuinfo.max_freq yet. With
++ * a lower reference schedutil never asks for them: the utilization it scales
++ * with the reference is at most the capacity of the CPU.
++ */
++static unsigned int policy_max_freq(struct cpufreq_policy *policy)
++{
++	unsigned int max_freq = policy->cpuinfo.max_freq;
++	struct cpufreq_frequency_table *pos;
++
++	if (policy->freq_table)
++		cpufreq_for_each_valid_entry(pos, policy->freq_table)
++			max_freq = max(max_freq, pos->frequency);
++
++	return max_freq;
++}
++
+ static int
+ init_cpu_capacity_callback(struct notifier_block *nb,
+ 			   unsigned long val,
+ 			   void *data)
+ {
+ 	struct cpufreq_policy *policy = data;
++	unsigned int max_freq;
+ 	int cpu;
+ 
+ 	if (val != CPUFREQ_CREATE_POLICY)
+ 		return 0;
+ 
++	max_freq = policy_max_freq(policy);
++
+ 	pr_debug("cpu_capacity: init cpu capacity for CPUs [%*pbl] (to_visit=%*pbl)\n",
+ 		 cpumask_pr_args(policy->related_cpus),
+ 		 cpumask_pr_args(cpus_to_visit));
+@@ -404,7 +425,7 @@
+ 	cpumask_andnot(cpus_to_visit, cpus_to_visit, policy->related_cpus);
+ 
+ 	for_each_cpu(cpu, policy->related_cpus) {
+-		per_cpu(capacity_freq_ref, cpu) = policy->cpuinfo.max_freq;
++		per_cpu(capacity_freq_ref, cpu) = max_freq;
+ 		freq_inv_set_max_ratio(cpu,
+ 				       per_cpu(capacity_freq_ref, cpu) * HZ_PER_KHZ);
+ 	}

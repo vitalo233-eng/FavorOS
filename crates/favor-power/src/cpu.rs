@@ -2,16 +2,19 @@
 //! Processor) after a start, sleep, a core that came back and a change of the power mode, and
 //! reads what only root may: power and voltage.
 //!
-//! The power mode never moves frequency limits, so both hold together. Only the governor and the
-//! energy preference belong to both; chosen here, they stay above the power mode.
+//! The governor and the energy preference belong to both this and the power mode; chosen here, they
+//! stay above it. On a board whose maker's own modes are known (`maker_modes`) the power mode also
+//! brings frequency limits; those a person chose stay above them too.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use favor_config::cpu_tuning::{CpuLimit, CpuTuningConfig};
-use favor_sys::cpu::{Root, Vendor};
+use favor_config::cpu_tuning::{CpuLimit, CpuTuningConfig, MakerMode, Priority};
+use favor_sys::cpu::{ticks, Root, Vendor};
 use favor_sys::cpu_control as control;
+use favor_sys::maker_modes::{self, Bounds};
+use favor_sys::power::PowerMode;
 use favor_sys::ram_speed;
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +34,10 @@ pub enum CpuRequest {
     /// `None`: as the power mode decides.
     Governor(Option<String>),
     Preference(Option<String>),
+    /// One of the modes of the maker; `None`: as the power mode decides.
+    Maker(Option<MakerMode>),
+    /// Who gets the warmth of the chip; `None`: as the system finds best.
+    Priority(Option<Priority>),
     /// One of the speeds of the memory in kB/s; `None`: the kernel chooses by the load.
     Memory(Option<u32>),
     /// The processor back to how it and the power mode have it; the speed of the memory stays.
@@ -55,6 +62,11 @@ struct Before {
     preference: Option<String>,
 }
 
+/// In hundredths; what was not measured counts as all of it.
+fn share_of(part: u64, whole: u64) -> u64 {
+    if whole == 0 { 100 } else { (part * 100 / whole).min(100) }
+}
+
 pub struct Processor {
     /// Where the settings are kept.
     root: PathBuf,
@@ -63,6 +75,19 @@ pub struct Processor {
     before: PathBuf,
     name: String,
     config: CpuTuningConfig,
+    /// The modes of the maker of this board, if known.
+    makers: &'static [Bounds],
+    mode: PowerMode,
+    /// The folder of the graphics on the same chip.
+    graphics: Option<PathBuf>,
+    /// The busy time of the graphics when it was last asked for, us, and that moment.
+    worked: Option<(u64, std::time::Instant)>,
+    /// What each processor had done then: busy and all ticks.
+    ticks: BTreeMap<Option<u32>, (u64, u64)>,
+    /// What is left to the processor and to the graphics, in hundredths (`share`).
+    pub caps: (Option<u32>, Option<u32>),
+    /// What is in force: the choice of the person and what the mode adds.
+    applied: CpuTuningConfig,
     pub meter: Meter,
 }
 
@@ -74,21 +99,162 @@ impl Processor {
             config = CpuTuningConfig { processor: cpu.name.clone(), ..Default::default() };
         }
         let meter = Meter::new(sys.clone(), cpu.vendor == Vendor::Intel);
-        Self { root: root.into(), sys, before: before.into(), name: cpu.name, config, meter }
+        let board = fs::read(sys.at("proc/device-tree/compatible")).unwrap_or_default();
+        let board: Vec<String> = board.split(|b| *b == 0).map(|s| String::from_utf8_lossy(s).into_owned()).collect();
+        let applied = fs::read(before.with_extension("applied")).ok().and_then(|t| serde_json::from_slice(&t).ok()).unwrap_or_default();
+        Self { root: root.into(), graphics: maker_modes::graphics(&sys), sys, before: before.into(), name: cpu.name, config, makers: maker_modes::of(&board), mode: PowerMode::Balanced, worked: None, ticks: BTreeMap::new(), caps: (None, None), applied, meter }
+    }
+
+    /// The mode in which the whole device runs, the choice of a person included.
+    pub fn strength(&self, mode: PowerMode) -> PowerMode {
+        match self.config.maker {
+            None => mode,
+            Some(MakerMode::Saver) => PowerMode::PowerSaver,
+            Some(MakerMode::Balance) => PowerMode::Balanced,
+            Some(MakerMode::Strong | MakerMode::Full) => PowerMode::Performance,
+        }
+    }
+
+    pub fn priority(&self) -> Option<Priority> {
+        self.config.priority
+    }
+
+    /// The graphics now, if they share the chip: the part of their frequency that is used, their
+    /// limit, the highest they have. The frequency alone says nothing: a mode may hold it up while
+    /// nothing is drawn.
+    pub fn graphics(&mut self) -> Option<(u64, u64, u64)> {
+        let dir = self.graphics.clone()?;
+        let n = |f: &str| fs::read_to_string(dir.join(f)).ok()?.trim().parse::<u64>().ok();
+        let now = n("device/gpu_busy_time_us").map(|us| (us, std::time::Instant::now()));
+        let load = now.zip(self.worked).map_or(100, |(a, b)| share_of(a.0.saturating_sub(b.0), (a.1 - b.1).as_micros() as u64));
+        self.worked = now;
+        Some((n("cur_freq")? * load / 100, n("max_freq")?, self.graphics_steps().into_iter().max()?))
+    }
+
+    fn graphics_steps(&self) -> Vec<u64> {
+        let all = self.graphics.as_ref().and_then(|d| fs::read_to_string(d.join("available_frequencies")).ok()).unwrap_or_default();
+        all.split_whitespace().filter_map(|s| s.parse().ok()).collect()
+    }
+
+    /// The cluster that is held down the most among those that work: the part of its frequency that
+    /// its busiest core uses, its limit, and the limit asked for.
+    pub fn hottest(&mut self) -> Option<(u64, u64, u64)> {
+        let now: BTreeMap<_, _> = ticks(&fs::read_to_string(self.sys.at("proc/stat")).unwrap_or_default()).into_iter().collect();
+        let before = std::mem::replace(&mut self.ticks, now);
+        let load = |cpus: &[u32]| {
+            let of = |c: &u32| {
+                let (a, b) = (self.ticks.get(&Some(*c))?, before.get(&Some(*c))?);
+                Some(share_of(a.0.saturating_sub(b.0), a.1.saturating_sub(b.1)))
+            };
+            cpus.iter().filter_map(of).max().unwrap_or(100)
+        };
+        let all = self.sys.policies().into_iter().filter_map(|p| {
+            let is: u64 = fs::read_to_string(p.dir.join("scaling_cur_freq")).ok()?.trim().parse().ok()?;
+            let asked = self.applied.limit(p.id).and_then(|l| control::fitted(&p, l).max).unwrap_or(p.highest);
+            Some((is * load(&p.cpus) / 100, u64::from(p.max.max(1)), u64::from(asked.max(1))))
+        });
+        // A cluster at rest wants nothing.
+        all.min_by_key(|(is, limit, asked)| (is * 2 < *limit, limit * 1000 / asked))
+    }
+
+    /// What has to be in force with this choice, and the highest frequency of the graphics.
+    fn wanted(&self, chosen: &CpuTuningConfig) -> (CpuTuningConfig, Option<u64>) {
+        let (mut c, mut graphics) = self.of_mode(chosen);
+        if let Some(cap) = self.caps.0 {
+            for p in self.sys.policies() {
+                let most = (u64::from(p.highest) * u64::from(cap) / 100) as u32;
+                let l = c.limit(p.id).copied().unwrap_or(CpuLimit { cpu: p.id, min: None, max: None });
+                c.limits.retain(|o| o.cpu != p.id);
+                let max = l.max.map_or(most, |m| m.min(most));
+                c.limits.push(CpuLimit { min: l.min.map(|m| m.min(max)), max: Some(max), ..l });
+            }
+            c.limits.sort_by_key(|l| l.cpu);
+        }
+        if let Some(cap) = self.caps.1 {
+            let most = self.graphics_steps().into_iter().max().unwrap_or(0) * u64::from(cap) / 100;
+            graphics = Some(graphics.map_or(most, |g| g.min(most)));
+        }
+        (c, graphics)
+    }
+
+    fn of_mode(&self, chosen: &CpuTuningConfig) -> (CpuTuningConfig, Option<u64>) {
+        let mut c = chosen.clone();
+        if self.makers.is_empty() {
+            return (c, None);
+        }
+        let by = |m| self.makers.iter().find(|b| b.mode == m);
+        let (bounds, lowest_only) = match (chosen.maker, self.mode) {
+            (Some(MakerMode::Full), _) => {
+                c.governor = Some("performance".into());
+                (None, false)
+            }
+            (Some(m), _) => {
+                c.governor = Some("schedutil".into());
+                (by(m), false)
+            }
+            (None, PowerMode::PowerSaver) => (by(MakerMode::Saver), false),
+            // Nothing held back, and never as slow as at rest.
+            (None, PowerMode::Performance) => (by(MakerMode::Strong), true),
+            (None, PowerMode::Balanced) => (None, false),
+        };
+        let Some(b) = bounds else { return (c, None) };
+        for &(cpu, min, max) in b.cpu {
+            let own = c.limit(cpu).copied().unwrap_or(CpuLimit { cpu, min: None, max: None });
+            c.limits.retain(|l| l.cpu != cpu);
+            let max = own.max.or((!lowest_only).then_some(max));
+            let min = own.min.unwrap_or(min).min(max.unwrap_or(u32::MAX));
+            c.limits.push(CpuLimit { cpu, min: Some(min), max });
+        }
+        c.limits.sort_by_key(|l| l.cpu);
+        (c, (!lowest_only).then_some(b.gpu))
+    }
+
+    /// The graphics never go above this; `None`: all their frequencies.
+    fn limit_graphics(&self, top: Option<u64>) {
+        let (Some(dir), steps) = (&self.graphics, self.graphics_steps()) else { return };
+        let Some(max) = steps.iter().copied().filter(|s| top.is_none_or(|t| *s <= t)).max().or(steps.iter().copied().min()) else { return };
+        // Heat may hold them lower still: what was asked is known only here.
+        let file = self.before.with_extension("graphics");
+        let asked = fs::read_to_string(&file).ok().and_then(|t| t.trim().parse().ok());
+        if asked == Some(max) || (asked.is_none() && top.is_none() && self.makers.is_empty()) {
+            return;
+        }
+        if let Err(e) = fs::write(dir.join("max_freq"), max.to_string()).and_then(|()| fs::write(&file, max.to_string())) {
+            eprintln!("[favor-power] graphics: {e}");
+        }
+    }
+
+    /// Brings the processor from what is in force to what this choice and the mode want.
+    fn apply(&mut self, chosen: &CpuTuningConfig) -> bool {
+        let (new, graphics) = self.wanted(chosen);
+        if !new.is_free() {
+            self.remember();
+        }
+        let old = std::mem::replace(&mut self.applied, new.clone());
+        self.release(&old, &new);
+        self.limit_graphics(graphics);
+        if old != new {
+            let file = self.before.with_extension("applied");
+            let done = if new.is_free() { fs::remove_file(&file).or(Ok(())) } else { serde_json::to_vec(&new).map_err(std::io::Error::other).and_then(|t| fs::write(&file, t)) };
+            if let Err::<(), std::io::Error>(e) = done {
+                eprintln!("[favor-power] processor: {e}");
+            }
+        }
+        control::keep(&self.sys, &new)
     }
 
     /// There is something to keep.
     pub fn is_set(&self) -> bool {
-        !self.config.is_free()
+        !self.config.is_free() || !self.applied.is_free()
     }
 
     /// The files another program may change under a choice made here.
     pub fn watched(&self) -> Vec<PathBuf> {
         let mut names = Vec::new();
-        if self.config.governor.is_some() {
+        if self.applied.governor.is_some() {
             names.push("scaling_governor");
         }
-        if self.config.preference.is_some() {
+        if self.applied.preference.is_some() {
             names.push("energy_performance_preference");
         }
         self.sys.policies().iter().flat_map(|p| names.iter().map(|n| p.dir.join(n)).collect::<Vec<_>>()).collect()
@@ -99,10 +265,18 @@ impl Processor {
         self.sys.policies().iter().map(|p| p.dir.join("scaling_governor")).collect()
     }
 
-    pub fn look(&mut self) {
-        if self.is_set() {
-            self.remember();
-            control::keep(&self.sys, &self.config);
+    /// Once at the start of the service, before anything is remembered.
+    pub fn start(&mut self) {
+        if self.config.turbo.is_none() && control::turbo_left_off(&self.sys) && !control::set_turbo(&self.sys, true) {
+            eprintln!("[favor-power] processor: the highest frequencies stay off");
+        }
+    }
+
+    pub fn look(&mut self, mode: PowerMode) {
+        self.mode = mode;
+        if self.is_set() || !self.makers.is_empty() {
+            let chosen = self.config.clone();
+            self.apply(&chosen);
         }
     }
 
@@ -197,12 +371,30 @@ impl Processor {
                     return (Err(Failure::BadRequest), false);
                 }
                 new.governor.clone_from(g);
+                if g.is_some() {
+                    new.maker = None;
+                }
             }
             CpuRequest::Preference(e) => {
                 if e.as_ref().is_some_and(|e| !control::preferences(&self.sys).contains(e)) {
                     return (Err(Failure::BadRequest), false);
                 }
                 new.preference.clone_from(e);
+            }
+            CpuRequest::Maker(m) => {
+                if self.makers.is_empty() {
+                    return (Err(Failure::Unsupported), false);
+                }
+                new.maker = *m;
+                if m.is_some() {
+                    new.governor = None;
+                }
+            }
+            CpuRequest::Priority(p) => {
+                if self.graphics.is_none() {
+                    return (Err(Failure::Unsupported), false);
+                }
+                new.priority = *p;
             }
             CpuRequest::Memory(speed) => {
                 let Some(ram) = ram_speed::read(&self.sys) else { return (Err(Failure::Unsupported), false) };
@@ -214,13 +406,11 @@ impl Processor {
             CpuRequest::Reset => new = CpuTuningConfig { processor: self.name.clone(), memory: old.memory, ..Default::default() },
         }
         self.remember();
-        self.release(&old, &new);
-        let mode_decides = (old.governor.is_some() && new.governor.is_none()) || (old.preference.is_some() && new.preference.is_none());
-        let saved = if control::keep(&self.sys, &new) { new.save(&self.root).map_err(|e| eprintln!("[favor-power] settings: {e}")).map_err(|()| Failure::NotSaved) } else { Err(Failure::Refused) };
+        let mode_decides = (old.governor.is_some() && new.governor.is_none()) || (old.maker.is_some() && new.maker.is_none()) || (old.preference.is_some() && new.preference.is_none());
+        let saved = if self.apply(&new) { new.save(&self.root).map_err(|e| eprintln!("[favor-power] settings: {e}")).map_err(|()| Failure::NotSaved) } else { Err(Failure::Refused) };
         if let Err(f) = saved {
             // Half of a refused change is not left behind.
-            self.release(&new, &old);
-            control::keep(&self.sys, &old);
+            self.apply(&old);
             return (Err(f), mode_decides);
         }
         self.config = new;
@@ -273,7 +463,7 @@ mod tests {
             pc.write(id, "scaling_max_freq", "5900000");
         }
         let mut s = pc.service();
-        s.look();
+        s.look(PowerMode::Balanced);
         assert_eq!((pc.read(0, "scaling_max_freq"), pc.read(4, "scaling_max_freq"), pc.read(4, "scaling_min_freq")), ("5000000".into(), "2000000".into(), "1000000".into()));
         s.answer(&CpuRequest::Reset).0.unwrap();
         assert!(!s.is_set());
@@ -340,7 +530,7 @@ mod tests {
         assert_eq!(s.watched().len(), 4);
         // The power mode wrote its own: the choice made here holds.
         pc.write(2, "energy_performance_preference", "performance");
-        s.look();
+        s.look(PowerMode::Balanced);
         assert_eq!(pc.read(2, "energy_performance_preference"), "power");
         let (r, mode) = s.answer(&CpuRequest::Preference(None));
         assert!(r.is_ok() && mode);
@@ -348,6 +538,26 @@ mod tests {
         assert!(s.watched().is_empty());
         let pc = Pc::new(fake::snapdragon_8_gen_1);
         assert_eq!(pc.service().answer(&CpuRequest::Turbo(false)).0, Err(Failure::Unsupported));
+    }
+
+    #[test]
+    fn highest_frequencies_are_on_unless_switched_off() {
+        let off = |pc: &Pc| fs::write(pc.sys.cpu_dir().join("cpufreq/boost"), "0").unwrap();
+        let pc = Pc::new(fake::snapdragon_8_elite);
+        off(&pc);
+        let mut s = pc.service();
+        s.start();
+        assert_eq!(control::turbo(&pc.sys), Some(true));
+        assert!(!s.is_set());
+        // A person switched them off: that holds after a restart of the computer.
+        s.answer(&CpuRequest::Turbo(false)).0.unwrap();
+        pc.service().start();
+        assert_eq!(control::turbo(&pc.sys), Some(false));
+        // On a PC it may be the choice of the BIOS.
+        let pc = Pc::new(fake::amd);
+        off(&pc);
+        pc.service().start();
+        assert_eq!(control::turbo(&pc.sys), Some(false));
     }
 
     #[test]
@@ -374,7 +584,7 @@ mod tests {
         // Gone with a restart.
         ram_speed::set(&pc.sys, None);
         let mut s = pc.service();
-        s.look();
+        s.look(PowerMode::Balanced);
         assert_eq!(ram_speed::fake::written(&pc.sys), [8_371_200; 2]);
         s.answer(&limits(&[0], None, Some(1_100_000))).0.unwrap();
         s.answer(&CpuRequest::Memory(None)).0.unwrap();
@@ -395,7 +605,94 @@ mod tests {
         let c = CpuTuningConfig { processor: "Another".into(), limits: vec![CpuLimit { cpu: 0, min: None, max: Some(900_000) }], ..Default::default() };
         c.save(pc.dir.path()).unwrap();
         let mut s = pc.service();
-        s.look();
+        s.look(PowerMode::Balanced);
         assert_eq!(pc.read(0, "scaling_max_freq"), "5900000");
+    }
+
+    /// The Legion Y700 of the fifth generation by its name, with the clusters of a tablet like it.
+    fn legion(root: &Path) -> Root {
+        let sys = fake::snapdragon_8_elite(root);
+        fs::write(root.join("proc/device-tree/compatible"), "lenovo,baldur\0qcom,kaanapali\0").unwrap();
+        let gpu = root.join("sys/class/devfreq/3d00000.gpu");
+        fs::create_dir_all(&gpu).unwrap();
+        fs::write(gpu.join("available_frequencies"), "160000000 646000000 826000000 1200000000\n").unwrap();
+        fs::write(gpu.join("max_freq"), "1200000000\n").unwrap();
+        sys
+    }
+
+    #[test]
+    fn the_modes_of_the_maker() {
+        let pc = Pc::new(legion);
+        let gpu = || fs::read_to_string(pc.sys.at("sys/class/devfreq/3d00000.gpu/max_freq")).unwrap().trim().to_string();
+        let now = || {
+            let p = pc.sys.policies();
+            (pc.read(0, "scaling_governor"), (p[0].min, p[0].max), (p[1].min, p[1].max), gpu())
+        };
+        let is = |g: &str, a, b, gpu: &str| (g.to_string(), a, b, gpu.to_string());
+        let (all, all_big) = ((384_000, 3_532_800), (1_017_600, 4_320_000));
+        let free = is("schedutil", all, all_big, "1200000000");
+        let mut s = pc.service();
+        s.look(PowerMode::Balanced);
+        assert_eq!(now(), free);
+        assert!(!s.is_set());
+        // The power mode alone.
+        s.look(PowerMode::PowerSaver);
+        assert_eq!(now(), is("schedutil", (384_000, 1_017_600), (1_017_600, 1_017_600), "646000000"));
+        // The service starts anew and the mode is another one by then: nothing stays behind.
+        let mut s = pc.service();
+        s.look(PowerMode::Performance);
+        assert_eq!(now(), free);
+        // One of the two yields to the other.
+        s.caps = (Some(55), None);
+        s.look(PowerMode::Performance);
+        assert_eq!(now(), is("schedutil", (384_000, 1_017_600), (1_017_600, 1_017_600), "1200000000"));
+        s.caps = (None, Some(70));
+        s.look(PowerMode::Performance);
+        assert_eq!(now(), is("schedutil", all, all_big, "826000000"));
+        // The service starts anew meanwhile.
+        let mut s = pc.service();
+        s.look(PowerMode::Performance);
+        assert_eq!(now(), free);
+        // Chosen by hand: above the power mode, also after a start.
+        s.answer(&CpuRequest::Maker(Some(MakerMode::Balance))).0.unwrap();
+        let balance = is("schedutil", (384_000, 1_017_600), (1_017_600, 2_438_400), "826000000");
+        assert_eq!(now(), balance);
+        let mut s = pc.service();
+        s.look(PowerMode::PowerSaver);
+        assert_eq!((now(), s.strength(PowerMode::PowerSaver)), (balance, PowerMode::Balanced));
+        s.answer(&CpuRequest::Maker(Some(MakerMode::Full))).0.unwrap();
+        assert_eq!(now(), is("performance", all, all_big, "1200000000"));
+        assert!(!s.watched().is_empty());
+        // A limit of one's own stays above the mode of the maker.
+        s.answer(&limits(&[6], None, Some(3_840_000))).0.unwrap();
+        s.answer(&CpuRequest::Maker(Some(MakerMode::Strong))).0.unwrap();
+        assert_eq!(now(), is("schedutil", (384_000, 2_112_000), (1_017_600, 3_840_000), "826000000"));
+        // The governor and the mode of the maker are one choice.
+        let st = s.answer(&CpuRequest::Governor(Some("ondemand".into()))).0.unwrap();
+        assert_eq!((st.config.maker, pc.read(6, "scaling_governor")), (None, "ondemand".into()));
+        let (st, mode_decides) = s.answer(&CpuRequest::Reset);
+        assert!(st.is_ok() && mode_decides);
+        s.look(PowerMode::Balanced);
+        assert_eq!(now(), free);
+        assert!(!s.is_set());
+        // Who goes first is a choice of its own.
+        s.answer(&CpuRequest::Priority(Some(Priority::Processor))).0.unwrap();
+        assert_eq!(pc.service().priority(), Some(Priority::Processor));
+        // Heat holds the small cores down, and they work.
+        pc.write(0, "scaling_cur_freq", "2112000");
+        pc.write(0, "scaling_max_freq", "2112000");
+        pc.write(6, "scaling_cur_freq", "1017600");
+        assert_eq!(s.hottest(), Some((2_112_000, 2_112_000, 3_532_800)));
+        // Both stand at their highest frequency, and only the big cores do something.
+        let stat = |busy: u64| (0..8).map(|c| format!("cpu{c} {} 0 0 {} 0 0 0 0 0 0\n", if c < 6 { 0 } else { busy }, if c < 6 { busy } else { 0 })).collect::<String>();
+        favor_sys::cpu::fake::put(&pc.dir.path().join("root"), "proc/stat", &stat(100));
+        pc.write(6, "scaling_cur_freq", "4608000");
+        s.hottest();
+        favor_sys::cpu::fake::put(&pc.dir.path().join("root"), "proc/stat", &stat(300));
+        assert_eq!(s.hottest().map(|h| h.0), Some(4_608_000));
+        // Another device has no such modes.
+        let pc = Pc::new(fake::snapdragon_8_elite);
+        assert_eq!(pc.service().answer(&CpuRequest::Maker(Some(MakerMode::Full))).0, Err(Failure::Unsupported));
+        assert_eq!(pc.service().answer(&CpuRequest::Priority(Some(Priority::Graphics))).0, Err(Failure::Unsupported));
     }
 }

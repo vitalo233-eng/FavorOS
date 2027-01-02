@@ -20,6 +20,26 @@ pub struct CpuLimit {
     pub max: Option<u32>,
 }
 
+/// How a handheld runs, as its maker's own system calls it for games; above the power mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MakerMode {
+    Saver,
+    Balance,
+    Strong,
+    /// The highest frequencies all the time, also at rest.
+    Full,
+}
+
+/// Who gets the warmth where the processor and the graphics share one chip. The other one takes what
+/// is left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Priority {
+    Graphics,
+    Processor,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CpuTuningConfig {
@@ -32,6 +52,12 @@ pub struct CpuTuningConfig {
     pub governor: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preference: Option<String>,
+    /// `None`: as the power mode decides.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub maker: Option<MakerMode>,
+    /// `None`: as the system finds best.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<Priority>,
     /// The speed the memory is held at, in kB/s; `None`: the kernel chooses by the load.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory: Option<u32>,
@@ -49,7 +75,7 @@ impl CpuTuningConfig {
 
     /// Nothing is set: the processor and the power mode decide everything.
     pub fn is_free(&self) -> bool {
-        self.turbo.is_none() && self.governor.is_none() && self.preference.is_none() && self.memory.is_none() && self.limits.is_empty()
+        self.turbo.is_none() && self.governor.is_none() && self.preference.is_none() && self.maker.is_none() && self.priority.is_none() && self.memory.is_none() && self.limits.is_empty()
     }
 
     pub fn limit(&self, cpu: u32) -> Option<&CpuLimit> {

@@ -96,7 +96,14 @@
 <not installed>	<δεν έχει εγκατασταθεί>
 === PE analysis: {} ===	=== Ανάλυση PE: {} ===
 Bring the pen closer to the tablet.	Φέρτε την πένα πιο κοντά στο tablet.
+Changed: {}	Άλλαξαν: {}
+Clock and voltage of each step	Συχνότητα και τάση κάθε βαθμίδας
 Connect the pen	Σύνδεση πένας
+Factory	Εργοστασιακή
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Για εξομοιωτές, παιχνίδια στρατηγικής και υπολογισμούς: τα γραφικά παίρνουν μόνο ό,τι αφήνει ο επεξεργαστής
+For games: the processor takes only what the graphics leave	Για παιχνίδια: ο επεξεργαστής παίρνει μόνο ό,τι αφήνουν τα γραφικά
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Λειτουργεί πιο αργά από ό,τι ορίστηκε. Αυξήστε την τάση ή επιστρέψτε στις εργοστασιακές ρυθμίσεις: Ρυθμίσεις → Γραφικά.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Επιβραδύνεται μόνη της: ορίστηκαν {}, στην πραγματικότητα {}. Αυξήστε την τάση ή μειώστε τη συχνότητα.
 Its button and its charge work only over Bluetooth	Το κουμπί και η φόρτιση της πένας λειτουργούν μόνο μέσω Bluetooth
 Looking for the pen…	Αναζήτηση πένας…
 Pen found, connecting…	Η πένα βρέθηκε, σύνδεση…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Πατήστε
 Programs appear here once they have played something	Τα προγράμματα εμφανίζονται εδώ αφού αναπαράγουν κάτι
 Programs in the player	Προγράμματα στο πρόγραμμα αναπαραγωγής
 System memory	Μνήμη RAM
+The GPU lacks voltage	Η κάρτα γραφικών δεν έχει αρκετή τάση
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Ο επεξεργαστής και τα γραφικά μοιράζονται ένα τσιπ και τη θερμότητά του. Όποιο έχει προτεραιότητα κρατά την ταχύτητά του, το άλλο παίρνει ό,τι μένει.
 The program sees only what you choose here.	Το πρόγραμμα βλέπει μόνο ό,τι επιλέξετε εδώ.
+The system decides: in games the processor gives way a little	Αποφασίζει το σύστημα: στα παιχνίδια ο επεξεργαστής υποχωρεί λίγο
 Turn off those whose music and video the player should not show	Απενεργοποιήστε εκείνα των οποίων η μουσική και τα βίντεο δεν πρέπει να εμφανίζονται
 [Preview] Checking {} selected disks and clearing old metadata...	[Προεπισκόπηση] Έλεγχος {} επιλεγμένων δίσκων και εκκαθάριση παλιών μεταδεδομένων...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Προεπισκόπηση] Ανάπτυξη FavorOS 0.5 και προφίλ C:\\Users\\{} (κωδικός: {}, αυτόματη είσοδος: {})
@@ -1514,6 +1524,7 @@ For most computers	Για τους περισσότερους υπολογιστ
 For pen displays: touch four marks so that lines run right under the tip	Για οθόνες πένας: αγγίξτε τέσσερις ενδείξεις ώστε οι γραμμές να πέφτουν ακριβώς κάτω από την άκρη
 For programs started while the profile is on	Για προγράμματα που ξεκινούν όσο το προφίλ είναι ενεργό
 For tablets and older computers	Για tablet και παλαιότερους υπολογιστές
+For those who know what they do: too little voltage makes the GPU slower or stops it	Για όσους ξέρουν τι κάνουν: με πολύ χαμηλή τάση η κάρτα γραφικών επιβραδύνεται ή σταματά
 Force quit	Αναγκαστικός τερματισμός
 Forget	Κατάργηση
 Forget password immediately	Άμεση λήθη του κωδικού πρόσβασης
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	Ο χρήστης {} ζητά να δει την οθόνη σας
 Unlock the screen to answer	Ξεκλειδώστε την οθόνη για να απαντήσετε
+Speed mode	Λειτουργία ταχύτητας
+Now: {}	Τώρα: {}
+Full speed all the time	Συνεχώς πλήρης ταχύτητα
+The frequencies stay up even at rest: hotter, and more power used	Οι συχνότητες δεν πέφτουν ούτε σε αδράνεια: περισσότερη θερμότητα και κατανάλωση
+Cores up to {}, fast cores up to {}, graphics up to {}	Πυρήνες έως {}, γρήγοροι πυρήνες έως {}, γραφικά έως {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Τα όρια του συστήματος του κατασκευαστή για παιχνίδια. Οι στήλες είναι οι πυρήνες, οι γρήγοροι πυρήνες και τα γραφικά.
 This program is built for {0} processors and will not start on this device.	Αυτό το πρόγραμμα είναι φτιαγμένο για επεξεργαστές {0} και δεν θα ξεκινήσει σε αυτή τη συσκευή.
 This package is built for another processor and will not start on this device.	Αυτό το πακέτο είναι φτιαγμένο για άλλον επεξεργαστή και δεν θα ξεκινήσει σε αυτή τη συσκευή.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Αυτό το πρόγραμμα είναι για υπολογιστές και εγκαταστάθηκε πριν το FavorOS μάθει να τα μεταφράζει. Καταργήστε το και εγκαταστήστε το ξανά.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Αυτό το πρόγραμμα είναι για υπολογιστές. Γίνεται μία φορά λήψη ξεχωριστού περιβάλλοντος για τέτοια προγράμματα, περίπου 1 GB…
 Downloading the libraries for 32-bit programs, once…	Λήψη των βιβλιοθηκών για προγράμματα 32 bit, μία φορά…
+Key password	Κωδικός κλειδιού
+If the key file is protected	Αν το αρχείο κλειδιού είναι προστατευμένο
+Wrong user name or password	Λάθος όνομα χρήστη ή κωδικός πρόσβασης
+The VPN server does not answer	Ο διακομιστής VPN δεν απαντά
+Wrong key password	Λάθος κωδικός κλειδιού
+The key file is protected. Add the profile again with the key password	Το αρχείο κλειδιού είναι προστατευμένο. Προσθέστε ξανά το προφίλ με τον κωδικό κλειδιού
+The profile needs more files. Put them next to it and add it again	Από το προφίλ λείπουν αρχεία. Βάλτε τα δίπλα του και προσθέστε το ξανά
+Networks behind it	Δίκτυα πίσω του
+The network address is wrong	Η διεύθυνση δικτύου είναι λάθος

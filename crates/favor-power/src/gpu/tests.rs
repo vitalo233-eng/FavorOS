@@ -355,3 +355,42 @@ fn through_the_socket() {
     assert_eq!(out.trim(), "{\"Err\":\"bad_request\"}");
     assert_eq!(ask_at("/nonexistent/socket", &Request::Cards), Err(Failure::NoService));
 }
+
+#[test]
+fn a_core_without_voltage_is_told_once() {
+    use std::sync::Mutex;
+    static TITLES: Mutex<Vec<String>> = Mutex::new(vec![]);
+    let f = Fake::new();
+    f.put("sys/class/drm/card2/device/uevent", "DRIVER=msm_dpu\n");
+    let d = "sys/class/devfreq/3d00000.gpu";
+    for (n, v) in [("available_frequencies", "646000000 1200000000\n"), ("min_freq", "646000000"), ("max_freq", "1200000000"), ("cur_freq", "1200000000"), ("governor", "simple_ondemand")] {
+        f.put(&format!("{d}/{n}"), v);
+    }
+    f.put(&format!("{d}/device/gpu_levels"), "384 416 432 448 \n");
+    f.put(&format!("{d}/device/gpu_steps"), "1000000 416 1000000 416\n1200000 448 1200000 448\n");
+    // Halved clock from here on, half a second of work at each reading.
+    let work = |n: u64| f.put(&format!("{d}/device/gpu_clock_cycles"), &format!("{} {} {}\n", n * 300_000_000, n * 600_000_000, n * 500_000_000));
+    work(1);
+    let mut s = f.service();
+    s.tell = |t, _| TITLES.lock().unwrap().push(t.into());
+    s.answer(&Request::Cards, true).unwrap();
+    let key = s.cards.iter().map(|c| c.info()).find(|i| i.driver.starts_with("msm")).unwrap().key.clone();
+    let told = || TITLES.lock().unwrap().len();
+    // At the settings of the maker nobody looks.
+    (2..5).for_each(|n| { work(n); s.tick(Instant::now()); });
+    assert_eq!(told(), 0);
+    let low = Tuning { knobs: [("core1_level".to_string(), 432)].into(), ..Tuning::default() };
+    s.answer(&apply(&key, "Mine", low.clone()), true).unwrap();
+    s.answer(&Request::Keep, true).unwrap();
+    for (n, want) in [(5, 0), (6, 0), (7, 1), (8, 1), (9, 1)] {
+        work(n);
+        s.tick(Instant::now());
+        assert_eq!(told(), want, "reading {n}");
+    }
+    // Another tuning: told anew. The driver shows its table after every change.
+    f.put(&format!("{d}/device/gpu_steps"), "1000000 416 1000000 416\n1200000 448 1200000 432\n");
+    s.answer(&apply(&key, "Mine", Tuning { knobs: [("core1_level".to_string(), 416)].into(), ..low }), true).unwrap();
+    s.answer(&Request::Keep, true).unwrap();
+    (10..14).for_each(|n| { work(n); s.tick(Instant::now()); });
+    assert_eq!(told(), 2);
+}

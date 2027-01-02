@@ -96,7 +96,14 @@
 <not installed>	<설치되지 않음>
 === PE analysis: {} ===	=== PE 분석: {} ===
 Bring the pen closer to the tablet.	펜을 태블릿에 더 가까이 가져오세요.
+Changed: {}	변경됨: {}
+Clock and voltage of each step	단계별 클럭과 전압
 Connect the pen	펜 연결
+Factory	공장 값
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	에뮬레이터, 전략 게임, 계산용: 그래픽은 프로세서가 남긴 만큼만 씁니다
+For games: the processor takes only what the graphics leave	게임용: 프로세서는 그래픽이 남긴 만큼만 씁니다
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	설정보다 느리게 작동합니다. 전압을 높이거나 공장 설정으로 되돌리세요: 설정 → 그래픽.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	스스로 속도를 낮추고 있습니다: 설정 {}, 실제 {}. 전압을 높이거나 클럭을 낮추세요.
 Its button and its charge work only over Bluetooth	펜의 버튼과 충전량은 Bluetooth로만 작동합니다
 Looking for the pen…	펜을 찾는 중…
 Pen found, connecting…	펜을 찾았습니다. 연결 중…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	펜의 버튼�
 Programs appear here once they have played something	무언가를 재생한 프로그램이 여기에 표시됩니다
 Programs in the player	플레이어의 프로그램
 System memory	시스템 메모리
+The GPU lacks voltage	그래픽 카드의 전압이 부족합니다
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	프로세서와 그래픽은 하나의 칩과 그 열을 함께 씁니다. 우선하는 쪽이 속도를 유지하고 다른 쪽은 남은 만큼 씁니다.
 The program sees only what you choose here.	프로그램은 여기서 선택한 것만 볼 수 있습니다.
+The system decides: in games the processor gives way a little	시스템이 결정합니다: 게임에서는 프로세서가 조금 양보합니다
 Turn off those whose music and video the player should not show	음악과 동영상을 플레이어에 표시하지 않을 프로그램을 끄세요
 [Preview] Checking {} selected disks and clearing old metadata...	[미리 보기] 선택한 디스크 {}개를 확인하고 이전 메타데이터를 지우는 중...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[미리 보기] FavorOS 0.5 및 프로필 C:\\Users\\{} 배포 중 (암호: {}, 자동 로그인: {})
@@ -1514,6 +1524,7 @@ For most computers	대부분의 컴퓨터용
 For pen displays: touch four marks so that lines run right under the tip	펜 디스플레이용: 표시 네 곳을 터치하여 선이 펜촉 바로 아래에 오도록 합니다
 For programs started while the profile is on	프로필이 켜져 있는 동안 시작한 프로그램용
 For tablets and older computers	태블릿과 오래된 컴퓨터용
+For those who know what they do: too little voltage makes the GPU slower or stops it	무엇을 하는지 아는 사용자용: 전압이 부족하면 그래픽 카드가 느려지거나 멈춥니다
 Force quit	강제 종료
 Forget	삭제
 Forget password immediately	비밀번호 즉시 잊기
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{}님이 화면 보기를 요청합니다
 Unlock the screen to answer	응답하려면 화면 잠금을 해제하세요
+Speed mode	속도 모드
+Now: {}	현재: {}
+Full speed all the time	항상 최고 속도
+The frequencies stay up even at rest: hotter, and more power used	쉴 때도 주파수가 내려가지 않아 더 뜨겁고 전력을 더 씁니다
+Cores up to {}, fast cores up to {}, graphics up to {}	코어 최대 {}, 고속 코어 최대 {}, 그래픽 최대 {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	제조사 시스템이 게임용으로 정한 한도입니다. 막대는 코어, 고속 코어, 그래픽입니다.
 This program is built for {0} processors and will not start on this device.	이 프로그램은 {0} 프로세서용으로 만들어져 이 기기에서 실행되지 않습니다.
 This package is built for another processor and will not start on this device.	이 패키지는 다른 프로세서용으로 만들어져 이 기기에서 실행되지 않습니다.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	이 프로그램은 PC용이며 FavorOS가 이런 프로그램을 변환할 수 있기 전에 설치되었습니다. 제거한 후 다시 설치하세요.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	이 프로그램은 PC용입니다. 이런 프로그램을 위한 별도 환경을 한 번만 다운로드합니다(약 1GB)…
 Downloading the libraries for 32-bit programs, once…	32비트 프로그램용 라이브러리를 한 번만 다운로드하는 중…
+Key password	키 비밀번호
+If the key file is protected	키 파일이 보호된 경우
+Wrong user name or password	사용자 이름 또는 비밀번호가 잘못되었습니다
+The VPN server does not answer	VPN 서버가 응답하지 않습니다
+Wrong key password	키 비밀번호가 잘못되었습니다
+The key file is protected. Add the profile again with the key password	키 파일이 보호되어 있습니다. 키 비밀번호를 입력하여 프로필을 다시 추가하세요
+The profile needs more files. Put them next to it and add it again	프로필에 필요한 파일이 없습니다. 프로필 옆에 두고 다시 추가하세요
+Networks behind it	VPN 너머의 네트워크
+The network address is wrong	네트워크 주소가 잘못되었습니다

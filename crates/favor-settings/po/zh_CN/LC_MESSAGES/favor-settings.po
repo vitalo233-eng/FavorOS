@@ -843,6 +843,15 @@ msgstr "显卡正在休眠"
 msgid "It wakes up when a program needs it."
 msgstr "有程序需要时它会唤醒。"
 
+msgid "Clock and voltage of each step"
+msgstr "每一档的频率和电压"
+
+msgid "For those who know what they do: too little voltage makes the GPU slower or stops it"
+msgstr "仅供了解操作后果的用户：电压不足会使显卡变慢或停止工作"
+
+msgid "Changed: {}"
+msgstr "已更改：{}"
+
 msgid "Your settings of the card are left out"
 msgstr "您的显卡设置未应用"
 
@@ -863,6 +872,9 @@ msgstr "为 AMD GPU 解锁完整的功耗、风扇和电压控制（供 LACT 等
 
 msgid "Unlock"
 msgstr "解锁"
+
+msgid "The GPU lacks voltage"
+msgstr "显卡电压不足"
 
 msgid "Profiles"
 msgstr "配置方案"
@@ -1304,6 +1316,18 @@ msgstr "移除限制"
 
 msgid "The frequencies of this processor cannot be changed here."
 msgstr "无法在此更改该处理器的频率。"
+
+msgid "Priority"
+msgstr "优先级"
+
+msgid "The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left."
+msgstr "处理器和显卡共用一颗芯片及其散热。优先的一方保持速度，另一方使用剩余部分。"
+
+msgid "Speed mode"
+msgstr "速度模式"
+
+msgid "The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics."
+msgstr "厂商系统为游戏设定的限制。柱形依次为核心、高速核心和图形。"
 
 msgid "Behavior"
 msgstr "行为"
@@ -1769,6 +1793,15 @@ msgstr "服务器"
 
 msgid "If the server asks for it"
 msgstr "如果服务器要求"
+
+msgid "Key password"
+msgstr "密钥密码"
+
+msgid "If the key file is protected"
+msgstr "如果密钥文件受保护"
+
+msgid "Networks behind it"
+msgstr "后面的网络"
 
 msgid "Require encryption (MPPE 128-bit)"
 msgstr "要求加密（MPPE 128 位）"

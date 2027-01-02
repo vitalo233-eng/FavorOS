@@ -292,26 +292,48 @@ pub fn parse_cpufreq_governor(raw: &str) -> Option<PowerMode> {
     }
 }
 
-pub fn parse_cpufreq_choices(raw: &str) -> Vec<PowerMode> {
-    let mut modes = Vec::new();
-    for tok in raw.split_whitespace() {
-        if let Some(m) = parse_cpufreq_governor(tok) {
-            if !modes.contains(&m) {
-                modes.push(m);
-            }
-        }
-    }
-    modes
+/// Whether the cores speed up by their load in every mode, as the systems of the makers of phones and
+/// tablets have it. The modes then differ by what `favor-power --service` adds: limits and eagerness.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ByLoad {
+    No,
+    Yes,
+    /// The limits for saving are known too (`maker_modes`).
+    AndSaver,
 }
 
-pub fn cpufreq_token(mode: PowerMode, choices_raw: &str) -> Option<&'static str> {
+pub fn by_load() -> ByLoad {
+    static ONCE: std::sync::OnceLock<ByLoad> = std::sync::OnceLock::new();
+    *ONCE.get_or_init(|| {
+        if !cfg!(target_arch = "aarch64") {
+            ByLoad::No
+        } else if crate::maker_modes::of(&crate::phone_boot::compatible()).is_empty() {
+            ByLoad::Yes
+        } else {
+            ByLoad::AndSaver
+        }
+    })
+}
+
+pub fn cpufreq_token(mode: PowerMode, choices_raw: &str, by_load: ByLoad) -> Option<&'static str> {
     let tokens: Vec<&str> = choices_raw.split_whitespace().collect();
     let candidates: &[&str] = match mode {
+        PowerMode::PowerSaver if by_load == ByLoad::AndSaver => &["schedutil", "powersave", "conservative"],
         PowerMode::PowerSaver => &["powersave", "conservative"],
         PowerMode::Balanced => &["schedutil", "ondemand"],
+        PowerMode::Performance if by_load != ByLoad::No => &["schedutil", "performance"],
         PowerMode::Performance => &["performance"],
     };
     candidates.iter().copied().find(|c| tokens.contains(c))
+}
+
+fn cpufreq_modes(choices_raw: &str, by_load: ByLoad) -> Vec<PowerMode> {
+    [PowerMode::PowerSaver, PowerMode::Balanced, PowerMode::Performance].into_iter().filter(|m| cpufreq_token(*m, choices_raw, by_load).is_some()).collect()
+}
+
+/// One governor may stand for several modes: then the mode set last is meant.
+fn cpufreq_mode(governor: &str, choices_raw: &str, by_load: ByLoad, told: Option<PowerMode>) -> Option<PowerMode> {
+    told.filter(|m| cpufreq_token(*m, choices_raw, by_load) == Some(governor.trim())).or_else(|| parse_cpufreq_governor(governor))
 }
 
 fn cpu_choice() -> favor_config::cpu_tuning::CpuTuningConfig {
@@ -350,10 +372,11 @@ pub fn probe_power_profile() -> (PowerMode, PowerBackend, Vec<PowerMode>) {
     }
 
     if let (Ok(cur), Ok(choices)) = (fs::read_to_string(CPU0_GOV), fs::read_to_string(CPU0_GOV_CHOICES)) {
-        let supported = parse_cpufreq_choices(&choices);
+        let supported = cpufreq_modes(&choices, by_load());
         if !supported.is_empty() {
-            let held = cpu_choice().governor.is_some();
-            let mode = if held { saved_power_mode() } else { parse_cpufreq_governor(&cur) }.unwrap_or(PowerMode::Balanced);
+            let c = cpu_choice();
+            let held = c.governor.is_some() || c.maker.is_some();
+            let mode = if held { told_power_mode() } else { cpufreq_mode(&cur, &choices, by_load(), told_power_mode()) }.unwrap_or(PowerMode::Balanced);
             return (mode, PowerBackend::CpuFreq, supported);
         }
     }
@@ -377,8 +400,41 @@ pub fn saved_power_mode() -> Option<PowerMode> {
     parse_powerprofilesctl(&fs::read_to_string(SAVED_MODE).ok()?)
 }
 
+/// The mode `favor-power --service` has set for a while, over the saved one.
+pub const PASSING_MODE: &str = "/run/favor-powerd-mode";
+
+/// The mode set last: the saved one, or the passing one if that was later.
+pub fn told_power_mode() -> Option<PowerMode> {
+    told_in(Path::new(SAVED_MODE), Path::new(PASSING_MODE))
+}
+
+fn told_in(saved: &Path, passing: &Path) -> Option<PowerMode> {
+    let read = |p: &Path| Some((fs::metadata(p).and_then(|m| m.modified()).ok()?, parse_powerprofilesctl(&fs::read_to_string(p).ok()?)?));
+    match (read(saved), read(passing)) {
+        (Some(s), Some(p)) => Some(if p.0 > s.0 { p.1 } else { s.1 }),
+        (s, p) => s.or(p).map(|m| m.1),
+    }
+}
+
+/// Asks the service, which may write what a person's program may not. `None`: it does not answer.
+fn ask_service(mode: PowerMode) -> Option<bool> {
+    use std::io::{Read, Write};
+    let mut s = std::os::unix::net::UnixStream::connect("/run/favor-powerd.sock").ok()?;
+    s.set_read_timeout(Some(std::time::Duration::from_secs(3))).ok()?;
+    let name = powerprofilesctl_arg(mode).replace('-', "_");
+    writeln!(s, "{{\"mode\":\"{name}\"}}").ok()?;
+    let mut answer = String::new();
+    s.take(16 << 10).read_to_string(&mut answer).ok()?;
+    Some(answer.contains("\"Ok\""))
+}
+
 /// Switches the mode and remembers it for the next start.
 pub fn set_power_mode(mode: PowerMode) -> Result<PowerBackend, String> {
+    // Here the mode is known only from what is saved.
+    // SAFETY: always safe.
+    if by_load() != ByLoad::No && unsafe { libc::geteuid() } != 0 && ask_service(mode) == Some(true) {
+        return Ok(PowerBackend::CpuFreq);
+    }
     let res = apply_power_mode(mode);
     if res.is_ok() {
         let _ = fs::write(SAVED_MODE, format!("{}\n", saved_mode_name(mode)));
@@ -424,7 +480,7 @@ pub fn apply_power_mode(mode: PowerMode) -> Result<PowerBackend, String> {
     }
 
     if let Ok(choices) = fs::read_to_string(CPU0_GOV_CHOICES) {
-        if let Some(tok) = cpufreq_token(mode, &choices) {
+        if let Some(tok) = cpufreq_token(mode, &choices, by_load()) {
             let mut wrote = false;
             if let Ok(entries) = fs::read_dir("/sys/devices/system/cpu/cpufreq") {
                 for entry in entries.flatten() {
@@ -571,5 +627,36 @@ mod tests {
         );
         assert_eq!(estimate_battery_minutes(BatteryState::Full, 60_000_000, 60_000_000, 10_000_000), None);
         assert_eq!(estimate_battery_minutes(BatteryState::Discharging, 30_000_000, 60_000_000, 0), None);
+    }
+
+    #[test]
+    fn one_governor_for_several_modes() {
+        let all = "ondemand userspace performance schedutil powersave";
+        let token = |m, l| cpufreq_token(m, all, l);
+        assert_eq!([ByLoad::No, ByLoad::Yes, ByLoad::AndSaver].map(|l| token(PowerMode::Performance, l)), [Some("performance"), Some("schedutil"), Some("schedutil")]);
+        assert_eq!([ByLoad::No, ByLoad::Yes, ByLoad::AndSaver].map(|l| token(PowerMode::PowerSaver, l)), [Some("powersave"), Some("powersave"), Some("schedutil")]);
+        assert_eq!(cpufreq_modes("performance schedutil", ByLoad::Yes), [PowerMode::Balanced, PowerMode::Performance]);
+        // What was set last decides, unless another program has changed the governor since.
+        let now = |g, told| cpufreq_mode(g, all, ByLoad::AndSaver, told);
+        assert_eq!(now("schedutil\n", Some(PowerMode::Performance)), Some(PowerMode::Performance));
+        assert_eq!(now("schedutil", Some(PowerMode::PowerSaver)), Some(PowerMode::PowerSaver));
+        assert_eq!(now("schedutil", None), Some(PowerMode::Balanced));
+        assert_eq!(now("performance", Some(PowerMode::Balanced)), Some(PowerMode::Performance));
+    }
+
+    #[test]
+    fn the_later_of_the_saved_and_the_passing_mode() {
+        let t = tempfile::tempdir().unwrap();
+        let (saved, passing) = (t.path().join("s"), t.path().join("p"));
+        assert_eq!(told_in(&saved, &passing), None);
+        fs::write(&saved, "performance\n").unwrap();
+        assert_eq!(told_in(&saved, &passing), Some(PowerMode::Performance));
+        fs::write(&passing, "power-saver\n").unwrap();
+        let at = |p: &Path, s| fs::File::options().write(true).open(p).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(s)).unwrap();
+        at(&saved, 10);
+        at(&passing, 20);
+        assert_eq!(told_in(&saved, &passing), Some(PowerMode::PowerSaver));
+        at(&saved, 30);
+        assert_eq!(told_in(&saved, &passing), Some(PowerMode::Performance));
     }
 }

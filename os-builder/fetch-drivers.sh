@@ -21,6 +21,8 @@ PKGS=(
     dropbear-bin
     libtomcrypt1
     libtommath1
+    openssh-sftp-server
+    libnss-mdns
     xrdp
     libpipewire-0.3-modules-xrdp
     fonts-jetbrains-mono

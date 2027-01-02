@@ -96,7 +96,14 @@
 <not installed>	<לא מותקן>
 === PE analysis: {} ===	=== ניתוח PE: {} ===
 Bring the pen closer to the tablet.	קרבו את העט לטאבלט.
+Changed: {}	שונו: {}
+Clock and voltage of each step	התדר והמתח של כל שלב
 Connect the pen	חיבור העט
+Factory	ערך היצרן
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	לאמולטורים, משחקי אסטרטגיה וחישובים: הגרפיקה לוקחת רק את מה שהמעבד משאיר
+For games: the processor takes only what the graphics leave	למשחקים: המעבד לוקח רק את מה שהגרפיקה משאירה
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	הוא פועל לאט מהמוגדר. יש להעלות את המתח או לחזור להגדרות היצרן: הגדרות ← גרפיקה.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	הוא מאט מעצמו: הוגדרו {}, בפועל {}. יש להעלות את המתח או להוריד את התדר.
 Its button and its charge work only over Bluetooth	הכפתור של העט ומצב הטעינה שלו פועלים רק דרך Bluetooth
 Looking for the pen…	מחפש את העט…
 Pen found, connecting…	העט נמצא, מתחבר…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	לחצו לח�
 Programs appear here once they have played something	תוכניות מופיעות כאן אחרי שניגנו משהו
 Programs in the player	תוכניות בנגן
 System memory	זיכרון RAM
+The GPU lacks voltage	לכרטיס המסך חסר מתח
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	המעבד והגרפיקה חולקים שבב אחד ואת החום שלו. מי שקודם שומר על המהירות, והשני מקבל את מה שנשאר.
 The program sees only what you choose here.	התוכנית רואה רק את מה שתבחרו כאן.
+The system decides: in games the processor gives way a little	המערכת מחליטה: במשחקים המעבד מוותר מעט
 Turn off those whose music and video the player should not show	כבו את אלה שהנגן לא צריך להציג את המוזיקה והווידאו שלהן
 [Preview] Checking {} selected disks and clearing old metadata...	[תצוגה מקדימה] בודק {} כוננים נבחרים ומנקה מטא-נתונים ישנים...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[תצוגה מקדימה] פורס את FavorOS 0.5 ופרופיל C:\\Users\\{} (סיסמה: {}, כניסה אוטומטית: {})
@@ -1514,6 +1524,7 @@ For most computers	לרוב המחשבים
 For pen displays: touch four marks so that lines run right under the tip	לצגי עט: געו בארבעה סימנים כדי שהקווים ירוצו ממש מתחת לקצה
 For programs started while the profile is on	עבור תוכניות שהופעלו בזמן שהפרופיל פעיל
 For tablets and older computers	לטאבלטים ולמחשבים ישנים
+For those who know what they do: too little voltage makes the GPU slower or stops it	למי שיודע מה הוא עושה: כשהמתח נמוך מדי כרטיס המסך מאט או נעצר
 Force quit	סגירה בכוח
 Forget	שכח
 Forget password immediately	שכח את הסיסמה מיד
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} מבקש לראות את המסך שלך
 Unlock the screen to answer	יש לבטל את נעילת המסך כדי לענות
+Speed mode	מצב מהירות
+Now: {}	כעת: {}
+Full speed all the time	מהירות מלאה תמיד
+The frequencies stay up even at rest: hotter, and more power used	התדרים לא יורדים גם במנוחה: יותר חום ויותר צריכת חשמל
+Cores up to {}, fast cores up to {}, graphics up to {}	ליבות עד {}, ליבות מהירות עד {}, גרפיקה עד {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	המגבלות של מערכת היצרן למשחקים. העמודות הן הליבות, הליבות המהירות והגרפיקה.
 This program is built for {0} processors and will not start on this device.	התוכנית הזו נבנתה עבור מעבדי {0} ולא תופעל במכשיר הזה.
 This package is built for another processor and will not start on this device.	החבילה הזו נבנתה עבור מעבד אחר ולא תופעל במכשיר הזה.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	התוכנה הזו נועדה למחשבים והותקנה לפני ש‑FavorOS למדה לתרגם תוכנות כאלה. הסירו אותה והתקינו מחדש.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	התוכנה הזו נועדה למחשבים. מתבצעת הורדה חד־פעמית של סביבה נפרדת לתוכנות כאלה, כ‑1 ג״ב…
 Downloading the libraries for 32-bit programs, once…	מתבצעת הורדה חד־פעמית של הספריות לתוכנות 32 סיביות…
+Key password	סיסמת המפתח
+If the key file is protected	אם קובץ המפתח מוגן
+Wrong user name or password	שם משתמש או סיסמה שגויים
+The VPN server does not answer	שרת ה-VPN אינו עונה
+Wrong key password	סיסמת המפתח שגויה
+The key file is protected. Add the profile again with the key password	קובץ המפתח מוגן. יש להוסיף את הפרופיל שוב עם סיסמת המפתח
+The profile needs more files. Put them next to it and add it again	לפרופיל חסרים קבצים. יש להניח אותם לידו ולהוסיף אותו שוב
+Networks behind it	רשתות מאחוריו
+The network address is wrong	כתובת הרשת שגויה

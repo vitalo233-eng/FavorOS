@@ -4585,7 +4585,9 @@ fn wire(ui: &FilesWindow, state: Shared) {
                 navigate(&ui, &state, p, true);
             }
             _ => {
-                if let Ok(net_addr) = sys_net::parse_address(trimmed) {
+                // A lone word here is a folder that is not there, not a computer.
+                let server = trimmed.contains(['@', '\\']) || trimmed.contains("://");
+                if let Some(net_addr) = sys_net::parse_address(trimmed).ok().filter(|a| server || a.names_a_computer()) {
                     ui.set_editing_path(false);
                     open_net_auth_dialog(&ui, &state, net_addr, false);
                 } else {

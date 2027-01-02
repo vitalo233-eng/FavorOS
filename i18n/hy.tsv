@@ -96,7 +96,14 @@
 <not installed>	<տեղադրված չէ>
 === PE analysis: {} ===	=== PE վերլուծություն՝ {} ===
 Bring the pen closer to the tablet.	Գրիչը մոտեցրեք պլանշետին։
+Changed: {}	Փոխված է՝ {}
+Clock and voltage of each step	Յուրաքանչյուր աստիճանի հաճախականությունն ու լարումը
 Connect the pen	Միացնել գրիչը
+Factory	Գործարանային
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Էմուլյատորների, ռազմավարական խաղերի և հաշվարկների համար. գրաֆիկան վերցնում է միայն այն, ինչ թողնում է պրոցեսորը
+For games: the processor takes only what the graphics leave	Խաղերի համար. պրոցեսորը վերցնում է միայն այն, ինչ թողնում է գրաֆիկան
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Այն աշխատում է սահմանվածից դանդաղ։ Բարձրացրեք լարումը կամ վերադարձրեք գործարանային կարգավորումները՝ Կարգավորումներ → Գրաֆիկա։
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Այն ինքն է դանդաղում. սահմանված է {}, իրականում՝ {}։ Բարձրացրեք լարումը կամ իջեցրեք հաճախականությունը։
 Its button and its charge work only over Bluetooth	Գրիչի կոճակն ու լիցքը աշխատում են միայն Bluetooth-ով
 Looking for the pen…	Գրիչի որոնում…
 Pen found, connecting…	Գրիչը գտնվել է, միացում…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Զուգակց
 Programs appear here once they have played something	Ծրագրերն այստեղ կհայտնվեն, երբ որևէ բան նվագարկեն
 Programs in the player	Ծրագրերը նվագարկիչում
 System memory	Օպերատիվ հիշողություն
+The GPU lacks voltage	Տեսաքարտին լարումը չի բավականացնում
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Պրոցեսորն ու գրաֆիկան ունեն ընդհանուր չիպ և ընդհանուր ջերմություն։ Առաջնահերթը պահում է արագությունը, մյուսին մնում է մնացածը։
 The program sees only what you choose here.	Ծրագիրը կտեսնի միայն այն, ինչ կընտրեք այստեղ։
+The system decides: in games the processor gives way a little	Որոշում է համակարգը. խաղերում պրոցեսորը մի փոքր զիջում է
 Turn off those whose music and video the player should not show	Անջատեք նրանք, որոնց երաժշտությունն ու տեսանյութը նվագարկիչը չպետք է ցույց տա
 [Preview] Checking {} selected disks and clearing old metadata...	[Նախադիտում] Ընտրված {} սկավառակների ստուգում և հին մետատվյալների մաքրում...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Նախադիտում] FavorOS 0.5-ի և C:\\Users\\{} պրոֆիլի տեղակայում (գաղտնաբառ՝ {}, ավտոմատ մուտք՝ {})
@@ -1514,6 +1524,7 @@ For most computers	Համակարգիչների մեծ մասի համար
 For pen displays: touch four marks so that lines run right under the tip	Գրչով էկրանների համար՝ հպեք չորս նշանների, որ գծերը ճշգրիտ անցնեն ծայրի տակ
 For programs started while the profile is on	Պրոֆիլը միացված ժամանակ գործարկված ծրագրերի համար
 For tablets and older computers	Պլանշետների և հին համակարգիչների համար
+For those who know what they do: too little voltage makes the GPU slower or stops it	Նրանց համար, ովքեր գիտեն, թե ինչ են անում. անբավարար լարման դեպքում տեսաքարտը դանդաղում կամ կանգնում է
 Force quit	Ստիպողաբար փակել
 Forget	Մոռանալ
 Forget password immediately	Անմիջապես մոռանալ գաղտնաբառը
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{}-ը խնդրում է տեսնել ձեր էկրանը
 Unlock the screen to answer	Պատասխանելու համար ապակողպեք էկրանը
+Speed mode	Արագության ռեժիմ
+Now: {}	Հիմա՝ {}
+Full speed all the time	Մշտապես առավելագույն արագություն
+The frequencies stay up even at rest: hotter, and more power used	Հաճախականությունները չեն նվազում նաև պարապ վիճակում. ավելի շատ ջերմություն և ծախս
+Cores up to {}, fast cores up to {}, graphics up to {}	Միջուկներ՝ մինչև {}, արագ միջուկներ՝ մինչև {}, գրաֆիկա՝ մինչև {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Արտադրողի համակարգի սահմանները խաղերի համար։ Սյունակներն են՝ միջուկները, արագ միջուկները և գրաֆիկան։
 This program is built for {0} processors and will not start on this device.	Այս ծրագիրը ստեղծված է {0} պրոցեսորների համար և այս սարքում չի գործարկվի։
 This package is built for another processor and will not start on this device.	Այս փաթեթը ստեղծված է այլ պրոցեսորի համար և այս սարքում չի գործարկվի։
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Այս ծրագիրը համակարգիչների համար է և տեղադրվել է նախքան FavorOS-ը սովորել է թարգմանել այդպիսիք։ Հեռացրեք այն և նորից տեղադրեք։
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Այս ծրագիրը համակարգիչների համար է։ Այդպիսի ծրագրերի համար մեկ անգամ ներբեռնվում է առանձին միջավայր, մոտ 1 ԳԲ…
 Downloading the libraries for 32-bit programs, once…	Մեկ անգամ ներբեռնվում են 32-բիթանոց ծրագրերի գրադարանները…
+Key password	Բանալու գաղտնաբառ
+If the key file is protected	Եթե բանալու ֆայլը պաշտպանված է
+Wrong user name or password	Սխալ օգտանուն կամ գաղտնաբառ
+The VPN server does not answer	VPN սերվերը չի պատասխանում
+Wrong key password	Բանալու սխալ գաղտնաբառ
+The key file is protected. Add the profile again with the key password	Բանալու ֆայլը պաշտպանված է։ Կրկին ավելացրեք պրոֆիլը՝ նշելով բանալու գաղտնաբառը
+The profile needs more files. Put them next to it and add it again	Պրոֆիլին ֆայլեր են պակասում։ Դրեք դրանք նրա կողքին և կրկին ավելացրեք այն
+Networks behind it	Ցանցերը դրա հետևում
+The network address is wrong	Ցանցի հասցեն սխալ է

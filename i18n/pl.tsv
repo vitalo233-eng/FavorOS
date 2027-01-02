@@ -96,7 +96,14 @@
 <not installed>	<niezainstalowany>
 === PE analysis: {} ===	=== Analiza PE: {} ===
 Bring the pen closer to the tablet.	Zbliż pióro do tabletu.
+Changed: {}	Zmieniono: {}
+Clock and voltage of each step	Częstotliwość i napięcie każdego stopnia
 Connect the pen	Połącz pióro
+Factory	Fabryczne
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Do emulatorów, strategii i obliczeń: grafika bierze tylko to, co zostawi procesor
+For games: the processor takes only what the graphics leave	Do gier: procesor bierze tylko to, co zostawi grafika
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Działa wolniej, niż ustawiono. Zwiększ napięcie lub przywróć ustawienia fabryczne: Ustawienia → Grafika.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Sama zwalnia: ustawiono {}, naprawdę działa z {}. Zwiększ napięcie lub zmniejsz częstotliwość.
 Its button and its charge work only over Bluetooth	Przycisk i poziom naładowania pióra działają tylko przez Bluetooth
 Looking for the pen…	Szukanie pióra…
 Pen found, connecting…	Znaleziono pióro, łączenie…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Naciśnij i pr
 Programs appear here once they have played something	Programy pojawią się tutaj, gdy coś odtworzą
 Programs in the player	Programy w odtwarzaczu
 System memory	Pamięć operacyjna
+The GPU lacks voltage	Karcie graficznej brakuje napięcia
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Procesor i grafika dzielą jeden układ i jego ciepło. To, co ma pierwszeństwo, zachowuje szybkość, drugie dostaje resztę.
 The program sees only what you choose here.	Program widzi tylko to, co tutaj wybierzesz.
+The system decides: in games the processor gives way a little	Decyduje system: w grach procesor trochę ustępuje
 Turn off those whose music and video the player should not show	Wyłącz te, których muzyki i filmów odtwarzacz nie ma pokazywać
 [Preview] Checking {} selected disks and clearing old metadata...	[Podgląd] Sprawdzanie {} wybranych dysków i czyszczenie starych metadanych...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Podgląd] Wdrażanie FavorOS 0.5 i profilu C:\\Users\\{} (hasło: {}, autologowanie: {})
@@ -1515,6 +1525,7 @@ For most computers	Dla większości komputerów
 For pen displays: touch four marks so that lines run right under the tip	Dla ekranów z piórem: dotknij czterech znaczników, aby linie biegły dokładnie pod końcówką
 For programs started while the profile is on	Dla programów uruchomionych, gdy profil jest włączony
 For tablets and older computers	Dla tabletów i starszych komputerów
+For those who know what they do: too little voltage makes the GPU slower or stops it	Dla tych, którzy wiedzą, co robią: przy zbyt niskim napięciu karta graficzna zwalnia lub staje
 Force quit	Wymuś zamknięcie
 Forget	Zapomnij
 Forget password immediately	Natychmiast zapomnij hasło
@@ -5515,8 +5526,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} prosi o dostęp do ekranu
 Unlock the screen to answer	Odblokuj ekran, aby odpowiedzieć
+Speed mode	Tryb szybkości
+Now: {}	Teraz: {}
+Full speed all the time	Stale pełna szybkość
+The frequencies stay up even at rest: hotter, and more power used	Częstotliwości nie spadają nawet w spoczynku: więcej ciepła i większe zużycie
+Cores up to {}, fast cores up to {}, graphics up to {}	Rdzenie do {}, szybkie rdzenie do {}, grafika do {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Limity systemu producenta dla gier. Słupki to rdzenie, szybkie rdzenie i grafika.
 This program is built for {0} processors and will not start on this device.	Ten program jest zbudowany dla procesorów {0} i nie uruchomi się na tym urządzeniu.
 This package is built for another processor and will not start on this device.	Ten pakiet jest zbudowany dla innego procesora i nie uruchomi się na tym urządzeniu.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Ten program jest przeznaczony na komputery i został zainstalowany, zanim FavorOS nauczył się je tłumaczyć. Usuń go i zainstaluj ponownie.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Ten program jest przeznaczony na komputery. Jednorazowo pobierane jest osobne środowisko dla takich programów, około 1 GB…
 Downloading the libraries for 32-bit programs, once…	Jednorazowe pobieranie bibliotek dla programów 32-bitowych…
+Key password	Hasło klucza
+If the key file is protected	Jeśli plik klucza jest chroniony
+Wrong user name or password	Nieprawidłowa nazwa użytkownika lub hasło
+The VPN server does not answer	Serwer VPN nie odpowiada
+Wrong key password	Nieprawidłowe hasło klucza
+The key file is protected. Add the profile again with the key password	Plik klucza jest chroniony. Dodaj profil ponownie z hasłem klucza
+The profile needs more files. Put them next to it and add it again	Profilowi brakuje plików. Umieść je obok niego i dodaj go ponownie
+Networks behind it	Sieci za nim
+The network address is wrong	Nieprawidłowy adres sieci

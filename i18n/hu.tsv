@@ -96,7 +96,14 @@
 <not installed>	<nincs telepítve>
 === PE analysis: {} ===	=== PE-elemzés: {} ===
 Bring the pen closer to the tablet.	Vigye közelebb a tollat a táblagéphez.
+Changed: {}	Módosítva: {}
+Clock and voltage of each step	Az egyes fokozatok órajele és feszültsége
 Connect the pen	Toll csatlakoztatása
+Factory	Gyári
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Emulátorokhoz, stratégiai játékokhoz és számításokhoz: a grafika csak azt kapja, amit a processzor meghagy
+For games: the processor takes only what the graphics leave	Játékokhoz: a processzor csak azt kapja, amit a grafika meghagy
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Lassabban működik a beállítottnál. Emelje a feszültséget, vagy állítsa vissza a gyári beállításokat: Beállítások → Grafika.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Magától lassít: a beállított érték {}, a valós {}. Emelje a feszültséget, vagy csökkentse az órajelet.
 Its button and its charge work only over Bluetooth	A toll gombja és töltöttsége csak Bluetoothon keresztül működik
 Looking for the pen…	Toll keresése…
 Pen found, connecting…	A toll megvan, csatlakozás…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	A párosítás
 Programs appear here once they have played something	A programok itt jelennek meg, miután lejátszottak valamit
 Programs in the player	Programok a lejátszóban
 System memory	Rendszermemória
+The GPU lacks voltage	A videokártyának kevés a feszültség
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	A processzor és a grafika egy lapkán és annak hőjén osztozik. Amelyik elsőbbséget kap, tartja a sebességét, a másiké a maradék.
 The program sees only what you choose here.	A program csak azt látja, amit itt kiválaszt.
+The system decides: in games the processor gives way a little	A rendszer dönt: játékokban a processzor kissé enged
 Turn off those whose music and video the player should not show	Kapcsolja ki azokat, amelyek zenéjét és videóit a lejátszó ne mutassa
 [Preview] Checking {} selected disks and clearing old metadata...	[Előnézet] {} kijelölt lemez ellenőrzése és a régi metaadatok törlése...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Előnézet] A FavorOS 0.5 és a C:\\Users\\{} profil telepítése (jelszó: {}, automatikus bejelentkezés: {})
@@ -1514,6 +1524,7 @@ For most computers	A legtöbb számítógéphez
 For pen displays: touch four marks so that lines run right under the tip	Tollas kijelzőkhöz: érintsen meg négy jelet, hogy a vonalak pontosan a hegy alatt fussanak
 For programs started while the profile is on	A profil bekapcsolt ideje alatt indított programokhoz
 For tablets and older computers	Táblagépekhez és régebbi számítógépekhez
+For those who know what they do: too little voltage makes the GPU slower or stops it	Azoknak, akik tudják, mit csinálnak: túl kevés feszültséggel a videokártya lelassul vagy leáll
 Force quit	Kényszerített kilépés
 Forget	Elfelejtés
 Forget password immediately	Jelszó azonnali elfelejtése
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} látni szeretné a képernyőjét
 Unlock the screen to answer	A válaszhoz oldja fel a képernyőt
+Speed mode	Sebességmód
+Now: {}	Most: {}
+Full speed all the time	Mindig teljes sebesség
+The frequencies stay up even at rest: hotter, and more power used	A frekvenciák nyugalomban sem csökkennek: több hő és nagyobb fogyasztás
+Cores up to {}, fast cores up to {}, graphics up to {}	Magok legfeljebb {}, gyors magok legfeljebb {}, grafika legfeljebb {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	A gyártó rendszerének határai játékokhoz. Az oszlopok a magok, a gyors magok és a grafika.
 This program is built for {0} processors and will not start on this device.	Ez a program {0} processzorokra készült, és ezen az eszközön nem indul el.
 This package is built for another processor and will not start on this device.	Ez a csomag másik processzorra készült, és ezen az eszközön nem indul el.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Ez a program PC-re készült, és azelőtt telepítették, hogy a FavorOS megtanulta volna fordítani az ilyeneket. Távolítsa el, majd telepítse újra.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Ez a program PC-re készült. Az ilyen programokhoz egyszer letöltődik egy külön környezet, körülbelül 1 GB…
 Downloading the libraries for 32-bit programs, once…	A 32 bites programok könyvtárainak egyszeri letöltése…
+Key password	Kulcs jelszava
+If the key file is protected	Ha a kulcsfájl védett
+Wrong user name or password	Hibás felhasználónév vagy jelszó
+The VPN server does not answer	A VPN-kiszolgáló nem válaszol
+Wrong key password	Hibás kulcsjelszó
+The key file is protected. Add the profile again with the key password	A kulcsfájl védett. Adja hozzá újra a profilt a kulcs jelszavával
+The profile needs more files. Put them next to it and add it again	A profilhoz további fájlok kellenek. Tegye őket mellé, és adja hozzá újra
+Networks behind it	Mögötte lévő hálózatok
+The network address is wrong	A hálózati cím hibás

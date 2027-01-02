@@ -204,6 +204,65 @@ fn an_adreno() {
 }
 
 #[test]
+fn steps_of_an_adreno() {
+    let f = Fake::new();
+    f.put("sys/class/drm/card0/device/uevent", "DRIVER=msm_dpu\n");
+    let d = "sys/class/devfreq/3d00000.gpu";
+    for (n, v) in [("available_frequencies", "646000000 1200000000\n"), ("min_freq", "646000000"), ("max_freq", "1200000000"), ("cur_freq", "1200000000"), ("governor", "simple_ondemand"), ("available_governors", "simple_ondemand")] {
+        f.put(&format!("{d}/{n}"), v);
+    }
+    f.put(&format!("{d}/device/gpu_levels"), "64 128 192 224 256 320 384 416 432 448 464 480 \n");
+    let factory = "646000 224 646000 224\n726000 256 726000 256\n826000 320 826000 320\n902000 384 902000 384\n1000000 416 1000000 416\n1200000 448 1200000 448\n";
+    f.put(&format!("{d}/device/gpu_steps"), factory);
+    let env = f.env();
+    let mut c = find(&env, vec![]).remove(0);
+    let caps = c.caps();
+    let k = caps.knob("core4_mhz").unwrap();
+    assert_eq!((k.now, k.factory, k.max, k.risky), (1200, 1200, 1380, true));
+    // Nothing goes under the steps that are not offered.
+    assert_eq!(caps.knob("core0_level").map(|k| (k.min, k.factory)), Some((224, 256)));
+    assert_eq!(caps.knob("core0_mhz").map(|k| k.min), Some(646));
+    // No level the chip does not know, and the steps stay in order.
+    assert!(!knobs(&[("core4_level", 449)]).fits(&caps) && !knobs(&[("core4_level", 384)]).fits(&caps));
+    let t = knobs(&[("core4_mhz", 1150), ("core4_level", 432)]);
+    assert!(t.fits(&caps) && t.is_risky(&Tuning::default(), &caps));
+    c.apply(&t).unwrap();
+    assert_eq!(f.get(&format!("{d}/device/gpu_steps")).trim(), "1200000 1150000 432");
+    f.put(&format!("{d}/device/gpu_steps"), &factory.replace("1200000 448\n", "1150000 432\n"));
+    assert_eq!(c.live().core_mhz, Some(1150));
+    c.apply(&Tuning::default()).unwrap();
+    assert_eq!(f.get(&format!("{d}/device/gpu_steps")).trim(), "factory");
+    // Nothing to change: the GPU is not stopped.
+    f.put(&format!("{d}/device/gpu_steps"), factory);
+    c.apply(&Tuning::default()).unwrap();
+    assert_eq!(f.get(&format!("{d}/device/gpu_steps")).trim(), factory.trim());
+}
+
+#[test]
+fn an_adreno_without_enough_voltage() {
+    let f = Fake::new();
+    f.put("sys/class/drm/card0/device/uevent", "DRIVER=msm_dpu\n");
+    let d = "sys/class/devfreq/3d00000.gpu";
+    for (n, v) in [("available_frequencies", "646000000 1200000000\n"), ("min_freq", "646000000"), ("max_freq", "1200000000"), ("cur_freq", "1200000000"), ("governor", "simple_ondemand")] {
+        f.put(&format!("{d}/{n}"), v);
+    }
+    let count = |ms: u64, mhz: u64, set: u64| f.put(&format!("{d}/device/gpu_clock_cycles"), &format!("{} {} {}\n", ms * mhz * 1000, ms * set * 1000, ms * 1_000_000));
+    count(1000, 1200, 1200);
+    let mut c = find(&f.env(), vec![]).remove(0);
+    let mut live = || { let l = c.live(); (l.real_mhz, l.held_by) };
+    assert_eq!(live(), (None, vec![]), "one reading says nothing");
+    count(1100, 1200, 1200);
+    assert_eq!(live(), (None, vec![]), "too little work");
+    count(2000, 1200, 1200);
+    assert_eq!(live(), (Some(1200), vec![]));
+    // The count goes on from what it was: 1200 MHz for 2 s, then 620 for 2 s.
+    f.put(&format!("{d}/device/gpu_clock_cycles"), "3640000000 4800000000 4000000000\n");
+    assert_eq!(live(), (Some(620), vec![Brake::Voltage]));
+    // Nothing new: the last judgement stays.
+    assert_eq!(live(), (Some(620), vec![Brake::Voltage]));
+}
+
+#[test]
 fn a_sleeping_card_is_not_asked() {
     let f = Fake::new();
     let d = rx7800(&f);

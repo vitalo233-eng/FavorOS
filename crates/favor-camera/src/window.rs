@@ -606,6 +606,8 @@ impl App {
                 }
                 self.code = c;
             }
+            // Frames for other programs never come here: a window asks for none.
+            News::Fed(..) => {}
             News::Taken => {
                 ui.set_holding(false);
                 ui.set_developing(true);

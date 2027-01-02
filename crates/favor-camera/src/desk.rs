@@ -3,7 +3,7 @@
 
 use std::ffi::c_void;
 use wayland_client::backend::{Backend, ObjectId};
-use wayland_client::globals::{registry_queue_init, GlobalListContents};
+use wayland_client::globals::{registry_queue_init, GlobalList, GlobalListContents};
 use wayland_client::protocol::{wl_output, wl_registry, wl_surface::WlSurface};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum};
 use wayland_protocols::wp::idle_inhibit::zv1::client::{zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1, zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1};
@@ -12,6 +12,23 @@ use wayland_protocols::wp::idle_inhibit::zv1::client::{zwp_idle_inhibit_manager_
 struct Screens {
     /// Number of the global, name, turn.
     list: Vec<(u32, String, u32)>,
+}
+
+impl Screens {
+    /// How far the content is turned on the panel of the device.
+    fn panel(&self) -> u32 {
+        self.list.iter().find(|s| built_in(&s.1)).map_or(0, |s| s.2)
+    }
+
+    /// Follows all screens there are.
+    fn watch(&mut self, globals: &GlobalList, qh: &QueueHandle<Self>) {
+        for g in globals.contents().clone_list() {
+            if g.interface == wl_output::WlOutput::interface().name && g.version >= 4 {
+                self.list.push((g.name, String::new(), 0));
+                globals.registry().bind::<wl_output::WlOutput, _, _>(g.name, 4, qh, g.name);
+            }
+        }
+    }
 }
 
 pub struct Desk {
@@ -36,12 +53,7 @@ impl Desk {
         let (globals, mut queue) = registry_queue_init::<Screens>(&conn).ok()?;
         let qh = queue.handle();
         let mut screens = Screens::default();
-        for g in globals.contents().clone_list() {
-            if g.interface == wl_output::WlOutput::interface().name && g.version >= 4 {
-                screens.list.push((g.name, String::new(), 0));
-                globals.registry().bind::<wl_output::WlOutput, _, _>(g.name, 4, &qh, g.name);
-            }
-        }
+        screens.watch(&globals, &qh);
         let manager = globals.bind(&qh, 1..=1, ()).ok();
         let surface = WlSurface::from_id(&conn, ObjectId::from_ptr(WlSurface::interface(), surface as *mut _).ok()?).ok()?;
         queue.roundtrip(&mut screens).ok()?;
@@ -51,7 +63,7 @@ impl Desk {
     /// Degrees the content is turned on the panel of the device.
     pub fn turn(&mut self) -> u32 {
         let _ = self.queue.dispatch_pending(&mut self.screens);
-        self.screens.list.iter().find(|s| built_in(&s.1)).map_or(0, |s| s.2)
+        self.screens.panel()
     }
 
     pub fn awake(&mut self, on: bool) {
@@ -71,7 +83,11 @@ impl Dispatch<wl_output::WlOutput, u32> for Screens {
     fn event(s: &mut Self, _: &wl_output::WlOutput, e: wl_output::Event, id: &u32, _: &Connection, _: &QueueHandle<Self>) {
         let Some(me) = s.list.iter_mut().find(|x| x.0 == *id) else { return };
         match e {
-            wl_output::Event::Geometry { transform: WEnum::Value(t), .. } => me.2 = (t as u32 % 4) * 90,
+            wl_output::Event::Geometry { transform, .. } => {
+                if let WEnum::Value(t) = transform {
+                    me.2 = (t as u32 % 4) * 90;
+                }
+            }
             wl_output::Event::Name { name } => me.1 = name,
             _ => {}
         }

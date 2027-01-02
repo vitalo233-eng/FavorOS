@@ -704,6 +704,7 @@ Change wallpaper	favor-shell:ui
 Change with the power mode	favor-settings:ui
 Changed after it was signed	favor-settings:rust
 Changed {}	favor-vault:rust
+Changed: {}	favor-settings:ui
 Changes nothing yet	favor-settings:ui
 Changes saved.	favor-settings:rust
 Change…	favor-files:ui, favor-settings:ui
@@ -824,6 +825,7 @@ Clipboard and emoji	favor-clip:ui
 Clipboard Editor	favor-clip:ui
 Clipboard history	favor-clip:ui, favor-input:rust, favor-settings:ui
 Clips	favor-cut
+Clock and voltage of each step	favor-settings:ui
 Clock, tray and quick settings at the top of the screen	favor-settings:ui
 Close	favor-comp:rust, favor-exec:rust, favor-files:ui, favor-phone:ui, favor-pkg:ui, favor-print:ui, favor-rescue:ui, favor-settings:ui, favor-shell:ui, favor-terminal:ui
 close	favor-spotlight:ui
@@ -840,6 +842,7 @@ Close the picture without them?	favor-capture:ui
 Close the window	favor-help:ui
 Close this app	favor-shell:ui
 Close window	favor-input:rust, favor-settings:ui
+Close-up	favor-camera:ui
 Closed	favor-support:ui
 Closed programs open again faster, but used memory does not go down. When off, the cache is cleared a few seconds after a program closes.	favor-settings:ui
 Closer to saving	favor-settings:rust
@@ -1010,6 +1013,7 @@ Copying…	favor-files:ui, favor-settings:rust
 Core {}	favor-settings:rust
 Cores	favor-monitor:ui, favor-settings:rust
 Cores turned off	favor-settings:rust
+Cores up to {}, fast cores up to {}, graphics up to {}	favor-settings:rust
 Cores, frequencies, temperature and limits	favor-settings:ui
 Corner Radius	favor-cut
 Correct it in Settings.	favor-link:rust
@@ -1549,6 +1553,7 @@ Eyes	favor-cut
 Face	favor-install:ui, favor-settings:ui
 Face not recognised	favor-shell:ui
 Face {}	favor-install:rust, favor-settings:rust
+Factory	favor-settings:rust
 Factory settings	favor-settings:ui
 Faded Film	favor-cut
 failed	favor-exec:rust
@@ -1717,6 +1722,7 @@ Font size	favor-terminal:ui
 Fonts of Windows	favor-migrate:ui
 Fonts you added	favor-migrate:ui
 For apps started after the change	favor-settings:ui
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	favor-settings:rust
 For everybody on this device	favor-settings:ui
 For example *.jpg, *.png	favor-files:ui
 For example, Alex	favor-install:ui
@@ -1730,6 +1736,7 @@ For example: {}	favor-timecapsule:rust
 For fast computers, without translation	favor-settings:ui
 For further work	favor-cut
 For games	favor-settings:ui
+For games: the processor takes only what the graphics leave	favor-settings:rust
 For LACT to control clocks and voltage, enable \"Advanced GPU tuning (overclocking)\" in Settings → About.	favor-box:rust
 For left-handed use, choose the right button	favor-settings:ui
 For most computers	favor-settings:ui
@@ -1738,6 +1745,7 @@ For programs started while the profile is on	favor-settings:ui
 For safety never slower than {}%	favor-settings:ui
 For tablets and older computers	favor-settings:ui
 For the web	favor-cut
+For those who know what they do: too little voltage makes the GPU slower or stops it	favor-settings:ui
 Force quit	favor-shell:rust
 Forest	favor-cut
 Forget	favor-settings:ui
@@ -1799,6 +1807,7 @@ Full power	favor-profiles:rust, favor-settings:ui
 Full screen and gestures	favor-shell:ui
 Full screenshot	favor-settings:rust
 Full speed	favor-settings:ui
+Full speed all the time	favor-settings:rust
 Fully charged	favor-monitor:ui, favor-settings:rust
 Gain	favor-cut, favor-settings:ui
 Gallery	favor-cut
@@ -1806,7 +1815,7 @@ Games	favor-gamehub:ui, favor-settings:rust, favor-settings:ui, favor-shell:ui, 
 Games and Windows programs	favor-settings:ui
 Games open their graphics settings by the name of the processor and the video card, and know only those of phones. Applies the next time a program starts.	favor-settings:ui
 Games send invites from their own multiplayer menu; the bar then opens a friend picker.	favor-gamebar:ui
-Gaming	favor-config:rust, favor-settings:ui, favor-spotlight:rust
+Gaming	favor-config:rust, favor-settings:rust, favor-settings:ui, favor-spotlight:rust
 Gaming accounts	favor-gamebar:ui
 Gaming Accounts	favor-settings:ui
 Gamma	favor-cut
@@ -1859,7 +1868,7 @@ GPU	favor-gamebar:rust, favor-monitor:ui
 GPU clock	favor-monitor:ui, favor-settings:rust
 GPU, step {}	favor-settings:rust
 Grade	favor-cut
-Graphics	favor-settings:ui
+Graphics	favor-settings:rust, favor-settings:ui
 Graphics and photo	favor-store:ui
 Graphics card	favor-profiles:rust, favor-settings:rust, favor-settings:ui
 Graphics Card	favor-cut
@@ -1993,6 +2002,7 @@ If FavorOS is installed already, it starts by itself. Nothing else is needed.	fa
 If it is on now, it is turned off first.	favor-settings:ui
 If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat.	favor-settings:ui
 If something broke after the last update.	favor-settings:ui
+If the key file is protected	favor-settings:ui
 If the server asks for it	favor-settings:ui
 If you go on, it will be replaced.	favor-nfc:ui
 Ignore accidental touches while typing on the keyboard	favor-settings:ui
@@ -2160,7 +2170,9 @@ It joins the network “{}” by itself. On other devices choose this network an
 It may be a pump: never slower than {}% until you say what it is.	favor-settings:ui
 It may do what is chosen below.	favor-link:ui
 It may stand still while it is cool	favor-settings:ui
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	favor-power:rust
 It should turn and does not	favor-settings:rust
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	favor-settings:rust
 It starts together with the desktop. This window connects to it by itself.	favor-link:ui
 It stays compressed: programs and Android will open more slowly	favor-rescue:rust
 It stays on this device: the last 90 days, at most 1000 records.	favor-settings:ui
@@ -2227,6 +2239,7 @@ Kernel	favor-settings:ui
 Kernel updated	favor-init:rust
 Kernel, all components and hardware. Passwords, keys and serial numbers are removed.	favor-support:ui
 Key for one-time codes, if the site gives one	favor-vault:ui
+Key password	favor-settings:ui
 Keyboard	favor-settings:ui, favor-spotlight:rust
 Keyboard and mouse	favor-settings:ui
 Keyboard backlight	favor-settings:ui
@@ -2609,6 +2622,7 @@ Network profile	favor-firewall:ui
 Network settings applied.	favor-settings:ui
 Network type	favor-settings:ui
 Network, sound and battery	favor-settings:ui
+Networks behind it	favor-settings:ui
 Neural	favor-cut
 Neural effects run on this card.	favor-cut
 Neural Module	favor-cut
@@ -2903,6 +2917,7 @@ Now	favor-widgets:rust
 Now the edges of the finger	favor-settings:ui
 Now the other tag	favor-nfc:rust
 Now {}%	favor-settings:rust
+Now: {}	favor-settings:rust
 NPU	favor-cut, favor-monitor:ui
 NT Registry read error: {0}	favor-exec:rust
 NT Registry write error: {0}	favor-exec:rust
@@ -3329,7 +3344,7 @@ Printers	favor-settings:rust, favor-settings:ui, favor-spotlight:rust
 Printers connected with USB and printers on your network that support IPP Everywhere or AirPrint are found automatically.	favor-settings:ui
 Printing (CUPS)	favor-svc:rust
 Printing…	favor-settings:ui
-Priority	favor-monitor:ui
+Priority	favor-monitor:ui, favor-settings:ui
 Prism	favor-cut, favor-settings:ui
 Privacy	favor-settings:ui, favor-shell:ui, favor-spotlight:rust
 Private key	favor-vault:ui
@@ -4082,6 +4097,7 @@ Speed	favor-monitor:ui, favor-settings:ui
 Speed and mirror	favor-install:rust
 Speed and protection	favor-install:rust
 Speed Change	favor-cut
+Speed mode	favor-settings:ui
 Speed or saving	favor-settings:ui
 Speed test	favor-settings:ui
 Speed, scrolling, gestures, switching of layouts	favor-settings:ui
@@ -4511,8 +4527,10 @@ The first layout is used by default. Switch between them with the shortcut below
 The focus is drawn off one shot and onto the next, as by a lens. The distances are found by a neural network.	favor-cut
 The folder of the program is not known	favor-place:rust
 The frequencies of this processor cannot be changed here.	favor-settings:ui
+The frequencies stay up even at rest: hotter, and more power used	favor-settings:rust
 The game asks	favor-gamebar:ui
 The gateway must be in the same network as the address.	favor-settings:ui
+The GPU lacks voltage	favor-power:rust, favor-settings:rust, favor-settings:ui
 The graphical session does not start. Log: /var/log/favor-comp.log, /var/log/favor-session.log	favor-init:rust
 The history is off	favor-settings:ui
 The history was not cleared: {}	favor-settings:rust
@@ -4529,11 +4547,13 @@ The IPv6 mask must be 0..128 (got /{})	favor-fwcore:rust
 The journal is empty	favor-settings:ui
 The journal is saved: {0}	favor-settings:rust
 The kernel, the system, settings, programs and all files	favor-rescue:ui
+The key file is protected. Add the profile again with the key password	favor-sys:rust
 The key for the codes is not recognised: letters A–Z and digits 2–7 are needed, or an otpauth:// address.	favor-vault:rust
 The key is written: {}	favor-vault:rust
 The key must be on a single line	favor-sys:rust
 The keyboard is detached	favor-comp:rust
 The language changes immediately in the shell and the apps.	favor-settings:ui
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	favor-settings:ui
 The link is copied	favor-share:rust
 The list is empty.	favor-link:ui
 The list of devices could not be saved.	favor-link:rust
@@ -4555,6 +4575,7 @@ The more a program works, the sooner the battery is empty	favor-settings:ui
 The mouse does the same: press the left button and drag. Settings show the gestures again.	favor-shell:ui
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	favor-place:rust
 The move was interrupted. Everything is where it was	favor-place:rust
+The network address is wrong	favor-sys:rust
 The network does not accept this SIM card	favor-cell:rust
 The network gave no address	favor-rescue:rust
 The network is ready.	favor-install:ui
@@ -4628,8 +4649,10 @@ The privacy service is not running. Nothing is known about the devices and nothi
 The privacy settings keep every USB camera off.	favor-settings:ui
 The private key and its public half are written to the .ssh folder. There the key is no longer encrypted.	favor-vault:ui
 The private key is empty.	favor-vault:rust
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	favor-settings:ui
 The processor did not accept that value. The one before stays.	favor-settings:rust
 The processor service does not answer: for now you can only look.	favor-settings:rust
+The profile needs more files. Put them next to it and add it again	favor-sys:rust
 The profile was not switched: {}	favor-profiles:rust
 The profile was not turned on: {}	favor-spotlight:rust
 The program	favor-shell:rust
@@ -4701,6 +4724,7 @@ The store, installers, browsers and game launchers follow this choice. What is i
 The stylus needs {} Hz	favor-settings:ui
 The support server cannot be reached. Check the internet connection.	favor-support:rust
 The system changes the speed of the RAM by the load.	favor-settings:ui
+The system decides: in games the processor gives way a little	favor-settings:rust
 The system from before is back	favor-rescue:rust
 The system holds the speed lower now, up to {}: heat or the firmware can cause that.	favor-settings:rust
 The system image was not found on the media.	favor-install:rust
@@ -4734,6 +4758,7 @@ The versions on the devices differ too much. Update both.	favor-link:rust
 The video editor of FavorOS, made from Kdenlive.	favor-cut
 The VNC port must be in the range 1024..65535 (usually 5900).	favor-sys:rust
 The volume buttons choose, the power button confirms	favor-rescue:ui
+The VPN server does not answer	favor-sys:rust
 The whole disk is erased and used for FavorOS.	favor-install:ui
 The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	favor-install:ui
 The whole disk is used for FavorOS	favor-install:ui
@@ -5435,11 +5460,13 @@ Writing the kernel	favor-rescue:rust
 Writing to {}	favor-boot-installer:rust
 Written	favor-nfc:rust, favor-nfc:ui
 Written in total	favor-settings:rust
+Wrong key password	favor-sys:rust
 Wrong login or password.	favor-install:rust, favor-support:rust
 Wrong password, try again	favor-files:ui
 Wrong password. Try again.	favor-fileops:rust, favor-settings:ui, favor-shell:rust, favor-shell:ui
 Wrong pattern. Try again.	favor-shell:ui
 Wrong PIN. Try again.	favor-shell:ui
+Wrong user name or password	favor-sys:rust
 Xbox Live	favor-settings:ui
 Xbox Live is unavailable	favor-gamebar:ui
 Xbox service is not running	favor-gamebar:ui

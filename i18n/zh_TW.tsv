@@ -96,7 +96,14 @@
 <not installed>	<未安裝>
 === PE analysis: {} ===	=== PE 分析：{} ===
 Bring the pen closer to the tablet.	請將觸控筆靠近平板電腦。
+Changed: {}	已變更：{}
+Clock and voltage of each step	每一檔的時脈與電壓
 Connect the pen	連接觸控筆
+Factory	原廠值
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	適合模擬器、策略遊戲和運算：顯示卡只使用處理器剩下的部分
+For games: the processor takes only what the graphics leave	適合遊戲：處理器只使用顯示卡剩下的部分
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	顯示卡的執行速度低於設定值。請提高電壓或恢復原廠設定：設定 → 顯示卡。
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	顯示卡正在自行降速：設定為 {}，實際為 {}。請提高電壓或降低時脈。
 Its button and its charge work only over Bluetooth	觸控筆的按鈕和電量顯示僅在藍牙連線時可用
 Looking for the pen…	正在尋找觸控筆…
 Pen found, connecting…	已找到觸控筆，正在連線…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	按住觸控�
 Programs appear here once they have played something	程式播放過內容後會顯示在這裡
 Programs in the player	播放器中的程式
 System memory	系統記憶體
+The GPU lacks voltage	顯示卡電壓不足
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	處理器和顯示卡共用一顆晶片及其散熱。優先的一方維持速度，另一方使用剩餘部分。
 The program sees only what you choose here.	該程式只能看到您在此處選擇的內容。
+The system decides: in games the processor gives way a little	由系統決定：遊戲時處理器稍作讓步
 Turn off those whose music and video the player should not show	關閉不希望播放器顯示其音樂和影片的程式
 [Preview] Checking {} selected disks and clearing old metadata...	[預覽] 正在檢查 {} 個已選磁碟並清除舊的中繼資料...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[預覽] 正在部署 FavorOS 0.5 與設定檔 C:\\Users\\{}（密碼：{}，自動登入：{}）
@@ -1514,6 +1524,7 @@ For most computers	適合大多數電腦
 For pen displays: touch four marks so that lines run right under the tip	適用於觸控筆顯示器：觸碰四個標記，讓線條落在筆尖正下方
 For programs started while the profile is on	用於設定檔開啟期間啟動的程式
 For tablets and older computers	適合平板電腦和較舊的電腦
+For those who know what they do: too little voltage makes the GPU slower or stops it	僅供了解後果的使用者：電壓不足會使顯示卡變慢或停止運作
 Force quit	強制結束
 Forget	忘記
 Forget password immediately	立即忘記密碼
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} 要求檢視您的螢幕
 Unlock the screen to answer	解鎖螢幕以回應
+Speed mode	速度模式
+Now: {}	目前：{}
+Full speed all the time	始終全速
+The frequencies stay up even at rest: hotter, and more power used	閒置時頻率也不降低：更熱、更耗電
+Cores up to {}, fast cores up to {}, graphics up to {}	核心最高 {}，高速核心最高 {}，圖形最高 {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	廠商系統為遊戲設定的限制。長條依序為核心、高速核心和圖形。
 This program is built for {0} processors and will not start on this device.	此程式是為 {0} 處理器建置的，無法在此裝置上啟動。
 This package is built for another processor and will not start on this device.	此套件是為其他處理器建置的，無法在此裝置上啟動。
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	此程式是為電腦製作的，安裝時 FavorOS 還無法轉譯這類程式。請將其移除後重新安裝。
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	此程式是為電腦製作的。正在為這類程式下載獨立環境（僅此一次），約 1 GB…
 Downloading the libraries for 32-bit programs, once…	正在下載 32 位元程式所需的程式庫（僅此一次）…
+Key password	金鑰密碼
+If the key file is protected	如果金鑰檔案受保護
+Wrong user name or password	使用者名稱或密碼錯誤
+The VPN server does not answer	VPN 伺服器沒有回應
+Wrong key password	金鑰密碼錯誤
+The key file is protected. Add the profile again with the key password	金鑰檔案受保護。請重新加入設定檔並填寫金鑰密碼
+The profile needs more files. Put them next to it and add it again	設定檔缺少所需檔案。請將它們放在旁邊，然後重新加入
+Networks behind it	後面的網路
+The network address is wrong	網路位址錯誤

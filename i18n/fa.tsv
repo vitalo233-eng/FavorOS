@@ -96,7 +96,14 @@
 <not installed>	<نصب نشده>
 === PE analysis: {} ===	=== تحلیل PE: {} ===
 Bring the pen closer to the tablet.	قلم را به تبلت نزدیک‌تر کنید.
+Changed: {}	تغییر یافته: {}
+Clock and voltage of each step	فرکانس و ولتاژ هر پله
 Connect the pen	اتصال قلم
+Factory	مقدار کارخانه
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	برای شبیه‌سازها، بازی‌های راهبردی و محاسبات: گرافیک فقط آنچه را پردازنده باقی می‌گذارد می‌گیرد
+For games: the processor takes only what the graphics leave	برای بازی‌ها: پردازنده فقط آنچه را گرافیک باقی می‌گذارد می‌گیرد
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	کندتر از مقدار تعیین‌شده کار می‌کند. ولتاژ را بالا ببرید یا به تنظیمات کارخانه برگردید: تنظیمات ← گرافیک.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	خودش کند می‌شود: تعیین‌شده {}، در واقع {}. ولتاژ را بالا ببرید یا فرکانس را کم کنید.
 Its button and its charge work only over Bluetooth	دکمه و میزان شارژ قلم فقط از طریق بلوتوث کار می‌کنند
 Looking for the pen…	در حال جستجوی قلم…
 Pen found, connecting…	قلم پیدا شد، در حال اتصال…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	برای فع�
 Programs appear here once they have played something	برنامه‌ها پس از پخش چیزی اینجا ظاهر می‌شوند
 Programs in the player	برنامه‌های پخش‌کننده
 System memory	حافظهٔ رم
+The GPU lacks voltage	ولتاژ کارت گرافیک کافی نیست
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	پردازنده و گرافیک از یک تراشه و گرمای آن به‌طور مشترک استفاده می‌کنند. آنکه اولویت دارد سرعتش را نگه می‌دارد و دیگری باقی‌مانده را می‌گیرد.
 The program sees only what you choose here.	برنامه فقط آنچه را اینجا انتخاب کنید می‌بیند.
+The system decides: in games the processor gives way a little	سیستم تصمیم می‌گیرد: در بازی‌ها پردازنده کمی کوتاه می‌آید
 Turn off those whose music and video the player should not show	آن‌هایی را که پخش‌کننده نباید موسیقی و ویدئویشان را نشان دهد خاموش کنید
 [Preview] Checking {} selected disks and clearing old metadata...	[پیش‌نمایش] بررسی {} دیسک انتخاب‌شده و پاک‌سازی فراداده‌های قدیمی...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[پیش‌نمایش] استقرار FavorOS 0.5 و پروفایل C:\\Users\\{} (گذرواژه: {}، ورود خودکار: {})
@@ -1514,6 +1524,7 @@ For most computers	برای بیشتر رایانه‌ها
 For pen displays: touch four marks so that lines run right under the tip	برای نمایشگرهای قلمی: چهار علامت را لمس کنید تا خطوط درست زیر نوک قلم کشیده شوند
 For programs started while the profile is on	برای برنامه‌هایی که هنگام روشن بودن پروفایل شروع می‌شوند
 For tablets and older computers	برای تبلت‌ها و رایانه‌های قدیمی
+For those who know what they do: too little voltage makes the GPU slower or stops it	برای کسانی که می‌دانند چه می‌کنند: با ولتاژ کم کارت گرافیک کند می‌شود یا می‌ایستد
 Force quit	بستن اجباری
 Forget	فراموش کردن
 Forget password immediately	فراموش‌کردن فوری گذرواژه
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} درخواست دیدن صفحهٔ شما را دارد
 Unlock the screen to answer	برای پاسخ، قفل صفحه را باز کنید
+Speed mode	حالت سرعت
+Now: {}	اکنون: {}
+Full speed all the time	همیشه حداکثر سرعت
+The frequencies stay up even at rest: hotter, and more power used	فرکانس‌ها در حالت بیکاری هم پایین نمی‌آیند: گرمای بیشتر و مصرف بیشتر
+Cores up to {}, fast cores up to {}, graphics up to {}	هسته‌ها تا {}، هسته‌های سریع تا {}، گرافیک تا {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	محدودیت‌های سیستم سازنده برای بازی‌ها. ستون‌ها هسته‌ها، هسته‌های سریع و گرافیک هستند.
 This program is built for {0} processors and will not start on this device.	این برنامه برای پردازنده‌های {0} ساخته شده و روی این دستگاه اجرا نمی‌شود.
 This package is built for another processor and will not start on this device.	این بسته برای پردازندهٔ دیگری ساخته شده و روی این دستگاه اجرا نمی‌شود.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	این برنامه برای رایانه ساخته شده و پیش از آنکه FavorOS ترجمهٔ چنین برنامه‌هایی را یاد بگیرد نصب شده است. آن را حذف و دوباره نصب کنید.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	این برنامه برای رایانه ساخته شده است. محیط جداگانه‌ای برای چنین برنامه‌هایی یک بار بارگیری می‌شود، حدود ۱ گیگابایت…
 Downloading the libraries for 32-bit programs, once…	در حال بارگیری کتابخانه‌های برنامه‌های ۳۲ بیتی، فقط یک بار…
+Key password	گذرواژهٔ کلید
+If the key file is protected	اگر پروندهٔ کلید محافظت شده است
+Wrong user name or password	نام کاربری یا گذرواژه نادرست است
+The VPN server does not answer	کارساز VPN پاسخ نمی‌دهد
+Wrong key password	گذرواژهٔ کلید نادرست است
+The key file is protected. Add the profile again with the key password	پروندهٔ کلید محافظت شده است. نمایه را همراه با گذرواژهٔ کلید دوباره بیفزایید
+The profile needs more files. Put them next to it and add it again	نمایه به پرونده‌های بیشتری نیاز دارد. آن‌ها را کنارش بگذارید و دوباره آن را بیفزایید
+Networks behind it	شبکه‌های پشت آن
+The network address is wrong	نشانی شبکه نادرست است

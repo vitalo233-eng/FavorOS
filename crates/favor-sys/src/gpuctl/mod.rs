@@ -62,17 +62,23 @@ pub struct Live {
     pub pcie: String,
     /// What holds the card back.
     pub held_by: Vec<Brake>,
+    /// The clock the core really ran at under load, where it can differ from the one that is set.
+    #[serde(default)]
+    pub real_mhz: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Brake {
     Power,
     Heat,
+    /// Too little voltage for the clock: the core slows itself down.
+    Voltage,
 }
 
 /// One number that can be set. Names: `power` (W), `core_min`, `core_max`, `mem_min`, `mem_max`,
 /// `core_offset`, `mem_offset` (MHz), `voltage` (mV, added), `curve<N>_mv` (point of the voltage
-/// curve) and for old Radeons `core<N>_mhz`, `core<N>_mv`, `mem<N>_mhz`, `mem<N>_mv`.
+/// curve), for old Radeons `core<N>_mhz`, `core<N>_mv`, `mem<N>_mhz`, `mem<N>_mv`, and for Adreno
+/// `core<N>_mhz`, `core<N>_level` (a number of the chip's power controller that stands for a voltage).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Knob {
     pub name: String,
@@ -216,7 +222,7 @@ impl Tuning {
         self.knobs.iter().all(|(n, v)| caps.knob(n).is_some_and(|k| k.takes(*v)))
             && ordered("core_min", "core_max")
             && ordered("mem_min", "mem_max")
-            && [("core", "mhz"), ("core", "mv"), ("mem", "mhz"), ("mem", "mv")].iter().all(|(k, u)| rising(k, u))
+            && [("core", "mhz"), ("core", "mv"), ("core", "level"), ("mem", "mhz"), ("mem", "mv")].iter().all(|(k, u)| rising(k, u))
             && self.mode.as_ref().is_none_or(|m| caps.modes.contains(m))
             && self.workload.is_none_or(|w| caps.workloads.iter().any(|c| c.0 == w))
             // The driver takes a workload only while the clocks are not held.
@@ -240,6 +246,10 @@ pub trait Card: Send {
     /// Sets the card to exactly this: what is not named goes back to the factory settings.
     /// `t` was checked with [`Tuning::fits`].
     fn apply(&mut self, t: &Tuning) -> Result<(), String>;
+    /// The core slows itself down for want of voltage.
+    fn starved(&mut self) -> bool {
+        false
+    }
     /// One step of a fan curve that the card cannot follow by itself. `Ok(false)`: there is none.
     fn turn_fan(&mut self) -> Result<bool, String> {
         Ok(false)

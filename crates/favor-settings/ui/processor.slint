@@ -26,6 +26,16 @@ export struct CpuGroup {
     tiles: [CpuTile],
 }
 
+// A mode of the maker: how far everything may go, 0..1.
+export struct CpuMaker {
+    title: string,
+    detail: string,
+    cores: float,
+    fast: float,
+    graphics: float,
+    selected: bool,
+}
+
 export struct CpuFact { value: string, label: string, heat: float }
 
 export global CpuUi {
@@ -59,6 +69,9 @@ export global CpuUi {
     in property <string> message;
     in property <string> mode;
     in property <bool> mode-held;
+    in property <[CpuMaker]> makers;
+    // Which of the two goes first; empty where they do not share a chip.
+    in property <[CpuMaker]> priorities;
     in property <bool> has-turbo;
     in-out property <bool> turbo;
     in property <[string]> governors;
@@ -83,6 +96,8 @@ export global CpuUi {
     callback free();
     callback reset-all();
     callback turbo-chosen(bool);
+    callback maker-chosen(int);
+    callback priority-chosen(int);
     callback governor-chosen(int);
     callback preference-chosen(int);
     callback open-monitor();
@@ -409,6 +424,79 @@ component Range inherits Rectangle {
     }
 }
 
+// One mode of the maker; its bars are the cores, the fast cores and the graphics.
+component MakerCard inherits Rectangle {
+    in property <CpuMaker> maker;
+    in property <bool> enabled;
+    callback clicked();
+    min-height: 64px;
+    border-radius: Theme.radius-m;
+    border-width: root.maker.selected ? 1.5px : 1px;
+    border-color: root.maker.selected ? Theme.accent : Theme.border;
+    background: root.maker.selected ? Theme.accent.with-alpha(Theme.dark ? 0.18 : 0.12) : touch.has-hover && root.enabled ? Theme.accent.with-alpha(0.06) : Theme.surface;
+    opacity: root.enabled ? 1 : 0.55;
+    animate background, border-color, opacity { duration: Theme.fast; }
+    accessible-role: radio-button;
+    accessible-label: root.maker.title + ". " + root.maker.detail;
+    accessible-checkable: true;
+    accessible-checked: root.maker.selected;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { touch.clicked(); }
+    touch := TouchArea {
+        enabled: root.enabled && !root.maker.selected;
+        mouse-cursor: self.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 38px;
+                height: 38px;
+                for r[i] in [root.maker.cores, root.maker.fast, root.maker.graphics]: Rectangle {
+                    x: i * 14px;
+                    width: 10px;
+                    height: 38px;
+                    border-radius: 5px;
+                    background: Theme.text.with-alpha(0.08);
+                    clip: true;
+                    Rectangle {
+                        height: max(10px, parent.height * r);
+                        y: parent.height - self.height;
+                        border-radius: 5px;
+                        background: @linear-gradient(0deg, Theme.accent.with-alpha(root.maker.selected ? 0.55 : 0.25), Theme.accent.with-alpha(root.maker.selected ? 1 : 0.5));
+                        animate height { duration: Theme.slow; easing: ease-out; }
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: root.maker.title; color: Theme.text; font-size: Theme.font-m; font-weight: root.maker.selected ? 650 : 500; wrap: word-wrap; }
+            Text { text: root.maker.detail; color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                Image {
+                    source: Icons.check;
+                    width: Theme.icon-m;
+                    height: Theme.icon-m;
+                    colorize: Theme.accent;
+                    opacity: root.maker.selected ? 1 : 0;
+                    animate opacity { duration: Theme.fast; }
+                }
+            }
+        }
+    }
+}
+
 export component Note inherits Rectangle {
     in property <string> text;
     in property <color> ink: Theme.warn;
@@ -492,6 +580,36 @@ export component ProcessorPage inherits VerticalLayout {
         }
     }
     if CpuUi.known && !CpuUi.has-limits: Note { ink: Theme.accent; text: @tr("The frequencies of this processor cannot be changed here."); }
+
+    if CpuUi.priorities.length > 0: VerticalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            padding-left: 4px;
+            spacing: 4px;
+            Text { text: @tr("Priority"); color: Theme.text; font-size: Theme.font-m; font-weight: 650; }
+            Text { text: @tr("The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left."); color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+        }
+        for m[i] in CpuUi.priorities: MakerCard {
+            maker: m;
+            enabled: CpuUi.can-change;
+            clicked => { CpuUi.priority-chosen(i); }
+        }
+    }
+
+    if CpuUi.makers.length > 0: VerticalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            padding-left: 4px;
+            spacing: 4px;
+            Text { text: @tr("Speed mode"); color: Theme.text; font-size: Theme.font-m; font-weight: 650; }
+            Text { text: @tr("The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics."); color: Theme.text-dim; font-size: Theme.font-s; wrap: word-wrap; }
+        }
+        for m[i] in CpuUi.makers: MakerCard {
+            maker: m;
+            enabled: CpuUi.can-change;
+            clicked => { CpuUi.maker-chosen(i); }
+        }
+    }
 
     if CpuUi.has-limits: PreferencesGroup {
         title: @tr("Behavior");

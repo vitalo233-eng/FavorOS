@@ -96,7 +96,14 @@
 <not installed>	<ikke installert>
 === PE analysis: {} ===	=== PE-analyse: {} ===
 Bring the pen closer to the tablet.	Hold pennen nærmere nettbrettet.
+Changed: {}	Endret: {}
+Clock and voltage of each step	Klokkefrekvens og spenning for hvert trinn
 Connect the pen	Koble til pennen
+Factory	Fabrikkverdi
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	For emulatorer, strategispill og beregninger: grafikken tar bare det prosessoren lar være igjen
+For games: the processor takes only what the graphics leave	For spill: prosessoren tar bare det grafikken lar være igjen
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Det går tregere enn innstilt. Øk spenningen eller gå tilbake til fabrikkinnstillingene: Innstillinger → Grafikk.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Det bremser seg selv: innstilt på {}, i virkeligheten {}. Øk spenningen eller senk klokkefrekvensen.
 Its button and its charge work only over Bluetooth	Knappen og ladenivået til pennen virker bare via Bluetooth
 Looking for the pen…	Ser etter pennen…
 Pen found, connecting…	Fant pennen, kobler til…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Hold inne knap
 Programs appear here once they have played something	Programmer vises her når de har spilt av noe
 Programs in the player	Programmer i spilleren
 System memory	Arbeidsminne
+The GPU lacks voltage	Skjermkortet mangler spenning
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Prosessoren og grafikken deler én brikke og varmen fra den. Den som går først, beholder farten, den andre får det som er igjen.
 The program sees only what you choose here.	Programmet ser bare det du velger her.
+The system decides: in games the processor gives way a little	Systemet bestemmer: i spill gir prosessoren litt etter
 Turn off those whose music and video the player should not show	Slå av dem spilleren ikke skal vise musikk og video fra
 [Preview] Checking {} selected disks and clearing old metadata...	[Forhåndsvisning] Kontrollerer {} valgte disker og tømmer gamle metadata...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Forhåndsvisning] Distribuerer FavorOS 0.5 og profilen C:\\Users\\{} (passord: {}, autoinnlogging: {})
@@ -1514,6 +1524,7 @@ For most computers	For de fleste datamaskiner
 For pen displays: touch four marks so that lines run right under the tip	For pennskjermer: berør fire merker slik at linjer havner rett under spissen
 For programs started while the profile is on	For programmer som startes mens profilen er på
 For tablets and older computers	For nettbrett og eldre datamaskiner
+For those who know what they do: too little voltage makes the GPU slower or stops it	For dem som vet hva de gjør: med for lav spenning blir skjermkortet tregere eller stopper
 Force quit	Tving avslutning
 Forget	Glem
 Forget password immediately	Glem passordet umiddelbart
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} ber om å se skjermen din
 Unlock the screen to answer	Lås opp skjermen for å svare
+Speed mode	Hastighetsmodus
+Now: {}	Nå: {}
+Full speed all the time	Alltid full hastighet
+The frequencies stay up even at rest: hotter, and more power used	Frekvensene synker ikke selv i hvile: varmere og høyere forbruk
+Cores up to {}, fast cores up to {}, graphics up to {}	Kjerner opptil {}, raske kjerner opptil {}, grafikk opptil {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Grensene i produsentens system for spill. Søylene er kjernene, de raske kjernene og grafikken.
 This program is built for {0} processors and will not start on this device.	Dette programmet er bygd for {0}-prosessorer og starter ikke på denne enheten.
 This package is built for another processor and will not start on this device.	Denne pakken er bygd for en annen prosessor og starter ikke på denne enheten.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Dette programmet er laget for PC-er og ble installert før FavorOS lærte å oversette dem. Fjern det og installer det på nytt.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Dette programmet er laget for PC-er. Et eget miljø for slike programmer lastes ned én gang, omtrent 1 GB…
 Downloading the libraries for 32-bit programs, once…	Laster ned bibliotekene for 32-biters programmer, bare én gang…
+Key password	Passord for nøkkelen
+If the key file is protected	Hvis nøkkelfilen er beskyttet
+Wrong user name or password	Feil brukernavn eller passord
+The VPN server does not answer	VPN-serveren svarer ikke
+Wrong key password	Feil passord for nøkkelen
+The key file is protected. Add the profile again with the key password	Nøkkelfilen er beskyttet. Legg til profilen på nytt med passordet for nøkkelen
+The profile needs more files. Put them next to it and add it again	Profilen mangler filer. Legg dem ved siden av den og legg den til på nytt
+Networks behind it	Nettverk bak den
+The network address is wrong	Nettverksadressen er feil

@@ -6,7 +6,7 @@ use crate::camera::{self, Camera, Kind, SensorRun, Side};
 use crate::code::Code;
 use crate::control::{self, Aim, Exposure, Focus, Meter, Program, Stats, White};
 use crate::depth::Depth;
-use crate::film::Film;
+use crate::film::{Film, Packer};
 use crate::frame::Made;
 use crate::gl::{Gl, Shared, Store, Texture};
 use crate::hw::v4l::{cid, fourcc, Knobs, Layout, Node, Raw, Stream};
@@ -78,6 +78,10 @@ pub struct Settings {
     pub judge: bool,
     /// How soft the background of a portrait is, 0..1.
     pub blur: f32,
+    /// The light and the white stay as they are.
+    pub hold: [bool; 2],
+    /// The torch is the light of a photo that comes.
+    pub bright: bool,
 }
 
 impl Default for Settings {
@@ -104,6 +108,8 @@ impl Default for Settings {
             codes: true,
             judge: false,
             blur: 0.5,
+            hold: [false; 2],
+            bright: false,
         }
     }
 }
@@ -115,12 +121,41 @@ pub enum Order {
     Size(u32, u32),
     /// Sharp and well lit at this place of the finder (of one); `None` is everywhere again.
     Touch(Option<[f32; 2]>),
+    /// The same for a place in the frames that go to another program.
+    Point(Option<[f32; 2]>),
     Shoot,
     Film(bool),
+    /// Every frame also goes to another program until `None`.
+    Feed(Option<Feed>),
     /// The window is done with a texture.
     Back(u32),
     /// Gives the camera to other programs until the next `Open`.
     Sleep,
+}
+
+/// How another program wants the frames: NV12 of this size, turned by so many quarters clockwise
+/// from upright, never a mirror.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Feed {
+    pub size: (u32, u32),
+    pub turn: u32,
+}
+
+/// How the camera stood when a frame was taken.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Sight {
+    /// A lamp would help.
+    pub dark: bool,
+    /// The light is found.
+    pub steady: bool,
+    /// The lens looks for the sharp place.
+    pub seeks: bool,
+    pub time: Duration,
+    /// Of the sensor, and what was added after it.
+    pub gain: f32,
+    pub after: f32,
+    /// Far is 0, near is 1.
+    pub lens: f32,
 }
 
 pub enum Picture {
@@ -155,6 +190,8 @@ pub struct Now {
 
 pub enum News {
     Picture(Picture),
+    /// A frame for another program, and the time of the system's clock when it was taken.
+    Fed(Vec<u8>, Duration, Sight),
     Now(Box<Now>),
     /// Left, top, width and height of each face in the finder, of one.
     Faces(Vec<[f32; 4]>),
@@ -443,6 +480,27 @@ impl Work {
         v.part(l.width, l.height, if aspect > 0.0 { aspect } else { own }, s.zoom, [0.5, 0.5])
     }
 
+    /// What another program gets of the sensor.
+    fn fed(&self, f: &Feed, s: &Settings) -> View {
+        let l = self.stream().layout;
+        let turn = (turn(self.cam.side, self.cam.rotation, s.screen) + f.turn) % 4;
+        View { turn, ..View::default() }.part(l.width, l.height, f.size.0 as f32 / f.size.1 as f32, s.zoom, [0.5, 0.5])
+    }
+
+    fn touch(&mut self, p: Option<[f32; 2]>) {
+        self.turns = self.turns.wrapping_add(1);
+        self.touched = p.map(|at| Touched { at, fresh: true, scene: Scene::default(), turn: self.turns, known: Known::Unasked });
+        self.follow = None;
+        if let Some(f) = self.focus.as_mut() {
+            f.again();
+        }
+    }
+
+    /// The light of the frames on the screen is that wanted.
+    fn steady(&self) -> bool {
+        self.meter.shown().is_some_and(|e| (e.sensor() / self.exposure.sensor()).ln().abs() < 0.12)
+    }
+
     fn program(&self, s: &Settings, limits: &camera::Limits) -> Program {
         let film = s.mode == Mode::Video;
         let longest = if film { Duration::from_secs_f32(1.0 / s.fps.max(1) as f32) } else { limits.exposure.1.min(Duration::from_millis(66)) };
@@ -486,6 +544,7 @@ fn run(shared: Option<Shared>, inbox: Receiver<Order>, news: impl Fn(News) + Sen
     let mut size = (1280u32, 960u32);
     let mut w: Option<Work> = None;
     let mut film: Option<Film> = None;
+    let mut feed: Option<(Feed, Packer)> = None;
     // Finders: those free, and those the window has.
     let mut free: Vec<Texture> = Vec::new();
     let mut away: Vec<Texture> = Vec::new();
@@ -558,14 +617,15 @@ fn run(shared: Option<Shared>, inbox: Receiver<Order>, news: impl Fn(News) + Sen
                     }
                 }
                 Order::Size(a, b) => size = (a.clamp(16, 4096), b.clamp(16, 4096)),
+                Order::Point(p) => {
+                    if let (Some(w), Some((f, _))) = (w.as_mut(), &feed) {
+                        let p = p.map(|p| unspot(&w.view(&s, size.0 as f32 / size.1 as f32), spot(&w.fed(f, &s), p)));
+                        w.touch(p.map(|p| p.map(|v| v.clamp(0.0, 1.0))));
+                    }
+                }
                 Order::Touch(p) => {
                     if let Some(w) = w.as_mut() {
-                        w.turns = w.turns.wrapping_add(1);
-                        w.touched = p.map(|at| Touched { at, fresh: true, scene: Scene::default(), turn: w.turns, known: Known::Unasked });
-                        w.follow = None;
-                        if let Some(f) = w.focus.as_mut() {
-                            f.again();
-                        }
+                        w.touch(p);
                     }
                 }
                 Order::Shoot => {
@@ -594,6 +654,14 @@ fn run(shared: Option<Shared>, inbox: Receiver<Order>, news: impl Fn(News) + Sen
                     } else if let (false, Some(f)) = (on, film.take()) {
                         writers.extend(f.stop());
                         news(News::Filming(false));
+                    }
+                }
+                Order::Feed(f) => {
+                    if let Some((_, p)) = feed.take() {
+                        p.free(&isp);
+                    }
+                    if let Some(f) = f {
+                        feed = Some((f, Packer::new(&isp, f.size, true)?));
                     }
                 }
                 Order::Back(id) => {
@@ -705,6 +773,15 @@ fn run(shared: Option<Shared>, inbox: Receiver<Order>, news: impl Fn(News) + Sen
                 film = None;
                 news(News::Filming(false));
             }
+        }
+        if let Some((f, p)) = &feed {
+            let e = x.meter.shown().unwrap_or(x.exposure);
+            let lens = match (&x.source, x.focus.as_ref()) {
+                (Source::Sensor(r), Some(f)) => x.tuning.lens.or(r.lens().map(|l| [l.min, l.max])).map_or(0.0, |l| (f.at() - l[0]) as f32 / (l[1] - l[0]).max(1) as f32),
+                _ => 0.0,
+            };
+            let how = Sight { dark: x.meter.scene() < DARK, steady: x.steady(), seeks: x.focus.as_ref().is_some_and(|f| f.busy()), time: e.time, gain: e.gain, after: e.after, lens };
+            news(News::Fed(p.pack(&mut isp, &x.fed(f, &s), &s.look, &x.light)?, got.time, how));
         }
         let portrait = s.mode == Mode::Portrait;
         if let Some(n) = x.held(&v) {
@@ -947,7 +1024,11 @@ const DARK: f32 = -3.0;
 
 /// How the lamp shines while nothing is being taken: gently, for it may stay on for long.
 fn idle(s: &Settings) -> f32 {
-    if s.flash == Flash::Torch { 0.4 } else { 0.0 }
+    match s.flash {
+        Flash::Torch if s.bright => 1.0,
+        Flash::Torch => 0.4,
+        _ => 0.0,
+    }
 }
 
 fn shoot(w: &mut Work, s: &Settings) {
@@ -1078,6 +1159,7 @@ fn frame(x: &mut Work, isp: &mut Isp, s: &Settings, aspect: f32, index: usize, u
     };
     let (white, kelvin) = match s.kelvin {
         Some(k) => (x.tuning.gains(k), k),
+        None if s.hold[1] => (x.light.white, x.light.kelvin),
         None => x.white.next(&stats, &x.tuning, x.meter.shown().unwrap_or(x.exposure).indoors()),
     };
     if let Some(f) = x.focus.as_mut() {
@@ -1119,6 +1201,9 @@ fn frame(x: &mut Work, isp: &mut Isp, s: &Settings, aspect: f32, index: usize, u
         let Source::Sensor(_) = &x.source else { unreachable!() };
         let p = x.program(s, &limits);
         let mut e = x.meter.next(&stats, white, &p, s.shift, aim);
+        if s.hold[0] {
+            e = x.exposure;
+        }
         // By hand: the other of the two still follows the light, unless both are set.
         match (s.time, s.gain) {
             (Some(t), Some(g)) => e = Exposure { time: t, gain: g, after: s.shift.exp2() },

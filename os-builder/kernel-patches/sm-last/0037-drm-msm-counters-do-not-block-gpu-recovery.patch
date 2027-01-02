@@ -1,0 +1,41 @@
+drm/msm: counters do not block the recovery of the GPU
+
+The worker that selects the counters of a stream took a runtime PM reference
+and then waited for gpu->lock. Recovery holds that lock while it waits for the
+power domain of the GPU to collapse. With the reference held the GPU is never
+suspended, the wait ends after a second and the device is declared wedged until
+the next boot. Take the lock first, as the other paths do.
+
+--- a/drivers/gpu/drm/msm/msm_perfcntr.c
++++ b/drivers/gpu/drm/msm/msm_perfcntr.c
+@@ -194,18 +194,26 @@
+ 	 * So if we end up running sel_work after the GPU is already
+ 	 * suspended, just bail.  It will be scheduled again after
+ 	 * the GPU is resumed.
++	 *
++	 * The lock comes before the reference: recovery holds the lock while
++	 * it waits for the power domain to collapse, which a reference held
++	 * by a waiter for that lock would prevent.
+ 	 */
+-	if (!pm_runtime_get_if_active(&gpu->pdev->dev))
+-		return;
++	mutex_lock(&gpu->lock);
+ 
+-	scoped_guard (mutex, &gpu->lock) {
+-		guard(mutex)(&gpu->perfcntr_lock);
++	if (READ_ONCE(gpu->wedged) ||
++	    !pm_runtime_get_if_active(&gpu->pdev->dev)) {
++		mutex_unlock(&gpu->lock);
++		return;
++	}
+ 
++	scoped_guard (mutex, &gpu->perfcntr_lock) {
+ 		if (stream == gpu->perfcntrs->stream && !msm_gpu_hw_init(gpu))
+ 			gpu->funcs->perfcntr_configure(gpu, ring, stream);
+ 	}
+ 
+ 	pm_runtime_put_autosuspend(&gpu->pdev->dev);
++	mutex_unlock(&gpu->lock);
+ }
+ 
+ static void

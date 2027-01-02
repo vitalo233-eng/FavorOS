@@ -96,7 +96,14 @@
 <not installed>	<neinstalat>
 === PE analysis: {} ===	=== Analiză PE: {} ===
 Bring the pen closer to the tablet.	Apropiați stiloul de tabletă.
+Changed: {}	Modificate: {}
+Clock and voltage of each step	Frecvența și tensiunea fiecărei trepte
 Connect the pen	Conectează stiloul
+Factory	Din fabrică
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Pentru emulatoare, jocuri de strategie și calcule: grafica ia doar ce lasă procesorul
+For games: the processor takes only what the graphics leave	Pentru jocuri: procesorul ia doar ce lasă grafica
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Funcționează mai lent decât este setat. Măriți tensiunea sau reveniți la setările din fabrică: Setări → Grafică.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Încetinește singură: setat {}, în realitate {}. Măriți tensiunea sau reduceți frecvența.
 Its button and its charge work only over Bluetooth	Butonul și încărcarea stiloului funcționează doar prin Bluetooth
 Looking for the pen…	Se caută stiloul…
 Pen found, connecting…	Stilou găsit, se conectează…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Țineți apăs
 Programs appear here once they have played something	Programele apar aici după ce au redat ceva
 Programs in the player	Programe în player
 System memory	Memorie RAM
+The GPU lacks voltage	Plăcii grafice îi lipsește tensiune
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Procesorul și grafica împart un cip și căldura lui. Cine are prioritate își păstrează viteza, celălalt ia ce rămâne.
 The program sees only what you choose here.	Programul vede doar ce alegeți aici.
+The system decides: in games the processor gives way a little	Sistemul decide: în jocuri procesorul cedează puțin
 Turn off those whose music and video the player should not show	Dezactivați-le pe cele a căror muzică și ale căror videoclipuri nu trebuie afișate în player
 [Preview] Checking {} selected disks and clearing old metadata...	[Previzualizare] Se verifică {} discuri selectate și se curăță metadatele vechi...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Previzualizare] Se implementează FavorOS 0.5 și profilul C:\\Users\\{} (parolă: {}, conectare automată: {})
@@ -1514,6 +1524,7 @@ For most computers	Pentru majoritatea computerelor
 For pen displays: touch four marks so that lines run right under the tip	Pentru afișajele cu stylus: atinge patru repere ca liniile să iasă chiar sub vârf
 For programs started while the profile is on	Pentru programele pornite cât timp profilul este activ
 For tablets and older computers	Pentru tablete și computere mai vechi
+For those who know what they do: too little voltage makes the GPU slower or stops it	Pentru cei care știu ce fac: cu prea puțină tensiune placa grafică încetinește sau se oprește
 Force quit	Închidere forțată
 Forget	Uită
 Forget password immediately	Uită parola imediat
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} cere să vă vadă ecranul
 Unlock the screen to answer	Deblocați ecranul pentru a răspunde
+Speed mode	Mod de viteză
+Now: {}	Acum: {}
+Full speed all the time	Viteză maximă permanentă
+The frequencies stay up even at rest: hotter, and more power used	Frecvențele nu scad nici în repaus: mai multă căldură și consum mai mare
+Cores up to {}, fast cores up to {}, graphics up to {}	Nuclee până la {}, nuclee rapide până la {}, grafică până la {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Limitele sistemului producătorului pentru jocuri. Barele sunt nucleele, nucleele rapide și grafica.
 This program is built for {0} processors and will not start on this device.	Acest program este făcut pentru procesoare {0} și nu va porni pe acest dispozitiv.
 This package is built for another processor and will not start on this device.	Acest pachet este făcut pentru alt procesor și nu va porni pe acest dispozitiv.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Acest program este făcut pentru PC-uri și a fost instalat înainte ca FavorOS să învețe să le traducă. Eliminați-l și instalați-l din nou.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Acest program este făcut pentru PC-uri. Se descarcă o singură dată un mediu separat pentru astfel de programe, aproximativ 1 GB…
 Downloading the libraries for 32-bit programs, once…	Se descarcă bibliotecile pentru programe pe 32 de biți, o singură dată…
+Key password	Parola cheii
+If the key file is protected	Dacă fișierul cheii este protejat
+Wrong user name or password	Nume de utilizator sau parolă greșită
+The VPN server does not answer	Serverul VPN nu răspunde
+Wrong key password	Parola cheii este greșită
+The key file is protected. Add the profile again with the key password	Fișierul cheii este protejat. Adăugați din nou profilul cu parola cheii
+The profile needs more files. Put them next to it and add it again	Profilului îi lipsesc fișiere. Puneți-le lângă el și adăugați-l din nou
+Networks behind it	Rețele din spate
+The network address is wrong	Adresa rețelei este greșită

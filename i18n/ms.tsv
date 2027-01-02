@@ -96,7 +96,14 @@
 <not installed>	<tidak dipasang>
 === PE analysis: {} ===	=== Analisis PE: {} ===
 Bring the pen closer to the tablet.	Dekatkan pen dengan tablet.
+Changed: {}	Diubah: {}
+Clock and voltage of each step	Frekuensi dan voltan setiap tahap
 Connect the pen	Sambungkan pen
+Factory	Kilang
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Untuk emulator, permainan strategi dan pengiraan: grafik hanya mengambil baki pemproses
+For games: the processor takes only what the graphics leave	Untuk permainan: pemproses hanya mengambil baki grafik
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Kad berjalan lebih perlahan daripada yang ditetapkan. Naikkan voltan atau kembali kepada tetapan kilang: Tetapan → Grafik.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Kad menjadi perlahan sendiri: ditetapkan {}, sebenarnya {}. Naikkan voltan atau turunkan frekuensi.
 Its button and its charge work only over Bluetooth	Butang dan cas pen hanya berfungsi melalui Bluetooth
 Looking for the pen…	Mencari pen…
 Pen found, connecting…	Pen ditemui, menyambung…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Tekan dan taha
 Programs appear here once they have played something	Program muncul di sini selepas memainkan sesuatu
 Programs in the player	Program dalam pemain
 System memory	Memori RAM
+The GPU lacks voltage	Kad grafik kekurangan voltan
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Pemproses dan grafik berkongsi satu cip dan habanya. Yang diutamakan mengekalkan kelajuannya, yang lain mengambil bakinya.
 The program sees only what you choose here.	Program hanya melihat apa yang anda pilih di sini.
+The system decides: in games the processor gives way a little	Sistem menentukan: dalam permainan, pemproses beralah sedikit
 Turn off those whose music and video the player should not show	Matikan program yang muzik dan videonya tidak perlu ditunjukkan oleh pemain
 [Preview] Checking {} selected disks and clearing old metadata...	[Pratonton] Menyemak {} cakera terpilih dan mengosongkan metadata lama...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Pratonton] Memasang FavorOS 0.5 dan profil C:\\Users\\{} (kata laluan: {}, log masuk automatik: {})
@@ -1514,6 +1524,7 @@ For most computers	Untuk kebanyakan komputer
 For pen displays: touch four marks so that lines run right under the tip	Untuk paparan pen: sentuh empat tanda supaya garisan jatuh tepat di bawah hujung pen
 For programs started while the profile is on	Untuk program yang dimulakan semasa profil dihidupkan
 For tablets and older computers	Untuk tablet dan komputer lama
+For those who know what they do: too little voltage makes the GPU slower or stops it	Untuk yang tahu apa yang dilakukan: jika voltan tidak cukup, kad grafik menjadi perlahan atau berhenti
 Force quit	Paksa keluar
 Forget	Lupakan
 Forget password immediately	Lupakan kata laluan serta-merta
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} meminta untuk melihat skrin anda
 Unlock the screen to answer	Buka kunci skrin untuk menjawab
+Speed mode	Mod kelajuan
+Now: {}	Sekarang: {}
+Full speed all the time	Sentiasa kelajuan penuh
+The frequencies stay up even at rest: hotter, and more power used	Frekuensi tidak turun walaupun ketika rehat: lebih panas dan lebih banyak kuasa
+Cores up to {}, fast cores up to {}, graphics up to {}	Teras hingga {}, teras pantas hingga {}, grafik hingga {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Had sistem pengeluar untuk permainan. Bar ialah teras, teras pantas dan grafik.
 This program is built for {0} processors and will not start on this device.	Program ini dibina untuk pemproses {0} dan tidak akan bermula pada peranti ini.
 This package is built for another processor and will not start on this device.	Pakej ini dibina untuk pemproses lain dan tidak akan bermula pada peranti ini.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Program ini dibuat untuk PC dan dipasang sebelum FavorOS boleh menterjemahkannya. Buang dan pasang semula.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Program ini dibuat untuk PC. Persekitaran berasingan untuk program sebegini dimuat turun sekali sahaja, kira-kira 1 GB…
 Downloading the libraries for 32-bit programs, once…	Memuat turun pustaka untuk program 32-bit, sekali sahaja…
+Key password	Kata laluan kunci
+If the key file is protected	Jika fail kunci dilindungi
+Wrong user name or password	Nama pengguna atau kata laluan salah
+The VPN server does not answer	Pelayan VPN tidak menjawab
+Wrong key password	Kata laluan kunci salah
+The key file is protected. Add the profile again with the key password	Fail kunci dilindungi. Tambah semula profil dengan kata laluan kunci
+The profile needs more files. Put them next to it and add it again	Profil memerlukan fail lain. Letakkannya di sebelah dan tambah semula profil
+Networks behind it	Rangkaian di belakangnya
+The network address is wrong	Alamat rangkaian salah

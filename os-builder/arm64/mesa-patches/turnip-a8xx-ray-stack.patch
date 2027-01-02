@@ -1,0 +1,1365 @@
+From: vitalo233-eng <vitalo233-eng@users.noreply.github.com>
+Subject: [PATCH] turnip/a8xx: ray queries with the traversal stack of the GPU
+
+Adreno 840 has an instruction that keeps the stack of a BVH traversal in
+registers, pushes the children that ray_intersection returns and pops the next
+node. Use it instead of a stack in memory for the only query of a compute or
+fragment shader. Shaders with more queries at once, other stages, a forced
+threadsize of 128 and other chips keep the old traversal.
+
+Also fetch whole vec4s from the TLAS, read the geometry index only when the
+shader asks for it, and do not give up registers for more than 14 waves.
+
+Ray query test at 826 MHz: 14400 triangles and 262144 rays 3.69 -> 2.34 ms,
+720000 triangles and 1048576 rays 38.5 -> 31.1 ms, same results.
+---
+diff --git a/src/compiler/nir/nir_divergence_analysis.c b/src/compiler/nir/nir_divergence_analysis.c
+index cfe2d33..93b97f0 100644
+--- a/src/compiler/nir/nir_divergence_analysis.c
++++ b/src/compiler/nir/nir_divergence_analysis.c
+@@ -850,6 +850,7 @@ visit_intrinsic(nir_intrinsic_instr *instr, struct divergence_state *state)
+    case nir_intrinsic_load_gmem_frag_offset_ir3:
+    case nir_intrinsic_bindless_resource_ir3:
+    case nir_intrinsic_ray_intersection_ir3:
++   case nir_intrinsic_ray_stack_ir3:
+    case nir_intrinsic_resbase_ir3:
+    case nir_intrinsic_load_attribute_payload_intel:
+    case nir_intrinsic_load_urb_vec4_intel:
+diff --git a/src/compiler/nir/nir_intrinsics.py b/src/compiler/nir/nir_intrinsics.py
+index 99b4431..48cc9ce 100644
+--- a/src/compiler/nir/nir_intrinsics.py
++++ b/src/compiler/nir/nir_intrinsics.py
+@@ -1586,9 +1586,14 @@ load("uav_ir3", [1, 2],
+ # IR3 intrinsic for "ray_intersection" instruction.
+ # The input and output arguments are the same as the instruction.
+ # See https://gitlab.freedesktop.org/freedreno/freedreno/-/wikis/a7xx-ray-tracing
+-intrinsic("ray_intersection_ir3", src_comp=[2, 1, 8, 1], dest_comp=5,
++# BASE is 1 when the result is for "ray_stack".
++intrinsic("ray_intersection_ir3", src_comp=[2, 1, 8, 1], dest_comp=5, indices=[BASE],
+           flags=[CAN_REORDER, CAN_ELIMINATE])
+ 
++# IR3 intrinsic for the "ray_stack" instruction. The stack is not a source: there
++# is one for the whole shader, and BASE is 1 to make it empty.
++intrinsic("ray_stack_ir3", src_comp=[3], dest_comp=1, bit_sizes=[32], indices=[BASE])
++
+ # System values for freedreno geometry shaders.
+ system_value("vs_primitive_stride_ir3", 1)
+ system_value("vs_vertex_stride_ir3", 1)
+diff --git a/src/freedreno/common/freedreno_dev_info.h b/src/freedreno/common/freedreno_dev_info.h
+index 9649158..899adfb 100644
+--- a/src/freedreno/common/freedreno_dev_info.h
++++ b/src/freedreno/common/freedreno_dev_info.h
+@@ -458,6 +458,9 @@ struct fd_dev_info {
+       /* Whether the ray_intersection instruction is present. */
+       bool has_ray_intersection;
+ 
++      /* Whether the ray_stack instruction can keep the stack of a traversal. */
++      bool has_ray_stack;
++
+       /* Whether features may be fused off by the SW_FUSE. So far, this is
+        * just raytracing.
+        */
+diff --git a/src/freedreno/common/freedreno_devices.py b/src/freedreno/common/freedreno_devices.py
+index 6e0fdff..099d12d 100644
+--- a/src/freedreno/common/freedreno_devices.py
++++ b/src/freedreno/common/freedreno_devices.py
+@@ -1433,7 +1433,8 @@ add_gpus([
+     ], A6xxGPUInfo(
+         CHIP.A8XX,
+         [a7xx_base, a7xx_gen3, a8xx_base, a8xx_gen2,
+-         GPUProps(shading_rate_matches_vk = True)],
++         GPUProps(shading_rate_matches_vk = True,
++                  has_ray_stack = True)],
+         num_ccu = 6,
+         num_slices = 3,
+         tile_align_w = 96,
+diff --git a/src/freedreno/ir3/disasm-a3xx.c b/src/freedreno/ir3/disasm-a3xx.c
+index 07d6e13..b734576 100644
+--- a/src/freedreno/ir3/disasm-a3xx.c
++++ b/src/freedreno/ir3/disasm-a3xx.c
+@@ -421,6 +421,7 @@ static const struct opc_info {
+    OPC(6, OPC_LDG_K,        ldg.k),
+    OPC(6, OPC_SHFL,         shfl),
+    OPC(6, OPC_RAY_INTERSECTION,  ray_intersection),
++   OPC(6, OPC_RAY_STACK,         ray_stack),
+ 
+    OPC(6, OPC_SPILL_MACRO,  spill.macro),
+    OPC(6, OPC_RELOAD_MACRO, reload.macro),
+diff --git a/src/freedreno/ir3/instr-a3xx.h b/src/freedreno/ir3/instr-a3xx.h
+index 650531e..2735c99 100644
+--- a/src/freedreno/ir3/instr-a3xx.h
++++ b/src/freedreno/ir3/instr-a3xx.h
+@@ -366,6 +366,7 @@ typedef enum {
+ 
+    OPC_RAY_INTERSECTION = _OPC(6, 90),
+    OPC_RESBASE          = _OPC(6, 91),
++   OPC_RAY_STACK        = _OPC(6, 92),
+ 
+    /* category 7: */
+    OPC_BAR             = _OPC(7, 0),
+diff --git a/src/freedreno/ir3/ir3.c b/src/freedreno/ir3/ir3.c
+index 46d0ab2..ab5ec4d 100644
+--- a/src/freedreno/ir3/ir3.c
++++ b/src/freedreno/ir3/ir3.c
+@@ -204,6 +204,9 @@ ir3_should_double_threadsize(struct ir3_shader_variant *v, unsigned regs_count)
+       return true;
+    if (ir3_shader_debug & IR3_DBG_THREAD64)
+       return false;
++   /* The stack is laid out for the base threadsize. */
++   if (v->info.uses_ray_stack)
++      return false;
+ 
+    /* We can't support more than compiler->max_branchstack diverging threads
+     * in a wave. Thus, doubling the threadsize is only possible if we don't
+diff --git a/src/freedreno/ir3/ir3.h b/src/freedreno/ir3/ir3.h
+index 8d6170f..402cc1e 100644
+--- a/src/freedreno/ir3/ir3.h
++++ b/src/freedreno/ir3/ir3.h
+@@ -62,6 +62,7 @@ struct ir3_info {
+    bool multi_dword_ldp_stp;
+    bool early_preamble;
+    bool uses_ray_intersection;
++   bool uses_ray_stack;
+ 
+    /* number of sync bits: */
+    uint16_t ss, sy;
+@@ -2100,6 +2101,10 @@ unsigned ir3_delayslots_with_repeat(struct ir3_compiler *compiler,
+                                     struct ir3_instruction *consumer,
+                                     unsigned assigner_n, unsigned consumer_n);
+ 
++/* The registers that hold the stack of OPC_RAY_STACK. */
++#define IR3_RAY_STACK_REG regid(2, 0)
++#define IR3_RAY_STACK_COMPS 12
++
+ /* estimated (ss)/(sy) delay calculation */
+ 
+ static inline bool
+@@ -2124,7 +2129,8 @@ is_ss_producer(struct ir3_instruction *instr)
+    if (instr->block->in_early_preamble && writes_addr1(instr))
+       return true;
+ 
+-   return is_sfu(instr) || is_local_mem_load(instr) || instr->opc == OPC_SHFL;
++   return is_sfu(instr) || is_local_mem_load(instr) || instr->opc == OPC_SHFL ||
++          instr->opc == OPC_RAY_STACK;
+ }
+ 
+ static inline bool
+@@ -2160,7 +2166,8 @@ soft_ss_delay(struct ir3_instruction *instr)
+     * and so on. Not quite sure where it tapers out (ie. how many warps share an
+     * SFU unit). But 10 seems like a reasonable # to choose:
+     */
+-   if (is_sfu(instr) || is_local_mem_load(instr))
++   if (is_sfu(instr) || is_local_mem_load(instr) ||
++       instr->opc == OPC_RAY_STACK)
+       return 10;
+ 
+    /* The blob adds 6 nops between shared producers and consumers, and before we
+@@ -2293,6 +2300,7 @@ bool ir3_postsched(struct ir3 *ir, struct ir3_shader_variant *v);
+ 
+ /* register assignment: */
+ int ir3_ra(struct ir3_shader_variant *v);
++bool ir3_assign_ray_stack(struct ir3 *ir, struct ir3_shader_variant *v);
+ void ir3_ra_predicates(struct ir3_shader_variant *v);
+ 
+ /* lower subgroup ops: */
+diff --git a/src/freedreno/ir3/ir3_compiler_nir.c b/src/freedreno/ir3/ir3_compiler_nir.c
+index 62f07f3..a14aada 100644
+--- a/src/freedreno/ir3/ir3_compiler_nir.c
++++ b/src/freedreno/ir3/ir3_compiler_nir.c
+@@ -2119,9 +2119,10 @@ emit_intrinsic_load_uav(struct ir3_context *ctx,
+                         nir_intrinsic_instr *intr,
+                         struct ir3_instruction **dst)
+ {
+-   /* Note: isam currently can't handle vectorized loads/stores */
++   /* Note: isam returns one texel, so a vector needs a descriptor whose format
++    * has as many components.
++    */
+    if (!(nir_intrinsic_access(intr) & ACCESS_CAN_REORDER) ||
+-       intr->def.num_components > 1 ||
+        !ctx->compiler->has_isam_ssbo) {
+       ctx->funcs->emit_intrinsic_load_uav(ctx, intr, dst);
+       return;
+@@ -2687,11 +2688,36 @@ emit_ray_intersection(struct ir3_context *ctx, nir_intrinsic_instr *intr,
+       ir3_RAY_INTERSECTION(b, bvh_base, 0, idx, 0, ray_info, 0, flags, 0,
+                            dst_init, 0);
+    ray_intersection->dsts[0]->wrmask = MASK(5);
++   ray_intersection->cat6.typed = nir_intrinsic_base(intr);
+    ir3_reg_tie(ray_intersection->dsts[0], ray_intersection->srcs[4]);
+ 
+    ir3_split_dest(b, dst, ray_intersection, 0, 5);
+ }
+ 
++static void
++emit_ray_stack(struct ir3_context *ctx, nir_intrinsic_instr *intr,
++               struct ir3_instruction **dst)
++{
++   struct ir3_builder *b = &ctx->build;
++
++   ctx->so->info.uses_ray_stack = true;
++
++   struct ir3_instruction *src =
++      ir3_create_collect(b, ir3_get_src(ctx, &intr->src[0]), 3);
++
++   /* The stack itself is added after RA, see ir3_assign_ray_stack(). */
++   struct ir3_instruction *stack = ir3_build_instr(b, OPC_RAY_STACK, 2, 2);
++   __ssa_dst(stack);
++   __ssa_src(stack, src, 0);
++   stack->cat6.type = TYPE_U32;
++   stack->cat6.iim_val = nir_intrinsic_base(intr);
++   stack->barrier_class = IR3_BARRIER_PRIVATE_W;
++   stack->barrier_conflict = IR3_BARRIER_PRIVATE_R | IR3_BARRIER_PRIVATE_W;
++   array_insert(ctx->block, ctx->block->keeps, stack);
++
++   dst[0] = stack;
++}
++
+ static void setup_input(struct ir3_context *ctx, nir_intrinsic_instr *intr);
+ static void setup_output(struct ir3_context *ctx, nir_intrinsic_instr *intr);
+ 
+@@ -3606,6 +3632,9 @@ emit_intrinsic(struct ir3_context *ctx, nir_intrinsic_instr *intr)
+    case nir_intrinsic_shuffle_xor_uniform_ir3:
+       dst[0] = emit_shfl(ctx, intr);
+       break;
++   case nir_intrinsic_ray_stack_ir3:
++      emit_ray_stack(ctx, intr, dst);
++      break;
+    case nir_intrinsic_ray_intersection_ir3:
+       emit_ray_intersection(ctx, intr, dst);
+       break;
+@@ -4710,6 +4739,7 @@ instr_can_be_predicated(nir_instr *instr)
+       case nir_intrinsic_terminate_if:
+       case nir_intrinsic_vote_all:
+       case nir_intrinsic_vote_any:
++      case nir_intrinsic_ray_stack_ir3:
+          return false;
+       default:
+          return true;
+@@ -6196,6 +6226,8 @@ ir3_compile_shader_nir(struct ir3_compiler *compiler,
+    }
+ 
+    IR3_PASS(ir, ir3_remove_noop_subreg_moves);
++   IR3_PASS(ir, ir3_assign_ray_stack, so);
++
+    IR3_PASS(ir, ir3_postsched, so);
+    IR3_PASS(ir, ir3_merge_rpt, so);
+ 
+diff --git a/src/freedreno/ir3/ir3_context.c b/src/freedreno/ir3/ir3_context.c
+index 0be0695..8f32087 100644
+--- a/src/freedreno/ir3/ir3_context.c
++++ b/src/freedreno/ir3/ir3_context.c
+@@ -180,8 +180,14 @@ ir3_context_init(struct ir3_compiler *compiler, struct ir3_shader *shader,
+       nir_function_impl *fxn = nir_shader_get_entrypoint(ctx->s);
+ 
+       unsigned instruction_count = 0;
++      bool ray_stack = false;
+       nir_foreach_block (block, fxn) {
+          nir_foreach_instr (instr, block) {
++            if (instr->type == nir_instr_type_intrinsic &&
++                nir_instr_as_intrinsic(instr)->intrinsic ==
++                   nir_intrinsic_ray_stack_ir3)
++               ray_stack = true;
++
+             /* Vectorized ALU instructions expand to one scalar instruction per
+              * component.
+              */
+@@ -192,7 +198,12 @@ ir3_context_init(struct ir3_compiler *compiler, struct ir3_shader *shader,
+          }
+       }
+ 
+-      if (instruction_count < 50) {
++      if (ray_stack) {
++         /* ir3_assign_ray_stack() moves the coordinates, and prefetches want
++          * them in r0.x.
++          */
++         ctx->prefetch_limit = 0;
++      } else if (instruction_count < 50) {
+          ctx->prefetch_limit = 2;
+       } else if (instruction_count < 70) {
+          ctx->prefetch_limit = 3;
+diff --git a/src/freedreno/ir3/ir3_lower_parallelcopy.c b/src/freedreno/ir3/ir3_lower_parallelcopy.c
+index 126e495..6d71fba 100644
+--- a/src/freedreno/ir3/ir3_lower_parallelcopy.c
++++ b/src/freedreno/ir3/ir3_lower_parallelcopy.c
+@@ -62,14 +62,15 @@ do_xor(struct ir3_instruction *instr, unsigned dst_num, unsigned src1_num,
+ }
+ 
+ static void
+-do_swap(struct ir3_compiler *compiler, struct ir3_instruction *instr,
++do_swap(const struct ir3_shader_variant *v, struct ir3_instruction *instr,
+         const struct copy_entry *entry)
+ {
+    assert(!entry->src.flags);
+ 
+    if (entry->flags & IR3_REG_HALF) {
+       const unsigned half_size =
+-         (entry->flags & IR3_REG_SHARED) ? RA_SHARED_HALF_SIZE : RA_HALF_SIZE;
++         (entry->flags & IR3_REG_SHARED) ? RA_SHARED_HALF_SIZE :
++                                          ir3_ra_half_size(v);
+ 
+       /* We currently make sure to never emit parallel copies where the
+        * source/destination is a half-reg above the range accessable to half
+@@ -85,7 +86,7 @@ do_swap(struct ir3_compiler *compiler, struct ir3_instruction *instr,
+          physreg_t tmp = entry->dst < 2 ? 2 : 0;
+ 
+          /* Swap src and the temporary */
+-         do_swap(compiler, instr,
++         do_swap(v, instr,
+                  &(struct copy_entry){
+                     .src = {.reg = entry->src.reg & ~1u},
+                     .dst = tmp,
+@@ -100,7 +101,7 @@ do_swap(struct ir3_compiler *compiler, struct ir3_instruction *instr,
+             tmp + (entry->dst & 1u) : entry->dst;
+ 
+          /* Do the original swap with src replaced with tmp */
+-         do_swap(compiler, instr,
++         do_swap(v, instr,
+                  &(struct copy_entry){
+                     .src = {.reg = tmp + (entry->src.reg & 1)},
+                     .dst = dst,
+@@ -108,7 +109,7 @@ do_swap(struct ir3_compiler *compiler, struct ir3_instruction *instr,
+                  });
+ 
+          /* Swap src and the temporary back */
+-         do_swap(compiler, instr,
++         do_swap(v, instr,
+                  &(struct copy_entry){
+                     .src = {.reg = entry->src.reg & ~1u},
+                     .dst = tmp,
+@@ -121,7 +122,7 @@ do_swap(struct ir3_compiler *compiler, struct ir3_instruction *instr,
+        * let the case above handle it.
+        */
+       if (entry->dst >= half_size) {
+-         do_swap(compiler, instr,
++         do_swap(v, instr,
+                  &(struct copy_entry){
+                     .src = {.reg = entry->dst},
+                     .dst = entry->src.reg,
+@@ -137,7 +138,7 @@ do_swap(struct ir3_compiler *compiler, struct ir3_instruction *instr,
+    /* a5xx+ is known to support swz, which enables us to swap two registers
+     * in-place. If unsupported we emulate it using the xor trick.
+     */
+-   if (compiler->gen < 5 || (entry->flags & IR3_REG_SHARED)) {
++   if (v->compiler->gen < 5 || (entry->flags & IR3_REG_SHARED)) {
+       do_xor(instr, dst_num, dst_num, src_num, entry->flags);
+       do_xor(instr, src_num, src_num, dst_num, entry->flags);
+       do_xor(instr, dst_num, dst_num, src_num, entry->flags);
+@@ -155,18 +156,19 @@ do_swap(struct ir3_compiler *compiler, struct ir3_instruction *instr,
+ }
+ 
+ static void
+-do_copy(struct ir3_compiler *compiler, struct ir3_instruction *instr,
++do_copy(const struct ir3_shader_variant *v, struct ir3_instruction *instr,
+         const struct copy_entry *entry)
+ {
+    if (entry->flags & IR3_REG_HALF) {
+       /* See do_swap() for why this is here. */
+       const unsigned half_size =
+-         (entry->flags & IR3_REG_SHARED) ? RA_SHARED_HALF_SIZE : RA_HALF_SIZE;
++         (entry->flags & IR3_REG_SHARED) ? RA_SHARED_HALF_SIZE :
++                                          ir3_ra_half_size(v);
+       if (entry->dst >= half_size) {
+          /* TODO: is there a hw instruction we can use for this case? */
+          physreg_t tmp = !entry->src.flags && entry->src.reg < 2 ? 2 : 0;
+ 
+-         do_swap(compiler, instr,
++         do_swap(v, instr,
+                  &(struct copy_entry){
+                     .src = {.reg = entry->dst & ~1u},
+                     .dst = tmp,
+@@ -180,14 +182,14 @@ do_copy(struct ir3_compiler *compiler, struct ir3_instruction *instr,
+          if (!src.flags && (src.reg & ~1u) == (entry->dst & ~1u))
+             src.reg = tmp + (src.reg & 1u);
+ 
+-         do_copy(compiler, instr,
++         do_copy(v, instr,
+                  &(struct copy_entry){
+                     .src = src,
+                     .dst = tmp + (entry->dst & 1),
+                     .flags = entry->flags,
+                  });
+ 
+-         do_swap(compiler, instr,
++         do_swap(v, instr,
+                  &(struct copy_entry){
+                     .src = {.reg = entry->dst & ~1u},
+                     .dst = tmp,
+@@ -282,7 +284,7 @@ split_32bit_copy(struct copy_ctx *ctx, struct copy_entry *entry)
+ }
+ 
+ static void
+-_handle_copies(struct ir3_compiler *compiler, struct ir3_instruction *instr,
++_handle_copies(const struct ir3_shader_variant *v, struct ir3_instruction *instr,
+                struct copy_ctx *ctx)
+ {
+    /* Set up the bookkeeping */
+@@ -319,7 +321,7 @@ _handle_copies(struct ir3_compiler *compiler, struct ir3_instruction *instr,
+          if (!entry->done && !entry_blocked(entry, ctx)) {
+             entry->done = true;
+             progress = true;
+-            do_copy(compiler, instr, entry);
++            do_copy(v, instr, entry);
+             for (unsigned j = 0; j < copy_entry_size(entry); j++) {
+                if (!entry->src.flags)
+                   ctx->physreg_use_count[entry->src.reg + j]--;
+@@ -404,7 +406,7 @@ _handle_copies(struct ir3_compiler *compiler, struct ir3_instruction *instr,
+          continue;
+       }
+ 
+-      do_swap(compiler, instr, entry);
++      do_swap(v, instr, entry);
+ 
+       /* Split any blocking copies whose sources are only partially
+        * contained within our destination.
+@@ -454,7 +456,7 @@ handle_copies(struct ir3_shader_variant *v, struct ir3_instruction *instr,
+       if (entries[i].flags & IR3_REG_SHARED)
+          ctx.entries[ctx.entry_count++] = entries[i];
+    }
+-   _handle_copies(v->compiler, instr, &ctx);
++   _handle_copies(v, instr, &ctx);
+ 
+    if (v->mergedregs) {
+       /* Half regs and full regs are in the same file, so handle everything
+@@ -465,7 +467,7 @@ handle_copies(struct ir3_shader_variant *v, struct ir3_instruction *instr,
+          if (!(entries[i].flags & IR3_REG_SHARED))
+             ctx.entries[ctx.entry_count++] = entries[i];
+       }
+-      _handle_copies(v->compiler, instr, &ctx);
++      _handle_copies(v, instr, &ctx);
+    } else {
+       /* There may be both half copies and full copies, so we have to split
+        * them up since they don't interfere.
+@@ -475,14 +477,14 @@ handle_copies(struct ir3_shader_variant *v, struct ir3_instruction *instr,
+          if (entries[i].flags & IR3_REG_HALF)
+             ctx.entries[ctx.entry_count++] = entries[i];
+       }
+-      _handle_copies(v->compiler, instr, &ctx);
++      _handle_copies(v, instr, &ctx);
+ 
+       ctx.entry_count = 0;
+       for (unsigned i = 0; i < entry_count; i++) {
+          if (!(entries[i].flags & (IR3_REG_HALF | IR3_REG_SHARED)))
+             ctx.entries[ctx.entry_count++] = entries[i];
+       }
+-      _handle_copies(v->compiler, instr, &ctx);
++      _handle_copies(v, instr, &ctx);
+    }
+ }
+ 
+diff --git a/src/freedreno/ir3/ir3_nir_lower_io_offsets.c b/src/freedreno/ir3/ir3_nir_lower_io_offsets.c
+index 77d3b16..c85a0a8 100644
+--- a/src/freedreno/ir3/ir3_nir_lower_io_offsets.c
++++ b/src/freedreno/ir3/ir3_nir_lower_io_offsets.c
+@@ -126,37 +126,6 @@ ir3_nir_try_propagate_bit_shift(nir_builder *b, nir_def *offset,
+    return new_offset;
+ }
+ 
+-/* isam doesn't have an "untyped" field, so it can only load 1 component at a
+- * time because our storage buffer descriptors use a 1-component format.
+- * Therefore we need to scalarize any loads that would use isam.
+- */
+-static void
+-scalarize_load(nir_intrinsic_instr *intrinsic, nir_builder *b)
+-{
+-   struct nir_def *results[NIR_MAX_VEC_COMPONENTS];
+-
+-   nir_def *descriptor = intrinsic->src[0].ssa;
+-   nir_def *offset = intrinsic->src[1].ssa;
+-   nir_def *record = nir_channel(b, offset, 0);
+-   nir_def *record_offset = nir_channel(b, offset, 1);
+-
+-   for (unsigned i = 0; i < intrinsic->def.num_components; i++) {
+-      results[i] =
+-         nir_load_uav_ir3(b, 1, intrinsic->def.bit_size, descriptor,
+-                          nir_vec2(b, record, 
+-                                   nir_iadd_imm(b, record_offset, i)),
+-                          .access = nir_intrinsic_access(intrinsic),
+-                          .align_mul = nir_intrinsic_align_mul(intrinsic),
+-                          .align_offset = nir_intrinsic_align_offset(intrinsic));
+-   }
+-
+-   nir_def *result = nir_vec(b, results, intrinsic->def.num_components);
+-
+-   nir_def_rewrite_uses(&intrinsic->def, result);
+-
+-   nir_instr_remove(&intrinsic->instr);
+-}
+-
+ static bool
+ lower_offset_for_ssbo(nir_intrinsic_instr *intrinsic, nir_builder *b,
+                       unsigned ir3_ssbo_opcode, uint8_t offset_src_idx,
+@@ -331,15 +300,6 @@ lower_io_offsets_block(nir_block *block, nir_builder *b, void *mem_ctx,
+                                            offset_src_idx, c);
+       }
+ 
+-      if (intr->intrinsic == nir_intrinsic_load_uav_ir3 &&
+-          (nir_intrinsic_access(intr) & ACCESS_CAN_REORDER) &&
+-          ir3_bindless_resource(intr->src[0]) &&
+-          intr->num_components > 1) {
+-         b->cursor = nir_before_instr(instr);
+-         scalarize_load(intr, b);
+-         progress = true;
+-      }
+-
+       if (intr->intrinsic == nir_intrinsic_load_global_offset ||
+           intr->intrinsic == nir_intrinsic_store_global_offset) {
+          progress |= lower_offset_for_global(b, intr, c);
+diff --git a/src/freedreno/ir3/ir3_ra.c b/src/freedreno/ir3/ir3_ra.c
+index e7536c4..d21d45b 100644
+--- a/src/freedreno/ir3/ir3_ra.c
++++ b/src/freedreno/ir3/ir3_ra.c
+@@ -295,6 +295,9 @@ struct ra_file {
+ 
+    unsigned size;
+    unsigned start;
++
++   /* How much of the file half registers can take. */
++   unsigned half_size;
+ };
+ 
+ /* State for inter-block tracking. When we split a live range to make space
+@@ -543,7 +546,7 @@ ra_file_insert(struct ra_file *file, struct ra_interval *interval)
+    assert(interval->physreg_start < interval->physreg_end);
+    assert(interval->physreg_end <= file->size);
+    if (interval->interval.reg->flags & IR3_REG_HALF)
+-      assert(interval->physreg_end <= RA_HALF_SIZE);
++      assert(interval->physreg_end <= file->half_size);
+ 
+    ir3_reg_interval_insert(&file->reg_ctx, &interval->interval);
+ }
+@@ -653,6 +656,29 @@ ra_ctx_dump(struct ra_ctx *ctx)
+    mesa_log_stream_destroy(stream);
+ }
+ 
++static unsigned
++ray_stack_vec4(const struct ir3_shader_variant *v)
++{
++   return v->info.uses_ray_stack ? IR3_RAY_STACK_COMPS / 4 : 0;
++}
++
++/* The same with those in front of the stack, which may have to stay empty. */
++static unsigned
++ray_stack_end_vec4(const struct ir3_shader_variant *v)
++{
++   return v->info.uses_ray_stack ?
++      (IR3_RAY_STACK_REG + IR3_RAY_STACK_COMPS) / 4 : 0;
++}
++
++/* Half registers alias only the first half of the merged file, and some of that
++ * may be behind registers that are added after RA.
++ */
++unsigned
++ir3_ra_half_size(const struct ir3_shader_variant *v)
++{
++   return RA_HALF_SIZE - ray_stack_end_vec4(v) * 2 * 4;
++}
++
+ static unsigned
+ reg_file_size(struct ra_file *file, struct ir3_register *reg)
+ {
+@@ -661,7 +687,7 @@ reg_file_size(struct ra_file *file, struct ir3_register *reg)
+       if (reg->flags & IR3_REG_SHARED)
+          return RA_SHARED_HALF_SIZE;
+       else
+-         return MIN2(file->size, RA_HALF_SIZE);
++         return MIN2(file->size, file->half_size);
+    } else {
+       return file->size;
+    }
+@@ -720,7 +746,7 @@ ra_push_interval(struct ra_ctx *ctx, struct ra_file *file,
+ 
+    assert(interval->physreg_end <= file->size);
+    if (interval->interval.reg->flags & IR3_REG_HALF)
+-      assert(interval->physreg_end <= RA_HALF_SIZE);
++      assert(interval->physreg_end <= file->half_size);
+ 
+    ir3_reg_interval_reinsert(&file->reg_ctx, &interval->interval);
+ }
+@@ -2565,6 +2591,12 @@ calc_target_full_pressure(struct ir3_shader_variant *v, unsigned pressure)
+     */
+    unsigned reg_count = DIV_ROUND_UP(pressure, 2 * 4);
+ 
++   /* Registers that are added after RA. */
++   const unsigned extra = ray_stack_vec4(v);
++   reg_count += extra;
++   const unsigned limit = RA_FULL_SIZE - ray_stack_end_vec4(v) * 2 * 4 +
++                          extra * 2 * 4;
++
+    bool double_threadsize = ir3_should_double_threadsize(v, reg_count);
+ 
+    unsigned target = reg_count;
+@@ -2575,7 +2607,13 @@ calc_target_full_pressure(struct ir3_shader_variant *v, unsigned pressure)
+    unsigned target_waves =
+       MIN2(reg_independent_max_waves, reg_dependent_max_waves);
+ 
+-   while (target <= RA_FULL_SIZE / (2 * 4) &&
++   /* Rays of a wave take different paths, and more waves do not help as much as
++    * the copies that fewer registers need cost.
++    */
++   if (v->info.uses_ray_intersection)
++      target_waves = MIN2(target_waves, 14);
++
++   while (target <= limit / (2 * 4) &&
+           ir3_should_double_threadsize(v, target) == double_threadsize &&
+           ir3_get_reg_dependent_max_waves(v->compiler, target,
+                                           double_threadsize) >= target_waves)
+@@ -2588,7 +2626,7 @@ calc_target_full_pressure(struct ir3_shader_variant *v, unsigned pressure)
+    if (has_expanded_compute_loop(v))
+       target = MIN2(target, reg_count + 2);
+ 
+-   return (target - 1) * 2 * 4;
++   return (target - 1 - extra) * 2 * 4;
+ }
+ 
+ static void
+@@ -2867,6 +2905,7 @@ ir3_ra(struct ir3_shader_variant *v)
+    d("\tshared: %u", max_pressure.shared);
+ 
+    struct ir3_pressure limit_pressure = ir3_ra_get_reg_file_limits(v);
++   limit_pressure.full -= ray_stack_end_vec4(v) * 2 * 4;
+ 
+    /* If requested, lower the limit so that spilling happens more often. */
+    if (ir3_shader_debug & IR3_DBG_SPILLALL)
+@@ -2927,6 +2966,9 @@ ir3_ra(struct ir3_shader_variant *v)
+ 
+    ctx->shared.size = RA_SHARED_SIZE;
+ 
++   ctx->full.half_size = ctx->half.half_size = ir3_ra_half_size(v);
++   ctx->shared.half_size = RA_SHARED_HALF_SIZE;
++
+    ctx->full.start = ctx->half.start = ctx->shared.start = 0;
+ 
+    foreach_block (block, &v->ir->block_list)
+@@ -2980,3 +3022,147 @@ fail:
+    ralloc_free(ctx);
+    return -1;
+ }
++
++/* The first component of a register after RA and how many follow, in units of
++ * full registers.
++ */
++static bool
++reg_range(const struct ir3_instruction *instr, const struct ir3_register *reg,
++          bool merged_regs, unsigned *first, unsigned *last)
++{
++   if (!is_reg_gpr(reg) ||
++       (reg->flags & (IR3_REG_SHARED | IR3_REG_CONST | IR3_REG_IMMED)))
++      return false;
++   if ((reg->flags & IR3_REG_HALF) && !merged_regs)
++      return false;
++   if (!(reg->flags & IR3_REG_RELATIV) && reg->num == INVALID_REG)
++      return false;
++
++   if (reg->flags & IR3_REG_RELATIV) {
++      *first = reg->array.base;
++      *last = *first + MAX2(reg->size, 1) - 1;
++   } else {
++      *first = reg->num;
++      *last = *first + MAX2(util_last_bit(reg->wrmask), 1) - 1 + instr->repeat;
++   }
++
++   if (reg->flags & IR3_REG_HALF) {
++      *first /= 2;
++      *last /= 2;
++   }
++
++   return true;
++}
++
++static void
++move_reg(const struct ir3_instruction *instr, struct ir3_register *reg,
++         bool merged_regs, const uint8_t *vec4)
++{
++   unsigned first, last;
++   if (!reg_range(instr, reg, merged_regs, &first, &last))
++      return;
++
++   int by = ((int)vec4[first / 4] - (int)(first / 4)) * 4;
++   if (reg->flags & IR3_REG_HALF)
++      by *= 2;
++   if (reg->flags & IR3_REG_RELATIV)
++      reg->array.base += by;
++   else
++      reg->num += by;
++}
++
++/* The stack of OPC_RAY_STACK is in r2.x..r4.w, whatever the instruction says,
++ * and stays there for the whole shader. The GPU writes it at a time that no
++ * sync waits for, so that it cannot be moved, and RA does not know of it. The
++ * registers that RA used are moved around it here: two vec4 that no operand
++ * shares with their neighbours go in front of the stack, and the rest behind.
++ */
++bool
++ir3_assign_ray_stack(struct ir3 *ir, struct ir3_shader_variant *v)
++{
++   if (!v->info.uses_ray_stack)
++      return false;
++
++   const unsigned stack = IR3_RAY_STACK_REG / 4;
++   const unsigned stack_end = stack + IR3_RAY_STACK_COMPS / 4;
++   const unsigned count = RA_FULL_SIZE / 8;
++
++   /* joined[i]: some operand needs the vec4 i - 1 and i next to each other. */
++   bool joined[RA_FULL_SIZE / 8 + 1] = {false};
++   unsigned used = 0;
++
++   foreach_block (block, &ir->block_list) {
++      foreach_instr (instr, &block->instr_list) {
++         unsigned first, last;
++         foreach_dst (dst, instr) {
++            if (reg_range(instr, dst, v->mergedregs, &first, &last)) {
++               for (unsigned i = first / 4 + 1; i <= last / 4; i++)
++                  joined[i] = true;
++               used = MAX2(used, last / 4 + 1);
++            }
++         }
++         foreach_src (src, instr) {
++            if (reg_range(instr, src, v->mergedregs, &first, &last)) {
++               for (unsigned i = first / 4 + 1; i <= last / 4; i++)
++                  joined[i] = true;
++               used = MAX2(used, last / 4 + 1);
++            }
++         }
++      }
++   }
++   assert(used <= count);
++
++   /* Fill the vec4 in front of the stack from the end. */
++   uint8_t vec4[RA_FULL_SIZE / 8];
++   memset(vec4, 0xff, sizeof(vec4));
++   unsigned free = 0;
++   for (unsigned size = stack; size > 0; size--) {
++      for (int i = (int)used - size; i >= 0 && free + size <= stack; i--) {
++         bool fits = !joined[i] && !joined[i + size];
++         for (unsigned k = 0; k < size; k++)
++            fits &= vec4[i + k] == 0xff;
++         if (!fits)
++            continue;
++         for (unsigned k = 0; k < size; k++)
++            vec4[i + k] = free + k;
++         free += size;
++      }
++   }
++
++   unsigned next = stack_end;
++   for (unsigned i = 0; i < used; i++) {
++      if (vec4[i] == 0xff)
++         vec4[i] = next++;
++   }
++   assert(next <= count);
++
++   foreach_block (block, &ir->block_list) {
++      foreach_instr_safe (instr, &block->instr_list) {
++         foreach_dst (dst, instr)
++            move_reg(instr, dst, v->mergedregs, vec4);
++         foreach_src (src, instr)
++            move_reg(instr, src, v->mergedregs, vec4);
++
++         if (instr->opc != OPC_RAY_STACK)
++            continue;
++
++         /* Start with an empty stack. */
++         if (instr->cat6.iim_val) {
++            struct ir3_builder b = ir3_builder_at(ir3_before_instr(instr));
++            for (unsigned i = 0; i < IR3_RAY_STACK_COMPS; i++) {
++               struct ir3_instruction *mov = ir3_build_instr(&b, OPC_MOV, 1, 1);
++               ir3_dst_create(mov, IR3_RAY_STACK_REG + i, 0)->wrmask = 1;
++               ir3_src_create(mov, 0, IR3_REG_IMMED)->uim_val = 0;
++               mov->cat1.src_type = mov->cat1.dst_type = TYPE_U32;
++            }
++         }
++
++         ir3_dst_create(instr, IR3_RAY_STACK_REG, 0)->wrmask =
++            MASK(IR3_RAY_STACK_COMPS);
++         ir3_src_create(instr, IR3_RAY_STACK_REG, 0)->wrmask =
++            MASK(IR3_RAY_STACK_COMPS);
++      }
++   }
++
++   return true;
++}
+diff --git a/src/freedreno/ir3/ir3_ra.h b/src/freedreno/ir3/ir3_ra.h
+index d9089ed..348596c 100644
+--- a/src/freedreno/ir3/ir3_ra.h
++++ b/src/freedreno/ir3/ir3_ra.h
+@@ -128,6 +128,10 @@ ra_reg_is_predicate(const struct ir3_register *reg)
+ #define RA_SHARED_HALF_SIZE (4 * 8)
+ #define RA_MAX_FILE_SIZE RA_FULL_SIZE
+ 
++struct ir3_shader_variant;
++
++unsigned ir3_ra_half_size(const struct ir3_shader_variant *v);
++
+ struct ir3_liveness {
+    unsigned block_count;
+    unsigned interval_offset;
+diff --git a/src/freedreno/ir3/ir3_validate.c b/src/freedreno/ir3/ir3_validate.c
+index 8a29d76..a941863 100644
+--- a/src/freedreno/ir3/ir3_validate.c
++++ b/src/freedreno/ir3/ir3_validate.c
+@@ -566,6 +566,10 @@ validate_instr(struct ir3_validate_ctx *ctx, struct ir3_instruction *instr)
+          validate_assert(ctx, !(instr->srcs[1]->flags & IR3_REG_HALF));
+          validate_reg_size(ctx, instr->dsts[0], instr->cat6.type);
+          break;
++      case OPC_RAY_STACK:
++         validate_assert(ctx, !(instr->srcs[0]->flags & IR3_REG_HALF));
++         validate_assert(ctx, !(instr->dsts[0]->flags & IR3_REG_HALF));
++         break;
+       case OPC_RAY_INTERSECTION:
+          validate_assert(ctx, !(instr->srcs[0]->flags & IR3_REG_HALF));
+          validate_assert(ctx, !(instr->srcs[1]->flags & IR3_REG_HALF));
+diff --git a/src/freedreno/ir3/tests/disasm.c b/src/freedreno/ir3/tests/disasm.c
+index 0602946..36c1726 100644
+--- a/src/freedreno/ir3/tests/disasm.c
++++ b/src/freedreno/ir3/tests/disasm.c
+@@ -257,6 +257,8 @@ static const struct test {
+ 
+    /* dEQP-VK.ray_query.builtin.objectraydirection.geom.aabbs */
+    INSTR_7XX(c380941e_0703c079, "ray_intersection r7.z, [r3.w], r15.x, r1.w, r18.z"),
++   INSTR_8XX(c380941e_0703c078, "ray_intersection.stack r7.z, [r3.w], r15.x, r1.w, r18.z", .parse_fail=true),
++   INSTR_8XX(c0200608_0349c010, "ray_stack r0.w, r2.x, r0.w", .parse_fail=true),
+    /* dEQP-VK.ray_query.builtin.rayqueryterminate.geom.triangles */
+    INSTR_7XX(c0260207_00630100, "resbase.untyped.1d.u32.1.imm.base0 r1.w, 1"), /* resbase.u32.1d.mode4.base0 r1.w, 1 */
+ 
+diff --git a/src/freedreno/isa/ir3-cat6.xml b/src/freedreno/isa/ir3-cat6.xml
+index 46b01a0..ef1ed75 100644
+--- a/src/freedreno/isa/ir3-cat6.xml
++++ b/src/freedreno/isa/ir3-cat6.xml
+@@ -1058,6 +1058,10 @@ TODO rename UAV src to "UAV" so disasm_field_cb can find it easily?
+ 	<pattern low="54" high="58">11010</pattern>  <!-- OPC -->
+ </bitset>
+ 
++<expr name="#cat6-ray-stack">
++	!{NO_STACK}
++</expr>
++
+ <bitset name="ray_intersection" extends="#instruction-cat6">
+ 	<doc>
+ 		Instruction for intersecting a ray. Unlike other instructions,
+@@ -1066,13 +1070,15 @@ TODO rename UAV src to "UAV" so disasm_field_cb can find it easily?
+ 		descriptor.
+ 	</doc>
+ 	<display>
+-		{SY}{JP}{NAME} {DST}, [{SRC1}], {SRC2}, {SRC3}, {SRC4}
++		{SY}{JP}{NAME}{STACK} {DST}, [{SRC1}], {SRC2}, {SRC3}, {SRC4}
+ 	</display>
+ 	<gen min="700"/>
+ 
+ 	<pattern low="54" high="58">01110</pattern>  <!-- OPC -->
+ 
+-	<pattern pos="0">1</pattern>
++	<!-- 0: the result is for ray_stack -->
++	<field pos="0" name="NO_STACK" type="bool"/>
++	<derived name="STACK" expr="#cat6-ray-stack" type="bool" display=".stack"/>
+ 	<field low="1" high="8" name="SRC2" type="#reg-gpr"/>
+ 
+ 	<pattern low="9" high="12">xxxx</pattern>
+@@ -1092,10 +1098,46 @@ TODO rename UAV src to "UAV" so disasm_field_cb can find it easily?
+ 	<pattern low="49" high="53">xxxxx</pattern>
+ 
+ 	<encode>
++		<map name="NO_STACK">!src->cat6.typed</map>
+ 		<map name="SRC1_CONST">!!(src->srcs[0]->flags &amp; IR3_REG_CONST)</map>
+ 	</encode>
+ </bitset>
+ 
++<bitset name="ray_stack" extends="#instruction-cat6">
++	<doc>
++		Traversal stack for ray_intersection. It is in r2.x..r4.w,
++		whatever STATE says, all 0 when it is empty, and is written
++		later than DST, so nothing else can use these registers in the
++		shader. SRC is the children, the base node and the flags that
++		ray_intersection returned, with bit 14 of the flags set, and
++		bit 13 when the node is the root of an instance. The children
++		are pushed, and the next node is popped.
++
++		DST is the node to visit next in bits 0..28. Bit 29 is set when
++		that node is outside of the instance, and bit 30 when there are
++		no more nodes.
++	</doc>
++	<display>
++		{SY}{JP}{NAME} {DST}, {STATE}, {SRC}
++	</display>
++	<gen min="800"/>
++
++	<pattern low="54" high="58">00000</pattern>
++	<pattern low="0"  high="13">00000000010000</pattern>
++	<pattern low="14" high="19">100111</pattern>  <!-- OPC -->
++	<pattern low="20" high="23">0100</pattern>
++	<field   low="24" high="31" name="SRC" type="#reg-gpr"/>
++	<field   low="32" high="39" name="STATE" type="#reg-gpr"/>
++	<pattern pos="40">0</pattern>
++	<field   low="41" high="48" name="DST" type="#reg-gpr"/>
++	<pattern low="49" high="53">10000</pattern>
++	<encode>
++		<map name="DST">src->dsts[0]</map>
++		<map name="STATE">src->dsts[1]</map>
++		<map name="SRC">src->srcs[0]</map>
++	</encode>
++</bitset>
++
+ <!--
+ 	New a6xx+ encodings for potentially bindless image/ssbo:
+  -->
+diff --git a/src/freedreno/vulkan/tu_descriptor_set.cc b/src/freedreno/vulkan/tu_descriptor_set.cc
+index 254bcc2..905a517 100644
+--- a/src/freedreno/vulkan/tu_descriptor_set.cc
++++ b/src/freedreno/vulkan/tu_descriptor_set.cc
+@@ -1280,9 +1280,9 @@ write_accel_struct(uint32_t *dst, uint64_t va, uint32_t max_texel_elements)
+     * Therefore just always specify the maximum possible size to avoid having
+     * to keep track of the size.
+     */
+-   fdl6_buffer_view_init<CHIP>(dst, PIPE_FORMAT_R32_UINT,
+-                               tu_swiz(X, X, X, X), va,
+-                               max_texel_elements, AS_RECORD_SIZE / 4);
++   fdl6_buffer_view_init<CHIP>(dst, PIPE_FORMAT_R32G32B32A32_UINT,
++                               tu_swiz(X, Y, Z, W), va,
++                               max_texel_elements, AS_RECORD_SIZE / 16);
+ }
+ 
+ /* note: this is used with immutable samplers in push descriptors */
+diff --git a/src/freedreno/vulkan/tu_nir_lower_ray_query.cc b/src/freedreno/vulkan/tu_nir_lower_ray_query.cc
+index 33cd2b0..3b2e4a6 100644
+--- a/src/freedreno/vulkan/tu_nir_lower_ray_query.cc
++++ b/src/freedreno/vulkan/tu_nir_lower_ray_query.cc
+@@ -13,7 +13,7 @@
+ 
+ enum rq_intersection_var_index {
+    rq_intersection_primitive_id,
+-   rq_intersection_geometry_id,
++   rq_intersection_node,
+    rq_intersection_origin,
+    rq_intersection_direction,
+    rq_intersection_instance,
+@@ -30,7 +30,7 @@ get_rq_intersection_type(void)
+ #define FIELD(_type, _name) \
+       [rq_intersection_##_name] = glsl_struct_field(_type, #_name),
+       FIELD(glsl_uint_type(), primitive_id)
+-      FIELD(glsl_uint_type(), geometry_id)
++      FIELD(glsl_uint_type(), node)
+       FIELD(glsl_vec_type(3), origin)
+       FIELD(glsl_vec_type(3), direction)
+       FIELD(glsl_uint_type(), instance)
+@@ -63,6 +63,7 @@ enum rq_var_index {
+    rq_index_instance_top_node,
+    rq_index_instance_bottom_node,
+    rq_index_stack,
++   rq_index_hw_next,
+ };
+ 
+ /* Driver-internal flag to indicate that we haven't found an intersection */
+@@ -70,6 +71,17 @@ enum rq_var_index {
+ 
+ #define MAX_STACK_DEPTH 8
+ 
++/* The layout of the result of ray_stack. */
++#define HW_NEXT_NODE_MASK     0x1fffffffu
++#define HW_NEXT_EXIT_INSTANCE (1u << 29)
++#define HW_NEXT_DONE          (1u << 30)
++/* Ours: the node is the root of an instance that was just entered. */
++#define HW_NEXT_INSTANCE_ROOT (1u << 31)
++
++/* Added to the flags of ray_intersection for ray_stack. */
++#define HW_STACK_INSTANCE_ROOT (1u << 13)
++#define HW_STACK_VALID         (1u << 14)
++
+ static const glsl_type *
+ get_rq_type(void)
+ {
+@@ -96,6 +108,7 @@ get_rq_type(void)
+       FIELD(glsl_uint_type(), instance_top_node)
+       FIELD(glsl_uint_type(), instance_bottom_node)
+       FIELD(glsl_array_type(glsl_uvec2_type(), MAX_STACK_DEPTH, 0), stack)
++      FIELD(glsl_uint_type(), hw_next)
+ #undef FIELD
+    };
+ 
+@@ -105,6 +118,9 @@ get_rq_type(void)
+ struct rq_var {
+    nir_variable *rq;
+ 
++   /* Whether the traversal uses the stack of the ray_stack instruction. */
++   bool hw_stack;
++
+    nir_intrinsic_instr *initialization;
+    nir_def *uav_index;
+ };
+@@ -252,13 +268,20 @@ load_tlas(nir_builder *b, nir_def *tlas,
+           unsigned offset, unsigned components)
+ {
+    if (uav_index) {
+-      return nir_load_uav_ir3(b, components, 32, uav_index,
+-                              nir_vec2(b, index, nir_imm_int(b, offset / 4)),
+-                              .access = (gl_access_qualifier)(
+-                                          ACCESS_NON_WRITEABLE |
+-                                          ACCESS_CAN_REORDER),
+-                              .align_mul = AS_RECORD_SIZE,
+-                              .align_offset = offset);
++      /* The record is an array of vec4, and a fetch returns all of one. Loads
++       * of its parts become one by CSE.
++       */
++      const unsigned first = (offset % 16) / 4;
++      assert(first + components <= 4);
++      nir_def *texel =
++         nir_load_uav_ir3(b, 4, 32, uav_index,
++                          nir_vec2(b, index, nir_imm_int(b, offset / 16)),
++                          .access = (gl_access_qualifier)(
++                                      ACCESS_NON_WRITEABLE |
++                                      ACCESS_CAN_REORDER),
++                          .align_mul = AS_RECORD_SIZE,
++                          .align_offset = offset & ~15u);
++      return nir_channels(b, texel, BITFIELD_RANGE(first, components));
+    } else {
+       return nir_load_global_offset(
+          b, components, 32, nir_pack_64_2x32(b, tlas),
+@@ -352,6 +375,9 @@ lower_rq_initialize(nir_builder *b, struct hash_table *ht,
+    rqi_store(b, closest, type_flags, nir_imm_int(b, TU_INTERSECTION_TYPE_NO_INTERSECTION), 0x1);
+ 
+    /* Make sure that instance data loads don't hang in case of a miss by setting a valid initial instance. */
++   rqi_store(b, candidate, type_flags, nir_imm_int(b, TU_INTERSECTION_TYPE_NO_INTERSECTION), 0x1);
++   rqi_store(b, closest, node, nir_imm_int(b, 0), 0x1);
++   rqi_store(b, candidate, node, nir_imm_int(b, 0), 0x1);
+    rqi_store(b, closest, instance, nir_imm_int(b, 0), 0x1);
+    rqi_store(b, candidate, instance, nir_imm_int(b, 0), 0x1);
+ 
+@@ -366,6 +392,10 @@ lower_rq_initialize(nir_builder *b, struct hash_table *ht,
+    rq_store(b, rq, instance_top_node, nir_imm_int(b, VK_BVH_INVALID_NODE), 0x1);
+    rq_store(b, rq, instance_bottom_node, nir_imm_int(b, VK_BVH_INVALID_NODE), 0x1);
+ 
++   rq_store(b, rq, hw_next, nir_imm_int(b, 0), 0x1);
++   if (var->hw_stack)
++      nir_ray_stack_ir3(b, nir_imm_ivec3(b, 0, 0, 0), .base = 1);
++
+    rq_store(b, rq, incomplete, nir_imm_true(b), 0x1);
+ }
+ 
+@@ -416,6 +446,36 @@ lower_rq_terminate(nir_builder *b, struct hash_table *ht, nir_intrinsic_instr *i
+    rq_store(b, rq, incomplete, nir_imm_false(b), 0x1);
+ }
+ 
++/* The leaf node that was hit is found again through the instance. */
++static nir_def *
++load_geometry_id(nir_builder *b, nir_deref_instr *rq,
++                 nir_deref_instr *intersection, nir_def *tlas,
++                 nir_def *uav_index)
++{
++   nir_def *blas_bvh =
++      load_instance(b, tlas, uav_index,
++                    rqi_load(b, intersection, instance), bvh_ptr, 2);
++   nir_def *node = rqi_load(b, intersection, node);
++
++   nir_def *ptr =
++      nir_iadd(b, nir_pack_64_2x32(b, blas_bvh),
++               nir_imul_imm(b, nir_u2u64(b, node), sizeof(tu_leaf_node)));
++
++   /* Without a hit the instance may not exist. The result is undefined then,
++    * but the load must not fault.
++    */
++   nir_def *miss = nir_test_mask(b, rqi_load(b, intersection, type_flags),
++                                 TU_INTERSECTION_TYPE_NO_INTERSECTION);
++   ptr = nir_bcsel(b, miss, nir_pack_64_2x32(b, tlas), ptr);
++
++   return nir_load_global(
++      b, 1, 32,
++      nir_iadd_imm(b, ptr, offsetof(struct tu_leaf_node, geometry_id)),
++      .access = ACCESS_NON_WRITEABLE,
++      .align_mul = sizeof(struct tu_leaf_node),
++      .align_offset = offsetof(struct tu_leaf_node, geometry_id));
++}
++
+ static nir_def *
+ lower_rq_load(nir_builder *b, struct hash_table *ht, nir_intrinsic_instr *intr)
+ {
+@@ -449,7 +509,7 @@ lower_rq_load(nir_builder *b, struct hash_table *ht, nir_intrinsic_instr *intr)
+       return nir_inot(b, nir_test_mask(b, rqi_load(b, intersection, type_flags),
+                                        TU_INTERSECTION_BACK_FACE));
+    case nir_ray_query_value_intersection_geometry_index:
+-      return rqi_load(b, intersection, geometry_id);
++      return load_geometry_id(b, rq, intersection, tlas, uav_index);
+    case nir_ray_query_value_intersection_instance_custom_index: {
+       nir_def *instance = rqi_load(b, intersection, instance);
+       return load_instance(b, tlas, uav_index, instance, custom_instance_index, 1);
+@@ -777,23 +837,10 @@ build_ray_traversal(nir_builder *b, nir_deref_instr *rq,
+ 
+             rqi_store(b, candidate, primitive_id, intersection_id, 1);
+ 
+-            /* TODO: Implement optimization to try to combine these into 1
+-             * 32-bit ID, for compressed nodes.
+-             *
+-             * load_global_offset doesn't have the required range so we have
+-             * to do the offset math ourselves.
++            /* The geometry ID is in the node. Keep the node and load the ID
++             * only when it is asked for.
+              */
+-            nir_def *offset =
+-               nir_ior_imm(b, nir_imul_imm(b, nir_u2u64(b, bvh_node),
+-                                            sizeof(tu_leaf_node)),
+-                           offsetof(struct tu_leaf_node, geometry_id));
+-            nir_def *geometry_id_ptr = nir_iadd(b, nir_pack_64_2x32(b, bvh_base),
+-                                                offset);
+-            nir_def *geometry_id = nir_load_global(
+-               b, 1, 32, geometry_id_ptr, .access = ACCESS_NON_WRITEABLE,
+-               .align_mul = sizeof(struct tu_leaf_node),
+-               .align_offset = offsetof(struct tu_leaf_node, geometry_id));
+-            rqi_store(b, candidate, geometry_id, geometry_id, 1);
++            rqi_store(b, candidate, node, bvh_node, 1);
+ 
+             nir_push_if(b, nir_test_mask(b, intersection_flags,
+                                          TU_INTERSECTION_TYPE_AABB));
+@@ -932,6 +979,163 @@ build_ray_traversal(nir_builder *b, nir_deref_instr *rq,
+    return nir_load_var(b, incomplete);
+ }
+ 
++/* The traversal for GPUs that have ray_stack, which takes the place of the
++ * stack and of the walk back to the parent.
++ */
++static nir_def *
++build_ray_traversal_hw(nir_builder *b, nir_deref_instr *rq, nir_def *tlas,
++                       nir_def *uav_index)
++{
++   nir_deref_instr *candidate = rq_deref(b, rq, candidate);
++   nir_deref_instr *closest = rq_deref(b, rq, closest);
++
++   nir_variable *incomplete = nir_local_variable_create(b->impl, glsl_bool_type(), "incomplete");
++   nir_store_var(b, incomplete, nir_imm_true(b), 0x1);
++
++   nir_loop *loop = nir_push_loop(b);
++   {
++      nir_def *next = rq_load(b, rq, hw_next);
++
++      nir_push_if(b, nir_test_mask(b, next, HW_NEXT_DONE));
++      {
++         nir_store_var(b, incomplete, nir_imm_false(b), 0x1);
++         nir_jump(b, nir_jump_break);
++      }
++      nir_pop_if(b, NULL);
++
++      nir_if *instance_exit =
++         nir_push_if(b, nir_test_mask(b, next, HW_NEXT_EXIT_INSTANCE));
++      instance_exit->control = nir_selection_control_dont_flatten;
++      {
++         rq_store(b, rq, bvh_base, rq_load(b, rq, root_bvh_base), 3);
++         rqi_store(b, candidate, origin, rq_load(b, rq, world_origin), 7);
++         rqi_store(b, candidate, direction, rq_load(b, rq, world_direction), 7);
++      }
++      nir_pop_if(b, NULL);
++
++      nir_def *bvh_node = nir_iand_imm(b, next, HW_NEXT_NODE_MASK);
++      nir_def *origin = rqi_load(b, candidate, origin);
++      nir_def *direction = rqi_load(b, candidate, direction);
++
++      nir_def *result =
++         nir_ray_intersection_ir3(b, 32, rq_load(b, rq, bvh_base), bvh_node,
++                                  nir_vec8(b,
++                                           nir_channel(b, origin, 0),
++                                           nir_channel(b, origin, 1),
++                                           nir_channel(b, origin, 2),
++                                           rq_load(b, rq, tmin),
++                                           nir_channel(b, direction, 0),
++                                           nir_channel(b, direction, 1),
++                                           nir_channel(b, direction, 2),
++                                           rqi_load(b, closest, t)),
++                                  rq_load(b, rq, flags), .base = 1);
++
++      nir_def *flags = nir_channel(b, result, 0);
++      nir_def *id = nir_channel(b, result, 1);
++      nir_def *leaf = nir_test_mask(b, flags, TU_INTERSECTION_TYPE_LEAF);
++      nir_def *hit = nir_iand(b, leaf, nir_test_mask(b, flags, 0xf0));
++
++      /* A leaf may have more primitives. The mask of those that are left goes
++       * into the flags of the next intersection with the same node, and is 0xf
++       * for any other node.
++       */
++      nir_def *left = nir_iand_imm(b, flags, 0xf);
++      nir_def *again = nir_iand(b, leaf, nir_ine_imm(b, left, 0));
++      rq_store(b, rq, flags,
++               nir_ior(b, nir_iand_imm(b, rq_load(b, rq, flags), ~0xfu),
++                       nir_bcsel(b, again, left, nir_imm_int(b, 0xf))), 1);
++
++      nir_if *instance =
++         nir_push_if(b, nir_iand(b, hit,
++                                 nir_test_mask(b, flags,
++                                               TU_INTERSECTION_TYPE_TLAS)));
++      instance->control = nir_selection_control_dont_flatten;
++      {
++         rqi_store(b, candidate, instance, id, 1);
++
++         nir_def *wto_matrix[3];
++         for (unsigned i = 0; i < 3; i++)
++            wto_matrix[i] = load_instance_offset(b, tlas, uav_index, id,
++                                                 wto_matrix.values, i * 16, 4);
++
++         nir_def *sbt_offset_and_flags =
++            load_instance(b, tlas, uav_index, id,
++                          sbt_offset_and_flags, 1);
++
++         rq_store(b, rq, flags,
++                  nir_ior(b, nir_iand_imm(b, rq_load(b, rq, flags), 0x00ffffff),
++                          nir_iand_imm(b, sbt_offset_and_flags, 0xff000000)), 1);
++         rqi_store(b, candidate, sbt_offset,
++                   nir_iand_imm(b, sbt_offset_and_flags, 0x00ffffff), 1);
++         rq_store(b, rq, bvh_base,
++                  load_instance(b, tlas, uav_index, id, bvh_ptr, 2), 3);
++
++         rqi_store(b, candidate, origin,
++                   nir_build_vec3_mat_mult(b, rq_load(b, rq, world_origin),
++                                           wto_matrix, true), 7);
++         rqi_store(b, candidate, direction,
++                   nir_build_vec3_mat_mult(b, rq_load(b, rq, world_direction),
++                                           wto_matrix, false), 7);
++
++         /* The stack is told of the instance together with the children of its
++          * root, and returns to the TLAS after them.
++          */
++         rq_store(b, rq, hw_next, nir_imm_int(b, HW_NEXT_INSTANCE_ROOT), 1);
++      }
++      nir_push_else(b, NULL);
++      {
++         nir_push_if(b, again);
++         {
++            rq_store(b, rq, hw_next,
++                     nir_iand_imm(b, next, ~HW_NEXT_EXIT_INSTANCE), 1);
++         }
++         nir_push_else(b, NULL);
++         {
++            nir_def *command =
++               nir_bcsel(b, nir_test_mask(b, next, HW_NEXT_INSTANCE_ROOT),
++                         nir_imm_int(b, HW_STACK_VALID | HW_STACK_INSTANCE_ROOT),
++                         nir_imm_int(b, HW_STACK_VALID));
++            nir_def *sflags = nir_ior(b, flags, command);
++            nir_def *popped = nir_ray_stack_ir3(b, nir_vec3(b, nir_channel(b, result, 3), id, sflags));
++            rq_store(b, rq, hw_next, nir_iand_imm(b, popped, ~HW_NEXT_INSTANCE_ROOT), 1);
++         }
++         nir_pop_if(b, NULL);
++
++         nir_push_if(b, hit);
++         {
++            rqi_store(b, candidate, type_flags,
++                      nir_iand_imm(b, flags,
++                                   TU_INTERSECTION_TYPE_AABB |
++                                   TU_INTERSECTION_TYPE_NONOPAQUE |
++                                   TU_INTERSECTION_BACK_FACE), 1);
++            rqi_store(b, candidate, primitive_id, id, 1);
++            rqi_store(b, candidate, node, bvh_node, 1);
++
++            nir_break_if(b, nir_test_mask(b, flags, TU_INTERSECTION_TYPE_AABB));
++
++            rqi_store(b, candidate, barycentrics, nir_channels(b, result, 0x18), 3);
++            rqi_store(b, candidate, t, nir_channel(b, result, 2), 1);
++
++            nir_break_if(b, nir_test_mask(b, flags, TU_INTERSECTION_TYPE_NONOPAQUE));
++
++            nir_copy_deref(b, closest, candidate);
++            nir_push_if(b, nir_test_mask(b, rq_load(b, rq, flags),
++                                         SpvRayFlagsTerminateOnFirstHitKHRMask << 4));
++            {
++               nir_store_var(b, incomplete, nir_imm_false(b), 0x1);
++               nir_jump(b, nir_jump_break);
++            }
++            nir_pop_if(b, NULL);
++         }
++         nir_pop_if(b, NULL);
++      }
++      nir_pop_if(b, NULL);
++   }
++   nir_pop_loop(b, loop);
++
++   return nir_load_var(b, incomplete);
++}
++
+ static nir_def *
+ lower_rq_proceed(nir_builder *b, struct hash_table *ht, nir_intrinsic_instr *intr)
+ {
+@@ -942,7 +1146,9 @@ lower_rq_proceed(nir_builder *b, struct hash_table *ht, nir_intrinsic_instr *int
+ 
+    nir_push_if(b, nir_load_deref(b, rq_deref(b, rq, incomplete)));
+    {
+-      nir_def *incomplete = build_ray_traversal(b, rq, tlas, uav_index);
++      nir_def *incomplete = var->hw_stack ?
++         build_ray_traversal_hw(b, rq, tlas, uav_index) :
++         build_ray_traversal(b, rq, tlas, uav_index);
+       nir_store_deref(b, rq_deref(b, rq, incomplete), incomplete, 0x1);
+    }
+    nir_pop_if(b, NULL);
+@@ -950,8 +1156,26 @@ lower_rq_proceed(nir_builder *b, struct hash_table *ht, nir_intrinsic_instr *int
+    return nir_load_deref(b, rq_deref(b, rq, incomplete));
+ }
+ 
++/* There is one ray_stack for the whole shader. nir_opt_ray_query_ranges() makes
++ * one query of those that are not used at the same time, and if there are still
++ * more, or an array, they keep their stacks in memory.
++ */
++static void
++choose_hw_stack(struct hash_table *query_ht)
++{
++   if (_mesa_hash_table_num_entries(query_ht) != 1)
++      return;
++
++   hash_table_foreach (query_ht, entry) {
++      const nir_variable *opaque_var =
++         static_cast<const nir_variable *>(entry->key);
++      struct rq_var *var = static_cast<struct rq_var *>(entry->data);
++      var->hw_stack = !glsl_type_is_array(opaque_var->type);
++   }
++}
++
+ bool
+-tu_nir_lower_ray_queries(nir_shader *shader)
++tu_nir_lower_ray_queries(nir_shader *shader, bool hw_stack)
+ {
+    bool progress = false;
+    struct hash_table *query_ht = _mesa_pointer_hash_table_create(NULL);
+@@ -980,6 +1204,9 @@ tu_nir_lower_ray_queries(nir_shader *shader)
+          progress = true;
+       }
+ 
++      if (hw_stack)
++         choose_hw_stack(query_ht);
++
+       calc_uav_index(function->impl, query_ht);
+ 
+       nir_foreach_block (block, function->impl) {
+diff --git a/src/freedreno/vulkan/tu_shader.cc b/src/freedreno/vulkan/tu_shader.cc
+index 56f213a..47ae450 100644
+--- a/src/freedreno/vulkan/tu_shader.cc
++++ b/src/freedreno/vulkan/tu_shader.cc
+@@ -257,7 +257,15 @@ tu_spirv_to_nir(struct tu_device *dev,
+    if (nir->info.ray_queries > 0) {
+       NIR_PASS(_, nir, nir_opt_ray_queries);
+       NIR_PASS(_, nir, nir_opt_ray_query_ranges);
+-      NIR_PASS(_, nir, tu_nir_lower_ray_queries);
++
++      /* The stack needs the base threadsize, and registers that no other stage
++       * expects something in.
++       */
++      const bool hw_stack =
++         dev->physical_device->info->props.has_ray_stack &&
++         (stage == MESA_SHADER_COMPUTE || stage == MESA_SHADER_FRAGMENT) &&
++         key->real_wavesize != IR3_DOUBLE_ONLY;
++      NIR_PASS(_, nir, tu_nir_lower_ray_queries, hw_stack);
+    }
+ 
+    NIR_PASS(_, nir, nir_split_var_copies);
+diff --git a/src/freedreno/vulkan/tu_shader.h b/src/freedreno/vulkan/tu_shader.h
+index 9dc7dfa..fcabf77 100644
+--- a/src/freedreno/vulkan/tu_shader.h
++++ b/src/freedreno/vulkan/tu_shader.h
+@@ -189,7 +189,7 @@ tu_nir_lower_multiview(nir_shader *nir, uint32_t mask, struct tu_device *dev,
+                        bool last_stage);
+ 
+ bool
+-tu_nir_lower_ray_queries(nir_shader *nir);
++tu_nir_lower_ray_queries(nir_shader *nir, bool hw_stack);
+ 
+ bool
+ tu_nir_lower_cooperative_matrix(nir_shader *nir);
+--- a/src/freedreno/ir3/ir3_legalize.c
++++ b/src/freedreno/ir3/ir3_legalize.c
+@@ -232,7 +232,7 @@
+ 
+    bool n_is_scalar_alu = is_scalar_alu(n, compiler);
+ 
+-   if (is_sfu(n) || n->opc == OPC_SHFL)
++   if (is_sfu(n) || n->opc == OPC_SHFL || n->opc == OPC_RAY_STACK)
+       regmask_set(&state->needs_ss, n->dsts[0]);
+ 
+    foreach_dst (dst, n) {

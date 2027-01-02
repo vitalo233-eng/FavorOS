@@ -69,6 +69,12 @@ pub fn set_turbo(root: &Root, on: bool) -> bool {
     put(&p, if on != inverted { "1" } else { "0" }) && turbo(root) == Some(on)
 }
 
+/// Some drivers with a table of frequencies (qcom-cpufreq-hw) start with the highest ones switched
+/// off. Nobody chose that: the best core then is slower than the next ones.
+pub fn turbo_left_off(root: &Root) -> bool {
+    turbo(root) == Some(false) && root.policies().iter().any(|p| word(&p.dir.join("scaling_boost_frequencies")).is_some_and(|f| !f.is_empty()))
+}
+
 /// Writes `value` where it is not there yet; did every policy take it?
 fn set_all(root: &Root, file: &str, value: &str) -> bool {
     let all = root.policies();

@@ -1,0 +1,537 @@
+From: vitalo233-eng <vitalo233-eng@users.noreply.github.com>
+Subject: [PATCH] tu/a8xx: read a heavily used compute texture from GMEM
+
+An Adreno 8xx can serve ordinary texture reads from GMEM: a small table maps
+the base address of an image to its place there, and image descriptors carry
+the same address. The blob does this for the lookup texture of screen space
+lighting, Turnip read it from memory every time.
+
+A dispatch now loads its most read texture when the shader reads at least four
+textures, this one in loops, and the copy pays off. Any barrier ends the use.
+The marker around it makes the CP save GMEM when another context preempts.
+
+Such shaders also get a larger register footprint: fewer waves at a time keep
+more of the data in the caches.
+
+3DMark Steel Nomad Light on an Adreno 840 at 826 MHz: the lighting pass goes
+from 16.3 to 10.0 ms, the frame from 86.2 to 80.0 ms.
+---
+diff --git a/src/freedreno/fdl/fd6_view.cc b/src/freedreno/fdl/fd6_view.cc
+index 4e5fa9fe3..6c753c583 100644
+--- a/src/freedreno/fdl/fd6_view.cc
++++ b/src/freedreno/fdl/fd6_view.cc
+@@ -443,6 +443,10 @@ fdl6_view_init(struct fdl6_view *view, const struct fdl_layout **layouts,
+          descriptor[7] |= A8XX_TEX_MEMOBJ_7_MIN_ARRAY_SLIZE_OFFSET(layout->slices[layout->mip_levels - 1].size0);
+       }
+ 
++      /* Looked up in the table of images in GMEM, see tu_gmem_texture_load() */
++      descriptor[12] = (uint32_t) base_addr[0] & ~0x3fu;
++      descriptor[13] = base_addr[0] >> 32;
++
+       if (ubwc_enabled) {
+          uint32_t block_width, block_height;
+          fdl6_get_ubwc_blockwidth(layout, &block_width, &block_height);
+diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
+index b8947ff46..9c94b339a 100644
+--- a/src/freedreno/vulkan/tu_cmd_buffer.cc
++++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
+@@ -4358,11 +4358,121 @@ tu_cmd_render_sysmem(struct tu_cmd_buffer *cmd,
+    tu_trace_end_render_pass<CHIP>(cmd, false, NULL);
+ }
+ 
++/* a8xx can serve ordinary texture reads from GMEM. A small table holds the
++ * base address of an image and its place in GMEM, and descriptors carry the
++ * same address in dwords 12 and 13. The blob uses this for textures that a
++ * compute shader reads all over the place, where the texture caches do not
++ * help much, and so do we.
++ *
++ * GMEM is free outside of render passes, except for the caches at its end.
++ */
++template <chip CHIP>
++static void
++tu_gmem_texture_off(struct tu_cmd_buffer *cmd, struct tu_cs *cs)
++{
++   if (CHIP < A8XX || !cmd->state.gmem_texture)
++      return;
++
++   cmd->state.gmem_texture = 0;
++   tu_cs_emit_wfi(cs);
++   tu_cs_emit_regs(cs, SP_UNKNOWN_AB23(CHIP, .dword = 0));
++   tu_cs_emit_regs(cs, A6XX_SP_GFX_BINDLESS_INVALIDATE(1));
++   tu_cs_emit_regs(cs, A6XX_SP_CS_BINDLESS_INVALIDATE(1));
++   tu_emit_event_write<CHIP>(cmd, cs, FD_CACHE_INVALIDATE);
++   tu_set_render_mode<CHIP>(cs, {.mode = RM8_PGMEM_OFF});
++}
++TU_GENX(tu_gmem_texture_off);
++
++template <chip CHIP>
++static void
++tu_gmem_texture_load(struct tu_cmd_buffer *cmd, struct tu_cs *cs,
++                     const uint32_t *desc)
++{
++   const uint32_t w = pkt_field_get(A8XX_TEX_MEMOBJ_2_WIDTH, desc[2]);
++   const uint32_t h = pkt_field_get(A8XX_TEX_MEMOBJ_2_HEIGHT, desc[2]);
++   const uint64_t base = desc[12] | (uint64_t) desc[13] << 32;
++   const uint64_t flag = (desc[4] & ~0x3fu) | (uint64_t) (desc[5] & 0x1ffff) << 32;
++   const bool ubwc = desc[4] & A8XX_TEX_MEMOBJ_4_FLAG;
++
++   cmd->state.gmem_texture = base;
++
++   tu_emit_event_write<CHIP>(cmd, cs, FD_CCU_CLEAN_COLOR);
++   tu_emit_event_write<CHIP>(cmd, cs, FD_CCU_CLEAN_DEPTH);
++   tu_cs_emit_wfi(cs);
++
++   /* Without this a preempting context overwrites the texture. */
++   tu_set_render_mode<CHIP>(cs, {.mode = RM8_PGMEM_ON});
++
++   /* The GPU hangs if the width is not a multiple of 96. */
++   const uint32_t gmem_w = util_align_npot(w, 96), gmem_h = align(h, 32);
++   tu_cs_emit_pkt4(cs, REG_A8XX_RB_RESOLVE_GMEM_BUFFER_CNTL, 1);
++   tu_cs_emit(cs, 1);
++   tu_cs_emit_pkt4(cs, 0x8815, 1); /* RB_RESOLVE_GMEM_DIMENSION */
++   tu_cs_emit(cs, gmem_w | gmem_h << 16);
++   tu_cs_emit_regs(cs, RB_RESOLVE_CNTL_3(CHIP, .binw = gmem_w, .binh = gmem_h));
++   tu_cs_emit_pkt4(cs, 0x8816, 1); /* RB_RESOLVE_CR_CNTL */
++   tu_cs_emit(cs, 1);
++   tu_cs_emit_pkt4(cs, 0x88f0, 1); /* RB_RESOLVE_CNTL_4 */
++   tu_cs_emit(cs, 0);
++   tu_cs_emit_pkt4(cs, 0x88e4, 1); /* RB_CLEAR_TARGET */
++   tu_cs_emit(cs, 1);
++   tu_cs_emit_pkt4(cs, 0x88e3, 1); /* RB_RESOLVE_OPERATION: load */
++   tu_cs_emit(cs, 0x1003);
++
++   tu_cs_emit_pkt4(cs, REG_A6XX_RB_RESOLVE_SYSTEM_BUFFER_INFO, 4);
++   tu_cs_emit(cs, A6XX_RB_RESOLVE_SYSTEM_BUFFER_INFO_TILE_MODE(TILE6_3) |
++                  A6XX_RB_RESOLVE_SYSTEM_BUFFER_INFO_COLOR_FORMAT(FMT6_8_8_8_8_UNORM) |
++                  COND(ubwc, A6XX_RB_RESOLVE_SYSTEM_BUFFER_INFO_FLAGS));
++   tu_cs_emit_qw(cs, base);
++   /* in bits in the descriptor, in units of 64 bytes here */
++   tu_cs_emit(cs, pkt_field_get(A8XX_TEX_MEMOBJ_6_TEX_LINE_OFFSET, desc[6]) >> 9);
++   if (ubwc) {
++      tu_cs_emit_pkt4(cs, REG_A6XX_RB_RESOLVE_SYSTEM_FLAG_BUFFER_BASE, 3);
++      tu_cs_emit_qw(cs, flag);
++      tu_cs_emit(cs, A6XX_RB_RESOLVE_SYSTEM_FLAG_BUFFER_PITCH_PITCH(
++                        pkt_field_get(A8XX_TEX_MEMOBJ_5_FLAG_BUFFER_PITCH, desc[5]) << 6) |
++                     A6XX_RB_RESOLVE_SYSTEM_FLAG_BUFFER_PITCH_ARRAY_PITCH(
++                        pkt_field_get(A8XX_TEX_MEMOBJ_8_FLAG_ARRAY_PITCH, desc[8]) << 10));
++   }
++
++   tu_cs_emit_regs(cs, A6XX_RB_RESOLVE_GMEM_BUFFER_INFO(MSAA_ONE));
++   tu_cs_emit_regs(cs, A6XX_RB_RESOLVE_GMEM_BUFFER_BASE(0));
++   tu_cs_emit_pkt4(cs, REG_A6XX_RB_RESOLVE_CNTL_0, 1);
++   tu_cs_emit(cs, 0);
++   tu_cs_emit_pkt4(cs, REG_A6XX_RB_RESOLVE_CNTL_1, 2);
++   tu_cs_emit(cs, 0);
++   tu_cs_emit(cs, (w - 1) | (h - 1) << 16);
++
++   tu_emit_event_write<CHIP>(cmd, cs, FD_CCU_RESOLVE);
++   tu_emit_raw_event_write<CHIP>(cmd, cs, CCU_END_RESOLVE_GROUP, false);
++   tu_emit_event_write<CHIP>(cmd, cs, FD_CCU_CLEAN_BLIT_CACHE);
++   tu_cs_emit_wfi(cs);
++   tu_emit_event_write<CHIP>(cmd, cs, FD_CACHE_INVALIDATE);
++
++   tu_cs_emit_pkt4(cs, REG_A8XX_RB_RESOLVE_GMEM_BUFFER_CNTL, 1);
++   tu_cs_emit(cs, 0);
++   tu_cs_emit_regs(cs, RB_RESOLVE_CNTL_3(CHIP, .binw = 0, .binh = 0));
++
++   tu_cs_emit_regs(cs, SP_UNKNOWN_AB23(CHIP, .dword = 1));
++   /* The table, one entry. CP_CONTEXT_REG_BUNCH with 0xac60 hangs an a830. */
++   tu_cs_emit_pkt4(cs, 0xabe0, 2);
++   tu_cs_emit(cs, desc[12]);
++   tu_cs_emit(cs, desc[13]);
++   tu_cs_emit_pkt4(cs, 0xabd0, 1);
++   tu_cs_emit(cs, 0x80000000); /* the whole image, at offset 0 */
++   tu_cs_emit_pkt4(cs, 0xac60, 1);
++   tu_cs_emit(cs, 0);
++   tu_cs_emit_regs(cs, A6XX_SP_GFX_BINDLESS_INVALIDATE(1));
++   tu_cs_emit_regs(cs, A6XX_SP_CS_BINDLESS_INVALIDATE(1));
++   tu_cs_emit_wfi(cs);
++}
++
+ template <chip CHIP>
+ void
+ tu_cmd_render(struct tu_cmd_buffer *cmd_buffer,
+               const VkOffset2D *fdm_offsets)
+ {
++   tu_gmem_texture_off<CHIP>(cmd_buffer, &cmd_buffer->cs);
+    if (cmd_buffer->state.rp.has_tess)
+       tu6_lazy_emit_tessfactor_addr<CHIP>(cmd_buffer);
+ 
+@@ -5655,7 +5765,8 @@ tu_EndCommandBuffer(VkCommandBuffer commandBuffer)
+     * Ideally, we'd like the kernel to flush everything afterwards, so that we
+     * wouldn't have to do any flushes here, and when submitting multiple
+     * command buffers there wouldn't be any unnecessary flushes in between.
+-    */
++    */   tu_gmem_texture_off<CHIP>(cmd_buffer, &cmd_buffer->cs);
++
+    if (cmd_buffer->state.pass) {
+       tu_clean_all_pending(&cmd_buffer->state.renderpass_cache);
+       tu_emit_cache_flush_renderpass<CHIP>(cmd_buffer);
+@@ -6668,6 +6779,10 @@ tu_CmdExecuteCommands(VkCommandBuffer commandBuffer,
+ 
+    assert(commandBufferCount > 0);
+ 
++   /* A secondary may render, which overwrites GMEM. */
++   if (cmd->state.gmem_texture)
++      TU_CALLX(cmd->device, tu_gmem_texture_off)(cmd, &cmd->cs);
++
+    /* Emit any pending flushes. */
+    if (cmd->state.pass) {
+       tu_clean_all_pending(&cmd->state.renderpass_cache);
+@@ -10359,6 +10474,84 @@ tu_cs_wge_cntl(const struct tu_device *dev, const struct ir3_shader_variant *v,
+                          .workgrouprastorderzfirsten = z_column_order, .wgtilewidth = 4, .wgtileheight = tile_height);
+ }
+ 
++/* Pick the texture of a dispatch that is worth moving to GMEM. */
++template <chip CHIP>
++static void
++tu_gmem_texture_update(struct tu_cmd_buffer *cmd, struct tu_cs *cs,
++                       const struct tu_dispatch_info *info,
++                       const struct tu_shader *shader)
++{
++   if (CHIP < A8XX || info->indirect ||
++       cmd->state.ccu_state != TU_CMD_CCU_SYSMEM)
++      return;
++
++   /* With few textures the caches do better than GMEM. */
++   if (shader->num_cs_textures < 4)
++      return;
++
++   const uint16_t *local = shader->variant->local_size;
++   const uint64_t invocations = (uint64_t) info->blocks[0] * info->blocks[1] *
++                                info->blocks[2] * local[0] * local[1] * local[2];
++   if (invocations < 128 * 1024)
++      return;
++
++   const struct tu_descriptor_state *state =
++      &cmd->descriptors[VK_PIPELINE_BIND_POINT_COMPUTE];
++   uint32_t best[FDL6_TEX_CONST_DWORDS];
++   uint64_t best_score = 0;
++
++   for (unsigned i = 0; i < shader->num_cs_textures; i++) {
++      const struct tu_cs_texture *t = &shader->cs_textures[i];
++      const struct tu_descriptor_set *set = state->sets[t->set];
++      if (!set || !set->mapped_ptr || !set->layout ||
++          (set->layout->flags &
++           VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT) ||
++          (t->offset + 1u) * FDL6_TEX_CONST_DWORDS * 4 > set->size)
++         continue;
++
++      uint32_t desc[FDL6_TEX_CONST_DWORDS];
++      memcpy(desc, set->mapped_ptr + t->offset * FDL6_TEX_CONST_DWORDS, sizeof(desc));
++
++      const uint32_t w = pkt_field_get(A8XX_TEX_MEMOBJ_2_WIDTH, desc[2]);
++      const uint32_t h = pkt_field_get(A8XX_TEX_MEMOBJ_2_HEIGHT, desc[2]);
++      const uint32_t size = util_align_npot(w, 96) * align(h, 32) * 4;
++      const uint64_t score = invocations * t->reads;
++
++      bool ok = (desc[12] | desc[13]) &&
++         pkt_field_get(A8XX_TEX_MEMOBJ_1_TYPE, desc[1]) == A6XX_TEX_2D &&
++         pkt_field_get(A8XX_TEX_MEMOBJ_1_DEPTH, desc[1]) == 1 &&
++         pkt_field_get(A8XX_TEX_MEMOBJ_2_SAMPLES, desc[2]) == MSAA_ONE &&
++         pkt_field_get(A8XX_TEX_MEMOBJ_3_FMT, desc[3]) == FMT6_8_8_8_8_UNORM &&
++         pkt_field_get(A8XX_TEX_MEMOBJ_3_SWAP, desc[3]) == WZYX &&
++         pkt_field_get(A8XX_TEX_MEMOBJ_4_TILE_MODE, desc[4]) == TILE6_3 &&
++         !(desc[4] & A8XX_TEX_MEMOBJ_4_PRT_EN) &&
++         !(desc[5] & A8XX_TEX_MEMOBJ_5_MUTABLEEN) &&
++         pkt_field_get(A8XX_TEX_MEMOBJ_6_MIPLVLS, desc[6]) <= 1 &&
++         /* the base level itself, not a view of another level or layer */
++         (desc[0] & ~0x3fu) == desc[12] &&
++         /* smaller ones stay in the caches */
++         size >= 512 * 1024 &&
++         size <= cmd->device->physical_device->config_sysmem.depth_ccu_offset &&
++         /* reads next to each other are fine with the caches */
++         t->reads >= 32 &&
++         /* the copy has to pay off */
++         score >= 8ull * w * h;
++      if (ok && score > best_score) {
++         best_score = score;
++         memcpy(best, desc, sizeof(best));
++      }
++   }
++
++   if (!best_score)
++      return;
++
++   const uint64_t base = best[12] | (uint64_t) best[13] << 32;
++   if (cmd->state.gmem_texture == base)
++      return;
++   tu_gmem_texture_off<CHIP>(cmd, cs);
++   tu_gmem_texture_load<CHIP>(cmd, cs, best);
++}
++
+ template <chip CHIP>
+ static void
+ tu_dispatch(struct tu_cmd_buffer *cmd,
+@@ -10409,6 +10602,7 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+     * bitfield.
+     */
+    tu_emit_cache_flush<CHIP>(cmd);
++   tu_gmem_texture_update<CHIP>(cmd, cs, info, shader);
+ 
+    /* note: no reason to have this in a separate IB */
+    tu_cs_emit_state_ib(cs, tu_emit_consts<CHIP>(cmd, true));
+@@ -10985,6 +11179,10 @@ tu_barrier(struct tu_cmd_buffer *cmd,
+    struct tu_cache_state *cache =
+       cmd->state.pass ? &cmd->state.renderpass_cache : &cmd->state.cache;
+ 
++   /* The image may have been written, the copy in GMEM is not updated. */
++   if (cmd->state.gmem_texture)
++      TU_CALLX(cmd->device, tu_gmem_texture_off)(cmd, &cmd->cs);
++
+    /* Assume that pipeline barriers outside of the renderpass that use
+     * INPUT_ATTACHMENT_READ_BIT refer to read-only input attachments.
+     */
+diff --git a/src/freedreno/vulkan/tu_cmd_buffer.h b/src/freedreno/vulkan/tu_cmd_buffer.h
+index 521ef52cb..d80437bd3 100644
+--- a/src/freedreno/vulkan/tu_cmd_buffer.h
++++ b/src/freedreno/vulkan/tu_cmd_buffer.h
+@@ -492,6 +492,9 @@ typedef char tu_blake3_str[BLAKE3_HEX_LEN];
+ 
+ struct tu_cmd_state
+ {
++   /* a8xx: base address of the texture that is read from GMEM, or 0 */
++   uint64_t gmem_texture;
++
+    uint32_t dirty;
+ 
+    struct tu_shader *shaders[MESA_SHADER_STAGES];
+diff --git a/src/freedreno/vulkan/tu_shader.cc b/src/freedreno/vulkan/tu_shader.cc
+index fb80a2d67..1c1c4f5b2 100644
+--- a/src/freedreno/vulkan/tu_shader.cc
++++ b/src/freedreno/vulkan/tu_shader.cc
+@@ -1043,6 +1043,50 @@ lower_tex_texel_buffer_to_image(
+    }
+ }
+ 
++/* Remember which textures a compute shader reads, and roughly how often, so
++ * that vkCmdDispatch can move a heavily read one to GMEM.
++ */
++static void
++gather_cs_texture(nir_builder *b, nir_tex_instr *tex, nir_def *bindless,
++                  struct tu_shader *shader)
++{
++   if (b->shader->info.stage != MESA_SHADER_COMPUTE ||
++       tex->sampler_dim != GLSL_SAMPLER_DIM_2D || tex->is_array ||
++       !nir_def_is_intrinsic(bindless))
++      return;
++
++   nir_intrinsic_instr *intrin = nir_def_as_intrinsic(bindless);
++   if (intrin->intrinsic != nir_intrinsic_bindless_resource_ir3 ||
++       !nir_src_is_const(intrin->src[0]))
++      return;
++
++   /* The number of iterations is mostly unknown, assume 8 per loop. */
++   unsigned reads = 1;
++   for (nir_cf_node *node = tex->instr.block->cf_node.parent; node;
++        node = node->parent) {
++      if (node->type == nir_cf_node_loop)
++         reads = MIN2(reads * 8, 255);
++   }
++
++   unsigned set = nir_intrinsic_desc_set(intrin);
++   unsigned offset = nir_src_as_uint(intrin->src[0]);
++   if (offset > UINT16_MAX)
++      return;
++
++   for (unsigned i = 0; i < shader->num_cs_textures; i++) {
++      struct tu_cs_texture *t = &shader->cs_textures[i];
++      if (t->set == set && t->offset == offset) {
++         t->reads = MIN2(t->reads + reads, 255);
++         return;
++      }
++   }
++
++   if (shader->num_cs_textures < TU_MAX_CS_TEXTURES) {
++      shader->cs_textures[shader->num_cs_textures++] =
++         { .offset = (uint16_t) offset, .set = (uint8_t) set, .reads = (uint8_t) reads };
++   }
++}
++
+ static bool
+ lower_tex_impl(nir_builder *b, nir_tex_instr *tex, struct tu_device *dev,
+           struct tu_shader *shader, const struct tu_pipeline_layout *layout,
+@@ -1074,6 +1118,9 @@ lower_tex_impl(nir_builder *b, nir_tex_instr *tex, struct tu_device *dev,
+       /* for the input attachment case: */
+       if (!nir_def_is_intrinsic(bindless))
+          tex->src[tex_src_idx].src_type = nir_tex_src_texture_offset;
++
++      if (descriptor_valid)
++         gather_cs_texture(b, tex, bindless, shader);
+    }
+ 
+    if (dev->physical_device->compiler_options.enable_texel_buffer_emulation &&
+@@ -2157,7 +2204,8 @@ tu6_emit_xs(struct tu_crb &crb,
+             mesa_shader_stage stage, /* xs->type, but xs may be NULL */
+             const struct ir3_shader_variant *xs,
+             const struct tu_pvtmem_config *pvtmem,
+-            uint64_t binary_iova)
++            uint64_t binary_iova,
++            uint32_t cs_min_regs)
+ {
+    if (!xs) {
+       /* shader stage disabled */
+@@ -2312,7 +2360,7 @@ tu6_emit_xs(struct tu_crb &crb,
+                  ? thrsz
+                  : THREAD128;
+       crb.add(A6XX_SP_CS_CNTL_0(.halfregfootprint = xs->info.max_half_reg + 1,
+-                                .fullregfootprint = xs->info.max_reg + 1,
++                                .fullregfootprint = MAX2((uint32_t) xs->info.max_reg + 1, cs_min_regs),
+                                 .branchstack = ir3_shader_branchstack_hw(xs),
+                                 .threadsize = thrsz,
+                                 .computerrmodeen = xs->cs.round_robin_mode,
+@@ -2445,12 +2493,30 @@ tu6_emit_xs_constants(
+    }
+ }
+ 
++/* The register footprint decides how many waves run at the same time. With a
++ * lot of texture reads all over the place, more waves only push each other's
++ * data out of the caches: ask for more registers than needed.
++ */
++static uint32_t
++tu_cs_min_regs(const struct tu_device *dev, const struct tu_shader *shader)
++{
++   if (dev->physical_device->info->chip < 8 || shader->num_cs_textures < 4)
++      return 0;
++
++   unsigned reads = 0;
++   for (unsigned i = 0; i < shader->num_cs_textures; i++)
++      reads += shader->cs_textures[i].reads;
++
++   return reads >= 256 ? 28 : 0;
++}
++
+ template <chip CHIP>
+ static void
+ tu6_emit_cs_config(struct tu_cs *cs,
+                    const struct ir3_shader_variant *v,
+                    const struct tu_pvtmem_config *pvtmem,
+-                   uint64_t binary_iova)
++                   uint64_t binary_iova,
++                   uint32_t min_regs)
+ {
+    bool shared_consts_enable =
+       ir3_const_state(v)->push_consts_type == IR3_PUSH_CONSTS_SHARED;
+@@ -2462,7 +2528,8 @@ tu6_emit_cs_config(struct tu_cs *cs,
+ 
+       tu6_emit_shared_consts_enable<CHIP>(crb, shared_consts_enable);
+       tu6_emit_xs_config<CHIP>(crb, { .cs = v });
+-      tu6_emit_xs<CHIP>(crb, cs->device, MESA_SHADER_COMPUTE, v, pvtmem, binary_iova);
++      tu6_emit_xs<CHIP>(crb, cs->device, MESA_SHADER_COMPUTE, v, pvtmem, binary_iova,
++                        min_regs);
+    }
+    tu6_emit_xs_constants(cs, MESA_SHADER_COMPUTE, v, binary_iova);
+ 
+@@ -3101,10 +3168,12 @@ tu6_emit_variant(struct tu_cs *cs,
+                  const struct ir3_shader_variant *xs,
+                  struct tu_pvtmem_config *pvtmem_config,
+                  uint32_t view_mask,
+-                 uint64_t binary_iova)
++                 uint64_t binary_iova,
++                 uint32_t cs_min_regs)
+ {
+    if (stage == MESA_SHADER_COMPUTE) {
+-      tu6_emit_cs_config<CHIP>(cs, xs, pvtmem_config, binary_iova);
++      tu6_emit_cs_config<CHIP>(cs, xs, pvtmem_config, binary_iova,
++                               cs_min_regs);
+       return;
+    }
+ 
+@@ -3321,7 +3390,7 @@ tu_upload_shader(struct tu_device *dev,
+ 
+    TU_CALLX(dev, tu6_emit_variant)(
+       &sub_cs, shader->variant->type, shader->variant, &pvtmem_config,
+-      hw_view_mask, iova);
++      hw_view_mask, iova, tu_cs_min_regs(dev, shader));
+    shader->state = tu_cs_end_draw_state(&shader->cs, &sub_cs);
+ 
+    if (safe_const) {
+@@ -3329,7 +3398,7 @@ tu_upload_shader(struct tu_device *dev,
+                              tu_xs_get_additional_cs_size_dwords(safe_const), &sub_cs);
+       TU_CALLX(dev, tu6_emit_variant)(
+          &sub_cs, v->type, safe_const, &pvtmem_config, hw_view_mask,
+-         safe_const_iova);
++         safe_const_iova, tu_cs_min_regs(dev, shader));
+       shader->safe_const_state = tu_cs_end_draw_state(&shader->cs, &sub_cs);
+    }
+ 
+@@ -3338,7 +3407,7 @@ tu_upload_shader(struct tu_device *dev,
+                              tu_xs_get_additional_cs_size_dwords(binning), &sub_cs);
+       TU_CALLX(dev, tu6_emit_variant)(
+          &sub_cs, v->type, binning, &pvtmem_config, hw_view_mask,
+-         binning_iova);
++         binning_iova, 0);
+       /* emit an empty VPC */
+       TU_CALLX(dev, tu6_emit_vpc)(&sub_cs, binning, NULL, NULL, NULL, NULL);
+       shader->binning_state = tu_cs_end_draw_state(&shader->cs, &sub_cs);
+@@ -3349,7 +3418,7 @@ tu_upload_shader(struct tu_device *dev,
+          tu_xs_get_additional_cs_size_dwords(safe_const_binning), &sub_cs);
+       TU_CALLX(dev, tu6_emit_variant)(
+          &sub_cs, v->type, safe_const_binning, &pvtmem_config, hw_view_mask,
+-         safe_const_binning_iova);
++         safe_const_binning_iova, 0);
+       /* emit an empty VPC */
+       TU_CALLX(dev, tu6_emit_vpc)(&sub_cs, safe_const_binning, NULL, NULL, NULL, NULL);
+       shader->safe_const_binning_state = tu_cs_end_draw_state(&shader->cs, &sub_cs);
+@@ -3441,6 +3510,8 @@ tu_shader_cache_process_blob(IO &io, struct tu_shader *shader)
+    io.bytes(shader->dynamic_descriptor_sizes, sizeof(shader->dynamic_descriptor_sizes));
+    io.u32(shader->view_mask);
+    io.u8(shader->active_desc_sets);
++   io.u8(shader->num_cs_textures);
++   io.bytes(shader->cs_textures, sizeof(shader->cs_textures));
+    io.boolean(shader->per_layer_viewport);
+ 
+    io.variant(shader->variant);
+@@ -4196,7 +4267,7 @@ tu_empty_shader_create(struct tu_device *dev,
+ 
+    struct tu_cs sub_cs;
+    tu_cs_begin_sub_stream(&shader->cs, 32, &sub_cs);
+-   TU_CALLX(dev, tu6_emit_variant)(&sub_cs, stage, NULL, &pvtmem_config, 0, 0);
++   TU_CALLX(dev, tu6_emit_variant)(&sub_cs, stage, NULL, &pvtmem_config, 0, 0, 0);
+    shader->state = tu_cs_end_draw_state(&shader->cs, &sub_cs);
+ 
+    *shader_out = shader;
+diff --git a/src/freedreno/vulkan/tu_shader.h b/src/freedreno/vulkan/tu_shader.h
+index 3b5fcfd32..bbe32b8b1 100644
+--- a/src/freedreno/vulkan/tu_shader.h
++++ b/src/freedreno/vulkan/tu_shader.h
+@@ -59,6 +59,18 @@ struct tu_const_state
+    struct ir3_driver_ubo bindless_base_addrs_ubo;
+ };
+ 
++/* A texture that a compute shader always reads through the same descriptor */
++struct tu_cs_texture
++{
++   /* in units of descriptors from the start of the set */
++   uint16_t offset;
++   uint8_t set;
++   /* estimated reads per invocation */
++   uint8_t reads;
++};
++
++#define TU_MAX_CS_TEXTURES 16
++
+ struct tu_shader
+ {
+    struct vk_pipeline_cache_object base;
+@@ -79,6 +91,10 @@ struct tu_shader
+    uint32_t view_mask;
+    uint8_t active_desc_sets;
+ 
++   /* Compute only: candidates for tu_gmem_texture_update() */
++   uint8_t num_cs_textures;
++   struct tu_cs_texture cs_textures[TU_MAX_CS_TEXTURES];
++
+    /* The dynamic buffer descriptor size for descriptor sets that we know
+     * about. This is used when linking to piece together the sizes and from
+     * there calculate the offsets. It's -1 if we don't know because the
+@@ -196,7 +212,8 @@ tu6_emit_xs(struct tu_crb &crb,
+             mesa_shader_stage stage,
+             const struct ir3_shader_variant *xs,
+             const struct tu_pvtmem_config *pvtmem,
+-            uint64_t binary_iova);
++            uint64_t binary_iova,
++            uint32_t cs_min_regs = 0);
+ 
+ void
+ tu6_emit_xs_constants(struct tu_cs *cs,

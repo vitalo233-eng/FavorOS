@@ -54,7 +54,7 @@ fn watch(rx: &Receiver<News>, most: Duration, until: impl Fn(&Seen) -> bool) -> 
             Ok(News::Faces(f)) => s.faces = s.faces.max(f.len()),
             Ok(News::Nobody(n)) => s.nobody = Some(n),
             Ok(News::Held(h)) => s.held = h,
-            Ok(News::Filming(_) | News::Code(_)) | Err(_) => {}
+            Ok(News::Filming(_) | News::Code(_) | News::Fed(..)) | Err(_) => {}
         }
     }
     s

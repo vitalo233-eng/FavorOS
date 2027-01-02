@@ -96,7 +96,14 @@
 <not installed>	<未インストール>
 === PE analysis: {} ===	=== PE 解析: {} ===
 Bring the pen closer to the tablet.	ペンをタブレットに近づけてください。
+Changed: {}	変更済み: {}
+Clock and voltage of each step	各段階のクロックと電圧
 Connect the pen	ペンを接続
+Factory	工場出荷値
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	エミュレータ、戦略ゲーム、計算向け：グラフィックスはプロセッサの残りだけを使います
+For games: the processor takes only what the graphics leave	ゲーム向け：プロセッサはグラフィックスの残りだけを使います
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	設定より遅く動作しています。電圧を上げるか、工場出荷時の設定に戻してください: 設定 → グラフィックス。
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	GPU が自動的に減速しています: 設定は {}、実際は {} です。電圧を上げるか、クロックを下げてください。
 Its button and its charge work only over Bluetooth	ペンのボタンと充電残量はBluetooth接続時のみ使えます
 Looking for the pen…	ペンを探しています…
 Pen found, connecting…	ペンが見つかりました。接続中…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	ペンのボ�
 Programs appear here once they have played something	何かを再生したプログラムがここに表示されます
 Programs in the player	プレーヤーに表示するプログラム
 System memory	システムメモリ
+The GPU lacks voltage	GPU の電圧が不足しています
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	プロセッサとグラフィックスは1つのチップとその熱を共有しています。優先する側が速度を保ち、もう一方は残りを使います。
 The program sees only what you choose here.	プログラムに見えるのは、ここで選んだものだけです。
+The system decides: in games the processor gives way a little	システムが決めます。ゲーム中はプロセッサが少し譲ります
 Turn off those whose music and video the player should not show	音楽や動画をプレーヤーに表示しないプログラムをオフにします
 [Preview] Checking {} selected disks and clearing old metadata...	[プレビュー] 選択された {} 台のディスクを確認し、古いメタデータを消去しています...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[プレビュー] FavorOS 0.5 とプロファイル C:\\Users\\{} を展開しています (パスワード: {}、自動ログイン: {})
@@ -1514,6 +1524,7 @@ For most computers	ほとんどのコンピューター向け
 For pen displays: touch four marks so that lines run right under the tip	ペンディスプレイ用: 4 つのマークに触れて、線がペン先の真下に来るようにします
 For programs started while the profile is on	プロファイルがオンの間に起動したプログラム用
 For tablets and older computers	タブレットや古いコンピューター向け
+For those who know what they do: too little voltage makes the GPU slower or stops it	内容を理解している方向け: 電圧が足りないと GPU は遅くなるか停止します
 Force quit	強制終了
 Forget	削除
 Forget password immediately	パスワードをすぐに忘れる
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} が画面の表示を求めています
 Unlock the screen to answer	画面のロックを解除して応答してください
+Speed mode	速度モード
+Now: {}	現在: {}
+Full speed all the time	常に最高速度
+The frequencies stay up even at rest: hotter, and more power used	待機中も周波数が下がらず、発熱と消費電力が増えます
+Cores up to {}, fast cores up to {}, graphics up to {}	コア最大 {}、高速コア最大 {}、グラフィックス最大 {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	メーカーのシステムがゲーム用に定めた上限です。棒はコア、高速コア、グラフィックスを表します。
 This program is built for {0} processors and will not start on this device.	このプログラムは {0} プロセッサ向けに作られており、このデバイスでは起動しません。
 This package is built for another processor and will not start on this device.	このパッケージは別のプロセッサ向けに作られており、このデバイスでは起動しません。
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	このプログラムは PC 用で、FavorOS が変換に対応する前にインストールされました。削除してからもう一度インストールしてください。
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	このプログラムは PC 用です。このようなプログラム用の専用環境を一度だけダウンロードしています（約 1 GB）…
 Downloading the libraries for 32-bit programs, once…	32 ビットプログラム用のライブラリを一度だけダウンロードしています…
+Key password	鍵のパスワード
+If the key file is protected	鍵ファイルが保護されている場合
+Wrong user name or password	ユーザー名またはパスワードが違います
+The VPN server does not answer	VPN サーバーが応答しません
+Wrong key password	鍵のパスワードが違います
+The key file is protected. Add the profile again with the key password	鍵ファイルは保護されています。鍵のパスワードを入力してプロファイルを追加し直してください
+The profile needs more files. Put them next to it and add it again	プロファイルに必要なファイルが足りません。同じ場所に置いて追加し直してください
+Networks behind it	接続先のネットワーク
+The network address is wrong	ネットワークアドレスが正しくありません

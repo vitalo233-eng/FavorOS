@@ -17,10 +17,12 @@ use std::time::Duration;
 /// To what a television takes, four bytes a pixel: first brightness, then colour of half the size.
 const NV12: &str = "#version 300 es
 precision highp float; precision highp sampler2D;
-uniform sampler2D src; uniform ivec2 size; out vec4 o;
+uniform sampler2D src; uniform ivec2 size; uniform int still; out vec4 o;
 vec3 at(ivec2 p) { return texelFetch(src, clamp(p, ivec2(0), size - 1), 0).rgb; }
-float y(vec3 c) { return (16.0 + 219.0 * dot(c, vec3(0.2126, 0.7152, 0.0722))) / 255.0; }
-vec2 uv(vec3 c) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return (128.0 + 224.0 * vec2((c.b - l) / 1.8556, (c.r - l) / 1.5748)) / 255.0; }
+float y(vec3 c) { if (still == 1) return dot(c, vec3(0.299, 0.587, 0.114)); return (16.0 + 219.0 * dot(c, vec3(0.2126, 0.7152, 0.0722))) / 255.0; }
+vec2 uv(vec3 c) {
+    if (still == 1) { float l = dot(c, vec3(0.299, 0.587, 0.114)); return 128.0 / 255.0 + vec2((c.b - l) / 1.772, (c.r - l) / 1.402); }
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return (128.0 + 224.0 * vec2((c.b - l) / 1.8556, (c.r - l) / 1.5748)) / 255.0; }
 void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
     if (p.y < size.y) {
@@ -35,11 +37,40 @@ void main() {
     }
 }";
 
+/// Draws the picture and packs it as NV12.
+pub struct Packer {
+    size: (u32, u32),
+    still: bool,
+    p: Program,
+    whole: Texture,
+    packed: Texture,
+}
+
+impl Packer {
+    /// `still`: the colours of a JPEG picture instead of those of a film.
+    pub fn new(isp: &Isp, size: (u32, u32), still: bool) -> Result<Self, String> {
+        let (gl, (w, h)) = (&isp.gl, size);
+        Ok(Self { size, still, p: gl.program(NV12)?, whole: gl.texture(w, h, Store::Rgba8, None)?, packed: gl.texture(w / 4, h * 3 / 2, Store::Rgba8, None)? })
+    }
+
+    pub fn pack(&self, isp: &mut Isp, v: &View, look: &Look, light: &Light) -> Result<Vec<u8>, String> {
+        let (w, h) = self.size;
+        isp.view(&self.whole, v, look, light)?;
+        isp.gl.draw(&self.p, &self.packed, &[("src", &self.whole)], &[("size", V::I2(w as i32, h as i32)), ("still", V::I(self.still as i32))]);
+        Ok(isp.gl.read(&self.packed, 0, 0, w / 4, h * 3 / 2))
+    }
+
+    pub fn free(self, isp: &Isp) {
+        isp.gl.free(self.whole);
+        isp.gl.free(self.packed);
+    }
+}
+
 pub struct Film {
     size: (u32, u32),
     frames: Option<SyncSender<(Vec<u8>, Duration)>>,
     sound: Option<Sound>,
-    tools: Option<(Program, Texture, Texture)>,
+    tools: Option<Packer>,
     first: Option<Duration>,
     /// The first picture, small.
     cover: Arc<Mutex<(Vec<u8>, u32, u32)>>,
@@ -100,15 +131,12 @@ impl Film {
     pub fn frame(&mut self, isp: &mut Isp, v: &View, look: &Look, light: &Light, time: Duration) -> Result<(), String> {
         let (w, h) = self.size;
         if self.tools.is_none() {
-            let gl = &isp.gl;
-            self.tools = Some((gl.program(NV12)?, gl.texture(w, h, Store::Rgba8, None)?, gl.texture(w / 4, h * 3 / 2, Store::Rgba8, None)?));
+            self.tools = Some(Packer::new(isp, self.size, false)?);
         }
-        let (p, whole, packed) = self.tools.as_ref().unwrap();
-        isp.view(whole, v, look, light)?;
-        isp.gl.draw(p, packed, &[("src", whole)], &[("size", V::I2(w as i32, h as i32))]);
-        let data = isp.gl.read(packed, 0, 0, w / 4, h * 3 / 2);
+        let p = self.tools.as_ref().unwrap();
+        let data = p.pack(isp, v, look, light)?;
         if self.first.is_none() {
-            *self.cover.lock().unwrap() = crate::session::shrink(&isp.gl.read(whole, 0, 0, w, h), w, h, 256);
+            *self.cover.lock().unwrap() = crate::session::shrink(&isp.gl.read(&p.whole, 0, 0, w, h), w, h, 256);
         }
         let first = *self.first.get_or_insert_with(|| {
             if let Some(s) = &self.sound {

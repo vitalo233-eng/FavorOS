@@ -215,7 +215,7 @@ cat > "${ROOTFS_DIR}/etc/nsswitch.conf" <<'EOF'
 passwd: files
 shadow: files
 group: files
-hosts: files dns
+hosts: files mdns4_minimal [NOTFOUND=return] dns
 EOF
 # Names of network services and protocols (netbase). Without them getaddrinfo(host, "https") fails
 # for every program, Wine's included: gRPC, for one, asks for the port by name.
@@ -1583,6 +1583,13 @@ if [[ -f "${EXTRA_DRIVERS}/usr/sbin/dropbear" ]]; then
     cp -L "${EXTRA_DRIVERS}/usr/sbin/dropbear" "${ROOTFS_DIR}/usr/sbin/dropbear"
     chmod 0755 "${ROOTFS_DIR}/usr/sbin/dropbear"
     REMOTE_FW_BINS+=("${EXTRA_DRIVERS}/usr/sbin/dropbear")
+    # Files of this computer over SSH (sftp://): dropbear has no such server of its own and
+    # starts this path.
+    if [[ -f "${EXTRA_DRIVERS}/usr/lib/openssh/sftp-server" ]]; then
+        cp -L "${EXTRA_DRIVERS}/usr/lib/openssh/sftp-server" "${ROOTFS_DIR}/usr/lib/sftp-server"
+        chmod 0755 "${ROOTFS_DIR}/usr/lib/sftp-server"
+        REMOTE_FW_BINS+=("${EXTRA_DRIVERS}/usr/lib/openssh/sftp-server")
+    fi
     for db_tool in dropbearkey dbclient dropbearconvert; do
         if [[ -f "${EXTRA_DRIVERS}/usr/bin/${db_tool}" ]]; then
             cp -L "${EXTRA_DRIVERS}/usr/bin/${db_tool}" "${ROOTFS_DIR}/usr/bin/${db_tool}"
@@ -1597,6 +1604,10 @@ if [[ -f "${EXTRA_DRIVERS}/usr/sbin/dropbear" ]]; then
             [[ -f "$f" && ! -L "$f" ]] && REMOTE_FW_BINS+=("$f")
         done
     done
+fi
+# Names of computers in the home network (name.local), asked of avahi-daemon.
+if [[ -f "${EXTRA_DRIVERS}/usr/lib/${TRIPLET}/libnss_mdns4_minimal.so.2" ]]; then
+    cp -L "${EXTRA_DRIVERS}/usr/lib/${TRIPLET}/libnss_mdns4_minimal.so.2" "${ROOTFS_DIR}/usr/lib/${TRIPLET}/"
 fi
 if [[ -f "${EXTRA_DRIVERS}/usr/sbin/xrdp" ]]; then
     mkdir -p "${ROOTFS_DIR}/etc/xrdp" \
@@ -2126,6 +2137,8 @@ for need in ${REQUIRED_PARTS[@]+"${REQUIRED_PARTS[@]}"} \
     "usr/lib/${TRIPLET}/gconv/CP1251.so:character sets of glibc (libc-gconv-modules-extra)" \
     "usr/lib/${TRIPLET}/libQt6Core.so.6:the Ubuntu desktop layer (os-builder/fetch-ubuntu-desktop-base.sh)" \
     "usr/bin/wl-copy:wl-clipboard (os-builder/fetch-extras.sh)" \
+    "usr/lib/sftp-server:files over SSH (os-builder/fetch-drivers.sh, package openssh-sftp-server)" \
+    "usr/lib/${TRIPLET}/libnss_mdns4_minimal.so.2:names of the home network (os-builder/fetch-drivers.sh, package libnss-mdns)" \
     "usr/libexec/fprintd:the fingerprint service (os-builder/fetch-extras.sh, package polkitd)" \
     "usr/lib/${TRIPLET}/libfprint-2.so.2:libfprint (os-builder/fetch-extras.sh)" \
     "usr/sbin/ModemManager:mobile networks (package modemmanager)" \

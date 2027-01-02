@@ -1,0 +1,121 @@
+From: vitalo233-eng <vitalo233-eng@users.noreply.github.com>
+Subject: [PATCH] turnip/a8xx: ray_stack for shaders with more than one ray query
+
+The stack of the hardware was used only when a shader had one query. Use it
+also when the queries take turns. When they overlap all of them keep their
+stacks in registers.
+
+Test with two queries one after the other, 720000 triangles, 1048576 rays, at
+826 MHz: 29.3 -> 25.0 ms.
+---
+--- a/src/freedreno/vulkan/tu_nir_lower_ray_query.cc
++++ b/src/freedreno/vulkan/tu_nir_lower_ray_query.cc
+@@ -1156,22 +1156,92 @@
+    return nir_load_deref(b, rq_deref(b, rq, incomplete));
+ }
+ 
+-/* There is one ray_stack for the whole shader. nir_opt_ray_query_ranges() makes
+- * one query of those that are not used at the same time, and if there are still
+- * more, or an array, they keep their stacks in memory.
++/* There is one ray_stack for the whole shader, so queries can only use it in
++ * turn. A stack is needed from rq_initialize to the last rq_proceed. When that
++ * of one query overlaps with that of another, or a query is in an array, all
++ * of them keep their stacks in registers: a traversal without ray_stack in the
++ * middle of one with it hangs the GPU.
+  */
+ static void
+-choose_hw_stack(struct hash_table *query_ht)
++choose_hw_stack(nir_function_impl *impl, struct hash_table *query_ht)
+ {
+-   if (_mesa_hash_table_num_entries(query_ht) != 1)
++   const unsigned count = _mesa_hash_table_num_entries(query_ht);
++   if (!count || count > 64)
+       return;
+ 
++   struct rq_var *queries[64];
++   uint64_t conflicts[64] = {};
++   unsigned n = 0;
++
+    hash_table_foreach (query_ht, entry) {
+       const nir_variable *opaque_var =
+          static_cast<const nir_variable *>(entry->key);
+-      struct rq_var *var = static_cast<struct rq_var *>(entry->data);
+-      var->hw_stack = !glsl_type_is_array(opaque_var->type);
++      if (glsl_type_is_array(opaque_var->type))
++         return;
++      queries[n++] = static_cast<struct rq_var *>(entry->data);
++   }
++
++   nir_metadata_require(impl, nir_metadata_block_index);
++   uint64_t *live_in = rzalloc_array(NULL, uint64_t, impl->num_blocks + 1);
++
++   /* Backwards, until nothing changes: which stacks are still going to be used
++    * at the start of each block.
++    */
++   bool progress;
++   do {
++      progress = false;
++
++      nir_foreach_block_reverse (block, impl) {
++         uint64_t live = 0;
++         for (unsigned i = 0; i < 2; i++) {
++            if (block->successors[i])
++               live |= live_in[block->successors[i]->index];
++         }
++
++         nir_foreach_instr_reverse (instr, block) {
++            if (instr->type != nir_instr_type_intrinsic)
++               continue;
++
++            nir_intrinsic_instr *intr = nir_instr_as_intrinsic(instr);
++            if (intr->intrinsic != nir_intrinsic_rq_initialize &&
++                intr->intrinsic != nir_intrinsic_rq_proceed)
++               continue;
++
++            const nir_variable *opaque_var =
++               nir_deref_instr_get_variable(nir_src_as_deref(intr->src[0]));
++            struct hash_entry *entry =
++               _mesa_hash_table_search(query_ht, opaque_var);
++            unsigned q = 0;
++            while (queries[q] != entry->data)
++               q++;
++
++            uint64_t others = live & ~BITFIELD64_BIT(q);
++            conflicts[q] |= others;
++            u_foreach_bit64 (i, others)
++               conflicts[i] |= BITFIELD64_BIT(q);
++
++            if (intr->intrinsic == nir_intrinsic_rq_proceed)
++               live |= BITFIELD64_BIT(q);
++            else
++               live &= ~BITFIELD64_BIT(q);
++         }
++
++         if (live != live_in[block->index]) {
++            live_in[block->index] = live;
++            progress = true;
++         }
++      }
++   } while (progress);
++
++   ralloc_free(live_in);
++
++   for (unsigned i = 0; i < count; i++) {
++      if (conflicts[i])
++         return;
+    }
++
++   for (unsigned i = 0; i < count; i++)
++      queries[i]->hw_stack = true;
+ }
+ 
+ bool
+@@ -1205,7 +1275,7 @@
+       }
+ 
+       if (hw_stack)
+-         choose_hw_stack(query_ht);
++         choose_hw_stack(function->impl, query_ht);
+ 
+       calc_uav_index(function->impl, query_ht);
+ 

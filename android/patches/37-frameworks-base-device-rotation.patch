@@ -1,0 +1,133 @@
+# Target AOSP sub-repo: frameworks/base
+diff --git a/services/core/java/com/android/server/display/DisplayManagerService.java b/services/core/java/com/android/server/display/DisplayManagerService.java
+index 1e8606ad2..e5ac4b4e0 100644
+--- a/services/core/java/com/android/server/display/DisplayManagerService.java
++++ b/services/core/java/com/android/server/display/DisplayManagerService.java
+@@ -176,6 +176,7 @@ import android.os.ServiceManager;
+ import android.os.ShellCallback;
+ import android.os.SystemClock;
+ import android.os.SystemProperties;
++import android.os.Parcel;
+ import android.os.Trace;
+ import android.os.UserHandle;
+ import android.os.UserManager;
+@@ -1019,6 +1020,13 @@ public final class DisplayManagerService extends SystemService {
+      * Called when the system is ready to go.
+      */
+     public void systemReady(boolean safeMode) {
++        DeviceRotation.onChange(() -> mHandler.post(() -> {
++            synchronized (mSyncRoot) {
++                DisplayManagerGlobal.invalidateLocalDisplayInfoCaches();
++                mLogicalDisplayMapper.forEachLocked(display -> sendDisplayEventsIfEnabledLocked(
++                        display, DisplayManagerGlobal.EVENT_DISPLAY_BASIC_CHANGED));
++            }
++        }));
+         synchronized (mSyncRoot) {
+             mSafeMode = safeMode;
+             mSystemReady = true;
+@@ -6166,6 +6174,21 @@ public final class DisplayManagerService extends SystemService {
+ 
+     @VisibleForTesting
+     final class BinderService extends IDisplayManager.Stub {
++        /** Set while a call of another process is served: the window manager asks here as well. */
++        private final ThreadLocal<Boolean> mFromOutside = new ThreadLocal<>();
++
++        @Override
++        public boolean onTransact(int code, Parcel data, Parcel reply, int flags)
++                throws RemoteException {
++            final Boolean before = mFromOutside.get();
++            mFromOutside.set(true);
++            try {
++                return super.onTransact(code, data, reply, flags);
++            } finally {
++                mFromOutside.set(before);
++            }
++        }
++
+         BinderService() {
+             super(PermissionEnforcer.fromContext(getContext()));
+         }
+@@ -6183,7 +6206,8 @@ public final class DisplayManagerService extends SystemService {
+             final int callingUid = Binder.getCallingUid();
+             final long token = Binder.clearCallingIdentity();
+             try {
+-                return getDisplayInfoInternal(displayId, callingUid);
++                final DisplayInfo info = getDisplayInfoInternal(displayId, callingUid);
++                return mFromOutside.get() != null ? DeviceRotation.of(info) : info;
+             } finally {
+                 Binder.restoreCallingIdentity(token);
+             }
+@@ -8056,4 +8080,43 @@ public final class DisplayManagerService extends SystemService {
+         }
+ 
+     }
++
++    /**
++     * How the tablet or the phone is held. The displays here are windows of the desktop and are never
++     * turned themselves, but the cameras are fixed to the panel, and programs turn their pictures by the
++     * rotation of the display against that of the sensor.
++     */
++    public static final class DeviceRotation {
++        private DeviceRotation() {}
++
++        /** Quarters the content is turned on the panel, clockwise. */
++        public static @Surface.Rotation int get() {
++            return SystemProperties.getInt("sys.favor.rotation", Surface.ROTATION_0) & 3;
++        }
++
++        /** `changed` runs with every new rotation: init.favor.rc tells this process of the property. */
++        public static void onChange(Runnable changed) {
++            final AtomicInteger last = new AtomicInteger(get());
++            SystemProperties.addChangeCallback(() -> {
++                final int now = get();
++                if (last.getAndSet(now) != now) {
++                    changed.run();
++                }
++            });
++        }
++
++        /** What a program is told of a display. */
++        static @Nullable DisplayInfo of(@Nullable DisplayInfo info) {
++            final int rotation = get();
++            if (info == null || rotation == Surface.ROTATION_0) {
++                return info;
++            }
++            final DisplayInfo told = new DisplayInfo();
++            told.copyFrom(info);
++            told.rotation = (info.rotation + rotation) % 4;
++            // The sum of both is how the buffers of windows are turned: they are not.
++            told.installOrientation = (info.installOrientation + 4 - rotation) % 4;
++            return told;
++        }
++    }
+ }
+diff --git a/services/core/java/com/android/server/wm/DisplayContent.java b/services/core/java/com/android/server/wm/DisplayContent.java
+index 3971bc4fd..0da7c8c4f 100644
+--- a/services/core/java/com/android/server/wm/DisplayContent.java
++++ b/services/core/java/com/android/server/wm/DisplayContent.java
+@@ -2993,7 +2993,8 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
+ 
+         final boolean rotated = (rotation == ROTATION_90 || rotation == ROTATION_270);
+         outConfig.compatSmallestScreenWidthDp = computeCompatSmallestWidth(rotated, dw, dh);
+-        outConfig.windowConfiguration.setDisplayRotation(rotation);
++        outConfig.windowConfiguration.setDisplayRotation(
++                (rotation + com.android.server.display.DisplayManagerService.DeviceRotation.get()) % 4);
+     }
+ 
+     /**
+diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java b/services/core/java/com/android/server/wm/WindowManagerService.java
+index 9ebefe8ff..997a3e8b6 100644
+--- a/services/core/java/com/android/server/wm/WindowManagerService.java
++++ b/services/core/java/com/android/server/wm/WindowManagerService.java
+@@ -6165,6 +6165,11 @@ public class WindowManagerService extends IWindowManager.Stub
+ 
+     public void systemReady() {
+         mSystemReady = true;
++        com.android.server.display.DisplayManagerService.DeviceRotation.onChange(() -> mH.post(() -> {
++            synchronized (mGlobalLock) {
++                mRoot.forAllDisplays(DisplayContent::reconfigureDisplayLocked);
++            }
++        }));
+         mAnimatorScale.onSystemReady();
+         mPolicy.systemReady();
+         mRoot.forAllDisplayPolicies(DisplayPolicy::systemReady);

@@ -1,0 +1,27 @@
+From: vitalo233-eng <vitalo233-eng@users.noreply.github.com>
+Subject: [PATCH] vulkan/bvh: in the Morton sort wait for the whole workgroup before it takes a task
+
+The Morton sort gives tasks to workgroups from a counter, and workgroups
+spin until the tasks of the previous phase are done. Hardware may start a
+workgroup in parts: the first invocation took a task while other subgroups of
+its workgroup had no free slot, and the slots were held by the workgroups that
+waited for this task. Seen as a GPU hang on Adreno 840 when the sort became
+faster, with 360000 triangles and more.
+---
+--- a/src/vulkan/runtime/bvh/morton_sort.comp
++++ b/src/vulkan/runtime/bvh/morton_sort.comp
+@@ -518,6 +518,14 @@
+    uint32_t kv_count = args.leaf_count;
+ 
+    uint32_t num_wgs_done = 0;
++
++   /* Wait until every subgroup of this workgroup runs before taking a task.
++    * Hardware may start a workgroup in parts. If the first invocation took a
++    * task while the others were waiting for a free slot, and the slots were
++    * held by workgroups that spin until this task is done, nobody would go on.
++    */
++   barrier();
++
+    while (true) {
+       uint32_t cur_wg_id;
+       if (gl_NumWorkGroups.x == 1) {

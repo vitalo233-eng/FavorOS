@@ -16,7 +16,7 @@ export struct GpuGauge {
 export struct GpuChart {
     label: string,
     value: string,
-    // Paths in a box 1000 wide and `1000 * GpuUi.chart-aspect` high.
+    // Paths in a box 1000 wide and `1000 * GpuUi.chart-aspects[i]` high.
     line: string,
     fill: string,
     last-x: float,
@@ -40,6 +40,8 @@ export struct GpuKnob {
     added: bool,
     is-set: bool,
     risky: bool,
+    // One of the many steps of the clock: kept in a group of its own.
+    step: bool,
 }
 
 export struct GpuProfile {
@@ -64,11 +66,14 @@ export global GpuUi {
     in property <bool> asleep;
     in property <[GpuGauge]> gauges;
     in property <[GpuChart]> charts;
-    in-out property <float> chart-aspect: 0.3;
+    // One of an odd number is as wide as two.
+    in-out property <[float]> chart-aspects: [0.3, 0.3, 0.3, 0.3];
     in property <[GpuFact]> now;
     in property <[GpuFact]> facts;
     // What holds the card back.
     in property <[string]> brakes;
+    // The core slows itself down for want of voltage: what it was told and what it does.
+    in property <string> starved;
 
     in property <bool> may-change;
     in property <string> why-not;
@@ -80,6 +85,10 @@ export global GpuUi {
     in property <bool> room-for-more;
     in-out property <bool> at-start;
     in property <[GpuKnob]> knobs;
+    // How many of them are steps, and how many of those are not as the maker set them.
+    in property <int> steps;
+    in property <int> steps-set;
+    in-out property <bool> steps-open;
     in property <[string]> modes;
     in-out property <int> mode;
     in property <[string]> workloads;
@@ -307,6 +316,8 @@ component Hero inherits Rectangle {
 
 component Chart inherits Rectangle {
     in property <GpuChart> c;
+    in property <int> index;
+    private property <float> aspect: GpuUi.chart-aspects[root.index];
     private property <color> tint: root.c.alarm == 2 ? Theme.danger : root.c.alarm == 1 ? Theme.warn : Theme.accent;
     animate tint { duration: Theme.slow; }
     min-width: 250px;
@@ -329,7 +340,7 @@ component Chart inherits Rectangle {
         for i in 3: Rectangle { x: 0; width: parent.width; height: 1px; y: i * (parent.height - 1px) / 2; background: Theme.border.transparentize(0.35); }
         Path {
             viewbox-width: 1000;
-            viewbox-height: 1000 * GpuUi.chart-aspect;
+            viewbox-height: 1000 * root.aspect;
             commands: root.c.fill;
             fill: @linear-gradient(180deg, root.tint.transparentize(0.62), root.tint.transparentize(0.97));
             stroke-width: 0px;
@@ -340,7 +351,7 @@ component Chart inherits Rectangle {
             width: parent.width + self.stroke-width;
             height: parent.height + self.stroke-width;
             viewbox-width: 1000;
-            viewbox-height: 1000 * GpuUi.chart-aspect;
+            viewbox-height: 1000 * root.aspect;
             commands: root.c.line;
             stroke: root.tint;
             stroke-width: 2.2px;
@@ -361,7 +372,7 @@ component Chart inherits Rectangle {
     }
     function measured() {
         let a = plot.height / max(1px, plot.width);
-        if abs(a - GpuUi.chart-aspect) > 0.002 { GpuUi.chart-aspect = a; GpuUi.chart-resized(); }
+        if abs(a - root.aspect) > 0.002 { GpuUi.chart-aspects[root.index] = a; GpuUi.chart-resized(); }
     }
 }
 
@@ -677,6 +688,43 @@ component Notice inherits Rectangle {
     }
 }
 
+component StepsHead inherits Rectangle {
+    height: max(Theme.sized(56px, 68px), body.preferred-height);
+    background: ta.pressed ? Theme.surface-press : ta.has-hover ? Theme.surface-hover : transparent;
+    border-radius: Theme.radius-l;
+    animate background { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: head.text;
+    accessible-action-default => { GpuUi.steps-open = !GpuUi.steps-open; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Theme.feel("tap"); GpuUi.steps-open = !GpuUi.steps-open; } }
+    body := HorizontalLayout {
+        padding: 12px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 14px;
+        VerticalLayout { alignment: center; Image { source: Icons.settings; width: 22px; height: 22px; colorize: Theme.accent; } }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            head := Text { text: @tr("Clock and voltage of each step"); color: Theme.text; font-size: Theme.font-m; font-weight: 500; wrap: word-wrap; }
+            Text { text: @tr("For those who know what they do: too little voltage makes the GPU slower or stops it"); color: Theme.text-faint; font-size: Theme.font-s; wrap: word-wrap; }
+        }
+        if GpuUi.steps-set > 0: VerticalLayout { alignment: center; Pill { text: @tr("Changed: {}", GpuUi.steps-set); tint: Theme.accent; } }
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: Icons.chevron-down;
+                width: Theme.icon-s;
+                height: Theme.icon-s;
+                colorize: Theme.text-dim;
+                rotation-angle: GpuUi.steps-open ? 180deg : 0deg;
+                animate rotation-angle { duration: Theme.normal; easing: ease-out; }
+            }
+        }
+    }
+}
+
 export component GpuTuningPage inherits VerticalLayout {
     width: 100%;
     spacing: Theme.gap-l;
@@ -720,6 +768,18 @@ export component GpuTuningPage inherits VerticalLayout {
         }
     }
 
+    if GpuUi.starved != "": Rising {
+        index: 1;
+        Notice {
+            title: @tr("The GPU lacks voltage");
+            text: GpuUi.starved;
+            icon: Icons.warning;
+            tint: Theme.warn;
+            action: GpuUi.may-change && GpuUi.trial == 0 && !GpuUi.factory ? @tr("Factory settings") : "";
+            act => { GpuUi.choose-profile(-1); }
+        }
+    }
+
     if GpuUi.why-not != "": Notice { text: GpuUi.why-not; }
 
     if GpuUi.can-tune: Rising {
@@ -758,7 +818,9 @@ export component GpuTuningPage inherits VerticalLayout {
         PreferencesGroup {
             title: @tr("Performance");
             description: @tr("The mark on the line is the factory value.");
-            for k[i] in GpuUi.knobs: KnobRow { k: k; index: i; divider: i + 1 < GpuUi.knobs.length || GpuUi.modes.length + GpuUi.workloads.length > 0; }
+            for k[i] in GpuUi.knobs: VerticalLayout {
+                if !k.step: KnobRow { k: k; index: i; divider: i + 1 < GpuUi.knobs.length - GpuUi.steps || GpuUi.modes.length + GpuUi.workloads.length > 0; }
+            }
             if GpuUi.modes.length > 0: ComboRow {
                 title: @tr("How the clocks behave");
                 icon: Icons.activity;
@@ -776,6 +838,16 @@ export component GpuTuningPage inherits VerticalLayout {
                 current <=> GpuUi.workload;
                 divider: false;
                 selected(i) => { GpuUi.choose-workload(i); }
+            }
+        }
+    }
+
+    if GpuUi.steps > 0: Rising {
+        index: 3;
+        PreferencesGroup {
+            StepsHead { }
+            for k[i] in GpuUi.knobs: VerticalLayout {
+                if k.step && GpuUi.steps-open: KnobRow { k: k; index: i; divider: i + 1 < GpuUi.knobs.length; }
             }
         }
     }
@@ -824,7 +896,7 @@ export component GpuTuningPage inherits VerticalLayout {
             FlexboxLayout {
                 spacing: 12px;
                 alignment: stretch;
-                for c in GpuUi.charts: Chart { c: c; }
+                for c[i] in GpuUi.charts: Chart { c: c; index: i; }
             }
         }
     }

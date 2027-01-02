@@ -1,0 +1,58 @@
+# Target AOSP sub-repo: frameworks/native
+diff --git a/services/surfaceflinger/FrontEnd/DisplayInfo.h b/services/surfaceflinger/FrontEnd/DisplayInfo.h
+index 292f53b..6da73e2 100644
+--- a/services/surfaceflinger/FrontEnd/DisplayInfo.h
++++ b/services/surfaceflinger/FrontEnd/DisplayInfo.h
+@@ -16,6 +16,10 @@
+ 
+ #pragma once
+ 
++#include <mutex>
++#include <optional>
++
++#include <android-base/properties.h>
+ #include <sstream>
+ 
+ #include <gui/DisplayInfo.h>
+@@ -27,6 +31,17 @@
+ 
+ namespace android::surfaceflinger::frontend {
+ 
++// Windows of the desktop are not turned, the panel of a tablet is: frames of a camera that go to a
++// surface come turned for the panel as built.
++inline std::optional<ui::Transform::RotationFlags> deviceRotationFlags() {
++    static base::CachedProperty turned("sys.favor.rotation");
++    static std::mutex lock;
++    std::scoped_lock held(lock);
++    const char* now = turned.Get();
++    if (now == nullptr || now[0] < '1' || now[0] > '3') return std::nullopt;
++    return ui::Transform::toRotationFlags(static_cast<ui::Rotation>(now[0] - '0'));
++}
++
+ // Display information needed to populate input and calculate layer geometry.
+ struct DisplayInfo {
+     gui::DisplayInfo info;
+diff --git a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
+index 76b4b3e..a42fed9 100644
+--- a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
++++ b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
+@@ -1867,6 +1867,7 @@ void LayerSnapshotBuilder::forEachInputSnapshot(const ConstVisitor& visitor) con
+ // TODO (b/259407931): Remove.
+ uint32_t LayerSnapshotBuilder::getPrimaryDisplayRotationFlags(
+         const ui::DisplayMap<ui::LayerStack, frontend::DisplayInfo>& displays) const {
++    if (const auto turned = deviceRotationFlags()) return *turned;
+     for (auto& [_, display] : displays) {
+         if (display.isPrimary) {
+             return display.rotationFlags;
+diff --git a/services/surfaceflinger/SurfaceFlinger.h b/services/surfaceflinger/SurfaceFlinger.h
+index 2d362cd..6cf8c67 100644
+--- a/services/surfaceflinger/SurfaceFlinger.h
++++ b/services/surfaceflinger/SurfaceFlinger.h
+@@ -355,6 +355,7 @@ public:
+     // would require thread safety annotations throughout the frontend (in particular Layer and
+     // LayerFE).
+     static ui::Transform::RotationFlags getFrontInternalDisplayRotationFlags() {
++        if (const auto turned = frontend::deviceRotationFlags()) return *turned;
+         return sFrontInternalDisplayRotationFlags;
+     }
+ 

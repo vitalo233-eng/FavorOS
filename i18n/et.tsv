@@ -96,7 +96,14 @@
 <not installed>	<pole paigaldatud>
 === PE analysis: {} ===	=== PE-analüüs: {} ===
 Bring the pen closer to the tablet.	Tooge pliiats tahvelarvutile lähemale.
+Changed: {}	Muudetud: {}
+Clock and voltage of each step	Iga astme taktsagedus ja pinge
 Connect the pen	Ühenda pliiats
+Factory	Tehaseväärtus
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Emulaatoritele, strateegiamängudele ja arvutustele: graafika võtab ainult selle, mis protsessorist üle jääb
+For games: the processor takes only what the graphics leave	Mängudele: protsessor võtab ainult selle, mis graafikast üle jääb
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	See töötab määratust aeglasemalt. Tõstke pinget või taastage tehaseseaded: Seaded → Graafika.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	See aeglustab end ise: määratud {}, tegelikult {}. Tõstke pinget või alandage taktsagedust.
 Its button and its charge work only over Bluetooth	Pliiatsi nupp ja laetuse näit töötavad ainult Bluetoothi kaudu
 Looking for the pen…	Pliiatsi otsimine…
 Pen found, connecting…	Pliiats leitud, ühendamine…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Sidumisrežiim
 Programs appear here once they have played something	Programmid ilmuvad siia pärast millegi esitamist
 Programs in the player	Programmid pleieris
 System memory	Muutmälu
+The GPU lacks voltage	Graafikakaardil jääb pingest puudu
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Protsessoril ja graafikal on ühine kiip ja selle soojus. Eelistatu hoiab oma kiirust, teine saab ülejäägi.
 The program sees only what you choose here.	Programm näeb ainult seda, mille siin valite.
+The system decides: in games the processor gives way a little	Otsustab süsteem: mängudes annab protsessor veidi järele
 Turn off those whose music and video the player should not show	Lülitage välja need, mille muusikat ja videot pleier ei peaks näitama
 [Preview] Checking {} selected disks and clearing old metadata...	[Eelvaade] {} valitud ketta kontrollimine ja vanade metaandmete puhastamine...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Eelvaade] FavorOS 0.5 ja profiili C:\\Users\\{} juurutamine (parool: {}, automaatne sisselogimine: {})
@@ -1514,6 +1524,7 @@ For most computers	Enamikule arvutitele
 For pen displays: touch four marks so that lines run right under the tip	Pliiatsiekraanidele: puudutage nelja märki, et jooned kulgeksid täpselt otsa all
 For programs started while the profile is on	Programmidele, mis käivitatakse profiili sisselülitatuna
 For tablets and older computers	Tahvelarvutitele ja vanematele arvutitele
+For those who know what they do: too little voltage makes the GPU slower or stops it	Neile, kes teavad, mida teevad: liiga väikese pingega graafikakaart aeglustub või seiskub
 Force quit	Sunni sulgema
 Forget	Unusta
 Forget password immediately	Unusta parool kohe
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} soovib näha teie ekraani
 Unlock the screen to answer	Vastamiseks avage ekraani lukustus
+Speed mode	Kiirusrežiim
+Now: {}	Praegu: {}
+Full speed all the time	Pidevalt täiskiirus
+The frequencies stay up even at rest: hotter, and more power used	Sagedused ei lange ka jõudeolekus: rohkem soojust ja suurem tarbimine
+Cores up to {}, fast cores up to {}, graphics up to {}	Tuumad kuni {}, kiired tuumad kuni {}, graafika kuni {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Tootja süsteemi piirid mängude jaoks. Tulbad on tuumad, kiired tuumad ja graafika.
 This program is built for {0} processors and will not start on this device.	See programm on tehtud {0} protsessoritele ega käivitu selles seadmes.
 This package is built for another processor and will not start on this device.	See pakett on tehtud teisele protsessorile ega käivitu selles seadmes.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	See programm on tehtud arvutitele ja paigaldati enne, kui FavorOS õppis neid tõlkima. Eemaldage see ja paigaldage uuesti.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	See programm on tehtud arvutitele. Selliste programmide jaoks laaditakse üks kord alla eraldi keskkond, umbes 1 GB…
 Downloading the libraries for 32-bit programs, once…	32-bitiste programmide teekide ühekordne allalaadimine…
+Key password	Võtme parool
+If the key file is protected	Kui võtmefail on kaitstud
+Wrong user name or password	Vale kasutajanimi või parool
+The VPN server does not answer	VPN-server ei vasta
+Wrong key password	Vale võtme parool
+The key file is protected. Add the profile again with the key password	Võtmefail on kaitstud. Lisa profiil uuesti koos võtme parooliga
+The profile needs more files. Put them next to it and add it again	Profiilil on failid puudu. Pane need selle kõrvale ja lisa see uuesti
+Networks behind it	Võrgud selle taga
+The network address is wrong	Võrgu aadress on vale

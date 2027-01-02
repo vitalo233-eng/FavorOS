@@ -1,0 +1,74 @@
+From: vitalo233-eng <vitalo233-eng@users.noreply.github.com>
+Subject: [PATCH] tu,ir3/a8xx: workgroup tiles as tall as a UBWC macrotile
+
+The dispatcher walked tiles of 17 workgroups when a group was one texel tall,
+which split every block of a packed image between two tiles. A vertical blur
+of a 1600x1072 image takes 0.43 ms instead of 0.72 ms on Adreno 840.
+---
+diff --git a/src/freedreno/computerator/a6xx.cc b/src/freedreno/computerator/a6xx.cc
+index b93a3faf2..19af6b9b3 100644
+--- a/src/freedreno/computerator/a6xx.cc
++++ b/src/freedreno/computerator/a6xx.cc
+@@ -216,7 +216,7 @@ cs_program_emit_regs(fd_cs &cs, struct kernel *kernel)
+          .threadsize = thrsz,
+       ));
+    } else {
+-      unsigned tile_height = ir3_cs_wg_tile_height(local_size[1], true);
++      unsigned tile_height = ir3_cs_wg_tile_height(CHIP, local_size[1], true);
+ 
+       crb.add(SP_CS_WGE_CNTL(CHIP,
+          .linearlocalidregid = INVALID_REG,
+diff --git a/src/freedreno/ir3/ir3_shader.h b/src/freedreno/ir3/ir3_shader.h
+index 2f1269bd1..84d251886 100644
+--- a/src/freedreno/ir3/ir3_shader.h
++++ b/src/freedreno/ir3/ir3_shader.h
+@@ -1530,16 +1530,17 @@ ir3_cs_z_column_order(const struct ir3_shader_variant *v,
+ }
+ 
+ /* The GPU launches workgroups in tiles of WGTILEWIDTH x WGTILEHEIGHT
+- * workgroups. Without z column order, pick the smallest tile height that
+- * makes a tile a multiple of 16 invocations tall, i.e. 16 / gcd(local_size_y, 16).
+- * When invocations map to texels, tiles then line up with UBWC macrotiles,
+- * which are 16 texels tall for most formats. The blob does the same.
++ * workgroups. Without z column order, and always on a8xx, pick the smallest
++ * tile height that makes a tile a multiple of 16 invocations tall, i.e.
++ * 16 / gcd(local_size_y, 16). When invocations map to texels, tiles then line
++ * up with UBWC macrotiles, which are 16 texels tall for most formats. The blob
++ * does the same.
+  */
+ static inline unsigned
+-ir3_cs_wg_tile_height(unsigned local_size_y, bool z_column_order)
++ir3_cs_wg_tile_height(unsigned gen, unsigned local_size_y, bool z_column_order)
+ {
+    assert(local_size_y > 0);
+-   if (z_column_order) {
++   if (z_column_order && gen < 8) {
+       return (local_size_y % 8 == 0)   ? 3
+              : (local_size_y % 4 == 0) ? 5
+              : (local_size_y % 2 == 0) ? 9
+diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
+index 736081a2e..487ff06db 100644
+--- a/src/freedreno/vulkan/tu_cmd_buffer.cc
++++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
+@@ -10473,7 +10473,7 @@ tu_cs_wge_cntl(const struct tu_device *dev, const struct ir3_shader_variant *v,
+    enum a6xx_threadsize thrsz = v->info.double_threadsize ? THREAD128 : THREAD64;
+    enum a6xx_threadsize thrsz_cs = dev->physical_device->info->props.supports_double_threadsize ? thrsz : THREAD128;
+    bool z_column_order = ir3_cs_z_column_order(v, v->local_size, num_groups);
+-   unsigned tile_height = ir3_cs_wg_tile_height(v->local_size[1], z_column_order);
++   unsigned tile_height = ir3_cs_wg_tile_height(CHIP, v->local_size[1], z_column_order);
+    return SP_CS_WGE_CNTL(CHIP, .linearlocalidregid = regid(63, 0), .threadsize = thrsz_cs,
+                          .workgrouprastorderzfirsten = z_column_order, .wgtilewidth = 4, .wgtileheight = tile_height);
+ }
+diff --git a/src/gallium/drivers/freedreno/a6xx/fd6_compute.cc b/src/gallium/drivers/freedreno/a6xx/fd6_compute.cc
+index fb2ad84c3..954ea119c 100644
+--- a/src/gallium/drivers/freedreno/a6xx/fd6_compute.cc
++++ b/src/gallium/drivers/freedreno/a6xx/fd6_compute.cc
+@@ -42,7 +42,7 @@ cs_program_emit_local_size(struct fd_screen *screen, fd_crb &crb,
+    if (CHIP >= A7XX) {
+       bool z_column_order = ir3_cs_z_column_order(v, local_size, num_groups);
+       unsigned tile_height =
+-         ir3_cs_wg_tile_height(local_size[1], z_column_order);
++         ir3_cs_wg_tile_height(CHIP, local_size[1], z_column_order);
+ 
+       crb.add(SP_CS_WGE_CNTL(CHIP,
+          .linearlocalidregid = INVALID_REG,

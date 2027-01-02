@@ -1,0 +1,271 @@
+From: vitalo233-eng <vitalo233-eng@users.noreply.github.com>
+Subject: [PATCH] tu: share the code of identical shaders
+
+Applications create many pipelines that differ in fixed-function state only,
+and each of them uploaded its own copy of the same code. Keep one copy per
+hash and count the references, so that the copies do not take memory and do
+not evict each other from the instruction cache.
+---
+diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
+index 78d8785..d1f9c62 100644
+--- a/src/freedreno/vulkan/tu_device.cc
++++ b/src/freedreno/vulkan/tu_device.cc
+@@ -2818,6 +2818,7 @@ static void
+ tu_device_destroy_mutexes(struct tu_device *device)
+ {
+    mtx_destroy(&device->bo_mutex);
++   _mesa_hash_table_destroy(device->shader_code, NULL);
+    mtx_destroy(&device->pipeline_mutex);
+    mtx_destroy(&device->kgsl_profiling_mutex);
+    mtx_destroy(&device->event_mutex);
+diff --git a/src/freedreno/vulkan/tu_device.h b/src/freedreno/vulkan/tu_device.h
+index 4ed479c..2253a66 100644
+--- a/src/freedreno/vulkan/tu_device.h
++++ b/src/freedreno/vulkan/tu_device.h
+@@ -351,6 +351,9 @@ struct tu_device
+    struct tu_suballocator pipeline_suballoc;
+    mtx_t pipeline_mutex;
+ 
++   /* All live tu_shader_code by hash.  Synchronized by pipeline_mutex. */
++   struct hash_table *shader_code;
++
+    /* KGSL requires a small chunk of GPU mem to retrieve raw GPU time on
+     * each submission.
+     */
+diff --git a/src/freedreno/vulkan/tu_shader.cc b/src/freedreno/vulkan/tu_shader.cc
+index 03e15ff..31a7cbb 100644
+--- a/src/freedreno/vulkan/tu_shader.cc
++++ b/src/freedreno/vulkan/tu_shader.cc
+@@ -3046,24 +3046,108 @@ tu_setup_pvtmem(struct tu_device *dev,
+    return VK_SUCCESS;
+ }
+ 
+-static uint64_t
+-tu_upload_variant(struct tu_cs *cs,
+-                  const struct ir3_shader_variant *variant)
++static uint32_t
++tu_shader_code_hash(const void *key)
++{
++   return _mesa_hash_data(key, BLAKE3_KEY_LEN);
++}
++
++static bool
++tu_shader_code_equal(const void *a, const void *b)
++{
++   return !memcmp(a, b, BLAKE3_KEY_LEN);
++}
++
++static void
++tu_shader_code_unref(struct tu_device *dev, struct tu_shader_code *code)
+ {
+-   struct tu_cs_memory memory;
++   if (!code)
++      return;
++
++   pthread_mutex_lock(&dev->pipeline_mutex);
++   bool last = --code->ref_cnt == 0;
++   if (last) {
++      _mesa_hash_table_remove_key(dev->shader_code, code->hash);
++      tu_suballoc_bo_free(&dev->pipeline_suballoc, &code->bo);
++   }
++   pthread_mutex_unlock(&dev->pipeline_mutex);
++
++   if (last)
++      vk_free(&dev->vk.alloc, code);
++}
+ 
++/* Upload the code of a variant, or take a reference to the same code uploaded
++ * for another shader.  Everything happens under the lock, so that nobody can
++ * submit code that is still being written.
++ */
++static VkResult
++tu_upload_variant(struct tu_device *dev,
++                  const struct ir3_shader_variant *variant,
++                  struct tu_shader_code **out)
++{
+    if (!variant)
+-      return 0;
++      return VK_SUCCESS;
+ 
+-   /* this expects to get enough alignment because shaders are allocated first
+-    * and total size is always aligned correctly
+-    * note: an assert in tu6_emit_xs_config validates the alignment
+-    */
+-   if (tu_cs_alloc(cs, variant->info.size / 4, 1, &memory) != VK_SUCCESS)
+-      return 0;
++   blake3_hash hash;
++   _mesa_blake3_compute(variant->bin, variant->info.size, hash);
++
++   VkResult result = VK_SUCCESS;
++   struct tu_shader_code *code = NULL;
++
++   pthread_mutex_lock(&dev->pipeline_mutex);
++
++   if (!dev->shader_code) {
++      dev->shader_code = _mesa_hash_table_create(NULL, tu_shader_code_hash,
++                                                 tu_shader_code_equal);
++      if (!dev->shader_code) {
++         result = VK_ERROR_OUT_OF_HOST_MEMORY;
++         goto out;
++      }
++   }
+ 
+-   memcpy(memory.map, variant->bin, variant->info.size);
+-   return memory.iova;
++   {
++      struct hash_entry *entry =
++         _mesa_hash_table_search(dev->shader_code, hash);
++      if (entry) {
++         code = (struct tu_shader_code *) entry->data;
++         code->ref_cnt++;
++         goto out;
++      }
++   }
++
++   code = (struct tu_shader_code *) vk_zalloc(
++      &dev->vk.alloc, sizeof(*code), 8, VK_SYSTEM_ALLOCATION_SCOPE_DEVICE);
++   if (!code) {
++      result = VK_ERROR_OUT_OF_HOST_MEMORY;
++      goto out;
++   }
++
++   result = tu_suballoc_bo_alloc(&code->bo, &dev->pipeline_suballoc,
++                                 variant->info.size, 128);
++   if (result != VK_SUCCESS) {
++      vk_free(&dev->vk.alloc, code);
++      code = NULL;
++      goto out;
++   }
++
++   memcpy(tu_suballoc_bo_map(&code->bo), variant->bin, variant->info.size);
++   memcpy(code->hash, hash, sizeof(hash));
++   code->ref_cnt = 1;
++   _mesa_hash_table_insert(dev->shader_code, code->hash, code);
++
++out:
++   pthread_mutex_unlock(&dev->pipeline_mutex);
++   *out = code;
++   return result;
++}
++
++static void
++tu_shader_finish_code(struct tu_device *dev, struct tu_shader *shader)
++{
++   for (unsigned i = 0; i < ARRAY_SIZE(shader->code); i++) {
++      tu_shader_code_unref(dev, shader->code[i]);
++      shader->code[i] = NULL;
++   }
+ }
+ 
+ static VkResult
+@@ -3091,7 +3175,6 @@ tu_upload_shader(struct tu_device *dev,
+    for (auto& variant : {v, binning, safe_const, safe_const_binning}) {
+       if (variant) {
+          size += xs_size + tu_xs_get_additional_cs_size_dwords(variant);
+-         size += variant->info.size / 4;
+       }
+    }
+ 
+@@ -3102,13 +3185,25 @@ tu_upload_shader(struct tu_device *dev,
+          size += vpc_size;
+    }
+ 
+-   pthread_mutex_lock(&dev->pipeline_mutex);
+-   VkResult result = tu_suballoc_bo_alloc(&shader->bo, &dev->pipeline_suballoc,
+-                                          size * 4, 128);
+-   pthread_mutex_unlock(&dev->pipeline_mutex);
++   const struct ir3_shader_variant *const variants[] = {
++      v, binning, safe_const, safe_const_binning,
++   };
++   static_assert(ARRAY_SIZE(variants) == ARRAY_SIZE(shader->code));
++   VkResult result = VK_SUCCESS;
++   for (unsigned i = 0; i < ARRAY_SIZE(variants) && result == VK_SUCCESS; i++)
++      result = tu_upload_variant(dev, variants[i], &shader->code[i]);
+ 
+-   if (result != VK_SUCCESS)
++   if (result == VK_SUCCESS) {
++      pthread_mutex_lock(&dev->pipeline_mutex);
++      result = tu_suballoc_bo_alloc(&shader->bo, &dev->pipeline_suballoc,
++                                    size * 4, 128);
++      pthread_mutex_unlock(&dev->pipeline_mutex);
++   }
++
++   if (result != VK_SUCCESS) {
++      tu_shader_finish_code(dev, shader);
+       return result;
++   }
+ 
+    uint32_t pvtmem_size = v->pvtmem_size;
+    bool per_wave = v->pvtmem_per_wave;
+@@ -3138,16 +3233,18 @@ tu_upload_shader(struct tu_device *dev,
+       pthread_mutex_lock(&dev->pipeline_mutex);
+       tu_suballoc_bo_free(&dev->pipeline_suballoc, &shader->bo);
+       pthread_mutex_unlock(&dev->pipeline_mutex);
++      tu_shader_finish_code(dev, shader);
+       return result;
+    }
+ 
+    TU_RMV(cmd_buffer_suballoc_bo_create, dev, &shader->bo);
+    tu_cs_init_suballoc(&shader->cs, dev, &shader->bo);
+ 
+-   uint64_t iova = tu_upload_variant(&shader->cs, v);
+-   uint64_t binning_iova = tu_upload_variant(&shader->cs, binning);
+-   uint64_t safe_const_iova = tu_upload_variant(&shader->cs, safe_const);
+-   uint64_t safe_const_binning_iova = tu_upload_variant(&shader->cs, safe_const_binning);
++   uint64_t iova = shader->code[0]->bo.iova;
++   uint64_t binning_iova = binning ? shader->code[1]->bo.iova : 0;
++   uint64_t safe_const_iova = safe_const ? shader->code[2]->bo.iova : 0;
++   uint64_t safe_const_binning_iova =
++      safe_const_binning ? shader->code[3]->bo.iova : 0;
+ 
+    struct tu_cs sub_cs;
+    tu_cs_begin_sub_stream(&shader->cs, xs_size +
+@@ -4093,6 +4190,7 @@ tu_shader_destroy(struct tu_device *dev,
+    pthread_mutex_lock(&dev->pipeline_mutex);
+    tu_suballoc_bo_free(&dev->pipeline_suballoc, &shader->bo);
+    pthread_mutex_unlock(&dev->pipeline_mutex);
++   tu_shader_finish_code(dev, shader);
+ 
+    if (shader->pvtmem_bo)
+       tu_bo_finish(dev, shader->pvtmem_bo);
+diff --git a/src/freedreno/vulkan/tu_shader.h b/src/freedreno/vulkan/tu_shader.h
+index a6c9e36..9dc7dfa 100644
+--- a/src/freedreno/vulkan/tu_shader.h
++++ b/src/freedreno/vulkan/tu_shader.h
+@@ -10,6 +10,8 @@
+ #ifndef TU_SHADER_H
+ #define TU_SHADER_H
+ 
++#include "util/mesa-blake3.h"
++
+ #include "tu_common.h"
+ 
+ #include "tu_cs.h"
+@@ -71,6 +73,17 @@ struct tu_cs_texture
+ 
+ #define TU_MAX_CS_TEXTURES 16
+ 
++/* The code of a variant, shared by all shaders that compile to the same code.
++ * Applications create many pipelines that differ in fixed-function state only,
++ * and copies of one shader would evict each other from the instruction cache.
++ */
++struct tu_shader_code
++{
++   blake3_hash hash;
++   uint32_t ref_cnt; /* protected by tu_device::pipeline_mutex */
++   struct tu_suballoc_bo bo;
++};
++
+ struct tu_shader
+ {
+    struct vk_pipeline_cache_object base;
+@@ -78,6 +91,9 @@ struct tu_shader
+    const struct ir3_shader_variant *variant;
+    const struct ir3_shader_variant *safe_const_variant;
+ 
++   /* The variant, its binning variant and the same with safe constlen. */
++   struct tu_shader_code *code[4];
++
+    struct tu_suballoc_bo bo;
+    struct tu_cs cs;
+    struct tu_bo *pvtmem_bo;

@@ -135,6 +135,29 @@ fn title(name: &str) -> String {
     }
 }
 
+/// The steps of an Adreno are known by their clocks.
+fn title_in(k: &Knob, caps: &Caps) -> String {
+    let named = || {
+        let (state, unit) = k.name.split_once('_')?;
+        caps.knob(&format!("{state}_level"))?;
+        let clock = mhz(caps.knob(&format!("{state}_mhz"))?.factory);
+        let what = if unit == "level" { pick("Напряжение", "Voltage", "Напруга") } else { pick("Частота ядра", "GPU clock", "Частота ядра") };
+        Some(format!("{clock} · {what}"))
+    };
+    named().unwrap_or_else(|| title(&k.name))
+}
+
+/// The steps of an Adreno: two sliders for each.
+fn is_step(k: &Knob, caps: &Caps) -> bool {
+    k.name.split_once('_').is_some_and(|(state, _)| caps.knob(&format!("{state}_level")).is_some())
+}
+
+fn starved(l: &Live) -> Option<String> {
+    let real = l.real_mhz.filter(|_| l.held_by.contains(&Brake::Voltage))?;
+    let set = l.core_mhz.filter(|set| *set > real)?;
+    Some(tr!("Она сама замедляется: задано {}, на деле {}. Поднимите напряжение или снизьте частоту.", "It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.", "Вона сама сповільнюється: задано {}, насправді {}. Підніміть напругу або знизьте частоту.", mhz(set), mhz(real)))
+}
+
 fn is_added(name: &str) -> bool {
     name.ends_with("_offset") || name == "voltage"
 }
@@ -145,6 +168,8 @@ fn amount(name: &str, v: i32) -> String {
         watts(n)
     } else if name == "voltage" || name.ends_with("_mv") {
         millivolts(n)
+    } else if name.ends_with("_level") {
+        n
     } else {
         mhz(n)
     }
@@ -255,6 +280,8 @@ fn stepped(k: &Knob, v: i32, by: i32) -> i32 {
         "mem_offset" => 50,
         n if n.ends_with("_mv") => 5,
         "core_offset" => 10,
+        // A step of the driver: where the limit of a chip is takes small steps to find.
+        n if n.ends_with("_mhz") => 5,
         _ => 25,
     };
     (v + by * step).clamp(k.min, k.max)
@@ -459,9 +486,10 @@ fn paths(points: &[(f32, f32)], h: f32) -> (String, String) {
     (line, fill)
 }
 
-fn charts(p: &Page, aspect: f32) -> Vec<GpuChart> {
+fn charts(p: &Page, aspect: &dyn Fn(usize) -> f32) -> Vec<GpuChart> {
     let Some(end) = p.history.back().map(|s| s.at) else { return vec![] };
     let caps = p.caps();
+    let drawn = std::cell::Cell::new(0);
     let one = |label: &str, of: &dyn Fn(&Sample) -> Option<f32>, (low, high): (f32, f32), text: &dyn Fn(f32) -> String, alarm: &dyn Fn(f32) -> i32| -> Option<GpuChart> {
         let v: Vec<(Instant, f32)> = p.history.iter().filter_map(|s| Some((s.at, of(s)?))).collect();
         let last = v.last()?.1;
@@ -471,7 +499,7 @@ fn charts(p: &Page, aspect: f32) -> Vec<GpuChart> {
             (x * 0.98, 1.0 - ((v - low) / (high - low)).clamp(0.0, 1.0) * 0.92)
         };
         let points: Vec<(f32, f32)> = v.iter().map(at).collect();
-        let (line, fill) = paths(&points, aspect * 1000.0);
+        let (line, fill) = paths(&points, aspect(drawn.replace(drawn.get() + 1)) * 1000.0);
         let (last_x, last_y) = *points.last()?;
         Some(GpuChart { label: label.into(), value: text(last).into(), line: line.into(), fill: fill.into(), last_x, last_y, alarm: alarm(last) })
     };
@@ -487,18 +515,42 @@ fn charts(p: &Page, aspect: f32) -> Vec<GpuChart> {
     .collect()
 }
 
-fn knob_row(k: &Knob, t: &Tuning) -> GpuKnob {
+/// The levels of an Adreno are numbers of its maker: people see how far it is from the factory one.
+fn level_of(k: &Knob, v: i32) -> Option<String> {
+    let at = |level: i32| k.stops.iter().position(|s| *s == level).map(|i| i as i32);
+    if !k.name.ends_with("_level") {
+        return None;
+    }
+    Some(match at(v)? - at(k.factory)? {
+        0 => pick("Заводское", "Factory", "Заводська").into(),
+        n if n < 0 => format!("−{}", -n),
+        n => format!("+{n}"),
+    })
+}
+
+/// A limit names a step of the driver; people see the clock to which that step is set.
+fn clock_of(k: &Knob, v: i32, t: &Tuning, caps: &Caps) -> i32 {
+    if !["core_min", "core_max"].contains(&k.name.as_str()) || !k.stops.contains(&v) {
+        return v;
+    }
+    let step = caps.knobs.iter().find(|s| s.factory == v && is_step(s, caps) && s.name.ends_with("_mhz"));
+    step.and_then(|s| t.knobs.get(&s.name)).copied().unwrap_or(v)
+}
+
+fn knob_row(k: &Knob, t: &Tuning, caps: &Caps) -> GpuKnob {
     let v = t.knobs.get(&k.name).copied().unwrap_or(k.factory);
-    let range = format!("{} … {}", amount(&k.name, k.min), amount(&k.name, k.max));
+    let say = |v: i32| level_of(k, v).unwrap_or_else(|| amount(&k.name, clock_of(k, v, t, caps)));
+    let range = format!("{} … {}", say(k.min), say(k.max));
     GpuKnob {
-        title: title(&k.name).into(),
+        title: title_in(k, caps).into(),
         note: range.into(),
-        value: amount(&k.name, v).into(),
+        value: say(v).into(),
         share: share(v, (k.min, k.max)),
         factory_share: share(k.factory, (k.min, k.max)),
         added: is_added(&k.name),
         is_set: v != k.factory,
         risky: k.risky || k.name == "power" && v > k.factory,
+        step: is_step(k, caps),
     }
 }
 
@@ -506,7 +558,10 @@ fn knob_row(k: &Knob, t: &Tuning) -> GpuKnob {
 fn show_draft(ui: &SettingsWindow, p: &Page) {
     let g = ui.global::<GpuUi>();
     let (caps, t) = (p.caps(), &p.draft);
-    put(g.get_knobs(), |m| g.set_knobs(m), caps.knobs.iter().map(|k| knob_row(k, t)).collect());
+    put(g.get_knobs(), |m| g.set_knobs(m), caps.knobs.iter().map(|k| knob_row(k, t, &caps)).collect());
+    let steps: Vec<&Knob> = caps.knobs.iter().filter(|k| is_step(k, &caps)).collect();
+    g.set_steps(steps.len() as i32);
+    g.set_steps_set(steps.iter().filter(|k| t.knobs.get(&k.name).is_some_and(|v| *v != k.factory)).count() as i32);
     put(g.get_modes(), |m| g.set_modes(m), texts(caps.modes.iter().map(|m| mode_name(m))));
     g.set_mode(t.mode.as_ref().and_then(|m| caps.modes.iter().position(|w| w == m)).unwrap_or(0) as i32);
     put(g.get_workloads(), |m| g.set_workloads(m), texts(caps.workloads.iter().map(|w| workload_name(&w.1))));
@@ -541,7 +596,12 @@ fn show_draft(ui: &SettingsWindow, p: &Page) {
 
 fn show_charts(ui: &SettingsWindow, p: &Page) {
     let g = ui.global::<GpuUi>();
-    put(g.get_charts(), |m| g.set_charts(m), charts(p, g.get_chart_aspect()));
+    put(g.get_charts(), |m| g.set_charts(m), charts(p, &|i| g.get_chart_aspects().row_data(i).unwrap_or(0.3)));
+}
+
+/// The graphs again, for the shape they have now.
+pub fn laid_out(ui: &SettingsWindow) {
+    STATE.with(|p| show_charts(ui, &p.borrow()));
 }
 
 fn show(ui: &SettingsWindow, p: &Page) {
@@ -558,8 +618,10 @@ fn show(ui: &SettingsWindow, p: &Page) {
     let brakes = v.live.held_by.iter().map(|b| match b {
         Brake::Power => pick("Сдерживает предел мощности", "Held back by the power limit", "Стримує межа потужності").to_string(),
         Brake::Heat => pick("Сдерживает нагрев", "Held back by heat", "Стримує нагрів").to_string(),
+        Brake::Voltage => pick("Видеокарте не хватает напряжения", "The GPU lacks voltage", "Відеокарті не вистачає напруги").to_string(),
     });
     put(g.get_brakes(), |m| g.set_brakes(m), texts(brakes));
+    g.set_starved(starved(&v.live).unwrap_or_default().into());
 
     let nothing = v.caps.nothing();
     g.set_can_tune(!nothing && !p.direct);
@@ -812,7 +874,7 @@ pub fn wire(ui: &SettingsWindow) {
         let weak = ui.as_weak();
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(ui) = weak.upgrade() {
-                STATE.with(|p| show_charts(&ui, &p.borrow()));
+                laid_out(&ui);
             }
         });
     });
@@ -937,10 +999,19 @@ fn example(kind: &str) -> View {
         "adreno" => {
             let stops = vec![160, 342, 443, 525, 607, 660, 734, 832, 900, 967, 1050, 1100, 1200];
             let step = |name: &str, now: i32| Knob { stops: stops.clone(), ..knob(name, now, now, (160, 1200), false) };
+            let levels = vec![256, 320, 336, 384, 416, 432, 448, 464];
+            let tuned = [(902, 384), (1050, 432), (1200, 448)]
+                .iter()
+                .enumerate()
+                .flat_map(|(i, (mhz, level))| {
+                    let volts = Knob { stops: levels.clone(), ..knob(&format!("core{i}_level"), *level, *level, (256, 464), true) };
+                    [knob(&format!("core{i}_mhz"), *mhz, *mhz, (700, 1380), true), volts]
+                })
+                .collect();
             View {
                 info: Info { key: "adreno".into(), id: "5143:0840".into(), driver: "msm".into(), driver_version: "7.3.8".into(), ..Info::default() },
                 live: Live { load: Some(37.0), core_mhz: Some(607), temps: vec![(String::new(), 46.0)], ..Live::default() },
-                caps: Caps { knobs: vec![step("core_min", 160), step("core_max", 1200)], modes: ["simple_ondemand", "powersave", "performance"].map(String::from).into(), mode: "simple_ondemand".into(), ..Caps::default() },
+                caps: Caps { knobs: [vec![step("core_min", 160), step("core_max", 1200)], tuned].concat(), modes: ["simple_ondemand", "powersave", "performance"].map(String::from).into(), mode: "simple_ondemand".into(), ..Caps::default() },
                 may_change: true,
                 ..View::default()
             }
@@ -1013,18 +1084,28 @@ fn example(kind: &str) -> View {
     }
 }
 
-/// Pictures of the page for the screenshots: `radeon`, `nvidia`, `adreno`, `trial`, `held`, `closed`.
+/// Pictures of the page for the screenshots: `radeon`, `nvidia`, `adreno`, `starved`, `trial`, `held`, `closed`.
 pub fn demo(ui: &SettingsWindow, state: &str) {
     let g = ui.global::<GpuUi>();
     if state == "closed" {
         g.set_trial(0);
         return g.set_open(false);
     }
-    let kind = if matches!(state, "trial" | "held") { "nvidia" } else { state };
+    let kind = match state {
+        "trial" | "held" => "nvidia",
+        "starved" => "adreno",
+        _ => state,
+    };
     let mut v = example(kind);
     match state {
         "trial" => v.trial = Some(13),
         "held" => (v.held, v.config.active) = (true, "Игры".into()),
+        "starved" => {
+            (v.live.core_mhz, v.live.real_mhz, v.live.held_by) = (Some(1200), Some(620), vec![Brake::Voltage]);
+            v.tuning.knobs = [("core2_level".to_string(), 432)].into();
+            v.config.active = "Игры".into();
+            v.config.profiles = [("Игры".to_string(), v.tuning.clone())].into();
+        }
         _ => {}
     }
     let name = match kind {
@@ -1032,6 +1113,7 @@ pub fn demo(ui: &SettingsWindow, state: &str) {
         "radeon" => "AMD Radeon RX 7900 XTX",
         _ => "NVIDIA GeForce RTX 3090 Ti",
     };
+    g.set_steps_open(state == "starved");
     open(ui, Target::default(), name, &v.live.vram_total.map(size).unwrap_or_default());
     STATE.with(|p| {
         let mut p = p.borrow_mut();
@@ -1133,6 +1215,17 @@ mod tests {
     fn numbers_for_people() {
         assert_eq!(step_of("core12"), Some(("core", 12)));
         assert_eq!(step_of("voltage"), None);
+        let caps = example("adreno").caps;
+        let t = title_in(caps.knob("core2_level").unwrap(), &caps);
+        assert!(t.starts_with("1200 ") && t != title_in(caps.knob("core2_mhz").unwrap(), &caps), "{t}");
+        let k = caps.knob("core2_level").unwrap();
+        assert_eq!((level_of(k, 432).as_deref(), level_of(k, 464).as_deref()), (Some("−1"), Some("+1")));
+        assert_eq!(level_of(k, 448).as_deref(), Some(pick("Заводское", "Factory", "Заводська")));
+        let max = caps.knob("core_max").unwrap();
+        let t = Tuning { knobs: [("core2_mhz".to_string(), 1210)].into(), ..Tuning::default() };
+        assert_eq!((clock_of(max, 1200, &t, &caps), clock_of(max, 1050, &t, &caps)), (1210, 1050));
+        let clock = caps.knob("core2_mhz").unwrap();
+        assert_eq!((stepped(clock, 1200, 1), stepped(clock, 1205, -1)), (1205, 1200));
         assert_eq!(workload_name("WINDOW_3D"), "Window 3d");
         assert_eq!(workload_name("VR"), "VR");
         let (line, fill) = paths(&[(0.5, 0.0), (1.0, 1.0)], 300.0);

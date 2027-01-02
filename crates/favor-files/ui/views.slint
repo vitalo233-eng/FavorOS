@@ -1073,6 +1073,8 @@ export component ColumnsView inherits Rectangle {
     callback select-column-item(int, int);
     callback activate-column-item(int, int);
     callback middle-column-item(int, int);
+    callback empty-clicked();
+    callback empty-context(length, length);
     callback open-preview();
     callback more-preview();
 
@@ -1121,7 +1123,17 @@ export component ColumnsView inherits Rectangle {
                         mouse-drag-pan-enabled: Theme.touch;
                         vertical-stretch: 1;
                         content-width: self.width;
-                        content-height: col.items.length * (Theme.tall(30px, 48px) + 2px) + 12px;
+                        content-height: max(self.height, col.items.length * (Theme.tall(30px, 48px) + 2px) + 12px);
+                        // The last column is the open folder.
+                        if ci == root.columns.length - 1: TouchArea {
+                            pointer-event(e) => {
+                                if e.kind != PointerEventKind.up { return; }
+                                if e.button == PointerEventButton.left { root.empty-clicked(); }
+                                if e.button == PointerEventButton.right {
+                                    root.empty-context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                }
+                            }
+                        }
                         VerticalLayout {
                             width: parent.width;
                             padding: 6px;
@@ -1334,6 +1346,9 @@ export component GalleryView inherits Rectangle {
     callback select-film(int);
     callback activate-film(int);
     callback middle-film(int);
+    callback context(int, length, length);
+    callback empty-clicked();
+    callback empty-context(length, length);
     callback open-preview();
     callback more-preview();
 
@@ -1344,6 +1359,16 @@ export component GalleryView inherits Rectangle {
                 0px,
                 max(0px, film-flick.content-width - film-flick.width)
             );
+        }
+    }
+
+    TouchArea {
+        pointer-event(e) => {
+            if e.kind != PointerEventKind.up { return; }
+            if e.button == PointerEventButton.left { root.empty-clicked(); }
+            if e.button == PointerEventButton.right {
+                root.empty-context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
         }
     }
 
@@ -1554,6 +1579,9 @@ export component GalleryView inherits Rectangle {
                                 }
                                 if e.kind == PointerEventKind.up && e.button == PointerEventButton.middle {
                                     root.middle-film(it.index);
+                                }
+                                if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
+                                    root.context(it.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                                 }
                             }
                             double-clicked => { root.activate-film(it.index); }

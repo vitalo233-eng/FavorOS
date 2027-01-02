@@ -1,0 +1,64 @@
+From: vitalo233-eng <vitalo233-eng@users.noreply.github.com>
+Subject: [PATCH] ir3: alias only constants and immediates on A8XX
+
+An alias.tex with registers as sources costs more than the movs it saves.
+3DMark Steel Nomad Light on Adreno 840 at 826 MHz, two pairs of runs:
+13.86/13.87 -> 14.23/14.25 fps, the main pass 24.7 -> 22.5 ms.
+---
+diff --git a/src/freedreno/ir3/ir3_alias.c b/src/freedreno/ir3/ir3_alias.c
+index 54b64b5..d63758b 100644
+--- a/src/freedreno/ir3/ir3_alias.c
++++ b/src/freedreno/ir3/ir3_alias.c
+@@ -55,6 +55,30 @@ can_alias_srcs_of_def(struct ir3_register *src)
+    return false;
+ }
+ 
++/* On a8xx, alias.tex with registers as sources costs more than the movs it
++ * saves: the main pass of a game-like scene is 10% faster without them on
++ * Adreno 840, whether they come from collects of registers only or of registers
++ * and constants. Aliases of constants and immediates alone do pay off.
++ */
++static bool
++is_collect_of_gprs(struct ir3_register *src)
++{
++   if (!(src->flags & IR3_REG_SSA))
++      return false;
++
++   struct ir3_instruction *def_instr = src->def->instr;
++
++   if (def_instr->opc != OPC_MOV && def_instr->opc != OPC_META_COLLECT)
++      return false;
++
++   foreach_src (def_src, def_instr) {
++      if (!(def_src->flags & (IR3_REG_CONST | IR3_REG_IMMED)))
++         return true;
++   }
++
++   return false;
++}
++
+ static bool
+ alias_srcs(struct ir3_instruction *instr)
+ {
+@@ -67,7 +91,8 @@ alias_srcs(struct ir3_instruction *instr)
+    unsigned new_srcs_count = 0;
+ 
+    foreach_src_n (src, src_n, instr) {
+-      if (can_alias_srcs_of_def(src)) {
++      if (can_alias_srcs_of_def(src) &&
++          !(instr->block->shader->compiler->gen >= 8 && is_collect_of_gprs(src))) {
+          new_srcs_count += util_last_bit(src->wrmask);
+       } else {
+          new_srcs_count++;
+@@ -89,6 +114,11 @@ alias_srcs(struct ir3_instruction *instr)
+       struct ir3_register *src = old_srcs[src_n];
+       bool can_alias = can_alias_src(src);
+ 
++      if (can_alias && instr->block->shader->compiler->gen >= 8 && is_collect_of_gprs(src)) {
++         instr->srcs[instr->srcs_count++] = src;
++         continue;
++      }
++
+       if (!can_alias || !can_alias_srcs_of_def(src)) {
+          if (can_alias && num_aliases + 1 <= MAX_ALIASES) {
+             src->flags |= (IR3_REG_FIRST_ALIAS | IR3_REG_ALIAS);

@@ -843,6 +843,15 @@ msgstr "A placa está dormindo"
 msgid "It wakes up when a program needs it."
 msgstr "Ela acorda quando um programa precisa."
 
+msgid "Clock and voltage of each step"
+msgstr "Frequência e tensão de cada nível"
+
+msgid "For those who know what they do: too little voltage makes the GPU slower or stops it"
+msgstr "Para quem sabe o que faz: com pouca tensão, a placa de vídeo fica mais lenta ou para"
+
+msgid "Changed: {}"
+msgstr "Alterados: {}"
+
 msgid "Your settings of the card are left out"
 msgstr "Suas configurações da placa não estão aplicadas"
 
@@ -863,6 +872,9 @@ msgstr "Libera o controle total de energia, ventoinha e tensão das GPUs AMD (pa
 
 msgid "Unlock"
 msgstr "Desbloquear"
+
+msgid "The GPU lacks voltage"
+msgstr "Falta tensão à placa de vídeo"
 
 msgid "Profiles"
 msgstr "Perfis"
@@ -1304,6 +1316,18 @@ msgstr "Remover os limites"
 
 msgid "The frequencies of this processor cannot be changed here."
 msgstr "As frequências deste processador não podem ser alteradas aqui."
+
+msgid "Priority"
+msgstr "Prioridade"
+
+msgid "The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left."
+msgstr "O processador e os gráficos dividem um chip e o calor dele. Quem tem prioridade mantém a velocidade, o outro fica com o que sobra."
+
+msgid "Speed mode"
+msgstr "Modo de velocidade"
+
+msgid "The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics."
+msgstr "Os limites do sistema do fabricante para jogos. As barras são os núcleos, os núcleos rápidos e os gráficos."
 
 msgid "Behavior"
 msgstr "Comportamento"
@@ -1769,6 +1793,15 @@ msgstr "Servidor"
 
 msgid "If the server asks for it"
 msgstr "Se o servidor solicitar"
+
+msgid "Key password"
+msgstr "Senha da chave"
+
+msgid "If the key file is protected"
+msgstr "Se o arquivo da chave estiver protegido"
+
+msgid "Networks behind it"
+msgstr "Redes por trás"
 
 msgid "Require encryption (MPPE 128-bit)"
 msgstr "Exigir criptografia (MPPE 128 bits)"

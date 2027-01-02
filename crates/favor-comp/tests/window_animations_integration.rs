@@ -4738,6 +4738,186 @@ fn an_edge_under_the_dock_is_not_pulled_through_it() {
     assert_eq!(h.state.wm.window_by_id(id).unwrap().frame_rect(), rect, "the window was not pulled");
 }
 
+/// The clipboard between X11 programs and the desktop (WinBox): a program reads what was copied
+/// while it was not in front, asks for several kinds in a row, and its picture can be pasted.
+#[test]
+fn the_clipboard_crosses_between_x11_and_the_desktop() {
+    use smithay::{
+        reexports::x11rb::{
+            connection::Connection,
+            protocol::{
+                xfixes::{ConnectionExt as _, SelectionEventMask},
+                xproto::{
+                    AtomEnum, ConnectionExt, CreateWindowAux, EventMask, PropMode, SelectionNotifyEvent, WindowClass,
+                    SELECTION_NOTIFY_EVENT,
+                },
+                Event,
+            },
+            rust_connection::RustConnection,
+            wrapper::ConnectionExt as _,
+        },
+        wayland::selection::SelectionTarget,
+    };
+    use std::io::Read;
+    use std::os::unix::net::UnixStream;
+    use std::sync::mpsc::{channel, TryRecvError};
+    if !Path::new("/usr/bin/Xwayland").exists() {
+        eprintln!("no Xwayland here");
+        return;
+    }
+    let mut h = TestHarness::new(false, DockPosition::Bottom, false);
+    let _g = h.output.create_global::<FavorState<HeadlessBackend>>(&h.state.display_handle);
+    h.state.start_xwayland();
+    fn turn(h: &mut TestHarness, ms: u64) {
+        let until = std::time::Instant::now() + Duration::from_millis(ms);
+        while std::time::Instant::now() < until {
+            h.event_loop.dispatch(Some(Duration::from_millis(2)), &mut h.state).unwrap();
+            h.state.sync_x11_windows();
+            h.state.display_handle.flush_clients().unwrap();
+        }
+    }
+    for _ in 0..200 {
+        turn(&mut h, 50);
+        if h.state.xdisplay.is_some() {
+            break;
+        }
+    }
+    let display = format!(":{}", h.state.xdisplay.expect("XWayland is ready"));
+    let picture: Vec<u8> = (0..5000u32).map(|i| (i % 251) as u8).collect();
+    let theirs = picture.clone();
+    // The program: says its window, then every clipboard it heard of as the answers it got, and
+    // owns the clipboard with a picture once told to.
+    let (say, heard) = channel::<Result<u32, Vec<Option<String>>>>();
+    let (order, orders) = channel::<()>();
+    let program = std::thread::spawn(move || {
+        let (conn, screen) = RustConnection::connect(Some(&display)).unwrap();
+        let root = conn.setup().roots[screen].root;
+        let atom = |n: &str| conn.intern_atom(false, n.as_bytes()).unwrap().reply().unwrap().atom;
+        let (clipboard, targets, utf8, text, png, prop) =
+            (atom("CLIPBOARD"), atom("TARGETS"), atom("UTF8_STRING"), atom("TEXT"), atom("image/png"), atom("PASTED"));
+        conn.xfixes_query_version(5, 0).unwrap().reply().unwrap();
+        let win = conn.generate_id().unwrap();
+        conn.create_window(24, win, root, 0, 0, 400, 300, 0, WindowClass::INPUT_OUTPUT, 0, &CreateWindowAux::new().background_pixel(0x334455)).unwrap();
+        conn.xfixes_select_selection_input(win, clipboard, SelectionEventMask::SET_SELECTION_OWNER).unwrap();
+        conn.map_window(win).unwrap();
+        conn.flush().unwrap();
+        say.send(Ok(win)).unwrap();
+        loop {
+            match orders.try_recv() {
+                Ok(()) => {
+                    conn.set_selection_owner(win, clipboard, 0u32).unwrap();
+                    conn.flush().unwrap();
+                }
+                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Disconnected) => return,
+            }
+            let Some(event) = conn.poll_for_event().unwrap() else {
+                std::thread::sleep(Duration::from_millis(2));
+                continue;
+            };
+            match event {
+                Event::XfixesSelectionNotify(n) if n.owner != win => {
+                    // As Qt: kind after kind, each as soon as the one before is answered.
+                    let mut got = Vec::new();
+                    for kind in [targets, utf8, text, utf8] {
+                        conn.convert_selection(win, clipboard, kind, prop, 0u32).unwrap();
+                        conn.flush().unwrap();
+                        let given = loop {
+                            if let Event::SelectionNotify(n) = conn.wait_for_event().unwrap() {
+                                break n.property != 0;
+                            }
+                        };
+                        let value = conn.get_property(true, win, prop, AtomEnum::ANY, 0, 1 << 20).unwrap().reply().unwrap().value;
+                        let value = if kind == targets { String::new() } else { String::from_utf8(value).unwrap() };
+                        got.push(given.then_some(value));
+                    }
+                    say.send(Err(got)).unwrap();
+                }
+                Event::SelectionRequest(r) => {
+                    if r.target == targets {
+                        conn.change_property32(PropMode::REPLACE, r.requestor, r.property, AtomEnum::ATOM, &[targets, png]).unwrap();
+                    } else {
+                        conn.change_property8(PropMode::REPLACE, r.requestor, r.property, r.target, &theirs).unwrap();
+                    }
+                    let answer = SelectionNotifyEvent {
+                        response_type: SELECTION_NOTIFY_EVENT,
+                        sequence: 0,
+                        time: r.time,
+                        requestor: r.requestor,
+                        selection: r.selection,
+                        target: r.target,
+                        property: r.property,
+                    };
+                    conn.send_event(false, r.requestor, EventMask::NO_EVENT, answer).unwrap();
+                    conn.flush().unwrap();
+                }
+                _ => {}
+            }
+        }
+    });
+    let next = |h: &mut TestHarness| {
+        for _ in 0..400 {
+            if let Ok(said) = heard.try_recv() {
+                return said;
+            }
+            turn(h, 25);
+        }
+        panic!("the program is silent");
+    };
+    let win = next(&mut h).unwrap();
+    let mut id = None;
+    for _ in 0..400 {
+        id = h.state.wm.windows.iter().find(|w| w.window.0.x11_surface().is_some_and(|x| x.window_id() == win)).map(|w| w.id);
+        if id.is_some() && h.state.wm.active_window_id == id {
+            break;
+        }
+        turn(&mut h, 25);
+    }
+    let id = id.expect("the window was opened");
+    let keyboard = h.state.seat.get_keyboard().unwrap();
+    let all = |t: &str| vec![Some(String::new()), Some(t.to_string()), Some(t.to_string()), Some(t.to_string())];
+
+    // In front: every question is answered.
+    turn(&mut h, 200);
+    h.state.copy_text_to_clipboard("one".into());
+    assert_eq!(next(&mut h).unwrap_err(), all("one"));
+
+    // Copied while it was behind: refused, then offered anew when it is in front again.
+    keyboard.set_focus(&mut h.state, None, smithay::utils::SERIAL_COUNTER.next_serial());
+    turn(&mut h, 100);
+    h.state.copy_text_to_clipboard("two".into());
+    assert_eq!(next(&mut h).unwrap_err(), vec![None; 4]);
+    h.state.wm_focus_window(id).unwrap();
+    assert_eq!(next(&mut h).unwrap_err(), all("two"));
+    // Told once: nothing was refused since.
+    keyboard.set_focus(&mut h.state, None, smithay::utils::SERIAL_COUNTER.next_serial());
+    h.state.wm_focus_window(id).unwrap();
+    turn(&mut h, 300);
+    assert!(heard.try_recv().is_err());
+
+    // Its picture goes out.
+    order.send(()).unwrap();
+    turn(&mut h, 500);
+    let (mut ours, far) = UnixStream::pair().unwrap();
+    ours.set_nonblocking(true).unwrap();
+    far.set_nonblocking(true).unwrap();
+    let handle = h.state.handle.clone();
+    h.state.xwm.as_mut().unwrap().send_selection(SelectionTarget::Clipboard, "image/png".into(), far.into(), handle).expect("the picture is given");
+    let mut got = Vec::new();
+    for _ in 0..200 {
+        turn(&mut h, 10);
+        let mut part = [0; 8192];
+        match ours.read(&mut part) {
+            Ok(0) => break,
+            Ok(n) => got.extend_from_slice(&part[..n]),
+            Err(_) => {}
+        }
+    }
+    assert!(got == picture, "{} bytes came", got.len());
+    drop(order);
+    program.join().unwrap();
+}
+
 /// A game of X11 (SDL, Wine) on a real X server: a window that goes fullscreen, is carried to
 /// another monitor, asks for the first one itself and leaves fullscreen.
 #[test]

@@ -774,6 +774,13 @@ impl<BackendData: Backend> SeatHandler for FavorState<BackendData> {
         let focus = wl_surface.and_then(|s| dh.get_client(s.id()).ok());
         set_data_device_focus(dh, seat, focus.clone());
         set_primary_focus(dh, seat, focus);
+        // Only the X11 program with the keyboard may read the clipboard. What was copied while it
+        // had none it took for an empty clipboard, so it hears of it again.
+        if matches!(target, Some(KeyboardFocusTarget::Window(w)) if w.x11_surface().is_some()) {
+            if let Some(Err(err)) = self.xwm.as_mut().map(|x| x.offer_selection_again()) {
+                tracing::debug!(?err, "The clipboard was not offered to X11 programs again");
+            }
+        }
     }
 
     fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {

@@ -96,7 +96,14 @@
 <not installed>	<ni nameščeno>
 === PE analysis: {} ===	=== Analiza PE: {} ===
 Bring the pen closer to the tablet.	Približajte pero tablici.
+Changed: {}	Spremenjeno: {}
+Clock and voltage of each step	Frekvenca in napetost vsake stopnje
 Connect the pen	Poveži pero
+Factory	Tovarniška
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Za emulatorje, strategije in izračune: grafika vzame le tisto, kar pusti procesor
+For games: the processor takes only what the graphics leave	Za igre: procesor vzame le tisto, kar pusti grafika
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Deluje počasneje, kot je nastavljeno. Zvišajte napetost ali obnovite tovarniške nastavitve: Nastavitve → Grafika.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Sama se upočasnjuje: nastavljeno je {}, v resnici deluje pri {}. Zvišajte napetost ali znižajte frekvenco.
 Its button and its charge work only over Bluetooth	Gumb in napolnjenost peresa delujeta samo prek Bluetootha
 Looking for the pen…	Iskanje peresa…
 Pen found, connecting…	Pero je najdeno, povezovanje…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Pridržite gum
 Programs appear here once they have played something	Programi se pojavijo tukaj, ko kaj predvajajo
 Programs in the player	Programi v predvajalniku
 System memory	Delovni pomnilnik
+The GPU lacks voltage	Grafični kartici primanjkuje napetosti
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Procesor in grafika si delita en čip in njegovo toploto. Kar ima prednost, obdrži hitrost, drugo dobi ostanek.
 The program sees only what you choose here.	Program vidi samo tisto, kar izberete tukaj.
+The system decides: in games the processor gives way a little	Odloča sistem: v igrah procesor nekoliko popusti
 Turn off those whose music and video the player should not show	Izklopite tiste, katerih glasbe in videa predvajalnik ne sme prikazovati
 [Preview] Checking {} selected disks and clearing old metadata...	[Predogled] Preverjanje {} izbranih diskov in brisanje starih metapodatkov...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Predogled] Nameščanje FavorOS 0.5 in profila C:\\Users\\{} (geslo: {}, samodejna prijava: {})
@@ -1514,6 +1524,7 @@ For most computers	Za večino računalnikov
 For pen displays: touch four marks so that lines run right under the tip	Za zaslone s pisalom: dotaknite se štirih oznak, da bodo črte tekle točno pod konico
 For programs started while the profile is on	Za programe, zagnane, medtem ko je profil vklopljen
 For tablets and older computers	Za tablice in starejše računalnike
+For those who know what they do: too little voltage makes the GPU slower or stops it	Za tiste, ki vedo, kaj delajo: s premalo napetosti se grafična kartica upočasni ali ustavi
 Force quit	Prisilno zapri
 Forget	Pozabi
 Forget password immediately	Takoj pozabi geslo
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} želi videti vaš zaslon
 Unlock the screen to answer	Za odgovor odklenite zaslon
+Speed mode	Način hitrosti
+Now: {}	Zdaj: {}
+Full speed all the time	Stalno polna hitrost
+The frequencies stay up even at rest: hotter, and more power used	Frekvence ne padejo niti v mirovanju: več toplote in večja poraba
+Cores up to {}, fast cores up to {}, graphics up to {}	Jedra do {}, hitra jedra do {}, grafika do {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Omejitve sistema proizvajalca za igre. Stolpci so jedra, hitra jedra in grafika.
 This program is built for {0} processors and will not start on this device.	Ta program je narejen za procesorje {0} in se na tej napravi ne bo zagnal.
 This package is built for another processor and will not start on this device.	Ta paket je narejen za drug procesor in se na tej napravi ne bo zagnal.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Ta program je narejen za računalnike in je bil nameščen, preden se jih je FavorOS naučil prevajati. Odstranite ga in ga znova namestite.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Ta program je narejen za računalnike. Enkrat se prenese ločeno okolje za takšne programe, približno 1 GB…
 Downloading the libraries for 32-bit programs, once…	Enkraten prenos knjižnic za 32-bitne programe…
+Key password	Geslo ključa
+If the key file is protected	Če je datoteka ključa zaščitena
+Wrong user name or password	Napačno uporabniško ime ali geslo
+The VPN server does not answer	Strežnik VPN se ne odziva
+Wrong key password	Napačno geslo ključa
+The key file is protected. Add the profile again with the key password	Datoteka ključa je zaščitena. Znova dodajte profil z geslom ključa
+The profile needs more files. Put them next to it and add it again	Profilu manjkajo datoteke. Postavite jih poleg njega in ga znova dodajte
+Networks behind it	Omrežja za njim
+The network address is wrong	Napačen omrežni naslov

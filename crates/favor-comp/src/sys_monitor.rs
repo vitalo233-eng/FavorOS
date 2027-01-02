@@ -1396,7 +1396,7 @@ fn toggle_vpn(
             let _ = tx.send(SysEvent::TileError {
                 app: "VPN".to_string(),
                 title: localized_tile_error_title("vpn", &lang),
-                body: format!("{}: {msg}", c.name),
+                body: format!("{}: {}", c.name, favor_sys::vpn::explain(&lang, &msg)),
             });
         }
         let _ = self_tx.send(SysCommand::RefreshVpn);

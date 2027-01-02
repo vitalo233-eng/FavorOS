@@ -1,0 +1,76 @@
+turnip: P010, the ten bit pictures of video decoders
+
+The sampler of Adreno reads P010 whole, as it reads NV12, but the format was not in the table: the
+driver said that such an image cannot be sampled. On Android a buffer of that format has no other use:
+SurfaceFlinger stopped with "Failed to create a valid texture" as soon as a player put a HEVC, VP9 or
+AV1 picture of ten bits on the screen, and all of Android started again.
+
+Only the linear layout, which is what the decoder writes.
+
+--- a/src/freedreno/fdl/fd6_format_table.c
++++ b/src/freedreno/fdl/fd6_format_table.c
+@@ -379,6 +379,11 @@
+    _T_(R8_G8B8_420_UNORM, R8_G8B8_2PLANE_420_UNORM, WZYX), /* Gallium NV12 */
+    _T_(G8_B8R8_420_UNORM, R8_G8B8_2PLANE_420_UNORM, WZYX), /* Vulkan NV12 */
+    _T_(G8_B8_R8_420_UNORM, R8_G8_B8_3PLANE_420_UNORM, WZYX),
++
++   /* P010, whole and by planes */
++   _T_(X6G10_X6B10X6R10_420_UNORM, P010,        WZYX),
++   _T_(X6R10_UNORM,                16_UNORM,    WZYX),
++   _T_(X6R10X6G10_UNORM,           16_16_UNORM, WZYX),
+ };
+ /* clang-format on */
+ 
+--- a/src/freedreno/fdl/fd6_view.cc
++++ b/src/freedreno/fdl/fd6_view.cc
+@@ -45,6 +45,7 @@
+    case PIPE_FORMAT_B8G8_R8G8_UNORM:
+    case PIPE_FORMAT_G8_B8R8_420_UNORM:
+    case PIPE_FORMAT_G8_B8_R8_420_UNORM:
++   case PIPE_FORMAT_X6G10_X6B10X6R10_420_UNORM:
+       /* These formats are currently only used for Vulkan, and border colors
+        * aren't allowed on these formats in Vulkan because, from the
+        * description of VkImageViewCreateInfo:
+@@ -283,7 +284,8 @@
+ 
+       if (args->format == PIPE_FORMAT_R8_G8B8_420_UNORM ||
+           args->format == PIPE_FORMAT_G8_B8R8_420_UNORM ||
+-          args->format == PIPE_FORMAT_G8_B8_R8_420_UNORM) {
++          args->format == PIPE_FORMAT_G8_B8_R8_420_UNORM ||
++          args->format == PIPE_FORMAT_X6G10_X6B10X6R10_420_UNORM) {
+          /* chroma offset re-uses MIPLVLS bits */
+          assert(args->level_count == 1);
+          if (args->chroma_offsets[0] == FDL_CHROMA_LOCATION_MIDPOINT)
+@@ -371,7 +373,8 @@
+ 
+       if (args->format == PIPE_FORMAT_R8_G8B8_420_UNORM ||
+           args->format == PIPE_FORMAT_G8_B8R8_420_UNORM ||
+-          args->format == PIPE_FORMAT_G8_B8_R8_420_UNORM) {
++          args->format == PIPE_FORMAT_G8_B8_R8_420_UNORM ||
++          args->format == PIPE_FORMAT_X6G10_X6B10X6R10_420_UNORM) {
+          uint64_t base_addr[3];
+ 
+          if (ubwc_enabled) {
+--- a/src/freedreno/vulkan/tu_formats.cc
++++ b/src/freedreno/vulkan/tu_formats.cc
+@@ -340,7 +340,8 @@
+        /* We don't actually support tiling for this format, but we need to
+         * fake it as it's required by VK_KHR_sampler_ycbcr_conversion.
+         */
+-       vk_format != VK_FORMAT_G8_B8_R8_3PLANE_420_UNORM) {
++       vk_format != VK_FORMAT_G8_B8_R8_3PLANE_420_UNORM &&
++       vk_format != VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16) {
+       optimal = 0;
+    }
+ 
+--- a/src/freedreno/vulkan/tu_image.cc
++++ b/src/freedreno/vulkan/tu_image.cc
+@@ -306,6 +306,8 @@
+ tiling_possible(VkFormat format)
+ {
+    if (format == VK_FORMAT_G8_B8_R8_3PLANE_420_UNORM ||
++       /* The tiled layout of P010 has not been tried. */
++       format == VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16 ||
+        format == VK_FORMAT_G8B8G8R8_422_UNORM ||
+        format == VK_FORMAT_B8G8R8G8_422_UNORM)
+       return false;

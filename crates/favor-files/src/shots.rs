@@ -594,6 +594,91 @@ mod tests {
         assert!(open.pixels().any(|p| p.0 == [30, 120, 255, 255]) && !asking.pixels().any(|p| p.0 == [30, 120, 255, 255]));
     }
 
+    /// An empty folder has the same menu as any other, in every view, and takes a pasted folder.
+    #[test]
+    fn an_empty_folder_has_its_menu_and_takes_a_pasted_folder() {
+        use slint::platform::PointerEventButton as Button;
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(Offscreen(window.clone()))).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        let (top, open) = (root.join("top"), root.join("top/video hub"));
+        std::fs::create_dir_all(&open).unwrap();
+        std::fs::create_dir_all(top.join("Clips/day one")).unwrap();
+        std::fs::write(top.join("Clips/day one/a.mp4"), "a").unwrap();
+        let ui = FilesWindow::new().unwrap();
+        window.set_size(slint::PhysicalSize::new(1220, 760));
+        ui.show().unwrap();
+        window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        let state = setup(
+            &ui,
+            LaunchConfig {
+                root: root.join("system"),
+                user: "Alex".into(),
+                lang: "en".into(),
+                config_dir: root.join("config"),
+                net_data_dir: root.join("net"),
+                net_runtime_dir: root.join("run"),
+                xbel_path: root.join("recent.xbel"),
+                thumb_cache_dir: root.join("thumbs"),
+                mimeapps_path: root.join("mimeapps.list"),
+                desktop_dirs: Vec::new(),
+                start: Some(open.clone()),
+                sync_io: true,
+            },
+        );
+        let keep = std::env::var_os("FAVOR_SHOTS").map(PathBuf::from).unwrap_or(root.clone());
+        let frame = |name: &str| {
+            for _ in 0..2 {
+                render_frame(&window, 1220, 760, &keep.join(format!("empty-{name}.png"))).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(90));
+            }
+        };
+        let click = |x: f32, y: f32, button: Button| {
+            let position = slint::LogicalPosition::new(x, y);
+            window.dispatch_event(WindowEvent::PointerMoved { position });
+            window.dispatch_event(WindowEvent::PointerPressed { position, button });
+            window.dispatch_event(WindowEvent::PointerReleased { position, button });
+        };
+        let ctrl_v = || {
+            let (ctrl, v): (slint::SharedString, slint::SharedString) = (slint::platform::Key::Control.into(), "v".into());
+            window.dispatch_event(WindowEvent::KeyPressed { text: ctrl.clone() });
+            window.dispatch_event(WindowEvent::KeyPressed { text: v.clone() });
+            window.dispatch_event(WindowEvent::KeyReleased { text: v });
+            window.dispatch_event(WindowEvent::KeyReleased { text: ctrl });
+        };
+        for mode in 0..4 {
+            // In the columns the open folder is the last one.
+            let x = if mode == 2 { 260.0 + 232.0 * 0.5 } else { 900.0 };
+            ui.invoke_set_view_mode(mode);
+            frame(&format!("{mode}"));
+            assert!(ui.get_is_empty(), "view {mode}");
+            let xs: Vec<f32> = if mode == 2 { (0..8).map(|i| x + 116.0 * i as f32).collect() } else { vec![x] };
+            let opened = xs.into_iter().any(|x| {
+                click(x, 600.0, Button::Right);
+                ui.get_menu_open()
+            });
+            assert!(opened && !ui.get_menu_on_item(), "no menu in view {mode}");
+            frame(&format!("{mode}-menu"));
+            ui.invoke_close_all_popups();
+
+            // A folder copied elsewhere, pasted with the keys after a click on the empty place.
+            state.borrow_mut().clipboard = vec![top.join("Clips")];
+            click(900.0, 600.0, Button::Left);
+            ctrl_v();
+            assert!(open.join("Clips/day one/a.mp4").exists(), "not pasted in view {mode}");
+            frame(&format!("{mode}-pasted"));
+            assert!(!ui.get_is_empty(), "view {mode} does not show what was pasted");
+            if mode != 2 {
+                click(900.0, 560.0, Button::Right);
+                assert!(ui.get_menu_open(), "no menu in the filled view {mode}");
+                ui.invoke_close_all_popups();
+            }
+            std::fs::remove_dir_all(open.join("Clips")).unwrap();
+            crate::refresh_active_tab(&ui, &state, false);
+        }
+    }
+
     /// Files dragged from another window light up the folder under them and land in it.
     #[test]
     fn files_dragged_over_the_window_land_in_the_folder_under_them() {

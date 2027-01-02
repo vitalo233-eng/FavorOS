@@ -96,7 +96,14 @@
 <not installed>	<не ўсталяваны>
 === PE analysis: {} ===	=== PE-аналіз: {} ===
 Bring the pen closer to the tablet.	Паднясіце пяро бліжэй да планшэта.
+Changed: {}	Зменена: {}
+Clock and voltage of each step	Частата і напружанне кожнай ступені
 Connect the pen	Падключыць пяро
+Factory	Завадское
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Для эмулятараў, стратэгій і разлікаў: відэакарта бярэ толькі тое, што пакідае працэсар
+For games: the processor takes only what the graphics leave	Для гульняў: працэсар бярэ толькі тое, што пакідае відэакарта
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Яна працуе павольней, чым зададзена. Павысьце напружанне або вярніце завадскія налады: Налады → Відэакарта.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Яна сама запавольваецца: зададзена {}, насамрэч {}. Павысьце напружанне або знізьце частату.
 Its button and its charge work only over Bluetooth	Кнопка пяра і яго зарад працуюць толькі праз Bluetooth
 Looking for the pen…	Пошук пяра…
 Pen found, connecting…	Пяро знойдзена, падключаю…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Націсні
 Programs appear here once they have played something	Праграмы з'явяцца тут, калі нешта сыграюць
 Programs in the player	Праграмы ў плэеры
 System memory	Аператыўная памяць
+The GPU lacks voltage	Відэакарце не хапае напружання
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	У працэсара і відэакарты агульны чып і агульнае цяпло. Хто важнейшы, той трымае хуткасць, іншаму дастаецца рэшта.
 The program sees only what you choose here.	Праграма ўбачыць толькі тое, што вы тут выберыце.
+The system decides: in games the processor gives way a little	Вырашае сістэма: у гульнях працэсар крыху саступае
 Turn off those whose music and video the player should not show	Выключыце тыя, чыю музыку і відэа плэер не павінен паказваць
 [Preview] Checking {} selected disks and clearing old metadata...	[Папярэдні прагляд] Праверка {} выбраных дыскаў і ачыстка старых метаданых...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Папярэдні прагляд] Разгортванне FavorOS 0.5 і профілю C:\\Users\\{} (пароль: {}, аўтаўваход: {})
@@ -1514,6 +1524,7 @@ For most computers	Для большасці камп’ютараў
 For pen displays: touch four marks so that lines run right under the tip	Для экранаў з пяром: кранайце чатыры меткі, і лініі пойдуць дакладна пад кончыкам
 For programs started while the profile is on	Для праграм, запушчаных пры ўключаным профілі
 For tablets and older computers	Для планшэтаў і старых камп’ютараў
+For those who know what they do: too little voltage makes the GPU slower or stops it	Для тых, хто ведае, што робіць: калі напружання не хапае, відэакарта запавольваецца або спыняецца
 Force quit	Завяршыць
 Forget	Забыць
 Forget password immediately	Адразу забыць пароль
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} МГц
 {} asks to see your screen	{} просіць доступ да экрана
 Unlock the screen to answer	Разблакіруйце экран, каб адказаць
+Speed mode	Рэжым хуткасці
+Now: {}	Зараз: {}
+Full speed all the time	Пастаянны максімум
+The frequencies stay up even at rest: hotter, and more power used	Частоты не зніжаюцца і без працы: грэецца і траціць больш
+Cores up to {}, fast cores up to {}, graphics up to {}	Ядры да {}, хуткія ядры да {}, графіка да {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Межы завадской сістэмы для гульняў. Слупкі — ядры, хуткія ядры і графіка.
 This program is built for {0} processors and will not start on this device.	Гэтая праграма сабрана для працэсараў {0} і на гэтай прыладзе не запусціцца.
 This package is built for another processor and will not start on this device.	Гэты пакет сабраны для іншага працэсара і на гэтай прыладзе не запусціцца.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Гэта праграма зроблена для ПК і ўсталявана да таго, як FavorOS навучылася іх перакладаць. Выдаліце яе і ўсталюйце зноў.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Гэта праграма зроблена для ПК. Адзін раз спампоўваю для такіх праграм асобнае асяроддзе, каля 1 ГБ…
 Downloading the libraries for 32-bit programs, once…	Спампоўваю бібліятэкі для 32-бітных праграм, адзін раз…
+Key password	Пароль ключа
+If the key file is protected	Калі файл ключа абаронены
+Wrong user name or password	Няправільнае імя карыстальніка або пароль
+The VPN server does not answer	Сервер VPN не адказвае
+Wrong key password	Няправільны пароль ключа
+The key file is protected. Add the profile again with the key password	Файл ключа абаронены паролем. Дадайце профіль зноў і ўкажыце пароль ключа
+The profile needs more files. Put them next to it and add it again	Профілю не хапае файлаў. Пакладзіце іх побач з ім і дадайце яго зноў
+Networks behind it	Сеткі за ім
+The network address is wrong	Няправільны адрас сеткі

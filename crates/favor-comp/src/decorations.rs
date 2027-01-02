@@ -191,8 +191,12 @@ impl FavorHeaderBar {
     ) {
         if event.button == BTN_RIGHT && event.state == ButtonState::Pressed {
             let id = window.id();
-            let at = seat.get_pointer().map(|p| p.current_location());
-            state.handle.insert_idle(move |data| data.open_window_menu(id, at));
+            // Asked for after the click: the pointer is locked while it is being delivered, and
+            // `current_location()` here would wait for itself for ever.
+            state.handle.insert_idle(move |data| {
+                let at = data.pointer.current_location();
+                data.open_window_menu(id, Some(at));
+            });
         }
         if event.button != BTN_LEFT {
             return;

@@ -1,5 +1,6 @@
 //! What the kernel says about cards that hung: `WEDGED=` of the DRM drivers (amdgpu sends it
-//! after every reset, also a good one) and the Xid errors of NVIDIA's driver in the kernel log.
+//! after every reset, also a good one), and in the kernel log the Xid errors of NVIDIA's driver
+//! and the recoveries of msm.
 
 use std::fs::File;
 use std::io::{ErrorKind, Read, Seek, SeekFrom};
@@ -43,7 +44,10 @@ impl News {
         while let Some(f) = &mut self.log {
             match f.read(&mut buf) {
                 Ok(0) => break,
-                Ok(n) => out.extend(xid(&String::from_utf8_lossy(&buf[..n]))),
+                Ok(n) => {
+                    let record = String::from_utf8_lossy(&buf[..n]);
+                    out.extend(xid(&record).or_else(|| adreno(&record)));
+                }
                 // EPIPE: some records were overwritten before they were read.
                 Err(e) if e.kind() == ErrorKind::Interrupted || e.raw_os_error() == Some(libc::EPIPE) => {}
                 Err(e) if e.kind() == ErrorKind::WouldBlock => break,
@@ -75,6 +79,15 @@ fn xid(record: &str) -> Option<String> {
     XIDS.contains(&n).then(|| if slot.contains('.') { slot.to_string() } else { format!("{slot}.0") })
 }
 
+/// The one GPU of a mobile chip, which has no slot.
+pub const ADRENO: &str = "msm";
+
+/// `3,1234,5678,-;msm_dpu …: [drm:recover_worker] *ERROR* 8.4.0.2: hangcheck recover!`
+fn adreno(record: &str) -> Option<String> {
+    let (head, text) = record.split_once(';')?;
+    (head.split(',').next()?.parse::<u32>().ok()? >> 3 == 0 && text.contains("hangcheck recover!")).then(|| ADRENO.into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,5 +102,7 @@ mod tests {
         assert_eq!(xid("4,99,1234,-;NVRM: Xid (PCI:0000:01:00): 31, pid=1, name=game\n"), None);
         assert_eq!(xid("12,99,1234,-;NVRM: Xid (PCI:0000:01:00): 79, pid=1\n"), None);
         assert_eq!(xid("6,1,2,-;usb 1-1: new device"), None);
+        assert_eq!(adreno("3,9,9,-;msm_dpu ae01000.display-controller: [drm:recover_worker] *ERROR* 8.4.0.2: hangcheck recover!\n").as_deref(), Some(ADRENO));
+        assert_eq!(adreno("11,9,9,-;hangcheck recover!\n"), None);
     }
 }

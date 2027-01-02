@@ -96,7 +96,14 @@
 <not installed>	<غير مثبّت>
 === PE analysis: {} ===	=== تحليل PE: {} ===
 Bring the pen closer to the tablet.	قرّب القلم من الجهاز اللوحي.
+Changed: {}	تم تغيير: {}
+Clock and voltage of each step	تردد وجهد كل درجة
 Connect the pen	توصيل القلم
+Factory	قيمة المصنع
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	للمحاكيات وألعاب الاستراتيجية والحسابات: لا تأخذ الرسومات إلا ما يتركه المعالج
+For games: the processor takes only what the graphics leave	للألعاب: لا يأخذ المعالج إلا ما تتركه الرسومات
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	تعمل أبطأ مما تم ضبطه. ارفع الجهد أو عد إلى إعدادات المصنع: الإعدادات ← الرسوميات.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	تبطئ نفسها: المضبوط {}، والفعلي {}. ارفع الجهد أو اخفض التردد.
 Its button and its charge work only over Bluetooth	لا يعمل زر القلم ومؤشر شحنه إلا عبر Bluetooth
 Looking for the pen…	جارٍ البحث عن القلم…
 Pen found, connecting…	عُثر على القلم، جارٍ الاتصال…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	اضغط مع 
 Programs appear here once they have played something	تظهر البرامج هنا بعد أن تشغّل شيئًا
 Programs in the player	البرامج في المشغّل
 System memory	ذاكرة الوصول العشوائي
+The GPU lacks voltage	جهد بطاقة الرسوميات غير كافٍ
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	يتشارك المعالج والرسومات شريحة واحدة وحرارتها. صاحب الأولوية يحافظ على سرعته، والآخر يأخذ ما تبقى.
 The program sees only what you choose here.	لا يرى البرنامج إلا ما تختاره هنا.
+The system decides: in games the processor gives way a little	النظام يقرر: في الألعاب يتنازل المعالج قليلًا
 Turn off those whose music and video the player should not show	أوقف البرامج التي لا ينبغي للمشغّل عرض موسيقاها ومقاطعها
 [Preview] Checking {} selected disks and clearing old metadata...	[معاينة] فحص {} أقراص محددة ومسح البيانات الوصفية القديمة...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[معاينة] نشر FavorOS 0.5 والملف الشخصي C:\\Users\\{} (كلمة المرور: {}، الدخول التلقائي: {})
@@ -1514,6 +1524,7 @@ For most computers	لمعظم الحواسيب
 For pen displays: touch four marks so that lines run right under the tip	لشاشات القلم: المس أربع علامات لتمتد الخطوط تحت رأس القلم تماماً
 For programs started while the profile is on	للبرامج التي تبدأ أثناء تشغيل الملف الشخصي
 For tablets and older computers	للأجهزة اللوحية والحواسيب القديمة
+For those who know what they do: too little voltage makes the GPU slower or stops it	لمن يعرف ما يفعل: إذا كان الجهد غير كافٍ تتباطأ بطاقة الرسوميات أو تتوقف
 Force quit	إنهاء إجباري
 Forget	نسيان
 Forget password immediately	نسيان كلمة المرور فورًا
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} يطلب رؤية شاشتك
 Unlock the screen to answer	افتح قفل الشاشة للرد
+Speed mode	وضع السرعة
+Now: {}	الآن: {}
+Full speed all the time	السرعة القصوى دائمًا
+The frequencies stay up even at rest: hotter, and more power used	لا تنخفض الترددات حتى في الخمول: حرارة أعلى واستهلاك أكبر للطاقة
+Cores up to {}, fast cores up to {}, graphics up to {}	الأنوية حتى {}، الأنوية السريعة حتى {}، الرسوميات حتى {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	حدود نظام الشركة المصنّعة للألعاب. الأعمدة هي الأنوية والأنوية السريعة والرسوميات.
 This program is built for {0} processors and will not start on this device.	هذا البرنامج مخصص لمعالجات {0} ولن يعمل على هذا الجهاز.
 This package is built for another processor and will not start on this device.	هذه الحزمة مخصصة لمعالج آخر ولن تعمل على هذا الجهاز.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	هذا البرنامج مصنوع لأجهزة الكمبيوتر وثُبّت قبل أن يتعلم FavorOS ترجمة مثل هذه البرامج. أزله ثم ثبّته من جديد.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	هذا البرنامج مصنوع لأجهزة الكمبيوتر. يجري مرة واحدة تنزيل بيئة منفصلة لمثل هذه البرامج، نحو 1 غيغابايت…
 Downloading the libraries for 32-bit programs, once…	جارٍ تنزيل مكتبات برامج 32 بت، مرة واحدة…
+Key password	كلمة مرور المفتاح
+If the key file is protected	إذا كان ملف المفتاح محميًا
+Wrong user name or password	اسم المستخدم أو كلمة المرور غير صحيحة
+The VPN server does not answer	خادم VPN لا يستجيب
+Wrong key password	كلمة مرور المفتاح غير صحيحة
+The key file is protected. Add the profile again with the key password	ملف المفتاح محمي. أضف ملف التعريف مرة أخرى مع كلمة مرور المفتاح
+The profile needs more files. Put them next to it and add it again	يحتاج ملف التعريف إلى ملفات أخرى. ضعها بجانبه وأضفه مرة أخرى
+Networks behind it	الشبكات خلفه
+The network address is wrong	عنوان الشبكة غير صحيح

@@ -96,7 +96,14 @@
 <not installed>	<quraşdırılmayıb>
 === PE analysis: {} ===	=== PE təhlili: {} ===
 Bring the pen closer to the tablet.	Qələmi planşetə yaxınlaşdırın.
+Changed: {}	Dəyişdirilib: {}
+Clock and voltage of each step	Hər pillənin tezliyi və gərginliyi
 Connect the pen	Qələmi qoş
+Factory	Zavod
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Emulyatorlar, strategiyalar və hesablamalar üçün: qrafika yalnız prosessordan qalanı götürür
+For games: the processor takes only what the graphics leave	Oyunlar üçün: prosessor yalnız qrafikadan qalanı götürür
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	O, təyin ediləndən yavaş işləyir. Gərginliyi artırın və ya zavod ayarlarına qayıdın: Ayarlar → Qrafika.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	O, özü yavaşlayır: təyin edilib {}, əslində {}. Gərginliyi artırın və ya tezliyi azaldın.
 Its button and its charge work only over Bluetooth	Qələmin düyməsi və enerji göstəricisi yalnız Bluetooth ilə işləyir
 Looking for the pen…	Qələm axtarılır…
 Pen found, connecting…	Qələm tapıldı, qoşulur…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Qoşalaşdırm
 Programs appear here once they have played something	Proqramlar nəsə oxutduqdan sonra burada görünür
 Programs in the player	Pleyerdəki proqramlar
 System memory	Əməli yaddaş
+The GPU lacks voltage	Videokarta gərginlik çatmır
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Prosessor və qrafika bir çipi və onun istiliyini bölüşür. Üstün olan sürətini saxlayır, digərinə qalan düşür.
 The program sees only what you choose here.	Proqram yalnız burada seçdiyinizi görür.
+The system decides: in games the processor gives way a little	Sistem qərar verir: oyunlarda prosessor bir az güzəştə gedir
 Turn off those whose music and video the player should not show	Musiqisini və videosunu pleyerin göstərməməli olduğu proqramları söndürün
 [Preview] Checking {} selected disks and clearing old metadata...	[Önizləmə] Seçilmiş {} disk yoxlanılır və köhnə metaməlumatlar təmizlənir...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Önizləmə] FavorOS 0.5 və C:\\Users\\{} profili yerləşdirilir (parol: {}, avtomatik giriş: {})
@@ -1514,6 +1524,7 @@ For most computers	Əksər kompüterlər üçün
 For pen displays: touch four marks so that lines run right under the tip	Qələmli ekranlar üçün: xətlər ucun tam altında getsin deyə dörd işarəyə toxunun
 For programs started while the profile is on	Profil yanılı olarkən başladılan proqramlar üçün
 For tablets and older computers	Planşetlər və köhnə kompüterlər üçün
+For those who know what they do: too little voltage makes the GPU slower or stops it	Nə etdiyini bilənlər üçün: gərginlik çatmadıqda videokart yavaşlayır və ya dayanır
 Force quit	Məcburi bağla
 Forget	Unut
 Forget password immediately	Parolu dərhal unut
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} ekranınızı görmək istəyir
 Unlock the screen to answer	Cavab vermək üçün ekranın kilidini açın
+Speed mode	Sürət rejimi
+Now: {}	İndi: {}
+Full speed all the time	Daim tam sürət
+The frequencies stay up even at rest: hotter, and more power used	Tezliklər boş vaxtda da düşmür: daha çox istilik və sərfiyyat
+Cores up to {}, fast cores up to {}, graphics up to {}	Nüvələr {} qədər, sürətli nüvələr {} qədər, qrafika {} qədər
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	İstehsalçının sisteminin oyunlar üçün hədləri. Sütunlar nüvələr, sürətli nüvələr və qrafikadır.
 This program is built for {0} processors and will not start on this device.	Bu proqram {0} prosessorları üçün yığılıb və bu cihazda işə düşməyəcək.
 This package is built for another processor and will not start on this device.	Bu paket başqa prosessor üçün yığılıb və bu cihazda işə düşməyəcək.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Bu proqram kompüterlər üçündür və FavorOS belə proqramları çevirməyi öyrənməzdən əvvəl quraşdırılıb. Onu silin və yenidən quraşdırın.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Bu proqram kompüterlər üçündür. Belə proqramlar üçün ayrıca mühit bir dəfə yüklənir, təxminən 1 GB…
 Downloading the libraries for 32-bit programs, once…	32 bitlik proqramlar üçün kitabxanalar bir dəfə yüklənir…
+Key password	Açar parolu
+If the key file is protected	Açar faylı qorunursa
+Wrong user name or password	İstifadəçi adı və ya parol səhvdir
+The VPN server does not answer	VPN serveri cavab vermir
+Wrong key password	Açar parolu səhvdir
+The key file is protected. Add the profile again with the key password	Açar faylı qorunur. Profili açar parolu ilə yenidən əlavə edin
+The profile needs more files. Put them next to it and add it again	Profilə əlavə fayllar lazımdır. Onları profilin yanına qoyun və onu yenidən əlavə edin
+Networks behind it	Arxasındakı şəbəkələr
+The network address is wrong	Şəbəkə ünvanı səhvdir

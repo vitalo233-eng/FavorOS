@@ -96,7 +96,14 @@
 <not installed>	<belum terinstal>
 === PE analysis: {} ===	=== Analisis PE: {} ===
 Bring the pen closer to the tablet.	Dekatkan pena ke tablet.
+Changed: {}	Diubah: {}
+Clock and voltage of each step	Frekuensi dan tegangan tiap tingkat
 Connect the pen	Hubungkan pena
+Factory	Pabrik
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Untuk emulator, game strategi, dan perhitungan: grafis hanya memakai yang disisakan prosesor
+For games: the processor takes only what the graphics leave	Untuk game: prosesor hanya memakai yang disisakan grafis
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Kartu berjalan lebih lambat dari yang diatur. Naikkan tegangan atau kembali ke setelan pabrik: Pengaturan → Grafis.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Kartu melambat sendiri: diatur {}, sebenarnya {}. Naikkan tegangan atau turunkan frekuensi.
 Its button and its charge work only over Bluetooth	Tombol dan daya pena hanya berfungsi melalui Bluetooth
 Looking for the pen…	Mencari pena…
 Pen found, connecting…	Pena ditemukan, menghubungkan…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Tekan dan taha
 Programs appear here once they have played something	Program muncul di sini setelah memutar sesuatu
 Programs in the player	Program di pemutar
 System memory	Memori RAM
+The GPU lacks voltage	Kartu grafis kekurangan tegangan
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Prosesor dan grafis berbagi satu chip beserta panasnya. Yang diutamakan menjaga kecepatannya, yang lain mengambil sisanya.
 The program sees only what you choose here.	Program hanya melihat apa yang Anda pilih di sini.
+The system decides: in games the processor gives way a little	Sistem yang menentukan: dalam game, prosesor sedikit mengalah
 Turn off those whose music and video the player should not show	Matikan program yang musik dan videonya tidak perlu ditampilkan pemutar
 [Preview] Checking {} selected disks and clearing old metadata...	[Pratinjau] Memeriksa {} disk terpilih dan membersihkan metadata lama...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Pratinjau] Menerapkan FavorOS 0.5 dan profil C:\\Users\\{} (kata sandi: {}, masuk otomatis: {})
@@ -1514,6 +1524,7 @@ For most computers	Untuk sebagian besar komputer
 For pen displays: touch four marks so that lines run right under the tip	Untuk layar pena: sentuh empat tanda agar garis jatuh tepat di bawah ujung pena
 For programs started while the profile is on	Untuk program yang dimulai saat profil aktif
 For tablets and older computers	Untuk tablet dan komputer lama
+For those who know what they do: too little voltage makes the GPU slower or stops it	Untuk yang paham: jika tegangan kurang, kartu grafis melambat atau berhenti
 Force quit	Paksa berhenti
 Forget	Lupakan
 Forget password immediately	Lupakan kata sandi segera
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} meminta melihat layar Anda
 Unlock the screen to answer	Buka kunci layar untuk menjawab
+Speed mode	Mode kecepatan
+Now: {}	Saat ini: {}
+Full speed all the time	Selalu kecepatan penuh
+The frequencies stay up even at rest: hotter, and more power used	Frekuensi tidak turun bahkan saat diam: lebih panas dan lebih boros daya
+Cores up to {}, fast cores up to {}, graphics up to {}	Inti hingga {}, inti cepat hingga {}, grafis hingga {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Batas sistem pabrikan untuk game. Batangnya adalah inti, inti cepat, dan grafis.
 This program is built for {0} processors and will not start on this device.	Program ini dibuat untuk prosesor {0} dan tidak akan berjalan di perangkat ini.
 This package is built for another processor and will not start on this device.	Paket ini dibuat untuk prosesor lain dan tidak akan berjalan di perangkat ini.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Program ini dibuat untuk PC dan dipasang sebelum FavorOS bisa menerjemahkannya. Hapus lalu pasang lagi.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Program ini dibuat untuk PC. Lingkungan terpisah untuk program semacam ini diunduh satu kali, sekitar 1 GB…
 Downloading the libraries for 32-bit programs, once…	Mengunduh pustaka untuk program 32-bit, satu kali saja…
+Key password	Kata sandi kunci
+If the key file is protected	Jika berkas kunci dilindungi
+Wrong user name or password	Nama pengguna atau kata sandi salah
+The VPN server does not answer	Server VPN tidak menjawab
+Wrong key password	Kata sandi kunci salah
+The key file is protected. Add the profile again with the key password	Berkas kunci dilindungi. Tambahkan lagi profil dengan kata sandi kunci
+The profile needs more files. Put them next to it and add it again	Profil memerlukan berkas lain. Letakkan di sebelahnya lalu tambahkan lagi
+Networks behind it	Jaringan di baliknya
+The network address is wrong	Alamat jaringan salah

@@ -7,17 +7,18 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::Arc;
 use std::time::Duration;
 
-use favor_config::cpu_tuning::CpuTuningConfig;
+use favor_config::cpu_tuning::{CpuTuningConfig, MakerMode, Priority};
 use favor_config::tr;
 use favor_power::cpu::{CpuRequest, CpuState};
 use favor_power::{ask_cpu, Failure};
 use favor_sys::cpu::{Core, Cpu, Kind, Now, Policy, Root, Watch};
 use favor_sys::cpu_control as control;
+use favor_sys::maker_modes::{self, Bounds};
 use favor_sys::power::PowerMode;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::watched::Watched;
-use crate::{CpuFact, CpuGroup, CpuTile, CpuUi, SettingsWindow};
+use crate::{CpuFact, CpuGroup, CpuMaker, CpuTile, CpuUi, SettingsWindow};
 
 pub const PAGE: i32 = 36;
 const EVERY: Duration = Duration::from_secs(1);
@@ -45,6 +46,9 @@ struct Frame {
     governors: Vec<String>,
     preferences: Vec<String>,
     mode: Option<PowerMode>,
+    makers: &'static [Bounds],
+    /// The processor and the graphics share a chip.
+    shares: bool,
     service: Option<CpuState>,
 }
 
@@ -400,19 +404,74 @@ impl Page {
         }
     }
 
+    /// The power mode first, then the modes of the maker and the one without rest.
+    fn makers(&self) -> Vec<CpuMaker> {
+        let (f, chosen) = (&self.frame, self.config().maker);
+        if f.makers.is_empty() {
+            return Vec::new();
+        }
+        let top = |cpu: u32| f.policies.iter().find(|p| p.id == cpu).map_or(1, |p| p.highest.max(1));
+        let share = |b: &Bounds| {
+            let gpu = f.makers.iter().map(|b| b.gpu).max().unwrap_or(1).max(1);
+            let of = |c: Option<&(u32, u32, u32)>| c.map_or(1.0, |c| (c.2 as f32 / top(c.0) as f32).min(1.0));
+            // The graphics alone without a limit are faster still.
+            [of(b.cpu.first()), of(b.cpu.last()), b.gpu as f32 / gpu as f32 * 0.8]
+        };
+        let card = |title: String, detail: String, reach: [f32; 3], mode: Option<MakerMode>| CpuMaker { title: title.into(), detail: detail.into(), cores: reach[0], fast: reach[1], graphics: reach[2], selected: chosen == mode };
+        let by = |b: &Bounds| {
+            let title = match b.mode {
+                MakerMode::Saver => tr!("Энергосбережение", "Power saver", "Енергозбереження"),
+                MakerMode::Balance => tr!("Сбалансированный", "Balanced", "Збалансований"),
+                MakerMode::Strong | MakerMode::Full => tr!("Игровой", "Gaming", "Ігровий"),
+            };
+            let cores: Vec<String> = b.cpu.iter().map(|c| ghz(c.2 as f32)).collect();
+            let detail = tr!(
+                "Ядра до {}, быстрые ядра до {}, графика до {}",
+                "Cores up to {}, fast cores up to {}, graphics up to {}",
+                "Ядра до {}, швидкі ядра до {}, графіка до {}",
+                cores.first().cloned().unwrap_or_default(),
+                cores.last().cloned().unwrap_or_default(),
+                mhz((b.gpu / 1_000_000) as u32)
+            );
+            card(title, detail, share(b), Some(b.mode))
+        };
+        let saves = f.mode == Some(PowerMode::PowerSaver);
+        let follow = f.makers.iter().find(|b| saves && b.mode == MakerMode::Saver).map_or([1.0; 3], share);
+        let mut all = vec![card(tr!("Как решает режим питания", "As the power mode decides", "Як вирішує режим живлення"), tr!("Сейчас: {}", "Now: {}", "Зараз: {}", mode_name(f.mode)), follow, None)];
+        all.extend(f.makers.iter().map(by));
+        all.push(card(
+            tr!("Постоянный максимум", "Full speed all the time", "Постійний максимум"),
+            tr!("Частоты не снижаются и без работы: греется и тратит больше", "The frequencies stay up even at rest: hotter, and more power used", "Частоти не знижуються і без роботи: гріється і витрачає більше"),
+            [1.0; 3],
+            Some(MakerMode::Full),
+        ));
+        all
+    }
+
+    fn priorities(&self) -> Vec<CpuMaker> {
+        if !self.frame.shares {
+            return Vec::new();
+        }
+        let chosen = self.config().priority;
+        let card = |title: String, detail: String, processor: f32, graphics: f32, of: Option<Priority>| CpuMaker { title: title.into(), detail: detail.into(), cores: processor, fast: processor, graphics, selected: chosen == of };
+        vec![
+            card(tr!("Автоматически", "Automatic", "Автоматично"), tr!("Решает система: в играх процессор немного уступает", "The system decides: in games the processor gives way a little", "Вирішує система: в іграх процесор трохи поступається"), 0.7, 0.9, None),
+            card(tr!("Графика", "Graphics", "Графіка"), tr!("Для игр: процессор берёт только то, что оставляет видеокарта", "For games: the processor takes only what the graphics leave", "Для ігор: процесор бере лише те, що залишає відеокарта"), 0.4, 1.0, Some(Priority::Graphics)),
+            card(tr!("Процессор", "Processor", "Процесор"), tr!("Для эмуляторов, стратегий и расчётов: видеокарта берёт только то, что оставляет процессор", "For emulators, strategy games and calculations: the graphics take only what the processor leaves", "Для емуляторів, стратегій і розрахунків: відеокарта бере лише те, що залишає процесор"), 1.0, 0.4, Some(Priority::Processor)),
+        ]
+    }
+
     fn show_behavior(&self, ui: &SettingsWindow) {
         let (u, f) = (on(ui), &self.frame);
         let c = self.config();
-        u.set_mode(
-            match f.mode {
-                Some(PowerMode::PowerSaver) => tr!("Энергосбережение", "Power saver", "Енергозбереження"),
-                Some(PowerMode::Balanced) => tr!("Сбалансированный", "Balanced", "Збалансований"),
-                Some(PowerMode::Performance) => tr!("Производительность", "Performance", "Продуктивність"),
-                None => String::new(),
-            }
-            .into(),
-        );
-        u.set_mode_held(c.governor.is_some() || c.preference.is_some());
+        u.set_mode(mode_name(f.mode).into());
+        if let Some(m) = update(&u.get_makers(), self.makers()) {
+            u.set_makers(m);
+        }
+        if let Some(m) = update(&u.get_priorities(), self.priorities()) {
+            u.set_priorities(m);
+        }
+        u.set_mode_held(c.maker.is_some() || c.governor.is_some() || c.preference.is_some());
         u.set_has_turbo(f.turbo.is_some());
         u.set_turbo(c.turbo.or(f.turbo).unwrap_or(true));
         let follow = tr!("Как решает режим питания", "As the power mode decides", "Як вирішує режим живлення");
@@ -458,6 +517,15 @@ impl Page {
         self.show_behavior(ui);
         self.show_now(ui);
         u.set_asks_low(self.low.is_some());
+    }
+}
+
+fn mode_name(m: Option<PowerMode>) -> String {
+    match m {
+        Some(PowerMode::PowerSaver) => tr!("Энергосбережение", "Power saver", "Енергозбереження"),
+        Some(PowerMode::Balanced) => tr!("Сбалансированный", "Balanced", "Збалансований"),
+        Some(PowerMode::Performance) => tr!("Производительность", "Performance", "Продуктивність"),
+        None => String::new(),
     }
 }
 
@@ -595,6 +663,8 @@ fn look(root: &Root, cpu: &Arc<Cpu>, watch: &mut Watch, mode: Option<PowerMode>)
         governors: control::governors(root),
         preferences: control::preferences(root),
         mode,
+        makers: maker_modes::of(&favor_sys::phone_boot::compatible()),
+        shares: maker_modes::graphics(&favor_sys::cpu::Root::default()).is_some(),
         service: None,
     }
 }
@@ -677,6 +747,18 @@ pub fn wire(ui: &SettingsWindow) {
     on_send!(on_reset_all, | | Some(CpuRequest::Reset));
     on_send!(on_turbo_chosen, |on: bool| Some(CpuRequest::Turbo(on)));
     let nth = |list: fn(&Frame) -> &Vec<String>, i: i32| SHOWN.with(|s| usize::try_from(i - 1).ok().and_then(|i| list(&s.borrow().frame).get(i).cloned()));
+    on_send!(on_priority_chosen, |i: i32| Some(CpuRequest::Priority(match i {
+        1 => Some(Priority::Graphics),
+        2 => Some(Priority::Processor),
+        _ => None,
+    })));
+    on_send!(on_maker_chosen, |i: i32| SHOWN.with(|s| {
+        let all = s.borrow().frame.makers;
+        match usize::try_from(i).ok()? {
+            0 => Some(CpuRequest::Maker(None)),
+            n => Some(CpuRequest::Maker(Some(all.get(n - 1).map_or(MakerMode::Full, |b| b.mode)))),
+        }
+    }));
     on_send!(on_governor_chosen, |i: i32| Some(CpuRequest::Governor(nth(|f| &f.governors, i))));
     on_send!(on_preference_chosen, |i: i32| Some(CpuRequest::Preference(nth(|f| &f.preferences, i))));
     let weak = ui.as_weak();
@@ -702,7 +784,7 @@ pub fn wire(ui: &SettingsWindow) {
 
 // ───────────────────────────── Pictures for reviews ─────────────────────────────
 
-pub const DEMOS: [&str; 4] = ["intel", "core", "phone", "low"];
+pub const DEMOS: [&str; 5] = ["intel", "core", "phone", "low", "maker"];
 
 fn demo_policy(id: u32, cpus: Vec<u32>, lowest: u32, highest: u32, base: Option<u32>) -> Policy {
     Policy { id, dir: Default::default(), cpus, lowest, highest, usual_min: lowest, base, steps: Vec::new(), min: lowest, max: highest }
@@ -721,7 +803,11 @@ fn demo_page(what: usize) -> Page {
             })
             .collect()
     };
-    let (cpu, policies) = if phone {
+    let (cpu, policies) = if what == 4 {
+        let groups = vec![Group { kind: Kind::Prime, design: Some("Oryon"), cores: cores(2, 6, 1) }, Group { kind: Kind::Performance, design: Some("Oryon"), cores: cores(6, 0, 1) }];
+        let cpu = Cpu { name: "Qualcomm Snapdragon 8 Elite Gen 5".into(), codename: Some("SM8850"), process: Some("TSMC 3 nm"), sockets: 1, groups, driver: Some("scmi".into()), ..Default::default() };
+        (cpu, vec![demo_policy(0, (0..6).collect(), 384_000, 3_628_800, None), demo_policy(6, vec![6, 7], 768_000, 4_608_000, None)])
+    } else if phone {
         let mut groups = vec![
             Group { kind: Kind::Efficient, design: Some("Cortex-A510"), cores: cores(4, 0, 1) },
             Group { kind: Kind::Performance, design: Some("Cortex-A710"), cores: cores(3, 4, 1) },
@@ -795,6 +881,13 @@ fn demo_page(what: usize) -> Page {
         }
         config.preference = Some("balance_power".into());
     }
+    if what == 4 {
+        f.makers = maker_modes::of(&["lenovo,baldur".into()]);
+        f.mode = Some(PowerMode::Performance);
+        config.maker = Some(MakerMode::Strong);
+        config.priority = Some(Priority::Graphics);
+        f.shares = true;
+    }
     if what == 3 {
         page.low = Some(CpuRequest::Reset);
     }
@@ -862,5 +955,14 @@ mod tests {
         assert_eq!((p.heat(None), p.heat(Some(100.0)), p.heat(Some(20.0))), (-1.0, 1.0, 0.0));
         assert_eq!((size(512 << 10), size(36 << 20), size(2_202_009)), ("512 KB".into(), "36 MB".into(), "2.1 MB".into()));
         assert_eq!(ghz(5_900_000.0), "5.9 GHz");
+    }
+
+    #[test]
+    fn the_modes_of_the_maker_are_one_choice() {
+        favor_config::i18n::set_lang("en");
+        let all = demo_page(4).makers();
+        assert_eq!(all.iter().map(|m| m.selected).collect::<Vec<_>>(), [false, false, false, true, false]);
+        assert_eq!(all[3].detail, "Cores up to 2.5 GHz, fast cores up to 4.6 GHz, graphics up to 902 MHz");
+        assert!(demo_page(2).makers().is_empty());
     }
 }

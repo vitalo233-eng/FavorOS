@@ -843,6 +843,15 @@ msgstr "Placa doarme"
 msgid "It wakes up when a program needs it."
 msgstr "Se trezește când un program are nevoie de ea."
 
+msgid "Clock and voltage of each step"
+msgstr "Frecvența și tensiunea fiecărei trepte"
+
+msgid "For those who know what they do: too little voltage makes the GPU slower or stops it"
+msgstr "Pentru cei care știu ce fac: cu prea puțină tensiune placa grafică încetinește sau se oprește"
+
+msgid "Changed: {}"
+msgstr "Modificate: {}"
+
 msgid "Your settings of the card are left out"
 msgstr "Setările dvs. ale plăcii nu sunt aplicate"
 
@@ -863,6 +872,9 @@ msgstr "Deblochează controlul complet al puterii, ventilatorului și tensiunii 
 
 msgid "Unlock"
 msgstr "Deblocare"
+
+msgid "The GPU lacks voltage"
+msgstr "Plăcii grafice îi lipsește tensiune"
 
 msgid "Profiles"
 msgstr "Profiluri"
@@ -1304,6 +1316,18 @@ msgstr "Elimină limitele"
 
 msgid "The frequencies of this processor cannot be changed here."
 msgstr "Frecvențele acestui procesor nu pot fi schimbate aici."
+
+msgid "Priority"
+msgstr "Prioritate"
+
+msgid "The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left."
+msgstr "Procesorul și grafica împart un cip și căldura lui. Cine are prioritate își păstrează viteza, celălalt ia ce rămâne."
+
+msgid "Speed mode"
+msgstr "Mod de viteză"
+
+msgid "The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics."
+msgstr "Limitele sistemului producătorului pentru jocuri. Barele sunt nucleele, nucleele rapide și grafica."
 
 msgid "Behavior"
 msgstr "Comportament"
@@ -1769,6 +1793,15 @@ msgstr "Server"
 
 msgid "If the server asks for it"
 msgstr "Dacă serverul o cere"
+
+msgid "Key password"
+msgstr "Parola cheii"
+
+msgid "If the key file is protected"
+msgstr "Dacă fișierul cheii este protejat"
+
+msgid "Networks behind it"
+msgstr "Rețele din spate"
 
 msgid "Require encryption (MPPE 128-bit)"
 msgstr "Solicită criptare (MPPE 128 biți)"

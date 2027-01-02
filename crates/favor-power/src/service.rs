@@ -16,12 +16,14 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use favor_config::cpu_tuning::Priority;
 use favor_config::power_tuning::{PowerTuningConfig, EMPTY_BATTERY_PCT, LOW_BATTERY_PCT};
 use favor_config::PowerProfile;
 use favor_sys::power::{self, BatteryState, PowerBackend, PowerMode};
 
 use crate::cpu::Processor;
 use crate::heat::{self, Heat};
+use crate::share::{First, Seen, Share};
 use crate::hw::{LimitError, LimitKind, Sys};
 use crate::{Failure, Request, State, LIMITS};
 
@@ -44,6 +46,8 @@ pub trait Modes {
     fn saved(&self) -> Option<PowerMode>;
     /// Sets a mode without saving it.
     fn set(&mut self, m: PowerMode) -> bool;
+    /// Sets a mode and saves it: the choice of the person.
+    fn choose(&mut self, m: PowerMode) -> bool;
 }
 
 struct Real;
@@ -59,7 +63,15 @@ impl Modes for Real {
         power::saved_power_mode()
     }
     fn set(&mut self, m: PowerMode) -> bool {
+        // The governor does not tell every mode: programs read it here.
+        let told = if self.saved() == Some(m) { std::fs::remove_file(power::PASSING_MODE).or(Ok(())) } else { std::fs::write(power::PASSING_MODE, power::saved_mode_name(m)) };
+        if let Err::<(), std::io::Error>(e) = told {
+            eprintln!("[favor-power] the mode: {e}");
+        }
         power::apply_power_mode(m).inspect_err(|e| eprintln!("[favor-power] {e}")).is_ok()
+    }
+    fn choose(&mut self, m: PowerMode) -> bool {
+        power::set_power_mode(m).inspect_err(|e| eprintln!("[favor-power] {e}")).is_ok()
     }
 }
 
@@ -87,11 +99,13 @@ pub struct Service<M> {
     empty_since: Option<Duration>,
     cpu: Processor,
     heat: Heat,
+    eager: crate::eager::Eager,
+    share: Share,
 }
 
 impl<M: Modes> Service<M> {
     pub fn new(root: &Path, sys: Sys, modes: M, cpu: Processor, heat: Heat) -> Self {
-        Self { cpu, heat, root: root.into(), sys, modes, config: PowerTuningConfig::load(root), ours: None, low: false, refused: None, top: 0, empty_since: None }
+        Self { cpu, heat, eager: Default::default(), share: Share::default(), root: root.into(), sys, modes, config: PowerTuningConfig::load(root), ours: None, low: false, refused: None, top: 0, empty_since: None }
     }
 
     fn wanted(&mut self) -> Option<PowerMode> {
@@ -146,9 +160,34 @@ impl<M: Modes> Service<M> {
             self.refused = self.sys.set_limit(pct).is_err().then_some(pct);
         }
         // After the mode: it may have written over a choice made for the processor.
-        self.cpu.look();
+        self.follow_mode();
+    }
+
+    fn follow_mode(&mut self) {
+        let by_load = power::by_load() != power::ByLoad::No;
+        let mode = if by_load || self.heat.exists() { self.modes.now() } else { PowerMode::Balanced };
+        let strength = self.cpu.strength(mode);
+        let first = match self.cpu.priority() {
+            _ if !by_load || strength == PowerMode::PowerSaver => None,
+            Some(Priority::Graphics) => Some(First::Graphics),
+            Some(Priority::Processor) => Some(First::Processor),
+            // In the middle mode the processor is calm as it is.
+            None => (strength == PowerMode::Performance).then_some(First::Auto),
+        };
+        let mut seen = |f| if f == First::Processor { self.cpu.hottest() } else { self.cpu.graphics() }.map(|(is, limit, top)| (f, Seen::of(is, limit, top)));
+        match first.and_then(&mut seen) {
+            Some((f, seen)) => self.share.look(f, seen, clock(libc::CLOCK_BOOTTIME)),
+            None => self.share.forget(),
+        }
+        let cap = self.share.cap();
+        self.cpu.caps = if first == Some(First::Processor) { (None, cap) } else { (cap, None) };
+        self.cpu.look(mode);
         if self.heat.exists() {
-            self.heat.look(self.modes.now());
+            self.heat.look(strength);
+        }
+        if by_load {
+            // A processor that has to yield does not run ahead of its load.
+            self.eager.set(first == Some(First::Processor) || (strength == PowerMode::Performance && self.cpu.caps.0.is_none()));
         }
     }
 
@@ -156,7 +195,7 @@ impl<M: Modes> Service<M> {
     fn watched(&self) -> Vec<PathBuf> {
         let mut files = self.cpu.watched();
         // The power mode is switched past the service.
-        if self.heat.exists() {
+        if self.heat.exists() || power::by_load() != power::ByLoad::No {
             files.extend(self.cpu.governors().into_iter().filter(|g| !files.contains(g)).collect::<Vec<_>>());
         }
         files
@@ -168,7 +207,9 @@ impl<M: Modes> Service<M> {
             if let Some(m) = self.ours.map(|(m, _)| m).or_else(|| self.modes.saved()) {
                 self.modes.set(m);
             }
-            self.cpu.look();
+        }
+        if answer.is_ok() && !matches!(req, crate::cpu::CpuRequest::State | crate::cpu::CpuRequest::Live) {
+            self.follow_mode();
         }
         answer
     }
@@ -217,6 +258,11 @@ impl<M: Modes> Service<M> {
                 new.battery_profile = p.unwrap_or(new.battery_profile);
             }
             Request::LowSaver(on) => new.low_battery_saver = *on,
+            Request::Mode(p) => {
+                if !self.modes.choose(mode(*p)) {
+                    return Err(Failure::Refused);
+                }
+            }
             // Has an answer of its own.
             Request::Cpu(_) => return Err(Failure::BadRequest),
         }
@@ -408,7 +454,8 @@ pub fn run() -> std::io::Result<()> {
     // Anyone may ask; the service looks who it is.
     std::fs::set_permissions(crate::SOCKET, std::fs::Permissions::from_mode(0o666))?;
     let root = favor_config::favor_root();
-    let cpu = Processor::new(&root, favor_sys::cpu::Root::default(), Path::new(CPU_BEFORE));
+    let mut cpu = Processor::new(&root, favor_sys::cpu::Root::default(), Path::new(CPU_BEFORE));
+    cpu.start();
     let heat = Heat::new(&Sys::default(), &favor_sys::phone_boot::compatible(), Path::new(HEAT_BEFORE));
     let mut sv = Service::new(&root, Sys::default(), Real, cpu, heat);
     let news = uevents();
@@ -452,6 +499,10 @@ fn serve<M: Modes>(sv: &mut Service<M>, socket: &UnixListener, news: Option<&Own
             Some(heat::WATCH)
         } else {
             watched.then_some(LOOK_EVERY)
+        };
+        let next = match sv.share.next() {
+            Some(t) => Some(next.map_or(t, |n| n.min(t))),
+            None => next,
         };
         look.set(next);
         let wait = next.map_or(-1, |t| t.as_millis() as i32);
@@ -513,6 +564,10 @@ mod tests {
             self.now = m;
             self.sets += 1;
             true
+        }
+        fn choose(&mut self, m: PowerMode) -> bool {
+            self.saved = Some(m);
+            self.set(m)
         }
     }
 

@@ -10,7 +10,7 @@
 //!
 //! A card is read only when somebody asks; a fan that follows our curve is the only exception.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
@@ -20,6 +20,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use favor_config::i18n::pick;
 use favor_sys::gpuctl::store::{self, CardConfig, Config, LONGEST_NAME, MOST_PROFILES};
 use favor_sys::gpuctl::{self, Caps, Card, Env, Info, Live, Tuning};
 use serde::{Deserialize, Serialize};
@@ -138,7 +139,15 @@ pub struct Service {
     marked: Option<Instant>,
     /// Cards that are set to something that can hang them.
     risky: BTreeSet<String>,
+    /// How often in a row a tuned card was found without enough voltage; after [`TOLD`] the
+    /// person was told and is not told again until another tuning is set.
+    starved: BTreeMap<String, u32>,
+    /// Title and text for the person at the desktop.
+    tell: fn(&str, &str),
 }
+
+/// One bad reading may be a moment in which the clock changes.
+const TOLD: u32 = 2;
 
 type Done = Result<(), Failure>;
 
@@ -156,7 +165,7 @@ impl Service {
             let _ = config.save(root).inspect_err(|e| eprintln!("[gpu] settings: {e}"));
             store::unmark(root);
         }
-        let mut s = Service { root: root.into(), cards: gpuctl::find(&env, vec![]), env, config, trial: None, waiting: BTreeSet::new(), late: Instant::now() + LATE, marked: None, risky: BTreeSet::new() };
+        let mut s = Service { root: root.into(), cards: gpuctl::find(&env, vec![]), env, config, trial: None, waiting: BTreeSet::new(), late: Instant::now() + LATE, marked: None, risky: BTreeSet::new(), starved: BTreeMap::new(), tell: tell_desktop };
         for c in &mut s.cards {
             // Left in the hands of a service that died.
             c.free_fan();
@@ -200,6 +209,7 @@ impl Service {
             eprintln!("[gpu] {key}: {e}");
             Failure::Refused(e)
         })?;
+        self.starved.remove(key);
         if t.is_risky(&Tuning::default(), &caps) {
             self.risky.insert(key.into());
         } else {
@@ -223,7 +233,7 @@ impl Service {
     /// The driver says that a card hung: with a tuning that may be the reason, all are left out
     /// until the person tries them again.
     fn hung(&mut self, slot: &str) {
-        let Some(key) = self.cards.iter().map(|c| c.info()).find(|i| !slot.is_empty() && i.slot == slot).map(|i| i.key.clone()) else { return };
+        let Some(key) = self.cards.iter().map(|c| c.info()).find(|i| !slot.is_empty() && (i.slot == slot || i.slot.is_empty() && i.driver.starts_with(slot))).map(|i| i.key.clone()) else { return };
         if !self.risky.contains(&key) {
             return;
         }
@@ -428,8 +438,38 @@ impl Service {
             self.marked = None;
             store::unmark(&self.root);
         }
+        self.look_for_starved();
         for c in &mut self.cards {
             let _ = c.turn_fan().inspect_err(|e| eprintln!("[gpu] fan: {e}"));
+        }
+    }
+
+    /// With a voltage of the person's own a core can run at half its clock and show the whole.
+    fn look_for_starved(&mut self) {
+        // Settings is open and shows it during the trial.
+        if self.trial.is_some() {
+            return;
+        }
+        for i in 0..self.cards.len() {
+            let key = self.cards[i].info().key.clone();
+            let n = self.starved.get(&key).copied().unwrap_or(0);
+            if n >= TOLD || !self.risky.contains(&key) {
+                continue;
+            }
+            let n = if self.cards[i].starved() { n + 1 } else { 0 };
+            self.starved.insert(key.clone(), n);
+            if n == TOLD {
+                eprintln!("[gpu] {key}: too little voltage, the core slows itself down");
+                favor_config::i18n::init_from_settings();
+                (self.tell)(
+                    pick("Видеокарте не хватает напряжения", "The GPU lacks voltage", "Відеокарті не вистачає напруги"),
+                    pick(
+                        "Она работает медленнее, чем задано. Поднимите напряжение или верните заводские настройки: Настройки → Графика.",
+                        "It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.",
+                        "Вона працює повільніше, ніж задано. Підніміть напругу або поверніть заводські налаштування: Налаштування → Графіка.",
+                    ),
+                );
+            }
         }
     }
 
@@ -469,6 +509,22 @@ impl Service {
         if self.marked.is_some() {
             store::unmark(&self.root);
         }
+    }
+}
+
+/// As the person at the desktop: root has no session.
+fn tell_desktop(title: &str, text: &str) {
+    let uid = favor_config::session_account().map_or(favor_config::SESSION_UID, |a| a.1);
+    let child = std::process::Command::new("/usr/bin/favor-box")
+        .args(["as-user", "--", "/usr/bin/favor-ctl", "notify", title, text])
+        .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path=/run/user/{uid}/bus"))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    match child {
+        Ok(mut c) => drop(std::thread::spawn(move || c.wait())),
+        Err(e) => eprintln!("[gpu] notice: {e}"),
     }
 }
 

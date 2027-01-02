@@ -96,7 +96,14 @@
 <not installed>	<nenainštalované>
 === PE analysis: {} ===	=== Analýza PE: {} ===
 Bring the pen closer to the tablet.	Priblížte pero k tabletu.
+Changed: {}	Zmenené: {}
+Clock and voltage of each step	Frekvencia a napätie každého stupňa
 Connect the pen	Pripojiť pero
+Factory	Továrenské
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Pre emulátory, stratégie a výpočty: grafika si berie len to, čo nechá procesor
+For games: the processor takes only what the graphics leave	Pre hry: procesor si berie len to, čo nechá grafika
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Beží pomalšie, než je nastavené. Zvýšte napätie alebo sa vráťte k továrenským nastaveniam: Nastavenia → Grafika.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Sama spomaľuje: nastavené {}, v skutočnosti {}. Zvýšte napätie alebo znížte frekvenciu.
 Its button and its charge work only over Bluetooth	Tlačidlo a stav nabitia pera fungujú iba cez Bluetooth
 Looking for the pen…	Hľadá sa pero…
 Pen found, connecting…	Pero sa našlo, pripája sa…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Podržaním tl
 Programs appear here once they have played something	Programy sa tu objavia, keď niečo prehrajú
 Programs in the player	Programy v prehrávači
 System memory	Operačná pamäť
+The GPU lacks voltage	Grafickej karte chýba napätie
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Procesor a grafika zdieľajú jeden čip a jeho teplo. Kto má prednosť, drží rýchlosť, druhému zostane zvyšok.
 The program sees only what you choose here.	Program uvidí len to, čo tu vyberiete.
+The system decides: in games the processor gives way a little	Rozhoduje systém: v hrách procesor trochu ustúpi
 Turn off those whose music and video the player should not show	Vypnite tie, ktorých hudbu a video nemá prehrávač zobrazovať
 [Preview] Checking {} selected disks and clearing old metadata...	[Náhľad] Kontrola {} vybraných diskov a vymazanie starých metadát...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Náhľad] Nasadzovanie FavorOS 0.5 a profilu C:\\Users\\{} (heslo: {}, automatické prihlásenie: {})
@@ -1514,6 +1524,7 @@ For most computers	Pre väčšinu počítačov
 For pen displays: touch four marks so that lines run right under the tip	Pre pérové displeje: dotknite sa štyroch značiek, aby čiary viedli presne pod hrotom
 For programs started while the profile is on	Pre programy spustené pri zapnutom profile
 For tablets and older computers	Pre tablety a staršie počítače
+For those who know what they do: too little voltage makes the GPU slower or stops it	Pre tých, ktorí vedia, čo robia: s príliš nízkym napätím grafická karta spomalí alebo sa zastaví
 Force quit	Vynútiť ukončenie
 Forget	Zabudnúť
 Forget password immediately	Okamžite zabudnúť heslo
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} žiada o zobrazenie vašej obrazovky
 Unlock the screen to answer	Na odpoveď odomknite obrazovku
+Speed mode	Režim rýchlosti
+Now: {}	Teraz: {}
+Full speed all the time	Trvalo plná rýchlosť
+The frequencies stay up even at rest: hotter, and more power used	Frekvencie neklesajú ani v pokoji: viac tepla a vyššia spotreba
+Cores up to {}, fast cores up to {}, graphics up to {}	Jadrá do {}, rýchle jadrá do {}, grafika do {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Limity systému výrobcu pre hry. Stĺpce sú jadrá, rýchle jadrá a grafika.
 This program is built for {0} processors and will not start on this device.	Tento program je zostavený pre procesory {0} a na tomto zariadení sa nespustí.
 This package is built for another processor and will not start on this device.	Tento balík je zostavený pre iný procesor a na tomto zariadení sa nespustí.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Tento program je určený pre PC a bol nainštalovaný skôr, než sa ich FavorOS naučil prekladať. Odstráňte ho a nainštalujte znova.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Tento program je určený pre PC. Jednorazovo sa sťahuje samostatné prostredie pre takéto programy, asi 1 GB…
 Downloading the libraries for 32-bit programs, once…	Jednorazovo sa sťahujú knižnice pre 32-bitové programy…
+Key password	Heslo ku kľúču
+If the key file is protected	Ak je súbor kľúča chránený
+Wrong user name or password	Nesprávne meno používateľa alebo heslo
+The VPN server does not answer	Server VPN neodpovedá
+Wrong key password	Nesprávne heslo ku kľúču
+The key file is protected. Add the profile again with the key password	Súbor kľúča je chránený. Pridajte profil znova aj s heslom ku kľúču
+The profile needs more files. Put them next to it and add it again	Profilu chýbajú súbory. Umiestnite ich vedľa neho a pridajte ho znova
+Networks behind it	Siete za ním
+The network address is wrong	Nesprávna adresa siete

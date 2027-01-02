@@ -843,6 +843,15 @@ msgstr "顯示卡正在休眠"
 msgid "It wakes up when a program needs it."
 msgstr "有程式需要時它會喚醒。"
 
+msgid "Clock and voltage of each step"
+msgstr "每一檔的時脈與電壓"
+
+msgid "For those who know what they do: too little voltage makes the GPU slower or stops it"
+msgstr "僅供了解後果的使用者：電壓不足會使顯示卡變慢或停止運作"
+
+msgid "Changed: {}"
+msgstr "已變更：{}"
+
 msgid "Your settings of the card are left out"
 msgstr "您的顯示卡設定未套用"
 
@@ -863,6 +872,9 @@ msgstr "為 AMD GPU 解鎖完整的功耗、風扇與電壓控制（供 LACT 等
 
 msgid "Unlock"
 msgstr "解除鎖定"
+
+msgid "The GPU lacks voltage"
+msgstr "顯示卡電壓不足"
 
 msgid "Profiles"
 msgstr "設定檔"
@@ -1304,6 +1316,18 @@ msgstr "移除限制"
 
 msgid "The frequencies of this processor cannot be changed here."
 msgstr "無法在此變更這個處理器的頻率。"
+
+msgid "Priority"
+msgstr "優先順序"
+
+msgid "The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left."
+msgstr "處理器和顯示卡共用一顆晶片及其散熱。優先的一方維持速度，另一方使用剩餘部分。"
+
+msgid "Speed mode"
+msgstr "速度模式"
+
+msgid "The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics."
+msgstr "廠商系統為遊戲設定的限制。長條依序為核心、高速核心和圖形。"
 
 msgid "Behavior"
 msgstr "行為"
@@ -1769,6 +1793,15 @@ msgstr "伺服器"
 
 msgid "If the server asks for it"
 msgstr "若伺服器要求時"
+
+msgid "Key password"
+msgstr "金鑰密碼"
+
+msgid "If the key file is protected"
+msgstr "如果金鑰檔案受保護"
+
+msgid "Networks behind it"
+msgstr "後面的網路"
 
 msgid "Require encryption (MPPE 128-bit)"
 msgstr "需要加密（MPPE 128 位元）"

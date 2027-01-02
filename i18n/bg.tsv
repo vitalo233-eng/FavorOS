@@ -96,7 +96,14 @@
 <not installed>	<не е инсталиран>
 === PE analysis: {} ===	=== PE анализ: {} ===
 Bring the pen closer to the tablet.	Доближете писалката до таблета.
+Changed: {}	Променени: {}
+Clock and voltage of each step	Честота и напрежение на всяка степен
 Connect the pen	Свързване на писалката
+Factory	Фабрично
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	За емулатори, стратегии и изчисления: графиката взема само това, което процесорът остави
+For games: the processor takes only what the graphics leave	За игри: процесорът взема само това, което графиката остави
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Тя работи по-бавно от зададеното. Увеличете напрежението или върнете фабричните настройки: Настройки → Графика.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Тя сама се забавя: зададени са {}, реално работи на {}. Увеличете напрежението или намалете честотата.
 Its button and its charge work only over Bluetooth	Бутонът и зарядът на писалката работят само през Bluetooth
 Looking for the pen…	Търсене на писалката…
 Pen found, connecting…	Писалката е намерена, свързване…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Натисне
 Programs appear here once they have played something	Програмите се появяват тук, след като пуснат нещо
 Programs in the player	Програми в плейъра
 System memory	Оперативна памет
+The GPU lacks voltage	На видеокартата не ѝ достига напрежение
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Процесорът и графиката споделят един чип и топлината му. Което е с предимство, пази скоростта си, другото получава остатъка.
 The program sees only what you choose here.	Програмата вижда само това, което изберете тук.
+The system decides: in games the processor gives way a little	Системата решава: в игри процесорът отстъпва малко
 Turn off those whose music and video the player should not show	Изключете тези, чиято музика и видео плейърът не трябва да показва
 [Preview] Checking {} selected disks and clearing old metadata...	[Преглед] Проверка на {} избрани диска и изчистване на стари метаданни...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Преглед] Разполагане на FavorOS 0.5 и профил C:\\Users\\{} (парола: {}, автовход: {})
@@ -1514,6 +1524,7 @@ For most computers	За повечето компютри
 For pen displays: touch four marks so that lines run right under the tip	За екрани с писалка: докоснете четири маркера, за да минават линиите точно под върха
 For programs started while the profile is on	За програми, стартирани при включен профил
 For tablets and older computers	За таблети и по-стари компютри
+For those who know what they do: too little voltage makes the GPU slower or stops it	За тези, които знаят какво правят: при недостатъчно напрежение видеокартата се забавя или спира
 Force quit	Принудително спиране
 Forget	Забрави
 Forget password immediately	Забравяне на паролата веднага
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} иска да види екрана ви
 Unlock the screen to answer	Отключете екрана, за да отговорите
+Speed mode	Режим на скоростта
+Now: {}	Сега: {}
+Full speed all the time	Постоянно пълна скорост
+The frequencies stay up even at rest: hotter, and more power used	Честотите не падат и в покой: повече топлина и по-голям разход
+Cores up to {}, fast cores up to {}, graphics up to {}	Ядра до {}, бързи ядра до {}, графика до {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Границите на системата на производителя за игри. Стълбчетата са ядрата, бързите ядра и графиката.
 This program is built for {0} processors and will not start on this device.	Тази програма е създадена за процесори {0} и няма да се стартира на това устройство.
 This package is built for another processor and will not start on this device.	Този пакет е създаден за друг процесор и няма да се стартира на това устройство.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Тази програма е направена за компютри и е инсталирана, преди FavorOS да се научи да ги превежда. Премахнете я и я инсталирайте отново.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Тази програма е направена за компютри. Еднократно се изтегля отделна среда за такива програми, около 1 GB…
 Downloading the libraries for 32-bit programs, once…	Еднократно изтегляне на библиотеките за 32-битови програми…
+Key password	Парола за ключа
+If the key file is protected	Ако файлът с ключа е защитен
+Wrong user name or password	Грешно потребителско име или парола
+The VPN server does not answer	VPN сървърът не отговаря
+Wrong key password	Грешна парола за ключа
+The key file is protected. Add the profile again with the key password	Файлът с ключа е защитен. Добавете профила отново с паролата за ключа
+The profile needs more files. Put them next to it and add it again	На профила му липсват файлове. Поставете ги до него и го добавете отново
+Networks behind it	Мрежи зад него
+The network address is wrong	Грешен мрежов адрес

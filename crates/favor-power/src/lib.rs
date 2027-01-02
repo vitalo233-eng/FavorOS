@@ -7,8 +7,10 @@ pub mod cpu;
 mod cpu_live;
 pub mod gpu;
 mod heat;
+mod eager;
 pub mod hw;
 pub mod service;
+mod share;
 pub mod usage;
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -32,6 +34,8 @@ pub enum Request {
     /// The power mode without a charger; `None`: it stays as it is.
     OnBattery(Option<PowerProfile>),
     LowSaver(bool),
+    /// Switches the power mode and saves it.
+    Mode(PowerProfile),
     /// The processor; answered with a [`cpu::CpuState`].
     Cpu(cpu::CpuRequest),
 }

@@ -1,0 +1,260 @@
+From: vitalo233-eng <vitalo233-eng@users.noreply.github.com>
+Subject: [PATCH] ir3: discard before the lighting, not after it
+
+nir_opt_move_discards_to_top() was never called for ir3, and it gives up on
+a terminate that follows an implicit-derivative texture read, that is on
+nearly every alpha test. Move the discard to the last instruction it may not
+cross instead, so that discarded pixels skip what follows. Qualcomm's driver
+does the same.
+---
+diff --git a/src/freedreno/ir3/ir3_nir.c b/src/freedreno/ir3/ir3_nir.c
+index 2f34070..21b057d 100644
+--- a/src/freedreno/ir3/ir3_nir.c
++++ b/src/freedreno/ir3/ir3_nir.c
+@@ -1749,6 +1749,9 @@ ir3_nir_lower_variant(struct ir3_shader_variant *so,
+       OPT(s, nir_opt_cse);
+    }
+ 
++   if (s->info.stage == MESA_SHADER_FRAGMENT)
++      OPT(s, ir3_nir_opt_early_discard);
++
+    OPT(s, nir_opt_sink, nir_move_const_undef);
+ 
+    if (ir3_shader_debug & IR3_DBG_DISASM) {
+diff --git a/src/freedreno/ir3/ir3_nir.h b/src/freedreno/ir3/ir3_nir.h
+index 9f6c822..6dc4178 100644
+--- a/src/freedreno/ir3/ir3_nir.h
++++ b/src/freedreno/ir3/ir3_nir.h
+@@ -19,6 +19,7 @@ BEGINC;
+ 
+ bool ir3_nir_apply_trig_workarounds(nir_shader *shader);
+ bool ir3_nir_lower_imul(nir_shader *shader);
++bool ir3_nir_opt_early_discard(nir_shader *shader);
+ bool ir3_nir_lower_io_offsets(nir_shader *shader, struct ir3_compiler *c);
+ bool ir3_nir_lower_load_sample_pos(nir_shader *shader);
+ bool ir3_nir_lower_load_barycentric_at_offset(nir_shader *shader);
+diff --git a/src/freedreno/ir3/ir3_nir_opt_early_discard.c b/src/freedreno/ir3/ir3_nir_opt_early_discard.c
+new file mode 100644
+index 0000000..4b86f5a
+--- /dev/null
++++ b/src/freedreno/ir3/ir3_nir_opt_early_discard.c
+@@ -0,0 +1,207 @@
++/*
++ * Copyright © 2027 FavorOS
++ * SPDX-License-Identifier: MIT
++ */
++
++#include "util/u_dynarray.h"
++
++#include "ir3_nir.h"
++
++/* nir_opt_move_discards_to_top() leaves a terminate alone once the shader has
++ * sampled with implicit derivatives, which is where nearly every alpha test
++ * is.  Move such discards, with what they are computed from, up to the last
++ * instruction they may not cross instead: one that needs the other pixels of
++ * the quad, or one with side effects.  What follows, typically the lighting,
++ * is then skipped for the discarded pixels.
++ */
++
++struct move_state {
++   /* Everything up to this point stays where it is. */
++   nir_block *block;
++   nir_instr *last;
++
++   struct util_dynarray deps;
++};
++
++static bool
++is_available(const struct move_state *state, nir_instr *instr)
++{
++   if (instr->block != state->block)
++      return instr->block->index < state->block->index;
++
++   return instr->type == nir_instr_type_phi ||
++          (state->last && instr->index <= state->last->index);
++}
++
++static bool
++add_src(nir_src *src, void *data)
++{
++   struct move_state *state = data;
++   nir_instr *instr = nir_def_instr(src->ssa);
++
++   if (instr->pass_flags || is_available(state, instr))
++      return true;
++
++   switch (instr->type) {
++   case nir_instr_type_alu:
++   case nir_instr_type_deref:
++   case nir_instr_type_load_const:
++   case nir_instr_type_undef:
++   case nir_instr_type_tex:
++      break;
++   case nir_instr_type_intrinsic:
++      if (!nir_intrinsic_can_reorder(nir_instr_as_intrinsic(instr)))
++         return false;
++      break;
++   default:
++      return false;
++   }
++
++   instr->pass_flags = 1;
++   util_dynarray_append(&state->deps, instr);
++   return true;
++}
++
++/* Can a discard be moved above this instruction? */
++static bool
++can_cross(nir_instr *instr)
++{
++   switch (instr->type) {
++   case nir_instr_type_alu:
++   case nir_instr_type_deref:
++   case nir_instr_type_load_const:
++   case nir_instr_type_undef:
++   case nir_instr_type_phi:
++      return true;
++   case nir_instr_type_tex:
++      return !nir_tex_instr_has_implicit_derivative(nir_instr_as_tex(instr));
++   case nir_instr_type_intrinsic: {
++      nir_intrinsic_instr *intr = nir_instr_as_intrinsic(instr);
++      if (nir_intrinsic_has_semantic(intr, NIR_INTRINSIC_QUADGROUP))
++         return false;
++      if (nir_intrinsic_can_reorder(intr))
++         return true;
++
++      /* Loads that depend on earlier stores, but have no effect themselves. */
++      return nir_intrinsic_has_access(intr) &&
++             !(nir_intrinsic_access(intr) & ACCESS_VOLATILE) &&
++             (nir_intrinsic_infos[intr->intrinsic].flags &
++              NIR_INTRINSIC_CAN_ELIMINATE);
++   }
++   case nir_instr_type_jump:
++      return nir_instr_as_jump(instr)->type == nir_jump_break ||
++             nir_instr_as_jump(instr)->type == nir_jump_continue;
++   default:
++      return false;
++   }
++}
++
++static bool
++try_move(struct move_state *state, nir_function_impl *impl,
++         nir_intrinsic_instr *discard)
++{
++   util_dynarray_clear(&state->deps);
++
++   bool can_move = nir_foreach_src(&discard->instr, add_src, state);
++   for (unsigned i = 0;
++        can_move && i < util_dynarray_num_elements(&state->deps, nir_instr *);
++        i++) {
++      can_move = nir_foreach_src(
++         *util_dynarray_element(&state->deps, nir_instr *, i), add_src, state);
++   }
++
++   bool progress = false;
++   if (can_move) {
++      nir_cursor cursor = state->last ? nir_after_instr(state->last)
++                                      : nir_after_phis(state->block);
++
++      /* Walk the shader so that the dependencies keep their order. */
++      nir_foreach_block (block, impl) {
++         if (block->index < state->block->index)
++            continue;
++
++         nir_foreach_instr_safe (instr, block) {
++            if (!instr->pass_flags)
++               continue;
++            progress |= nir_instr_move(cursor, instr);
++            cursor = nir_after_instr(instr);
++         }
++
++         if (block == discard->instr.block)
++            break;
++      }
++
++      progress |= nir_instr_move(cursor, &discard->instr);
++      state->block = nir_cursor_current_block(cursor);
++      state->last = &discard->instr;
++   }
++
++   util_dynarray_foreach (&state->deps, nir_instr *, instr)
++      (*instr)->pass_flags = 0;
++
++   return progress;
++}
++
++static bool
++opt_early_discard_impl(nir_function_impl *impl)
++{
++   bool progress = false;
++   struct move_state state = {.block = nir_start_block(impl)};
++   util_dynarray_init(&state.deps, NULL);
++
++   nir_metadata_require(impl, nir_metadata_block_index);
++   nir_foreach_block (block, impl)
++      nir_foreach_instr (instr, block)
++         instr->pass_flags = 0;
++   nir_index_instrs(impl);
++
++   nir_foreach_block (block, impl) {
++      bool top_level = block->cf_node.parent->type == nir_cf_node_function;
++
++      nir_foreach_instr_safe (instr, block) {
++         if (instr->type == nir_instr_type_intrinsic && top_level) {
++            nir_intrinsic_instr *intr = nir_instr_as_intrinsic(instr);
++            if (intr->intrinsic == nir_intrinsic_terminate_if ||
++                intr->intrinsic == nir_intrinsic_demote_if) {
++               if (try_move(&state, impl, intr)) {
++                  progress = true;
++                  nir_index_instrs(impl);
++                  continue;
++               }
++            }
++         }
++
++         if (can_cross(instr))
++            continue;
++
++         if (top_level) {
++            state.block = block;
++            state.last = instr;
++         } else {
++            nir_cf_node *node = &block->cf_node;
++            while (node->parent->type != nir_cf_node_function)
++               node = node->parent;
++            state.block = nir_cf_node_as_block(nir_cf_node_next(node));
++            state.last = NULL;
++         }
++      }
++   }
++
++   util_dynarray_fini(&state.deps);
++   return nir_progress(progress, impl, nir_metadata_control_flow);
++}
++
++bool
++ir3_nir_opt_early_discard(nir_shader *shader)
++{
++   assert(shader->info.stage == MESA_SHADER_FRAGMENT);
++
++   bool progress = false;
++   if (!shader->info.fs.uses_discard)
++      return false;
++
++   nir_foreach_function_impl (impl, shader)
++      progress |= opt_early_discard_impl(impl);
++
++   return progress;
++}
+diff --git a/src/freedreno/ir3/meson.build b/src/freedreno/ir3/meson.build
+index c6258e5..210b7d1 100644
+--- a/src/freedreno/ir3/meson.build
++++ b/src/freedreno/ir3/meson.build
+@@ -110,6 +110,7 @@ libfreedreno_ir3_files = files(
+   'ir3_nir_lower_tex_prefetch.c',
+   'ir3_nir_move_varying_inputs.c',
+   'ir3_nir_lower_layer_id.c',
++  'ir3_nir_opt_early_discard.c',
+   'ir3_nir_opt_preamble.c',
+   'ir3_opt_predicates.c',
+   'ir3_postsched.c',

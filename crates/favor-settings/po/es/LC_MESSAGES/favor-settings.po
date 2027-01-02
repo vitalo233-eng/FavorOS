@@ -843,6 +843,15 @@ msgstr "La tarjeta está dormida"
 msgid "It wakes up when a program needs it."
 msgstr "Se despierta cuando un programa la necesita."
 
+msgid "Clock and voltage of each step"
+msgstr "Frecuencia y voltaje de cada nivel"
+
+msgid "For those who know what they do: too little voltage makes the GPU slower or stops it"
+msgstr "Para quienes saben lo que hacen: con poco voltaje la tarjeta gráfica va más lenta o se detiene"
+
+msgid "Changed: {}"
+msgstr "Cambiados: {}"
+
 msgid "Your settings of the card are left out"
 msgstr "Sus ajustes de la tarjeta no están aplicados"
 
@@ -863,6 +872,9 @@ msgstr "Desbloquea el control total de potencia, ventilador y voltaje de las GPU
 
 msgid "Unlock"
 msgstr "Desbloquear"
+
+msgid "The GPU lacks voltage"
+msgstr "A la tarjeta gráfica le falta voltaje"
 
 msgid "Profiles"
 msgstr "Perfiles"
@@ -1304,6 +1316,18 @@ msgstr "Quitar los límites"
 
 msgid "The frequencies of this processor cannot be changed here."
 msgstr "Las frecuencias de este procesador no se pueden cambiar aquí."
+
+msgid "Priority"
+msgstr "Prioridad"
+
+msgid "The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left."
+msgstr "El procesador y los gráficos comparten un chip y su calor. El que tiene prioridad mantiene su velocidad, el otro toma lo que queda."
+
+msgid "Speed mode"
+msgstr "Modo de velocidad"
+
+msgid "The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics."
+msgstr "Los límites del sistema del fabricante para juegos. Las barras son los núcleos, los núcleos rápidos y los gráficos."
 
 msgid "Behavior"
 msgstr "Comportamiento"
@@ -1769,6 +1793,15 @@ msgstr "Servidor"
 
 msgid "If the server asks for it"
 msgstr "Si el servidor lo solicita"
+
+msgid "Key password"
+msgstr "Contraseña de la clave"
+
+msgid "If the key file is protected"
+msgstr "Si el archivo de la clave está protegido"
+
+msgid "Networks behind it"
+msgstr "Redes detrás"
 
 msgid "Require encryption (MPPE 128-bit)"
 msgstr "Exigir cifrado (MPPE 128 bits)"

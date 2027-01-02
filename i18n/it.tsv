@@ -96,7 +96,14 @@
 <not installed>	<non installato>
 === PE analysis: {} ===	=== Analisi PE: {} ===
 Bring the pen closer to the tablet.	Avvicina la penna al tablet.
+Changed: {}	Modificati: {}
+Clock and voltage of each step	Frequenza e tensione di ogni livello
 Connect the pen	Collega la penna
+Factory	Di fabbrica
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Per emulatori, giochi di strategia e calcoli: la grafica prende solo ciò che il processore lascia
+For games: the processor takes only what the graphics leave	Per i giochi: il processore prende solo ciò che la grafica lascia
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Funziona più lentamente di quanto impostato. Aumenti la tensione o torni alle impostazioni di fabbrica: Impostazioni → Scheda grafica.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Rallenta da sola: impostati {}, in realtà {}. Aumenti la tensione o riduca la frequenza.
 Its button and its charge work only over Bluetooth	Il pulsante e la carica della penna funzionano solo tramite Bluetooth
 Looking for the pen…	Ricerca della penna…
 Pen found, connecting…	Penna trovata, connessione…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Tieni premuto 
 Programs appear here once they have played something	I programmi compaiono qui dopo aver riprodotto qualcosa
 Programs in the player	Programmi nel lettore
 System memory	Memoria RAM
+The GPU lacks voltage	Alla scheda grafica manca tensione
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Processore e grafica condividono un chip e il suo calore. Chi ha la priorità mantiene la velocità, l’altro prende ciò che resta.
 The program sees only what you choose here.	Il programma vede solo ciò che scegli qui.
+The system decides: in games the processor gives way a little	Decide il sistema: nei giochi il processore cede un po’
 Turn off those whose music and video the player should not show	Disattiva quelli di cui il lettore non deve mostrare musica e video
 [Preview] Checking {} selected disks and clearing old metadata...	[Anteprima] Controllo di {} dischi selezionati e pulizia vecchi metadati...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Anteprima] Distribuzione di FavorOS 0.5 e del profilo C:\\Users\\{} (password: {}, accesso automatico: {})
@@ -1515,6 +1525,7 @@ For most computers	Per la maggior parte dei computer
 For pen displays: touch four marks so that lines run right under the tip	Per gli schermi con penna: tocca quattro segni in modo che le linee escano proprio sotto la punta
 For programs started while the profile is on	Per i programmi avviati mentre il profilo è attivo
 For tablets and older computers	Per tablet e computer meno recenti
+For those who know what they do: too little voltage makes the GPU slower or stops it	Per chi sa cosa fa: con poca tensione la scheda grafica rallenta o si ferma
 Force quit	Forza uscita
 Forget	Dimentica
 Forget password immediately	Dimentica subito la password
@@ -5515,8 +5526,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} chiede di vedere il tuo schermo
 Unlock the screen to answer	Sblocca lo schermo per rispondere
+Speed mode	Modalità velocità
+Now: {}	Ora: {}
+Full speed all the time	Sempre alla massima velocità
+The frequencies stay up even at rest: hotter, and more power used	Le frequenze restano alte anche a riposo: più calore e più consumo
+Cores up to {}, fast cores up to {}, graphics up to {}	Core fino a {}, core veloci fino a {}, grafica fino a {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	I limiti del sistema del produttore per i giochi. Le barre sono i core, i core veloci e la grafica.
 This program is built for {0} processors and will not start on this device.	Questo programma è fatto per processori {0} e non si avvierà su questo dispositivo.
 This package is built for another processor and will not start on this device.	Questo pacchetto è fatto per un altro processore e non si avvierà su questo dispositivo.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Questo programma è fatto per i PC ed è stato installato prima che FavorOS imparasse a tradurli. Rimuovilo e installalo di nuovo.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Questo programma è fatto per i PC. Viene scaricato una sola volta un ambiente separato per questi programmi, circa 1 GB…
 Downloading the libraries for 32-bit programs, once…	Download delle librerie per i programmi a 32 bit, una sola volta…
+Key password	Password della chiave
+If the key file is protected	Se il file della chiave è protetto
+Wrong user name or password	Nome utente o password errati
+The VPN server does not answer	Il server VPN non risponde
+Wrong key password	Password della chiave errata
+The key file is protected. Add the profile again with the key password	Il file della chiave è protetto. Aggiungi di nuovo il profilo con la password della chiave
+The profile needs more files. Put them next to it and add it again	Al profilo mancano dei file. Mettili accanto e aggiungilo di nuovo
+Networks behind it	Reti dietro di essa
+The network address is wrong	L'indirizzo di rete è errato

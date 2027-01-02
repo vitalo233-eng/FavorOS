@@ -1,0 +1,446 @@
+From: vitalo233-eng <vitalo233-eng@users.noreply.github.com>
+Subject: [PATCH] ir3: shuffles with divergent indices without a loop for each
+
+subgroupShuffle() with an index that is not the same in the subgroup became
+one loop for each value. Now
+ - an index that only depends on gl_SubgroupInvocationID and comes down to at
+   most four XOR distances needs no loop: one shfl.xor for each distance;
+ - the loops of other shuffles with the same index are one loop;
+ - the loop goes over XOR distances when the index is made with XOR.
+
+A denoiser of AnTuTu 11: 3297 -> 2166 instructions, 39 -> 0 loops. Test of 36
+shuffles at 826 MHz on Adreno 840: 2.82 -> 1.35 ms, no wrong values.
+---
+--- a/src/freedreno/ir3/ir3_lower_subgroups.c
++++ b/src/freedreno/ir3/ir3_lower_subgroups.c
+@@ -785,7 +785,10 @@
+    }
+ }
+ 
+-/* Transforms a shuffle operation into a loop that only uses shuffles with
++/* Registers stay occupied for the whole loop, so a group has a limit. */
++#define SHUFFLE_GROUP_MAX 16
++
++/* Transforms shuffle operations into a loop that only uses shuffles with
+  * (dynamically) uniform indices. This is based on the blob's sequence and
+  * carefully makes sure that the least amount of iterations are performed (i.e.,
+  * one iteration per distinct index) while keeping all invocations active during
+@@ -806,27 +809,43 @@
+  *       break;
+  *    }
+  * }
++ *
++ * Shuffles that share their index also share the loop.
+  */
+-static nir_def *
+-make_shuffle_uniform(nir_builder *b, nir_def *val, nir_def *index,
+-                     nir_intrinsic_op op)
++static void
++make_shuffles_uniform(nir_builder *b, nir_intrinsic_op op,
++                      nir_intrinsic_instr **shuffles, unsigned count,
++                      nir_def *index, nir_def **results)
+ {
+    nir_variable *done =
+       nir_local_variable_create(b->impl, glsl_bool_type(), "done");
+    nir_store_var(b, done, nir_imm_false(b), 1);
+-   nir_variable *result =
+-      nir_local_variable_create(b->impl, glsl_type_for_def(val), "result");
++
++   nir_variable *vars[SHUFFLE_GROUP_MAX];
++   assert(count <= ARRAY_SIZE(vars));
++   for (unsigned i = 0; i < count; i++) {
++      vars[i] = nir_local_variable_create(
++         b->impl, glsl_type_for_def(shuffles[i]->src[0].ssa), "result");
++   }
+ 
+    nir_loop *loop = nir_push_loop(b);
+    {
+       nir_def *next_index = nir_read_invocation_cond_ir3(
+          b, index->bit_size, index, nir_inot(b, nir_load_var(b, done)));
+       next_index->divergent = false;
+-      nir_def *shuffled = shuffle_to_uniform(b, op, val, next_index);
++
++      nir_def *shuffled[SHUFFLE_GROUP_MAX];
++      for (unsigned i = 0; i < count; i++) {
++         shuffled[i] =
++            shuffle_to_uniform(b, op, shuffles[i]->src[0].ssa, next_index);
++      }
+ 
+       nir_if *nif = nir_push_if(b, nir_ieq(b, index, next_index));
+       {
+-         nir_store_var(b, result, shuffled, 1);
++         for (unsigned i = 0; i < count; i++) {
++            nir_store_var(b, vars[i], shuffled[i],
++                          nir_component_mask(shuffled[i]->num_components));
++         }
+          nir_store_var(b, done, nir_imm_true(b), 1);
+       }
+       nir_pop_if(b, nif);
+@@ -835,29 +854,336 @@
+    }
+    nir_pop_loop(b, loop);
+ 
+-   return nir_load_var(b, result);
++   for (unsigned i = 0; i < count; i++)
++      results[i] = nir_load_var(b, vars[i]);
++}
++
++struct shuffle_group {
++   nir_intrinsic_instr *instrs[SHUFFLE_GROUP_MAX];
++   unsigned count;
++};
++
++/* The value of an expression for one invocation when it depends on nothing but
++ * the number of the invocation in its subgroup.
++ */
++static bool
++eval_for_invocation(nir_scalar s, unsigned invocation, unsigned depth,
++                    uint32_t *value)
++{
++   s = nir_scalar_chase_movs(s);
++
++   if (nir_scalar_is_const(s)) {
++      *value = nir_scalar_as_uint(s);
++      return true;
++   }
++
++   if (nir_scalar_is_intrinsic(s)) {
++      *value = invocation;
++      return nir_scalar_intrinsic_op(s) ==
++             nir_intrinsic_load_subgroup_invocation;
++   }
++
++   if (!depth || !nir_scalar_is_alu(s) || s.def->bit_size != 32)
++      return false;
++
++   nir_op op = nir_scalar_alu_op(s);
++   if (nir_op_infos[op].num_inputs != 2)
++      return false;
++
++   uint32_t src[2];
++   for (unsigned i = 0; i < 2; i++) {
++      nir_scalar child = nir_scalar_chase_alu_src(s, i);
++      if (child.def->bit_size != 32 ||
++          !eval_for_invocation(child, invocation, depth - 1, &src[i]))
++         return false;
++   }
++
++   switch (op) {
++   case nir_op_iand: *value = src[0] & src[1]; return true;
++   case nir_op_ior:  *value = src[0] | src[1]; return true;
++   case nir_op_ixor: *value = src[0] ^ src[1]; return true;
++   case nir_op_iadd: *value = src[0] + src[1]; return true;
++   case nir_op_isub: *value = src[0] - src[1]; return true;
++   case nir_op_ishl: *value = src[0] << (src[1] & 31); return true;
++   case nir_op_ushr: *value = src[0] >> (src[1] & 31); return true;
++   default:          return false;
++   }
++}
++
++/* Up to this many distances known beforehand are done without a loop. */
++#define SHUFFLE_KNOWN_MAX 4
++
++/* Collects the distances between an invocation and the one it reads from. */
++static bool
++known_distances(nir_def *index, unsigned subgroup_size, uint32_t *distances,
++                unsigned *count)
++{
++   *count = 0;
++
++   for (unsigned i = 0; i < subgroup_size; i++) {
++      uint32_t value;
++      if (!eval_for_invocation(nir_get_scalar(index, 0), i, 8, &value))
++         return false;
++
++      /* Reading from outside of the subgroup is undefined. */
++      uint32_t distance = (value ^ i) & (subgroup_size - 1);
++      unsigned k = 0;
++      while (k < *count && distances[k] != distance)
++         k++;
++      if (k < *count)
++         continue;
++      if (*count == SHUFFLE_KNOWN_MAX)
++         return false;
++      distances[(*count)++] = distance;
++   }
++
++   return true;
++}
++
++/* Indices made with bit operations have fewer different distances to the
++ * invocation when these are a xor too: (i & 31) ^ 1 has two, and four as a
++ * difference.
++ */
++static bool
++prefers_xor(nir_def *index)
++{
++   nir_scalar s = nir_scalar_chase_movs(nir_get_scalar(index, 0));
++   if (!nir_scalar_is_alu(s))
++      return false;
++
++   nir_op op = nir_scalar_alu_op(s);
++   return op == nir_op_ixor || op == nir_op_iand || op == nir_op_ior;
+ }
+ 
+ static nir_def *
+-lower_shuffle(nir_builder *b, nir_instr *instr, void *data)
++shuffle_by_distance(nir_builder *b, nir_def *val, uint32_t distance)
+ {
++   if (!distance)
++      return val;
++   return nir_shuffle_xor_uniform_ir3(b, val, nir_imm_int(b, distance));
++}
++
++static void
++lower_shuffle_group(nir_builder *b, struct shuffle_group *group,
++                    unsigned subgroup_size)
++{
++   nir_intrinsic_instr *first = group->instrs[0];
++   nir_intrinsic_op op = first->intrinsic;
++   nir_def *index = first->src[1].ssa;
++   nir_def *results[SHUFFLE_GROUP_MAX];
++   uint32_t distances[SHUFFLE_KNOWN_MAX];
++   unsigned num_distances;
++
++   /* Everything the group reads is there at its last shuffle, and nothing
++    * before that uses a result, see find_shuffle_group().
++    */
++   b->cursor = nir_after_instr(&group->instrs[group->count - 1]->instr);
++
++   if (op == nir_intrinsic_shuffle &&
++       known_distances(index, subgroup_size, distances, &num_distances)) {
++      nir_def *distance =
++         nir_ixor(b, index, nir_load_subgroup_invocation(b));
++
++      for (unsigned i = 0; i < group->count; i++)
++         results[i] =
++            shuffle_by_distance(b, group->instrs[i]->src[0].ssa, distances[0]);
++
++      for (unsigned k = 1; k < num_distances; k++) {
++         nir_def *match = nir_ieq_imm(b, distance, distances[k]);
++         for (unsigned i = 0; i < group->count; i++) {
++            nir_def *shuffled = shuffle_by_distance(
++               b, group->instrs[i]->src[0].ssa, distances[k]);
++            results[i] = nir_bcsel(b, match, shuffled, results[i]);
++         }
++      }
++   } else {
++      if (op == nir_intrinsic_shuffle) {
++         /* The hw only does relative shuffles/rotates so transform
++          * shuffle(val, x) into rotate(val, x - gl_SubgroupInvocationID) or
++          * the same with a xor, which is valid since we make sure to only use
++          * it with uniform indices.
++          */
++         nir_def *invocation = nir_load_subgroup_invocation(b);
++         if (prefers_xor(index)) {
++            op = nir_intrinsic_shuffle_xor;
++            index = nir_ixor(b, index, invocation);
++         } else {
++            index = nir_isub(b, index, invocation);
++         }
++      }
++
++      make_shuffles_uniform(b, op, group->instrs, group->count, index,
++                            results);
++   }
++
++   for (unsigned i = 0; i < group->count; i++)
++      nir_def_replace(&group->instrs[i]->def, results[i]);
++}
++
++enum {
++   SHUFFLE_DEPENDENT = 1, /* needs a result of the group being collected */
++   SHUFFLE_GROUPED = 2,   /* already is in a group, stays where it is */
++};
++
++static bool
++is_independent(nir_src *src, void *data)
++{
++   return !(nir_def_instr(src->ssa)->pass_flags & SHUFFLE_DEPENDENT);
++}
++
++static bool
++can_move(nir_instr *instr)
++{
++   if (instr->pass_flags & SHUFFLE_GROUPED)
++      return false;
++
++   switch (instr->type) {
++   case nir_instr_type_alu:
++   case nir_instr_type_load_const:
++   case nir_instr_type_undef:
++   case nir_instr_type_tex:
++      return true;
++   case nir_instr_type_intrinsic:
++      return filter_shuffle(instr, NULL) ||
++             nir_intrinsic_can_reorder(nir_instr_as_intrinsic(instr));
++   default:
++      return false;
++   }
++}
++
++/* Whether the set of active invocations can be another one after it. */
++static bool
++changes_active_invocations(nir_instr *instr)
++{
++   if (instr->type == nir_instr_type_jump || instr->type == nir_instr_type_call)
++      return true;
++   if (instr->type != nir_instr_type_intrinsic)
++      return false;
++
++   switch (nir_instr_as_intrinsic(instr)->intrinsic) {
++   case nir_intrinsic_terminate:
++   case nir_intrinsic_terminate_if:
++   case nir_intrinsic_demote:
++   case nir_intrinsic_demote_if:
++      return true;
++   default:
++      return false;
++   }
++}
++
++static bool
++is_divergent_shuffle(nir_instr *instr)
++{
++   if (!filter_shuffle(instr, NULL) || (instr->pass_flags & SHUFFLE_GROUPED))
++      return false;
++
++   /* An absolute index turns into a relative one, which is divergent. */
+    nir_intrinsic_instr *intrin = nir_instr_as_intrinsic(instr);
+-   nir_def *val = intrin->src[0].ssa;
+-   nir_def *index = intrin->src[1].ssa;
++   return intrin->intrinsic == nir_intrinsic_shuffle ||
++          intrin->src[1].ssa->divergent;
++}
++
++/* Collects the shuffles of a block that can be done together with the first
++ * one that has no group yet. What needs a result moves behind the last of them,
++ * so that independent chains of shuffles advance side by side.
++ */
++static bool
++find_shuffle_group(nir_block *block, struct shuffle_group *group)
++{
++   *group = (struct shuffle_group){0};
++
++   nir_foreach_instr (instr, block)
++      instr->pass_flags &= ~SHUFFLE_DEPENDENT;
++
++   nir_foreach_instr (instr, block) {
++      if (!group->count) {
++         if (is_divergent_shuffle(instr)) {
++            group->instrs[group->count++] = nir_instr_as_intrinsic(instr);
++            instr->pass_flags = SHUFFLE_GROUPED | SHUFFLE_DEPENDENT;
++         }
++         continue;
++      }
+ 
+-   if (intrin->intrinsic == nir_intrinsic_shuffle) {
+-      /* The hw only does relative shuffles/rotates so transform shuffle(val, x)
+-       * into rotate(val, x - gl_SubgroupInvocationID) which is valid since we
+-       * make sure to only use it with uniform indices.
+-       */
+-      index = nir_isub(b, index, nir_load_subgroup_invocation(b));
++      if (group->count == SHUFFLE_GROUP_MAX || changes_active_invocations(instr))
++         break;
++
++      if (!nir_foreach_src(instr, is_independent, NULL)) {
++         if (!can_move(instr))
++            break;
++         instr->pass_flags |= SHUFFLE_DEPENDENT;
++         continue;
++      }
++
++      if (!is_divergent_shuffle(instr))
++         continue;
++
++      nir_intrinsic_instr *intrin = nir_instr_as_intrinsic(instr);
++      nir_intrinsic_instr *first = group->instrs[0];
++      if (intrin->intrinsic == first->intrinsic &&
++          intrin->src[1].ssa == first->src[1].ssa) {
++         group->instrs[group->count++] = intrin;
++         instr->pass_flags = SHUFFLE_GROUPED | SHUFFLE_DEPENDENT;
++      }
+    }
+ 
+-   if (!index->divergent) {
+-      return shuffle_to_uniform(b, intrin->intrinsic, val, index);
++   if (!group->count)
++      return false;
++
++   nir_instr *last = &group->instrs[group->count - 1]->instr;
++   nir_cursor cursor = nir_after_instr(last);
++   bool inside = false;
++
++   nir_foreach_instr_safe (instr, block) {
++      if (instr == last)
++         break;
++      if (instr == &group->instrs[0]->instr)
++         inside = true;
++      if (!inside || instr->pass_flags != SHUFFLE_DEPENDENT)
++         continue;
++
++      nir_instr_move(cursor, instr);
++      cursor = nir_after_instr(instr);
+    }
+ 
+-   return make_shuffle_uniform(b, val, index, intrin->intrinsic);
++   return true;
++}
++
++static bool
++lower_divergent_shuffles(nir_shader *nir, unsigned subgroup_size)
++{
++   bool progress = false;
++
++   nir_shader_clear_pass_flags(nir);
++
++   nir_foreach_function_impl (impl, nir) {
++      struct util_dynarray groups = UTIL_DYNARRAY_INIT;
++      struct shuffle_group group;
++
++      nir_foreach_block (block, impl) {
++         while (find_shuffle_group(block, &group))
++            util_dynarray_append_typed(&groups, struct shuffle_group, group);
++      }
++
++      nir_builder b = nir_builder_create(impl);
++      util_dynarray_foreach (&groups, struct shuffle_group, g)
++         lower_shuffle_group(&b, g, subgroup_size);
++
++      bool changed = groups.size > 0;
++      util_dynarray_fini(&groups);
++      progress |= nir_progress(changed, impl, nir_metadata_none);
++   }
++
++   return progress;
++}
++
++/* What is left after lower_divergent_shuffles() has a uniform index. */
++static nir_def *
++lower_shuffle(nir_builder *b, nir_instr *instr, void *data)
++{
++   nir_intrinsic_instr *intrin = nir_instr_as_intrinsic(instr);
++
++   return shuffle_to_uniform(b, intrin->intrinsic, intrin->src[0].ssa,
++                             intrin->src[1].ssa);
+ }
+ 
+ /* Lower (relative) shuffles to be able to use the shfl instruction. One quirk
+@@ -873,6 +1199,15 @@
+    }
+ 
+    nir_divergence_analysis(nir);
+-   return nir_shader_lower_instructions(nir, filter_shuffle, lower_shuffle,
+-                                        NULL);
++   unsigned subgroup_size = 0, max_subgroup_size = 0;
++   ir3_shader_get_subgroup_size(shader->compiler, &shader->options,
++                                nir->info.stage, &subgroup_size,
++                                &max_subgroup_size);
++   if (!subgroup_size)
++      subgroup_size = max_subgroup_size;
++
++   bool progress = lower_divergent_shuffles(nir, subgroup_size);
++   progress |= nir_shader_lower_instructions(nir, filter_shuffle,
++                                             lower_shuffle, NULL);
++   return progress;
+ }

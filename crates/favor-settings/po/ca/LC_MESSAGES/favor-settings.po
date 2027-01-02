@@ -843,6 +843,15 @@ msgstr "La targeta dorm"
 msgid "It wakes up when a program needs it."
 msgstr "Es desperta quan un programa la necessita."
 
+msgid "Clock and voltage of each step"
+msgstr "Freqüència i voltatge de cada nivell"
+
+msgid "For those who know what they do: too little voltage makes the GPU slower or stops it"
+msgstr "Per a qui sap què fa: amb massa poc voltatge la targeta gràfica s’alenteix o s’atura"
+
+msgid "Changed: {}"
+msgstr "Canviats: {}"
+
 msgid "Your settings of the card are left out"
 msgstr "La vostra configuració de la targeta no està aplicada"
 
@@ -863,6 +872,9 @@ msgstr "Desbloqueja el control total de potència, ventilador i voltatge de les 
 
 msgid "Unlock"
 msgstr "Desbloquejar"
+
+msgid "The GPU lacks voltage"
+msgstr "A la targeta gràfica li falta voltatge"
 
 msgid "Profiles"
 msgstr "Perfils"
@@ -1304,6 +1316,18 @@ msgstr "Treu els límits"
 
 msgid "The frequencies of this processor cannot be changed here."
 msgstr "Les freqüències d'aquest processador no es poden canviar aquí."
+
+msgid "Priority"
+msgstr "Prioritat"
+
+msgid "The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left."
+msgstr "El processador i els gràfics comparteixen un xip i la seva calor. El que té prioritat manté la velocitat, l’altre agafa el que queda."
+
+msgid "Speed mode"
+msgstr "Mode de velocitat"
+
+msgid "The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics."
+msgstr "Els límits del sistema del fabricant per a jocs. Les barres són els nuclis, els nuclis ràpids i els gràfics."
 
 msgid "Behavior"
 msgstr "Comportament"
@@ -1769,6 +1793,15 @@ msgstr "Servidor"
 
 msgid "If the server asks for it"
 msgstr "Si el servidor ho demana"
+
+msgid "Key password"
+msgstr "Contrasenya de la clau"
+
+msgid "If the key file is protected"
+msgstr "Si el fitxer de la clau està protegit"
+
+msgid "Networks behind it"
+msgstr "Xarxes al darrere"
 
 msgid "Require encryption (MPPE 128-bit)"
 msgstr "Requereix xifratge (MPPE 128 bits)"

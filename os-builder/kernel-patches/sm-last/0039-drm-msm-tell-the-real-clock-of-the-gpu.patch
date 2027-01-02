@@ -1,0 +1,125 @@
+drm/msm: tell the real clock of the GPU
+
+With too little voltage for its frequency the GPU halves its clock by itself,
+and above the range of its clock generator it falls to the crystal (19.2 MHz).
+devfreq goes on showing the frequency that was asked for.
+
+The cycles and the time of each submit are measured already. Sum them up next
+to the cycles there would be at the clock that was set, and show the sums in
+the sysfs file gpu_clock_cycles of the GPU device:
+
+  <cycles> <cycles at the clock that was set> <ns>
+
+Seen on Adreno 840: 1200 MHz with one level of voltage less run at 621 MHz,
+1000 MHz at 557 MHz; 1210 MHz are real, 1214 MHz end at 20 MHz.
+
+--- a/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
++++ b/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
+@@ -213,6 +213,8 @@
+ 	gmu->current_perf_index = perf_index;
+ 	gmu->freq = gmu->gpu_freqs[perf_index];
+ 
++	WRITE_ONCE(gpu->devfreq.set_freq, gmu->tuned_freqs[perf_index]);
++
+ 	trace_msm_gmu_freq_change(gmu->freq, perf_index);
+ 
+ 	/*
+--- a/drivers/gpu/drm/msm/msm_gpu.c
++++ b/drivers/gpu/drm/msm/msm_gpu.c
+@@ -761,6 +761,34 @@
+  * Cmdstream submission/retirement:
+  */
+ 
++/*
++ * With too little voltage or too much current the GPU stretches or divides its
++ * clock by itself, and nobody is told. The cycles of the submits show it.
++ */
++static void msm_gpu_count_clock(struct msm_gpu *gpu, u64 elapsed, u64 cycles)
++{
++	struct msm_gpu_devfreq *df = &gpu->devfreq;
++	unsigned long freq = READ_ONCE(df->set_freq);
++	bool same = freq && freq == df->seen_freq;
++	u64 set;
++
++	df->seen_freq = freq;
++
++	/* Short ones say little, and the long ones may be a counter that was reset */
++	if (!same || elapsed < 100 * NSEC_PER_USEC || elapsed > NSEC_PER_SEC)
++		return;
++
++	set = mul_u64_u64_div_u64(elapsed, freq, NSEC_PER_SEC);
++
++	/* The time of a preempted submit stops, its cycles do not */
++	if (cycles > set + set / 16)
++		return;
++
++	WRITE_ONCE(df->real_cycles, df->real_cycles + cycles);
++	WRITE_ONCE(df->set_cycles, df->set_cycles + set);
++	WRITE_ONCE(df->real_ns, df->real_ns + elapsed);
++}
++
+ static void retire_submit(struct msm_gpu *gpu, struct msm_ringbuffer *ring,
+ 		struct msm_gem_submit *submit)
+ {
+@@ -782,6 +810,8 @@
+ 		do_div(clock, elapsed);
+ 	}
+ 
++	msm_gpu_count_clock(gpu, elapsed, cycles);
++
+ 	submit->queue->ctx->elapsed_ns += elapsed;
+ 	submit->queue->ctx->cycles     += cycles;
+ 
+--- a/drivers/gpu/drm/msm/msm_gpu_devfreq.c
++++ b/drivers/gpu/drm/msm/msm_gpu_devfreq.c
+@@ -142,8 +142,28 @@
+ }
+ static DEVICE_ATTR_RO(gpu_busy_time_us);
+ 
++/*
++ * "<cycles> <cycles at the clock that was set> <ns>" of the submits since the
++ * driver started: the difference of two readings tells the real clock.
++ */
++static ssize_t gpu_clock_cycles_show(struct device *dev,
++		struct device_attribute *attr, char *buf)
++{
++	struct msm_gpu *gpu = dev_to_gpu(dev);
++
++	if (!gpu)
++		return -ENODEV;
++
++	return sysfs_emit(buf, "%llu %llu %llu\n",
++			  READ_ONCE(gpu->devfreq.real_cycles),
++			  READ_ONCE(gpu->devfreq.set_cycles),
++			  READ_ONCE(gpu->devfreq.real_ns));
++}
++static DEVICE_ATTR_RO(gpu_clock_cycles);
++
+ static struct attribute *msm_devfreq_attrs[] = {
+ 	&dev_attr_gpu_busy_time_us.attr,
++	&dev_attr_gpu_clock_cycles.attr,
+ 	NULL
+ };
+ static const struct attribute_group msm_devfreq_group = {
+--- a/drivers/gpu/drm/msm/msm_gpu.h
++++ b/drivers/gpu/drm/msm/msm_gpu.h
+@@ -169,6 +169,19 @@
+ 
+ 	/** @busy_total: Busy time since the driver started, us, protected by "lock" */
+ 	u64 busy_total;
++
++	/** @set_freq: The clock the GPU was told to run at, Hz, 0 if unknown */
++	unsigned long set_freq;
++	/** @seen_freq: @set_freq when the last submit retired */
++	unsigned long seen_freq;
++	/**
++	 * @real_cycles, @set_cycles, @real_ns: cycles of the submits, how many
++	 * they would be at the clock that was set, and their time. Written only
++	 * by the retire worker.
++	 */
++	u64 real_cycles;
++	u64 set_cycles;
++	u64 real_ns;
+ };
+ 
+ struct msm_gpu {

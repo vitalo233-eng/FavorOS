@@ -31,11 +31,75 @@ index 7a6141a3..35577771 100644
      LOG(DEBUG) << __func__ << ": Unable to resolve config file path in APEX";
      return android::audio_find_readable_configuration_file(kDefaultConfigName);
  }
+diff --git a/camera/device/default/Android.bp b/camera/device/default/Android.bp
+index 10cee12c..f42e6977 100644
+--- a/camera/device/default/Android.bp
++++ b/camera/device/default/Android.bp
+@@ -36,6 +36,7 @@ cc_library_shared {
+         "ExternalCameraDeviceSession.cpp",
+         "ExternalCameraOfflineSession.cpp",
+         "ExternalCameraUtils.cpp",
++        "FavorCameraSource.cpp",
+         "convert.cpp",
+     ],
+     shared_libs: [
 diff --git a/camera/device/default/ExternalCameraDevice.cpp b/camera/device/default/ExternalCameraDevice.cpp
-index 57950d27..52a5b3c9 100644
+index 57950d27..6594c3f0 100644
 --- a/camera/device/default/ExternalCameraDevice.cpp
 +++ b/camera/device/default/ExternalCameraDevice.cpp
-@@ -432,7 +432,8 @@ status_t ExternalCameraDevice::initDefaultCharsKeys(
+@@ -18,6 +18,7 @@
+ // #define LOG_NDEBUG 0
+ #include <log/log.h>
+ 
++#include "FavorCameraSource.h"
+ #include "ExternalCameraDevice.h"
+ 
+ #include <aidl/android/hardware/camera/common/Status.h>
+@@ -137,13 +138,13 @@ ndk::ScopedAStatus ExternalCameraDevice::open(
+     }
+ 
+     int numAttempt = 0;
+-    unique_fd fd(::open(mDevicePath.c_str(), O_RDWR));
++    unique_fd fd(favor::cameraOpen(mDevicePath.c_str(), O_RDWR));
+     while (fd.get() < 0 && numAttempt < MAX_RETRY) {
+         // Previous retry attempts failed. Retry opening the device at most MAX_RETRY times
+         ALOGW("%s: v4l2 device %s open failed, wait 33ms and try again", __FUNCTION__,
+               mDevicePath.c_str());
+         usleep(OPEN_RETRY_SLEEP_US);  // sleep and try again
+-        fd.reset(::open(mDevicePath.c_str(), O_RDWR));
++        fd.reset(favor::cameraOpen(mDevicePath.c_str(), O_RDWR));
+         numAttempt++;
+     }
+ 
+@@ -276,7 +277,7 @@ status_t ExternalCameraDevice::initCameraCharacteristics() {
+     }
+ 
+     // init camera characteristics
+-    unique_fd fd(::open(mDevicePath.c_str(), O_RDWR));
++    unique_fd fd(favor::cameraOpen(mDevicePath.c_str(), O_RDWR));
+     if (fd.get() < 0) {
+         ALOGE("%s: v4l2 device open %s failed", __FUNCTION__, mDevicePath.c_str());
+         return DEAD_OBJECT;
+@@ -312,6 +313,7 @@ status_t ExternalCameraDevice::initCameraCharacteristics() {
+         mCameraCharacteristics.clear();
+         return ret;
+     }
++    favor::describe(fd.get(), &mCameraCharacteristics);
+ 
+     return OK;
+ }
+@@ -416,8 +418,8 @@ status_t ExternalCameraDevice::initDefaultCharsKeys(
+     UPDATE(ANDROID_INFO_SUPPORTED_BUFFER_MANAGEMENT_VERSION, &bufMgrVer, 1);
+ 
+     // android.jpeg
+-    const int32_t jpegAvailableThumbnailSizes[] = {0,   0,   176, 144, 240, 144, 256,
+-                                                   144, 240, 160, 256, 154, 240, 180};
++    const int32_t jpegAvailableThumbnailSizes[] = {0,   0,   176, 144, 200, 140, 240, 144, 256,
++                                                   144, 240, 160, 256, 154, 256, 160, 240, 180};
+     UPDATE(ANDROID_JPEG_AVAILABLE_THUMBNAIL_SIZES, jpegAvailableThumbnailSizes,
+            ARRAY_SIZE(jpegAvailableThumbnailSizes));
+ 
+@@ -432,7 +434,8 @@ status_t ExternalCameraDevice::initDefaultCharsKeys(
      const uint8_t opticalStabilizationMode = ANDROID_LENS_OPTICAL_STABILIZATION_MODE_OFF;
      UPDATE(ANDROID_LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION, &opticalStabilizationMode, 1);
  
@@ -45,3 +109,992 @@ index 57950d27..52a5b3c9 100644
      UPDATE(ANDROID_LENS_FACING, &facing, 1);
  
      // android.noiseReduction
+@@ -858,7 +861,7 @@ void ExternalCameraDevice::getFrameRateList(int fd, double fpsUpperBound,
+     };
+ 
+     for (frameInterval.index = 0;
+-         TEMP_FAILURE_RETRY(ioctl(fd, VIDIOC_ENUM_FRAMEINTERVALS, &frameInterval)) == 0;
++         TEMP_FAILURE_RETRY(favor::cameraIoctl(fd, VIDIOC_ENUM_FRAMEINTERVALS, &frameInterval)) == 0;
+          ++frameInterval.index) {
+         if (frameInterval.type == V4L2_FRMIVAL_TYPE_DISCRETE) {
+             if (frameInterval.discrete.numerator != 0) {
+@@ -923,7 +926,7 @@ std::vector<SupportedV4L2Format> ExternalCameraDevice::getCandidateSupportedForm
+     struct v4l2_fmtdesc fmtdesc{.index = 0, .type = getCaptureType(fd)};
+     int ret = 0;
+     while (ret == 0) {
+-        ret = TEMP_FAILURE_RETRY(ioctl(fd, VIDIOC_ENUM_FMT, &fmtdesc));
++        ret = TEMP_FAILURE_RETRY(favor::cameraIoctl(fd, VIDIOC_ENUM_FMT, &fmtdesc));
+         ALOGV("index:%d,ret:%d, format:%c%c%c%c", fmtdesc.index, ret, fmtdesc.pixelformat & 0xFF,
+               (fmtdesc.pixelformat >> 8) & 0xFF, (fmtdesc.pixelformat >> 16) & 0xFF,
+               (fmtdesc.pixelformat >> 24) & 0xFF);
+@@ -942,7 +945,7 @@ std::vector<SupportedV4L2Format> ExternalCameraDevice::getCandidateSupportedForm
+ 
+         // Found supported format
+         v4l2_frmsizeenum frameSize{.index = 0, .pixel_format = fmtdesc.pixelformat};
+-        for (; TEMP_FAILURE_RETRY(ioctl(fd, VIDIOC_ENUM_FRAMESIZES, &frameSize)) == 0;
++        for (; TEMP_FAILURE_RETRY(favor::cameraIoctl(fd, VIDIOC_ENUM_FRAMESIZES, &frameSize)) == 0;
+              ++frameSize.index) {
+             if (frameSize.type == V4L2_FRMSIZE_TYPE_DISCRETE) {
+                 ALOGV("index:%d, format:%c%c%c%c, w %d, h %d", frameSize.index,
+diff --git a/camera/device/default/ExternalCameraDeviceSession.cpp b/camera/device/default/ExternalCameraDeviceSession.cpp
+index 2633351a..80ea2057 100644
+--- a/camera/device/default/ExternalCameraDeviceSession.cpp
++++ b/camera/device/default/ExternalCameraDeviceSession.cpp
+@@ -18,6 +18,7 @@
+ // #define LOG_NDEBUG 0
+ #include <log/log.h>
+ 
++#include "FavorCameraSource.h"
+ #include "ExternalCameraDeviceSession.h"
+ 
+ #include <Exif.h>
+@@ -148,7 +149,7 @@ bool ExternalCameraDeviceSession::initialize() {
+     }
+ 
+     struct v4l2_capability capability;
+-    int ret = ioctl(mV4l2Fd.get(), VIDIOC_QUERYCAP, &capability);
++    int ret = favor::cameraIoctl(mV4l2Fd.get(), VIDIOC_QUERYCAP, &capability);
+     std::string make, model;
+     if (ret < 0) {
+         ALOGW("%s v4l2 QUERYCAP failed", __FUNCTION__);
+@@ -527,6 +528,7 @@ Status ExternalCameraDeviceSession::processOneCaptureRequest(const CaptureReques
+ 
+     if (converted && rawSettings != nullptr) {
+         mLatestReqSetting = rawSettings;
++        favor::request(mV4l2Fd.get(), mLatestReqSetting);
+     }
+ 
+     if (!converted) {
+@@ -961,6 +963,20 @@ status_t ExternalCameraDeviceSession::initDefaultRequests() {
+                 continue;
+         }
+         UPDATE(mdCopy, ANDROID_CONTROL_CAPTURE_INTENT, &intent, 1);
++        // A camera that follows with its lens does so without being asked; one without a lens that
++        // moves has only the mode off.
++        const camera_metadata_ro_entry afModes =
++                mCameraCharacteristics.find(ANDROID_CONTROL_AF_AVAILABLE_MODES);
++        const uint8_t follow = type == RequestTemplate::VIDEO_RECORD ||
++                                               type == RequestTemplate::VIDEO_SNAPSHOT
++                                       ? ANDROID_CONTROL_AF_MODE_CONTINUOUS_VIDEO
++                                       : ANDROID_CONTROL_AF_MODE_CONTINUOUS_PICTURE;
++        if (std::find(afModes.data.u8, afModes.data.u8 + afModes.count, follow) !=
++            afModes.data.u8 + afModes.count) {
++            UPDATE(mdCopy, ANDROID_CONTROL_AF_MODE, &follow, 1);
++        } else if (afModes.count == 1) {
++            UPDATE(mdCopy, ANDROID_CONTROL_AF_MODE, afModes.data.u8, 1);
++        }
+         camera_metadata_t* mdPtr = mdCopy.release();
+         uint8_t* rawMd = reinterpret_cast<uint8_t*>(mdPtr);
+         CameraMetadata aidlMd;
+@@ -1001,7 +1017,9 @@ status_t ExternalCameraDeviceSession::fillCaptureResult(common::V1_0::helper::Ca
+     camera_metadata_ro_entry activeArraySize =
+             mCameraCharacteristics.find(ANDROID_SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+ 
+-    return fillCaptureResultCommon(md, timestamp, activeArraySize);
++    status_t ret = fillCaptureResultCommon(md, timestamp, activeArraySize);
++    favor::result(mV4l2Fd.get(), &md);
++    return ret;
+ }
+ 
+ int ExternalCameraDeviceSession::configureV4l2StreamLocked(const SupportedV4L2Format& v4l2Fmt,
+@@ -1031,7 +1049,7 @@ int ExternalCameraDeviceSession::configureV4l2StreamLocked(const SupportedV4L2Fo
+     {
+         int numAttempt = 0;
+         do {
+-            ret = TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_S_FMT, &fmt));
++            ret = TEMP_FAILURE_RETRY(favor::cameraIoctl(mV4l2Fd.get(), VIDIOC_S_FMT, &fmt));
+             if (numAttempt == MAX_RETRY) {
+                 break;
+             }
+@@ -1151,7 +1169,7 @@ int ExternalCameraDeviceSession::configureV4l2StreamLocked(const SupportedV4L2Fo
+     req_buffers.type = mCaptureType;
+     req_buffers.memory = V4L2_MEMORY_MMAP;
+     req_buffers.count = v4lBufferCount;
+-    if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_REQBUFS, &req_buffers)) < 0) {
++    if (TEMP_FAILURE_RETRY(favor::cameraIoctl(mV4l2Fd.get(), VIDIOC_REQBUFS, &req_buffers)) < 0) {
+         ALOGE("%s: VIDIOC_REQBUFS failed: %s", __FUNCTION__, strerror(errno));
+         return -errno;
+     }
+@@ -1182,14 +1200,14 @@ int ExternalCameraDeviceSession::configureV4l2StreamLocked(const SupportedV4L2Fo
+             info.buffer.length = VIDEO_MAX_PLANES;
+         }
+ 
+-        if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_QUERYBUF, &info.buffer)) < 0) {
++        if (TEMP_FAILURE_RETRY(favor::cameraIoctl(mV4l2Fd.get(), VIDIOC_QUERYBUF, &info.buffer)) < 0) {
+             ALOGE("%s: QUERYBUF %d failed: %s", __FUNCTION__, i, strerror(errno));
+             return -errno;
+         }
+ 
+         if (isMultiPlanar(mCaptureType)) {
+             for (uint32_t j = 0; j < info.buffer.length; j++) {
+-                void* addr = mmap(nullptr, info.planes[j].length, PROT_READ | PROT_WRITE,
++                void* addr = favor::cameraMmap(nullptr, info.planes[j].length, PROT_READ | PROT_WRITE,
+                                   MAP_SHARED, mV4l2Fd.get(), info.planes[j].m.mem_offset);
+                 if (addr == MAP_FAILED) {
+                     ALOGE("%s: mmap buffer %d plane %d failed: %s", __FUNCTION__, i, j,
+@@ -1202,7 +1220,7 @@ int ExternalCameraDeviceSession::configureV4l2StreamLocked(const SupportedV4L2Fo
+                 info.planeSizes.push_back(info.planes[j].length);
+             }
+         } else {
+-            void* addr = mmap(nullptr, info.buffer.length, PROT_READ | PROT_WRITE, MAP_SHARED,
++            void* addr = favor::cameraMmap(nullptr, info.buffer.length, PROT_READ | PROT_WRITE, MAP_SHARED,
+                               mV4l2Fd.get(), info.buffer.m.offset);
+             if (addr == MAP_FAILED) {
+                 ALOGE("%s: mmap buffer %d failed: %s", __FUNCTION__, i, strerror(errno));
+@@ -1218,7 +1236,7 @@ int ExternalCameraDeviceSession::configureV4l2StreamLocked(const SupportedV4L2Fo
+             info.buffer.length = mV4L2PlaneCount;
+         }
+ 
+-        if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_QBUF, &info.buffer)) < 0) {
++        if (TEMP_FAILURE_RETRY(favor::cameraIoctl(mV4l2Fd.get(), VIDIOC_QBUF, &info.buffer)) < 0) {
+             ALOGE("%s: QBUF %d failed: %s", __FUNCTION__, i, strerror(errno));
+             return -errno;
+         }
+@@ -1229,7 +1247,7 @@ int ExternalCameraDeviceSession::configureV4l2StreamLocked(const SupportedV4L2Fo
+         v4l2_buf_type capture_type = mCaptureType;
+         int numAttempt = 0;
+         do {
+-            ret = TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_STREAMON, &capture_type));
++            ret = TEMP_FAILURE_RETRY(favor::cameraIoctl(mV4l2Fd.get(), VIDIOC_STREAMON, &capture_type));
+             if (numAttempt == MAX_RETRY) {
+                 break;
+             }
+@@ -1260,7 +1278,7 @@ int ExternalCameraDeviceSession::configureV4l2StreamLocked(const SupportedV4L2Fo
+             buffer.length = VIDEO_MAX_PLANES;
+         }
+ 
+-        if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_DQBUF, &buffer)) < 0) {
++        if (TEMP_FAILURE_RETRY(favor::cameraIoctl(mV4l2Fd.get(), VIDIOC_DQBUF, &buffer)) < 0) {
+             ALOGE("%s: DQBUF fails: %s", __FUNCTION__, strerror(errno));
+             return -errno;
+         }
+@@ -1269,7 +1287,7 @@ int ExternalCameraDeviceSession::configureV4l2StreamLocked(const SupportedV4L2Fo
+             buffer.length = mV4L2PlaneCount;
+         }
+ 
+-        if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_QBUF, &buffer)) < 0) {
++        if (TEMP_FAILURE_RETRY(favor::cameraIoctl(mV4l2Fd.get(), VIDIOC_QBUF, &buffer)) < 0) {
+             ALOGE("%s: QBUF index %d fails: %s", __FUNCTION__, buffer.index, strerror(errno));
+             return -errno;
+         }
+@@ -1312,7 +1330,7 @@ std::unique_ptr<V4L2Frame> ExternalCameraDeviceSession::dequeueV4l2FrameLocked(n
+             buffer.m.planes = planes;
+             buffer.length = VIDEO_MAX_PLANES;
+         }
+-        if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_DQBUF, &buffer)) < 0) {
++        if (TEMP_FAILURE_RETRY(favor::cameraIoctl(mV4l2Fd.get(), VIDIOC_DQBUF, &buffer)) < 0) {
+             ALOGE("%s: DQBUF fails: %s", __FUNCTION__, strerror(errno));
+             return ret;
+         }
+@@ -1376,7 +1394,7 @@ std::unique_ptr<V4L2Frame> ExternalCameraDeviceSession::dequeueV4l2FrameLocked(n
+             if (isMultiPlanar(mCaptureType)) {
+                 buffer.length = mV4L2PlaneCount;
+             }
+-            int retVal = ioctl(mV4l2Fd.get(), VIDIOC_QBUF, &buffer);
++            int retVal = favor::cameraIoctl(mV4l2Fd.get(), VIDIOC_QBUF, &buffer);
+             if (retVal) {
+                 ALOGE("%s: unexpected VIDIOC_QBUF failed, retVal %d", __FUNCTION__, retVal);
+                 return ret;
+@@ -1421,7 +1439,7 @@ void ExternalCameraDeviceSession::enqueueV4l2Frame(const std::shared_ptr<V4L2Fra
+         buffer.m.planes = mV4L2Buffers[frame->mBufferIndex].planes;
+         buffer.length = mV4L2PlaneCount;
+     }
+-    if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_QBUF, &buffer)) < 0) {
++    if (TEMP_FAILURE_RETRY(favor::cameraIoctl(mV4l2Fd.get(), VIDIOC_QBUF, &buffer)) < 0) {
+         ALOGE("%s: QBUF index %d fails: %s", __FUNCTION__, frame->mBufferIndex, strerror(errno));
+         return;
+     }
+@@ -1705,7 +1723,7 @@ int ExternalCameraDeviceSession::v4l2StreamOffLocked() {
+ 
+     // VIDIOC_STREAMOFF
+     v4l2_buf_type capture_type = mCaptureType;
+-    if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_STREAMOFF, &capture_type)) < 0) {
++    if (TEMP_FAILURE_RETRY(favor::cameraIoctl(mV4l2Fd.get(), VIDIOC_STREAMOFF, &capture_type)) < 0) {
+         ALOGE("%s: STREAMOFF failed: %s", __FUNCTION__, strerror(errno));
+         return -errno;
+     }
+@@ -1717,7 +1735,7 @@ int ExternalCameraDeviceSession::v4l2StreamOffLocked() {
+     req_buffers.count = 0;
+ 
+     mV4L2Buffers.clear();  // RAII handles munmap automatically
+-    if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_REQBUFS, &req_buffers)) < 0) {
++    if (TEMP_FAILURE_RETRY(favor::cameraIoctl(mV4l2Fd.get(), VIDIOC_REQBUFS, &req_buffers)) < 0) {
+         ALOGE("%s: REQBUFS failed: %s", __FUNCTION__, strerror(errno));
+         return -errno;
+     }
+@@ -1730,7 +1748,7 @@ int ExternalCameraDeviceSession::setV4l2FpsLocked(double fps) {
+     // VIDIOC_G_PARM/VIDIOC_S_PARM: set fps
+     v4l2_streamparm streamparm = {.type = mCaptureType};
+     // The following line checks that the driver knows about framerate get/set.
+-    int ret = TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_G_PARM, &streamparm));
++    int ret = TEMP_FAILURE_RETRY(favor::cameraIoctl(mV4l2Fd.get(), VIDIOC_G_PARM, &streamparm));
+     if (ret != 0) {
+         if (errno == -EINVAL) {
+             ALOGW("%s: device does not support VIDIOC_G_PARM", __FUNCTION__);
+@@ -1748,7 +1766,7 @@ int ExternalCameraDeviceSession::setV4l2FpsLocked(double fps) {
+     streamparm.parm.capture.timeperframe.numerator = kFrameRatePrecision;
+     streamparm.parm.capture.timeperframe.denominator = (fps * kFrameRatePrecision);
+ 
+-    if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_S_PARM, &streamparm)) < 0) {
++    if (TEMP_FAILURE_RETRY(favor::cameraIoctl(mV4l2Fd.get(), VIDIOC_S_PARM, &streamparm)) < 0) {
+         ALOGE("%s: failed to set framerate to %f: %s", __FUNCTION__, fps, strerror(errno));
+         return -1;
+     }
+@@ -1915,7 +1933,10 @@ void ExternalCameraDeviceSession::fillOfflineSessionInfo(
+ Status ExternalCameraDeviceSession::isStreamCombinationSupported(
+         const StreamConfiguration& config, const std::vector<SupportedV4L2Format>& supportedFormats,
+         const ExternalCameraConfig& devCfg) {
+-    if (config.operationMode != StreamConfigurationMode::NORMAL_MODE) {
++    // A mode of a maker is the normal one with something of the maker's on top. The camera program of
++    // a device asks for it without looking whether this camera part knows it.
++    if (config.operationMode != StreamConfigurationMode::NORMAL_MODE &&
++        config.operationMode < StreamConfigurationMode::VENDOR_MODE_0) {
+         ALOGE("%s: unsupported operation mode: %d", __FUNCTION__, config.operationMode);
+         return Status::ILLEGAL_ARGUMENT;
+     }
+diff --git a/camera/device/default/ExternalCameraUtils.cpp b/camera/device/default/ExternalCameraUtils.cpp
+index 2b81ab38..40415127 100644
+--- a/camera/device/default/ExternalCameraUtils.cpp
++++ b/camera/device/default/ExternalCameraUtils.cpp
+@@ -17,6 +17,7 @@
+ #define LOG_TAG "ExtCamUtils"
+ // #define LOG_NDEBUG 0
+ 
++#include "FavorCameraSource.h"
+ #include "ExternalCameraUtils.h"
+ 
+ #include <aidlcommonsupport/NativeHandle.h>
+@@ -236,7 +237,7 @@ namespace implementation {
+ 
+ v4l2_buf_type getCaptureType(int fd) {
+     struct v4l2_capability capability;
+-    int ret = ioctl(fd, VIDIOC_QUERYCAP, &capability);
++    int ret = favor::cameraIoctl(fd, VIDIOC_QUERYCAP, &capability);
+     if (ret < 0) {
+         ALOGE("%s v4l2 QUERYCAP failed:%s", __FUNCTION__, strerror(errno));
+         return V4L2_BUF_TYPE_VIDEO_CAPTURE;
+diff --git a/camera/device/default/FavorCameraSource.cpp b/camera/device/default/FavorCameraSource.cpp
+new file mode 100644
+index 00000000..e945b724
+--- /dev/null
++++ b/camera/device/default/FavorCameraSource.cpp
+@@ -0,0 +1,613 @@
++#define LOG_TAG "FavorCameraSource"
++
++#include "FavorCameraSource.h"
++
++#include <android-base/unique_fd.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <linux/videodev2.h>
++#include <log/log.h>
++#include <poll.h>
++#include <string.h>
++#include <sys/ioctl.h>
++#include <sys/mman.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <sys/un.h>
++#include <unistd.h>
++
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <map>
++#include <memory>
++#include <mutex>
++#include <vector>
++
++namespace android {
++namespace hardware {
++namespace camera {
++namespace favor {
++
++using common::V1_0::helper::CameraMetadata;
++
++namespace {
++
++using ::android::base::unique_fd;
++
++constexpr int kFirst = 1000;
++constexpr uint32_t kMagic = 0x4d414346;  // FCAM
++constexpr uint32_t kMostSizes = 32;
++// The sensor wakes, finds its light and gives the first frame well within this.
++constexpr int kWaitMs = 5000;
++
++enum Ask : uint32_t { ASK_BUFFERS = 1, ASK_GO = 2, ASK_QUEUE = 3, ASK_STOP = 4, ASK_SET = 5 };
++enum Able : uint32_t { BACK = 1, LAMP = 2, LENS = 4 };
++enum Wish : uint32_t { HOLD_LIGHT = 1, HOLD_WHITE = 2, TORCH = 4, BRIGHT = 8 };
++enum Sight : uint32_t { DARK = 1, STEADY = 2, SEEKS = 4 };
++enum Say : uint32_t { SAY_BUFFERS = 1, SAY_FRAME = 2, SAY_STOPPED = 3, SAY_LOST = 4, SAY_LIGHT = 5 };
++using Words = std::array<uint32_t, 6>;
++
++constexpr float kZoom = 8;
++// The lens at its nearest, in one over metres. A guess: nothing in a device tells it.
++constexpr float kNearest = 10;
++// Thirds of a stop, three stops either way.
++constexpr int32_t kShift = 9;
++// Frames in which the lamp of a photo and the lens get to their work.
++constexpr uint32_t kLampFrames = 15;
++constexpr uint32_t kLensFrames = 6;
++// A photo that was announced and did not come.
++constexpr uint32_t kLampMost = 150;
++
++struct Source {
++    uint32_t able = 0, orientation = 0, fps = 30;
++    std::vector<std::pair<uint32_t, uint32_t>> sizes;
++    char name[32] = {};
++
++    uint32_t width = 0, height = 0, wanted = 30;
++    uint32_t one = 0, count = 0;
++    unique_fd memory;
++    bool on = false;
++    bool lost = false;
++    std::mutex out;
++
++    std::atomic<uint32_t> sight = STEADY;
++    // Microseconds, the gains in hundredths, the lens in thousandths.
++    std::atomic<uint32_t> time = 10000, gain = 100, after = 100, lens = 0;
++    std::mutex wishes;
++    Words said = {ASK_SET, 0, 0, 1000, 0, 0};
++    std::array<int32_t, 4> place = {};
++    bool focus = false, meter = false;
++    bool lit = false;
++    uint32_t litFrames = 0, focusFrames = 0;
++};
++
++std::mutex sLock;
++std::map<int, std::shared_ptr<Source>> sSources;
++
++std::shared_ptr<Source> find(int fd) {
++    std::lock_guard<std::mutex> l(sLock);
++    auto it = sSources.find(fd);
++    return it == sSources.end() ? nullptr : it->second;
++}
++
++// Reads exactly `size` bytes; a descriptor that comes along goes to `got`.
++bool take(int fd, void* to, size_t size, unique_fd* got = nullptr) {
++    auto* p = static_cast<char*>(to);
++    while (size > 0) {
++        pollfd w{.fd = fd, .events = POLLIN};
++        int r = TEMP_FAILURE_RETRY(poll(&w, 1, kWaitMs));
++        if (r <= 0) {
++            if (r == 0) errno = ETIMEDOUT;
++            return false;
++        }
++        iovec io{.iov_base = p, .iov_len = size};
++        alignas(cmsghdr) char room[CMSG_SPACE(sizeof(int))];
++        msghdr h{};
++        h.msg_iov = &io;
++        h.msg_iovlen = 1;
++        h.msg_control = room;
++        h.msg_controllen = sizeof(room);
++        ssize_t n = TEMP_FAILURE_RETRY(recvmsg(fd, &h, MSG_CMSG_CLOEXEC));
++        if (n <= 0) {
++            if (n == 0) errno = ENODEV;
++            return false;
++        }
++        for (cmsghdr* c = CMSG_FIRSTHDR(&h); c != nullptr; c = CMSG_NXTHDR(&h, c)) {
++            if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
++                int f;
++                memcpy(&f, CMSG_DATA(c), sizeof(f));
++                unique_fd owned(f);
++                if (got != nullptr) *got = std::move(owned);
++            }
++        }
++        p += n;
++        size -= n;
++    }
++    return true;
++}
++
++bool ask(int fd, Source& s, const Words& w) {
++    std::lock_guard<std::mutex> l(s.out);
++    return TEMP_FAILURE_RETRY(send(fd, w.data(), sizeof(w), MSG_NOSIGNAL)) == sizeof(w);
++}
++
++int fail(int error) {
++    errno = error;
++    return -1;
++}
++
++bool known(const Source& s, uint32_t w, uint32_t h) {
++    for (const auto& [a, b] : s.sizes) {
++        if (a == w && b == h) return true;
++    }
++    return false;
++}
++
++bool meet(int fd, Source& s) {
++    Words w;
++    if (!take(fd, w.data(), sizeof(w)) || w[0] != kMagic || w[1] != 2 || w[4] == 0 ||
++        w[4] > kMostSizes) {
++        return false;
++    }
++    s.able = w[2];
++    s.orientation = w[3];
++    s.fps = w[5];
++    for (uint32_t i = 0; i < w[4]; i++) {
++        uint32_t size[2];
++        if (!take(fd, size, sizeof(size)) || size[0] > 16384 || size[1] > 16384) return false;
++        s.sizes.emplace_back(size[0], size[1]);
++    }
++    if (!take(fd, s.name, sizeof(s.name))) return false;
++    s.name[sizeof(s.name) - 1] = '\0';
++    return true;
++}
++
++int stop(int fd, Source& s) {
++    if (s.on || s.count != 0) {
++        if (!ask(fd, s, {ASK_STOP})) return fail(ENODEV);
++        // Frames that were on their way are of no use any more.
++        Words w{};
++        do {
++            if (!take(fd, w.data(), sizeof(w))) return -1;
++        } while (w[0] != SAY_STOPPED);
++    }
++    s.on = false;
++    s.lost = false;
++    s.count = 0;
++    s.memory.reset();
++    return 0;
++}
++
++int buffers(int fd, Source& s, v4l2_requestbuffers* r) {
++    if (stop(fd, s) != 0) return -1;
++    if (r->count == 0) return 0;
++    r->count = std::min(r->count, 8u);
++    if (!ask(fd, s, {ASK_BUFFERS, s.width, s.height, r->count})) return fail(ENODEV);
++    Words w;
++    if (!take(fd, w.data(), sizeof(w), &s.memory)) return -1;
++    struct stat st;
++    if (w[0] != SAY_BUFFERS || w[2] != r->count || w[1] < s.width * s.height * 3 / 2 ||
++        !s.memory.ok() || fstat(s.memory.get(), &st) != 0 ||
++        st.st_size < static_cast<off_t>(w[1]) * w[2]) {
++        s.memory.reset();
++        return fail(EIO);
++    }
++    s.one = w[1];
++    s.count = w[2];
++    return 0;
++}
++
++int dequeue(int fd, Source& s, v4l2_buffer* b) {
++    if (!s.on || s.lost) return fail(ENODEV);
++    Words w;
++    do {
++        if (!take(fd, w.data(), sizeof(w))) {
++            s.lost = true;
++            return -1;
++        }
++        if (w[0] == SAY_LIGHT) {
++            s.time = w[1];
++            s.gain = w[2];
++            s.after = w[3];
++            s.lens = w[4];
++        }
++    } while (w[0] == SAY_LIGHT);
++    if (w[0] != SAY_FRAME || w[1] >= s.count || w[2] > s.one) {
++        ALOGE("%s: the camera gives no frames any more", s.name);
++        s.lost = true;
++        return fail(ENODEV);
++    }
++    b->index = w[1];
++    b->bytesused = w[2];
++    b->length = s.one;
++    b->flags = V4L2_BUF_FLAG_TIMESTAMP_MONOTONIC;
++    b->timestamp.tv_sec = w[3];
++    b->timestamp.tv_usec = w[4];
++    s.sight = w[5];
++    return 0;
++}
++
++int answer(int fd, Source& s, unsigned long request, void* arg) {
++    switch (static_cast<unsigned int>(request)) {
++        case VIDIOC_QUERYCAP: {
++            auto* c = static_cast<v4l2_capability*>(arg);
++            memset(c, 0, sizeof(*c));
++            strlcpy(reinterpret_cast<char*>(c->driver), "favor", sizeof(c->driver));
++            strlcpy(reinterpret_cast<char*>(c->card), s.name, sizeof(c->card));
++            c->device_caps = V4L2_CAP_VIDEO_CAPTURE | V4L2_CAP_STREAMING;
++            c->capabilities = c->device_caps | V4L2_CAP_DEVICE_CAPS;
++            return 0;
++        }
++        case VIDIOC_ENUM_FMT: {
++            auto* f = static_cast<v4l2_fmtdesc*>(arg);
++            if (f->index != 0) return fail(EINVAL);
++            f->flags = 0;
++            f->pixelformat = V4L2_PIX_FMT_NV12;
++            return 0;
++        }
++        case VIDIOC_ENUM_FRAMESIZES: {
++            auto* f = static_cast<v4l2_frmsizeenum*>(arg);
++            if (f->pixel_format != V4L2_PIX_FMT_NV12 || f->index >= s.sizes.size()) {
++                return fail(EINVAL);
++            }
++            f->type = V4L2_FRMSIZE_TYPE_DISCRETE;
++            f->discrete.width = s.sizes[f->index].first;
++            f->discrete.height = s.sizes[f->index].second;
++            return 0;
++        }
++        case VIDIOC_ENUM_FRAMEINTERVALS: {
++            auto* f = static_cast<v4l2_frmivalenum*>(arg);
++            if (f->index != 0 || !known(s, f->width, f->height)) return fail(EINVAL);
++            f->type = V4L2_FRMIVAL_TYPE_DISCRETE;
++            f->discrete.numerator = 1;
++            f->discrete.denominator = s.fps;
++            return 0;
++        }
++        case VIDIOC_S_FMT: {
++            auto* f = static_cast<v4l2_format*>(arg);
++            auto& p = f->fmt.pix;
++            if (s.count != 0) return fail(EBUSY);
++            if (p.pixelformat != V4L2_PIX_FMT_NV12 || !known(s, p.width, p.height)) {
++                return fail(EINVAL);
++            }
++            s.width = p.width;
++            s.height = p.height;
++            p.bytesperline = p.width;
++            p.sizeimage = p.width * p.height * 3 / 2;
++            return 0;
++        }
++        case VIDIOC_G_PARM:
++        case VIDIOC_S_PARM: {
++            auto& c = static_cast<v4l2_streamparm*>(arg)->parm.capture;
++            if (static_cast<unsigned int>(request) == VIDIOC_S_PARM) {
++                if (c.timeperframe.numerator != 0) {
++                    uint32_t fps = c.timeperframe.denominator / c.timeperframe.numerator;
++                    s.wanted = std::max(1u, std::min(fps, s.fps));
++                }
++            } else {
++                memset(&c, 0, sizeof(c));
++                c.timeperframe = {1, s.wanted};
++            }
++            c.capability = V4L2_CAP_TIMEPERFRAME;
++            return 0;
++        }
++        case VIDIOC_REQBUFS:
++            return buffers(fd, s, static_cast<v4l2_requestbuffers*>(arg));
++        case VIDIOC_QUERYBUF: {
++            auto* b = static_cast<v4l2_buffer*>(arg);
++            if (b->index >= s.count) return fail(EINVAL);
++            b->length = s.one;
++            b->m.offset = b->index * s.one;
++            return 0;
++        }
++        case VIDIOC_QBUF: {
++            auto* b = static_cast<v4l2_buffer*>(arg);
++            if (b->index >= s.count) return fail(EINVAL);
++            return ask(fd, s, {ASK_QUEUE, b->index}) ? 0 : fail(ENODEV);
++        }
++        case VIDIOC_DQBUF:
++            return dequeue(fd, s, static_cast<v4l2_buffer*>(arg));
++        case VIDIOC_STREAMON:
++            if (s.count == 0) return fail(EINVAL);
++            if (!ask(fd, s, {ASK_GO, s.wanted})) return fail(ENODEV);
++            s.on = true;
++            return 0;
++        case VIDIOC_STREAMOFF:
++            return stop(fd, s);
++        default:
++            return fail(ENOTTY);
++    }
++}
++
++}  // namespace
++
++int cameraOpen(const char* path, int flags) {
++    struct stat st;
++    if (stat(path, &st) != 0) return -1;
++    if (!S_ISSOCK(st.st_mode)) {
++        int fd = ::open(path, flags);
++        if (fd >= 0) {
++            std::lock_guard<std::mutex> l(sLock);
++            sSources.erase(fd);
++        }
++        return fd;
++    }
++    unique_fd fd(socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0));
++    sockaddr_un a{.sun_family = AF_UNIX};
++    strlcpy(a.sun_path, path, sizeof(a.sun_path));
++    if (!fd.ok() || connect(fd.get(), reinterpret_cast<sockaddr*>(&a), sizeof(a)) != 0) return -1;
++    auto s = std::make_shared<Source>();
++    if (!meet(fd.get(), *s)) {
++        ALOGE("%s: no camera behind it", path);
++        return fail(ENODEV);
++    }
++    std::lock_guard<std::mutex> l(sLock);
++    sSources[fd.get()] = s;
++    return fd.release();
++}
++
++int cameraIoctl(int fd, unsigned long request, void* arg) {
++    auto s = find(fd);
++    return s == nullptr ? ::ioctl(fd, request, arg) : answer(fd, *s, request, arg);
++}
++
++void* cameraMmap(void* addr, size_t length, int prot, int flags, int fd, off_t offset) {
++    auto s = find(fd);
++    return ::mmap(addr, length, prot, flags, s == nullptr ? fd : s->memory.get(), offset);
++}
++
++void describe(int fd, CameraMetadata* m) {
++    auto s = find(fd);
++    if (s == nullptr) return;
++    const auto set = [m](uint32_t tag, std::initializer_list<uint8_t> v) {
++        m->update(tag, v.begin(), v.size());
++    };
++    const auto add = [m](uint32_t tag, std::initializer_list<int32_t> v) {
++        auto e = m->find(tag);
++        std::vector<int32_t> all(e.data.i32, e.data.i32 + e.count);
++        all.insert(all.end(), v);
++        m->update(tag, all.data(), all.size());
++    };
++    const bool lens = s->able & LENS, lamp = s->able & LAMP;
++
++    set(ANDROID_LENS_FACING,
++        {static_cast<uint8_t>(s->able & BACK ? ANDROID_LENS_FACING_BACK : ANDROID_LENS_FACING_FRONT)});
++    const int32_t orientation = s->orientation;
++    m->update(ANDROID_SENSOR_ORIENTATION, &orientation, 1);
++
++    const int32_t shift[] = {-kShift, kShift};
++    m->update(ANDROID_CONTROL_AE_COMPENSATION_RANGE, shift, 2);
++    const camera_metadata_rational_t step = {1, 3};
++    m->update(ANDROID_CONTROL_AE_COMPENSATION_STEP, &step, 1);
++    const int32_t regions[] = {1, 0, lens ? 1 : 0};
++    m->update(ANDROID_CONTROL_MAX_REGIONS, regions, 3);
++    m->update(ANDROID_SCALER_AVAILABLE_MAX_DIGITAL_ZOOM, &kZoom, 1);
++
++    if (lens) {
++        set(ANDROID_CONTROL_AF_AVAILABLE_MODES,
++            {ANDROID_CONTROL_AF_MODE_OFF, ANDROID_CONTROL_AF_MODE_AUTO,
++             ANDROID_CONTROL_AF_MODE_CONTINUOUS_VIDEO, ANDROID_CONTROL_AF_MODE_CONTINUOUS_PICTURE});
++    } else {
++        set(ANDROID_CONTROL_AF_AVAILABLE_MODES, {ANDROID_CONTROL_AF_MODE_OFF});
++    }
++    // In one over metres, not measured: only zero, a fixed lens, has a meaning of its own.
++    const float nearest = lens ? kNearest : 0, all = lens ? 0.2f : 0;
++    m->update(ANDROID_LENS_INFO_MINIMUM_FOCUS_DISTANCE, &nearest, 1);
++    m->update(ANDROID_LENS_INFO_HYPERFOCAL_DISTANCE, &all, 1);
++
++    if (lamp) {
++        set(ANDROID_FLASH_INFO_AVAILABLE, {ANDROID_FLASH_INFO_AVAILABLE_TRUE});
++        set(ANDROID_CONTROL_AE_AVAILABLE_MODES,
++            {ANDROID_CONTROL_AE_MODE_ON, ANDROID_CONTROL_AE_MODE_ON_AUTO_FLASH,
++             ANDROID_CONTROL_AE_MODE_ON_ALWAYS_FLASH});
++    }
++
++    // All sizes come at the full rate, and the light and the white can be held.
++    set(ANDROID_CONTROL_AE_LOCK_AVAILABLE, {ANDROID_CONTROL_AE_LOCK_AVAILABLE_TRUE});
++    set(ANDROID_CONTROL_AWB_LOCK_AVAILABLE, {ANDROID_CONTROL_AWB_LOCK_AVAILABLE_TRUE});
++    if (s->fps >= 20) {
++        const int32_t latency = 4;
++        m->update(ANDROID_SYNC_MAX_LATENCY, &latency, 1);
++        auto e = m->find(ANDROID_REQUEST_AVAILABLE_CAPABILITIES);
++        std::vector<uint8_t> all(e.data.u8, e.data.u8 + e.count);
++        all.push_back(ANDROID_REQUEST_AVAILABLE_CAPABILITIES_BURST_CAPTURE);
++        m->update(ANDROID_REQUEST_AVAILABLE_CAPABILITIES, all.data(), all.size());
++    }
++
++    add(ANDROID_REQUEST_AVAILABLE_REQUEST_KEYS, {ANDROID_CONTROL_AE_REGIONS, ANDROID_CONTROL_AF_REGIONS});
++    add(ANDROID_REQUEST_AVAILABLE_RESULT_KEYS,
++        {ANDROID_CONTROL_AE_REGIONS, ANDROID_CONTROL_AF_REGIONS, ANDROID_SENSOR_EXPOSURE_TIME,
++         ANDROID_SENSOR_SENSITIVITY, ANDROID_SENSOR_FRAME_DURATION,
++         ANDROID_CONTROL_POST_RAW_SENSITIVITY_BOOST, ANDROID_LENS_FOCUS_DISTANCE, ANDROID_LENS_STATE});
++    add(ANDROID_REQUEST_AVAILABLE_CHARACTERISTICS_KEYS,
++        {ANDROID_LENS_INFO_MINIMUM_FOCUS_DISTANCE, ANDROID_LENS_INFO_HYPERFOCAL_DISTANCE});
++}
++
++namespace {
++
++uint8_t byte(const CameraMetadata& m, uint32_t tag, uint8_t otherwise) {
++    auto e = m.find(tag);
++    return e.count > 0 ? e.data.u8[0] : otherwise;
++}
++
++// Says only what is new. Under `wishes`.
++void tell(int fd, Source& s, const Words& w) {
++    if (w == s.said) return;
++    s.said = w;
++    ask(fd, s, w);
++}
++
++// The place a program points at, as the sensor has it; all of it or nothing is no place.
++bool pointed(const CameraMetadata& m, const std::array<int32_t, 4>& crop, std::array<int32_t, 4>* to) {
++    for (uint32_t tag : {ANDROID_CONTROL_AF_REGIONS, ANDROID_CONTROL_AE_REGIONS}) {
++        auto e = m.find(tag);
++        if (e.count < 5 || e.data.i32[4] == 0) continue;
++        const int32_t* r = e.data.i32;
++        if (r[2] <= r[0] || r[3] <= r[1]) continue;
++        if (r[2] - r[0] >= crop[2] * 9 / 10 && r[3] - r[1] >= crop[3] * 9 / 10) continue;
++        *to = {r[0], r[1], r[2], r[3]};
++        return true;
++    }
++    return false;
++}
++
++}  // namespace
++
++void request(int fd, const CameraMetadata& m) {
++    auto s = find(fd);
++    if (s == nullptr) return;
++    std::lock_guard<std::mutex> l(s->wishes);
++    Words w = s->said;
++
++    const auto [width, height] = s->sizes.back();
++    std::array<int32_t, 4> crop = {0, 0, static_cast<int32_t>(width), static_cast<int32_t>(height)};
++    if (auto e = m.find(ANDROID_SCALER_CROP_REGION); e.count == 4 && e.data.i32[2] > 0 && e.data.i32[3] > 0) {
++        std::copy(e.data.i32, e.data.i32 + 4, crop.begin());
++    }
++    // The longer way round: a program may cut more off one side for the shape of its picture.
++    const float zoom = std::min(static_cast<float>(width) / crop[2], static_cast<float>(height) / crop[3]);
++    w[3] = static_cast<uint32_t>(std::clamp(zoom, 1.0f, kZoom) * 1000 + 0.5f);
++
++    if (auto e = m.find(ANDROID_CONTROL_AE_EXPOSURE_COMPENSATION); e.count == 1) {
++        w[2] = static_cast<uint32_t>(std::clamp(e.data.i32[0], -kShift, kShift) * 1000 / 3);
++    }
++
++    const bool focus = byte(m, ANDROID_CONTROL_AF_TRIGGER, 0) == ANDROID_CONTROL_AF_TRIGGER_START;
++    std::array<int32_t, 4> place = {};
++    if (pointed(m, crop, &place)) {
++        if (place != s->place || (focus && !s->focus)) {
++            // The frames are a part of the sensor in the shape of their own, from its middle.
++            const float k = w[3] / 1000.0f;
++            const float shape = static_cast<float>(s->width) / std::max(s->height, 1u);
++            const float seenW = std::min<float>(width, height * shape) / k;
++            const float seenH = std::min<float>(height, width / shape) / k;
++            const auto part = [](float at, float whole, float seen) {
++                return static_cast<uint32_t>(std::clamp((at - (whole - seen) / 2) / seen, 0.0f, 1.0f) * 65535);
++            };
++            w[4] = part((place[0] + place[2]) / 2.0f, width, seenW) |
++                   part((place[1] + place[3]) / 2.0f, height, seenH) << 16;
++            w[5] = s->said[5] + 1 == 0 ? 1 : s->said[5] + 1;
++            s->focusFrames = 0;
++        }
++    } else {
++        w[4] = w[5] = 0;
++    }
++    if (focus && !s->focus) s->focusFrames = 0;
++    s->place = place;
++    s->focus = focus;
++
++    const uint8_t ae = byte(m, ANDROID_CONTROL_AE_MODE, ANDROID_CONTROL_AE_MODE_ON);
++    const uint8_t trigger = byte(m, ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER, 0);
++    const bool meter = trigger == ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER_START;
++    if (meter && !s->meter && s->able & LAMP &&
++        (ae == ANDROID_CONTROL_AE_MODE_ON_ALWAYS_FLASH ||
++         (ae == ANDROID_CONTROL_AE_MODE_ON_AUTO_FLASH && s->sight & DARK))) {
++        s->lit = true;
++        s->litFrames = 0;
++    } else if (trigger == ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER_CANCEL) {
++        s->lit = false;
++    }
++    s->meter = meter;
++
++    uint32_t bits = 0;
++    if (byte(m, ANDROID_CONTROL_AE_LOCK, 0) == ANDROID_CONTROL_AE_LOCK_ON) bits |= HOLD_LIGHT;
++    if (byte(m, ANDROID_CONTROL_AWB_LOCK, 0) == ANDROID_CONTROL_AWB_LOCK_ON) bits |= HOLD_WHITE;
++    if (s->lit) {
++        bits |= TORCH | BRIGHT;
++    } else if (byte(m, ANDROID_FLASH_MODE, 0) == ANDROID_FLASH_MODE_TORCH && s->able & LAMP) {
++        bits |= TORCH;
++    }
++    w[1] = bits;
++    tell(fd, *s, w);
++}
++
++void result(int fd, CameraMetadata* m) {
++    auto s = find(fd);
++    if (s == nullptr) return;
++    const auto set = [m](uint32_t tag, uint8_t v) { m->update(tag, &v, 1); };
++    const uint32_t sight = s->sight;
++    std::lock_guard<std::mutex> l(s->wishes);
++
++    if (s->lit) s->litFrames++;
++    const bool hold = byte(*m, ANDROID_CONTROL_AE_LOCK, 0) == ANDROID_CONTROL_AE_LOCK_ON;
++    const bool white = byte(*m, ANDROID_CONTROL_AWB_LOCK, 0) == ANDROID_CONTROL_AWB_LOCK_ON;
++    const bool mayFlash = byte(*m, ANDROID_CONTROL_AE_MODE, 0) == ANDROID_CONTROL_AE_MODE_ON_AUTO_FLASH;
++    uint8_t ae = sight & STEADY ? ANDROID_CONTROL_AE_STATE_CONVERGED : ANDROID_CONTROL_AE_STATE_SEARCHING;
++    if (s->lit && s->litFrames < kLampFrames) {
++        ae = ANDROID_CONTROL_AE_STATE_PRECAPTURE;
++    } else if (hold) {
++        ae = ANDROID_CONTROL_AE_STATE_LOCKED;
++    } else if (ae == ANDROID_CONTROL_AE_STATE_CONVERGED && mayFlash && sight & DARK) {
++        ae = ANDROID_CONTROL_AE_STATE_FLASH_REQUIRED;
++    }
++    set(ANDROID_CONTROL_AE_STATE, ae);
++    set(ANDROID_CONTROL_AE_LOCK, hold);
++    set(ANDROID_CONTROL_AWB_LOCK, white);
++    set(ANDROID_CONTROL_AWB_STATE,
++        white ? ANDROID_CONTROL_AWB_STATE_LOCKED : ANDROID_CONTROL_AWB_STATE_CONVERGED);
++
++    const uint8_t mode = byte(*m, ANDROID_CONTROL_AF_MODE, ANDROID_CONTROL_AF_MODE_OFF);
++    const bool seeks = sight & SEEKS;
++    // `fillCaptureResult` keeps whether the program waits for the lens.
++    const bool waits = byte(*m, ANDROID_CONTROL_AF_STATE, 0) != ANDROID_CONTROL_AF_STATE_INACTIVE;
++    uint8_t af = ANDROID_CONTROL_AF_STATE_INACTIVE;
++    if (s->able & LENS && mode != ANDROID_CONTROL_AF_MODE_OFF) {
++        const bool follows = mode != ANDROID_CONTROL_AF_MODE_AUTO && mode != ANDROID_CONTROL_AF_MODE_MACRO;
++        if (waits) {
++            const bool done = ++s->focusFrames > kLensFrames && (!seeks || s->focusFrames > kLampMost);
++            af = done ? ANDROID_CONTROL_AF_STATE_FOCUSED_LOCKED
++                      : follows ? ANDROID_CONTROL_AF_STATE_PASSIVE_SCAN
++                                : ANDROID_CONTROL_AF_STATE_ACTIVE_SCAN;
++        } else if (follows) {
++            af = seeks ? ANDROID_CONTROL_AF_STATE_PASSIVE_SCAN : ANDROID_CONTROL_AF_STATE_PASSIVE_FOCUSED;
++        }
++    }
++    set(ANDROID_CONTROL_AF_STATE, af);
++
++    if (s->able & LAMP) {
++        const bool on = s->said[1] & TORCH;
++        set(ANDROID_FLASH_STATE, on ? ANDROID_FLASH_STATE_FIRED : ANDROID_FLASH_STATE_READY);
++    }
++
++    const auto [width, height] = s->sizes.back();
++    const float zoom = s->said[3] / 1000.0f;
++    const int32_t w = width / zoom, h = height / zoom;
++    const int32_t crop[] = {static_cast<int32_t>(width - w) / 2, static_cast<int32_t>(height - h) / 2, w, h};
++    m->update(ANDROID_SCALER_CROP_REGION, crop, 4);
++
++    const int64_t time = s->time * 1000LL, frame = std::max<int64_t>(time, 1000000000LL / s->wanted);
++    m->update(ANDROID_SENSOR_EXPOSURE_TIME, &time, 1);
++    m->update(ANDROID_SENSOR_FRAME_DURATION, &frame, 1);
++    const int32_t gain = s->gain, after = s->after;
++    m->update(ANDROID_SENSOR_SENSITIVITY, &gain, 1);
++    m->update(ANDROID_CONTROL_POST_RAW_SENSITIVITY_BOOST, &after, 1);
++    const float distance = s->able & LENS ? s->lens * kNearest / 1000 : 0;
++    m->update(ANDROID_LENS_FOCUS_DISTANCE, &distance, 1);
++    set(ANDROID_LENS_STATE, s->able & LENS && seeks ? ANDROID_LENS_STATE_MOVING : ANDROID_LENS_STATE_STATIONARY);
++
++    const uint8_t intent = byte(*m, ANDROID_CONTROL_CAPTURE_INTENT, 0);
++    if (s->lit && (intent == ANDROID_CONTROL_CAPTURE_INTENT_STILL_CAPTURE || s->litFrames > kLampMost)) {
++        s->lit = false;
++        Words next = s->said;
++        next[1] &= ~(TORCH | BRIGHT);
++        tell(fd, *s, next);
++    }
++}
++
++std::string cameraId(const char* path, int offset) {
++    int n = atoi(path + strlen("/dev/video"));
++    return std::to_string(offset + (n >= kFirst ? n - kFirst : n));
++}
++
++std::string cameraPath(int id, int offset) {
++    std::string sensor = "/dev/video" + std::to_string(kFirst + id - offset);
++    struct stat st;
++    if (stat(sensor.c_str(), &st) == 0 && S_ISSOCK(st.st_mode)) return sensor;
++    return "/dev/video" + std::to_string(id - offset);
++}
++
++}  // namespace favor
++}  // namespace camera
++}  // namespace hardware
++}  // namespace android
+diff --git a/camera/device/default/FavorCameraSource.h b/camera/device/default/FavorCameraSource.h
+new file mode 100644
+index 00000000..75da97eb
+--- /dev/null
++++ b/camera/device/default/FavorCameraSource.h
+@@ -0,0 +1,36 @@
++// FavorOS: cameras of the case. Their sensors give no picture of their own, so the camera program
++// of FavorOS makes it, and /dev has a socket in place of a node (crates/favor-camera/src/feed.rs,
++// crates/favor-droid/src/cameras.rs). The calls below are those of V4L2; for a node they go to the
++// kernel as they are, for a socket they are answered here.
++
++#pragma once
++
++#include <CameraMetadata.h>
++#include <sys/types.h>
++
++#include <string>
++
++namespace android {
++namespace hardware {
++namespace camera {
++namespace favor {
++
++int cameraOpen(const char* path, int flags);
++int cameraIoctl(int fd, unsigned long request, void* arg);
++void* cameraMmap(void* addr, size_t length, int prot, int flags, int fd, off_t offset);
++
++// What it can do, where that is known: comes after all that is said of every camera.
++void describe(int fd, common::V1_0::helper::CameraMetadata* metadata);
++
++// What a program set goes to the camera program, and how the camera stands comes into the result.
++void request(int fd, const common::V1_0::helper::CameraMetadata& settings);
++void result(int fd, common::V1_0::helper::CameraMetadata* metadata);
++
++// Sockets are video1000 and up; programs know the cameras as 0 and up.
++std::string cameraId(const char* path, int offset);
++std::string cameraPath(int id, int offset);
++
++}  // namespace favor
++}  // namespace camera
++}  // namespace hardware
++}  // namespace android
+diff --git a/camera/provider/default/ExternalCameraProvider.cpp b/camera/provider/default/ExternalCameraProvider.cpp
+index 89cc1040..413dca5f 100644
+--- a/camera/provider/default/ExternalCameraProvider.cpp
++++ b/camera/provider/default/ExternalCameraProvider.cpp
+@@ -18,6 +18,7 @@
+ // #define LOG_NDEBUG 0
+ 
+ #include "ExternalCameraProvider.h"
++#include "FavorCameraSource.h"
+ 
+ #include <ExternalCameraDevice.h>
+ #include <aidl/android/hardware/camera/common/Status.h>
+@@ -46,7 +47,6 @@ const int kMaxDevicePathLen = 256;
+ constexpr char kDevicePath[] = "/dev/";
+ constexpr char kPrefix[] = "video";
+ constexpr int kPrefixLen = sizeof(kPrefix) - 1;
+-constexpr int kDevicePrefixLen = sizeof(kDevicePath) + kPrefixLen - 1;
+ 
+ bool matchDeviceName(int cameraIdOffset, const std::string& deviceName, std::string* deviceVersion,
+                      std::string* cameraDevicePath) {
+@@ -56,7 +56,7 @@ bool matchDeviceName(int cameraIdOffset, const std::string& deviceName, std::str
+             *deviceVersion = sm[1];
+         }
+         if (cameraDevicePath != nullptr) {
+-            *cameraDevicePath = "/dev/video" + std::to_string(std::stoi(sm[2]) - cameraIdOffset);
++            *cameraDevicePath = favor::cameraPath(std::stoi(sm[2]), cameraIdOffset);
+         }
+         return true;
+     }
+@@ -177,7 +177,7 @@ void ExternalCameraProvider::addExternalCamera(const char* devName) {
+     Mutex::Autolock _l(mLock);
+     std::string deviceName;
+     std::string cameraId =
+-            std::to_string(mCfg.cameraIdOffset + std::atoi(devName + kDevicePrefixLen));
++            favor::cameraId(devName, mCfg.cameraIdOffset);
+     deviceName =
+             std::string("device@") + ExternalCameraDevice::kDeviceVersion + "/external/" + cameraId;
+     mCameraStatusMap[deviceName] = CameraDeviceStatus::PRESENT;
+@@ -188,14 +188,14 @@ void ExternalCameraProvider::addExternalCamera(const char* devName) {
+ 
+ void ExternalCameraProvider::deviceAdded(const char* devName) {
+     {
+-        base::unique_fd fd(::open(devName, O_RDWR));
++        base::unique_fd fd(favor::cameraOpen(devName, O_RDWR));
+         if (fd.get() < 0) {
+             ALOGE("%s open v4l2 device %s failed:%s", __FUNCTION__, devName, strerror(errno));
+             return;
+         }
+ 
+         struct v4l2_capability capability;
+-        int ret = ioctl(fd.get(), VIDIOC_QUERYCAP, &capability);
++        int ret = favor::cameraIoctl(fd.get(), VIDIOC_QUERYCAP, &capability);
+         if (ret < 0) {
+             ALOGE("%s v4l2 QUERYCAP %s failed", __FUNCTION__, devName);
+             return;
+@@ -223,7 +223,7 @@ void ExternalCameraProvider::deviceRemoved(const char* devName) {
+     Mutex::Autolock _l(mLock);
+     std::string deviceName;
+     std::string cameraId =
+-            std::to_string(mCfg.cameraIdOffset + std::atoi(devName + kDevicePrefixLen));
++            favor::cameraId(devName, mCfg.cameraIdOffset);
+ 
+     deviceName =
+             std::string("device@") + ExternalCameraDevice::kDeviceVersion + "/external/" + cameraId;

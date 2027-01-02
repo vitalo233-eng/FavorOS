@@ -451,6 +451,8 @@ pub struct UserPaths {
     pub system_img: PathBuf,
     pub vendor_img: PathBuf,
     pub gapps_overlay_dir: PathBuf,
+    /// Programs of the device's own firmware.
+    pub device_overlay_dir: PathBuf,
     pub system_config: PathBuf,
     pub user_dir: PathBuf,
     pub user_config: PathBuf,
@@ -485,6 +487,7 @@ impl UserPaths {
             system_img: images_dir.join("system.img"),
             vendor_img: images_dir.join("vendor.img"),
             gapps_overlay_dir: system_root.join("overlay/gapps").join(&arch),
+            device_overlay_dir: system_root.join("overlay/device").join(&arch),
             system_config: system_root.join("system.toml"),
             user_config: user_dir.join("config.toml"),
             data_dir: user_dir.join("private/data"),

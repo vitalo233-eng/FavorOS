@@ -1680,8 +1680,21 @@ static const wl_seat_listener kSeat = {.capabilities = seat_capabilities, .name 
 static void wm_ping(void*, xdg_wm_base* base, uint32_t serial) { xdg_wm_base_pong(base, serial); }
 static const xdg_wm_base_listener kWmBase = {.ping = wm_ping};
 
-static void output_geometry(void*, wl_output*, int32_t, int32_t, int32_t, int32_t, int32_t,
-                            const char*, const char*, int32_t) {}
+// How the screen of a tablet or a phone is turned, as Android counts it: quarters of the content
+// clockwise. Programs are told of it (frameworks-base-device-rotation.patch), for the cameras turn
+// together with the panel. A screen on a cable and one of a PC say nothing.
+struct Turned {
+    std::string name;
+    int transform = 0;
+};
+static std::map<wl_output*, Turned> sTurned;  // only on the thread of the events
+
+static void output_geometry(void*, wl_output* o, int32_t, int32_t, int32_t, int32_t, int32_t,
+                            const char*, const char*, int32_t transform) {
+    sTurned[o].transform = transform;
+}
+static void output_name(void*, wl_output* o, const char* name) { sTurned[o].name = name; }
+static void output_text(void*, wl_output*, const char*) {}
 static void output_mode(void* data, wl_output*, uint32_t flags, int32_t, int32_t, int32_t mhz) {
     auto* all = static_cast<Windows*>(data);
     if (!(flags & WL_OUTPUT_MODE_CURRENT) || mhz < 20000) return;
@@ -1689,7 +1702,14 @@ static void output_mode(void* data, wl_output*, uint32_t flags, int32_t, int32_t
     // The fastest of the screens: windows move between them.
     all->period_ns = std::min<int32_t>(all->period_ns, 1000000000000LL / mhz);
 }
-static void output_done(void*, wl_output*) {}
+static void output_done(void*, wl_output* o) {
+    const Turned& t = sTurned[o];
+    for (const char* of_device : {"DSI", "eDP", "LVDS"}) {
+        if (t.name.rfind(of_device, 0) == 0) {
+            android::base::SetProperty("sys.favor.rotation", std::to_string((4 - t.transform % 4) % 4));
+        }
+    }
+}
 static void output_scale(void*, wl_output*, int32_t) {}
 static const wl_output_listener kOutput = [] {
     wl_output_listener l{};
@@ -1697,6 +1717,8 @@ static const wl_output_listener kOutput = [] {
     l.mode = output_mode;
     l.done = output_done;
     l.scale = output_scale;
+    l.name = output_name;
+    l.description = output_text;
     return l;
 }();
 
@@ -1749,7 +1771,7 @@ static void registry_global(void* data, wl_registry* r, uint32_t name, const cha
     } else if (is(wl_seat_interface)) {
         all->seat = static_cast<wl_seat*>(bind(wl_seat_interface, 5));
     } else if (is(wl_output_interface)) {
-        auto* o = static_cast<wl_output*>(bind(wl_output_interface, 2));
+        auto* o = static_cast<wl_output*>(bind(wl_output_interface, 4));
         wl_output_add_listener(o, &kOutput, all);
     }
 }

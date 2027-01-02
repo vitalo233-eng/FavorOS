@@ -1,0 +1,103 @@
+From: vitalo233-eng <vitalo233-eng@users.noreply.github.com>
+Subject: [PATCH] ir3: take the derivative of up to three components at once
+
+dsx and dsy accept a vec2, dsx.3d and dsy.3d a vec3, and Qualcomm's driver
+uses them. One instruction per component sent up to three times as many
+quads to the texture pipe: 68M against 37M in the main pass of 3DMark
+Steel Nomad Light on an Adreno 840.
+---
+diff --git a/src/freedreno/ir3/ir3_compiler.c b/src/freedreno/ir3/ir3_compiler.c
+--- a/src/freedreno/ir3/ir3_compiler.c
++++ b/src/freedreno/ir3/ir3_compiler.c
+@@ -185,7 +185,6 @@
+    .lower_doubles_options = (nir_lower_doubles_options)~0,
+ 
+    .divergence_analysis_options = nir_divergence_uniform_load_tears,
+-   .scalarize_ddx = true,
+ 
+    .per_view_unique_driver_locations = true,
+    .compact_view_index = true,
+diff --git a/src/freedreno/ir3/ir3_compiler_nir.c b/src/freedreno/ir3/ir3_compiler_nir.c
+--- a/src/freedreno/ir3/ir3_compiler_nir.c
++++ b/src/freedreno/ir3/ir3_compiler_nir.c
+@@ -2798,6 +2798,39 @@
+    }
+ }
+ 
++/* dsx/dsy take the derivative of up to three components at once, for one
++ * request to the texture pipe instead of one per component.
++ */
++static void
++emit_intrinsic_deriv(struct ir3_context *ctx, nir_intrinsic_instr *intr,
++                     struct ir3_instruction **dst)
++{
++   struct ir3_builder *b = &ctx->build;
++   struct ir3_instruction *const *src = ir3_get_src(ctx, &intr->src[0]);
++   bool ddx = intr->intrinsic == nir_intrinsic_ddx ||
++              intr->intrinsic == nir_intrinsic_ddx_coarse;
++
++   for (unsigned base = 0; base < intr->def.num_components; base += 3) {
++      unsigned n = MIN2(intr->def.num_components - base, 3);
++      struct ir3_instruction *coord =
++         n == 1 ? src[base] : ir3_create_collect(b, &src[base], n);
++      struct ir3_instruction *deriv;
++
++      if (n == 3)
++         deriv = ddx ? ir3_DSX_3D(b, coord, 0) : ir3_DSY_3D(b, coord, 0);
++      else
++         deriv = ddx ? ir3_DSX(b, coord, 0) : ir3_DSY(b, coord, 0);
++
++      deriv->cat5.type = TYPE_F32;
++      deriv->dsts[0]->wrmask = MASK(n);
++
++      if (n == 1)
++         dst[base] = deriv;
++      else
++         ir3_split_dest(b, &dst[base], deriv, 0, n);
++   }
++}
++
+ static void
+ emit_intrinsic(struct ir3_context *ctx, nir_intrinsic_instr *intr)
+ {
+@@ -3440,29 +3473,20 @@
+       break;
+    }
+    case nir_intrinsic_ddx:
+-   case nir_intrinsic_ddx_coarse: {
+-      struct ir3_instruction *src = ir3_get_src(ctx, &intr->src[0])[0];
+-      dst[0] = ir3_DSX(b, src, 0);
+-      dst[0]->cat5.type = TYPE_F32;
+-      break;
+-   }
+-   case nir_intrinsic_ddx_fine: {
+-      struct ir3_instruction *src = ir3_get_src(ctx, &intr->src[0])[0];
+-      dst[0] = ir3_DSXPP_MACRO(b, src, 0);
+-      dst[0]->cat5.type = TYPE_F32;
+-      break;
+-   }
++   case nir_intrinsic_ddx_coarse:
+    case nir_intrinsic_ddy:
+-   case nir_intrinsic_ddy_coarse: {
+-      struct ir3_instruction *src = ir3_get_src(ctx, &intr->src[0])[0];
+-      dst[0] = ir3_DSY(b, src, 0);
+-      dst[0]->cat5.type = TYPE_F32;
++   case nir_intrinsic_ddy_coarse:
++      emit_intrinsic_deriv(ctx, intr, dst);
+       break;
+-   }
++   case nir_intrinsic_ddx_fine:
+    case nir_intrinsic_ddy_fine: {
+-      struct ir3_instruction *src = ir3_get_src(ctx, &intr->src[0])[0];
+-      dst[0] = ir3_DSYPP_MACRO(b, src, 0);
+-      dst[0]->cat5.type = TYPE_F32;
++      struct ir3_instruction *const *src = ir3_get_src(ctx, &intr->src[0]);
++      for (unsigned i = 0; i < intr->def.num_components; i++) {
++         dst[i] = intr->intrinsic == nir_intrinsic_ddx_fine
++                     ? ir3_DSXPP_MACRO(b, src[i], 0)
++                     : ir3_DSYPP_MACRO(b, src[i], 0);
++         dst[i]->cat5.type = TYPE_F32;
++      }
+       break;
+    }
+    case nir_intrinsic_load_shared_ir3:

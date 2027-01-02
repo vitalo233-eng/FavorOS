@@ -96,7 +96,14 @@
 <not installed>	<орнатылмаған>
 === PE analysis: {} ===	=== PE талдауы: {} ===
 Bring the pen closer to the tablet.	Қаламды планшетке жақындатыңыз.
+Changed: {}	Өзгертілді: {}
+Clock and voltage of each step	Әр сатының жиілігі мен кернеуі
 Connect the pen	Қаламды қосу
+Factory	Зауыттық
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Эмуляторлар, стратегиялар және есептеулер үшін: графика процессордан қалғанын ғана алады
+For games: the processor takes only what the graphics leave	Ойындар үшін: процессор графикадан қалғанын ғана алады
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Ол берілгеннен баяу жұмыс істейді. Кернеуді көтеріңіз немесе зауыттық баптауларды қайтарыңыз: Баптаулар → Графика.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Ол өзі баяулап тұр: берілгені {}, шын мәнінде {}. Кернеуді көтеріңіз немесе жиілікті төмендетіңіз.
 Its button and its charge work only over Bluetooth	Қаламның түймесі мен заряды тек Bluetooth арқылы жұмыс істейді
 Looking for the pen…	Қалам ізделуде…
 Pen found, connecting…	Қалам табылды, қосылуда…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Жұптау �
 Programs appear here once they have played something	Бағдарламалар бірдеңе ойнатқаннан кейін осында шығады
 Programs in the player	Плеердегі бағдарламалар
 System memory	Жедел жад
+The GPU lacks voltage	Бейнекартаға кернеу жетпейді
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Процессор пен графиканың чипі де, жылуы да ортақ. Басымы жылдамдығын сақтайды, екіншісіне қалғаны тиеді.
 The program sees only what you choose here.	Бағдарлама тек осы жерде таңдағаныңызды көреді.
+The system decides: in games the processor gives way a little	Жүйе шешеді: ойындарда процессор сәл жол береді
 Turn off those whose music and video the player should not show	Музыкасы мен бейнесін плеер көрсетпеуі керек бағдарламаларды өшіріңіз
 [Preview] Checking {} selected disks and clearing old metadata...	[Алдын ала қарау] Таңдалған {} дискіні тексеру және ескі метадеректерді тазалау...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Алдын ала қарау] FavorOS 0.5 және C:\\Users\\{} профилін орнату (құпиясөз: {}, автокіру: {})
@@ -1514,6 +1524,7 @@ For most computers	Көпшілік компьютерлерге арналға�
 For pen displays: touch four marks so that lines run right under the tip	Қалам дисплейлері үшін: сызықтар ұштың астында дәл жүруі үшін төрт белгіге тиіңіз
 For programs started while the profile is on	Профиль қосулы кезде іске қосылған бағдарламалар үшін
 For tablets and older computers	Планшеттер мен ескі компьютерлерге арналған
+For those who know what they do: too little voltage makes the GPU slower or stops it	Не істеп жатқанын білетіндерге: кернеу жетпесе, бейнекарта баяулайды немесе тоқтайды
 Force quit	Мәжбүрлеп жабу
 Forget	Ұмыту
 Forget password immediately	Құпия сөзді бірден ұмыту
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} МГц
 {} asks to see your screen	{} экраныңызды көруді сұрайды
 Unlock the screen to answer	Жауап беру үшін экран құлпын ашыңыз
+Speed mode	Жылдамдық режимі
+Now: {}	Қазір: {}
+Full speed all the time	Үнемі ең жоғары жылдамдық
+The frequencies stay up even at rest: hotter, and more power used	Жиіліктер бос тұрғанда да төмендемейді: көбірек қызады және көбірек қуат жұмсайды
+Cores up to {}, fast cores up to {}, graphics up to {}	Ядролар {} дейін, жылдам ядролар {} дейін, графика {} дейін
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Ойындарға арналған зауыттық жүйенің шектері. Бағандар — ядролар, жылдам ядролар және графика.
 This program is built for {0} processors and will not start on this device.	Бұл бағдарлама {0} процессорларына арналған және бұл құрылғыда іске қосылмайды.
 This package is built for another processor and will not start on this device.	Бұл пакет басқа процессорға арналған және бұл құрылғыда іске қосылмайды.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Бұл бағдарлама ДК үшін жасалған және FavorOS оларды аударуды үйренбей тұрып орнатылған. Оны жойып, қайта орнатыңыз.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Бұл бағдарлама ДК үшін жасалған. Мұндай бағдарламалар үшін бөлек орта бір рет жүктеледі, шамамен 1 ГБ…
 Downloading the libraries for 32-bit programs, once…	32 биттік бағдарламаларға арналған кітапханалар бір рет жүктелуде…
+Key password	Кілт құпиясөзі
+If the key file is protected	Кілт файлы қорғалған болса
+Wrong user name or password	Пайдаланушы аты немесе құпиясөз қате
+The VPN server does not answer	VPN сервері жауап бермейді
+Wrong key password	Кілт құпиясөзі қате
+The key file is protected. Add the profile again with the key password	Кілт файлы қорғалған. Профильді кілт құпиясөзімен қайта қосыңыз
+The profile needs more files. Put them next to it and add it again	Профильге файлдар жетіспейді. Оларды қасына қойып, профильді қайта қосыңыз
+Networks behind it	Артындағы желілер
+The network address is wrong	Желі мекенжайы қате

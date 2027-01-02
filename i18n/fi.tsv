@@ -96,7 +96,14 @@
 <not installed>	<ei asennettu>
 === PE analysis: {} ===	=== PE-analyysi: {} ===
 Bring the pen closer to the tablet.	Tuo kynä lähemmäs tablettia.
+Changed: {}	Muutettu: {}
+Clock and voltage of each step	Kunkin portaan kellotaajuus ja jännite
 Connect the pen	Yhdistä kynä
+Factory	Tehdasarvo
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Emulaattoreihin, strategiapeleihin ja laskentaan: grafiikka ottaa vain sen, minkä suoritin jättää
+For games: the processor takes only what the graphics leave	Peleihin: suoritin ottaa vain sen, minkä grafiikka jättää
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Se toimii asetettua hitaammin. Nosta jännitettä tai palauta tehdasasetukset: Asetukset → Näytönohjain.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Se hidastaa itseään: asetettu {}, todellisuudessa {}. Nosta jännitettä tai laske kellotaajuutta.
 Its button and its charge work only over Bluetooth	Kynän painike ja varaustieto toimivat vain Bluetoothin kautta
 Looking for the pen…	Etsitään kynää…
 Pen found, connecting…	Kynä löytyi, yhdistetään…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Ota laiteparit
 Programs appear here once they have played something	Ohjelmat näkyvät täällä, kun ne ovat toistaneet jotain
 Programs in the player	Soittimen ohjelmat
 System memory	Keskusmuisti
+The GPU lacks voltage	Näytönohjaimen jännite ei riitä
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Suorittimella ja grafiikalla on yhteinen piiri ja sen lämpö. Etusijalla oleva pitää nopeutensa, toinen saa sen, mitä jää.
 The program sees only what you choose here.	Ohjelma näkee vain sen, minkä valitset tässä.
+The system decides: in games the processor gives way a little	Järjestelmä päättää: peleissä suoritin antaa hieman periksi
 Turn off those whose music and video the player should not show	Poista käytöstä ne, joiden musiikkia ja videoita soittimen ei pidä näyttää
 [Preview] Checking {} selected disks and clearing old metadata...	[Esikatselu] Tarkistetaan {} valittua levyä ja tyhjennetään vanhat metatiedot...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Esikatselu] Otetaan käyttöön FavorOS 0.5 ja profiili C:\\Users\\{} (salasana: {}, automaattinen kirjautuminen: {})
@@ -1514,6 +1524,7 @@ For most computers	Useimmille tietokoneille
 For pen displays: touch four marks so that lines run right under the tip	Kynänäytöille: kosketa neljää merkkiä, jotta viivat kulkevat täsmälleen kärjen alla
 For programs started while the profile is on	Ohjelmille, jotka käynnistetään profiilin ollessa päällä
 For tablets and older computers	Tableteille ja vanhoille tietokoneille
+For those who know what they do: too little voltage makes the GPU slower or stops it	Niille, jotka tietävät mitä tekevät: liian pienellä jännitteellä näytönohjain hidastuu tai pysähtyy
 Force quit	Pakota lopetus
 Forget	Unohda
 Forget password immediately	Unohda salasana heti
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} pyytää nähdä näyttösi
 Unlock the screen to answer	Vastaa avaamalla näytön lukitus
+Speed mode	Nopeustila
+Now: {}	Nyt: {}
+Full speed all the time	Jatkuvasti täysi nopeus
+The frequencies stay up even at rest: hotter, and more power used	Taajuudet eivät laske levossakaan: enemmän lämpöä ja suurempi kulutus
+Cores up to {}, fast cores up to {}, graphics up to {}	Ytimet enintään {}, nopeat ytimet enintään {}, grafiikka enintään {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Valmistajan järjestelmän rajat peleille. Palkit ovat ytimet, nopeat ytimet ja grafiikka.
 This program is built for {0} processors and will not start on this device.	Tämä ohjelma on tehty {0}-suorittimille eikä käynnisty tällä laitteella.
 This package is built for another processor and will not start on this device.	Tämä paketti on tehty toiselle suorittimelle eikä käynnisty tällä laitteella.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Tämä ohjelma on tehty PC:ille ja asennettiin ennen kuin FavorOS oppi kääntämään niitä. Poista se ja asenna uudelleen.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Tämä ohjelma on tehty PC:ille. Tällaisia ohjelmia varten ladataan kerran erillinen ympäristö, noin 1 Gt…
 Downloading the libraries for 32-bit programs, once…	Ladataan 32-bittisten ohjelmien kirjastot, vain kerran…
+Key password	Avaimen salasana
+If the key file is protected	Jos avaintiedosto on suojattu
+Wrong user name or password	Väärä käyttäjänimi tai salasana
+The VPN server does not answer	VPN-palvelin ei vastaa
+Wrong key password	Väärä avaimen salasana
+The key file is protected. Add the profile again with the key password	Avaintiedosto on suojattu. Lisää profiili uudelleen avaimen salasanan kanssa
+The profile needs more files. Put them next to it and add it again	Profiililta puuttuu tiedostoja. Laita ne sen viereen ja lisää se uudelleen
+Networks behind it	Sen takana olevat verkot
+The network address is wrong	Verkon osoite on väärä

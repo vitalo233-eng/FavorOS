@@ -52,6 +52,10 @@ pub struct VpnConnection {
     pub server: String,
     pub username: String,
     pub password: String,
+    /// OpenVPN: password of a protected private key (`key`, `pkcs12`).
+    pub key_password: String,
+    /// OpenVPN: networks behind the tunnel the server does not announce (`10.1.0.0/16, …`).
+    pub routes: String,
     /// PPTP: require 128-bit MPPE encryption.
     pub mppe: bool,
     /// Route all traffic through the VPN (PPTP; WireGuard/OpenVPN follow their config).
@@ -69,6 +73,8 @@ impl VpnConnection {
             server: String::new(),
             username: String::new(),
             password: String::new(),
+            key_password: String::new(),
+            routes: String::new(),
             mppe: true,
             default_route: true,
             config_file: None,
@@ -86,6 +92,12 @@ impl VpnConnection {
             self.mppe,
             self.default_route
         );
+        if !self.key_password.is_empty() {
+            s.push_str(&format!("key_password = {}\n", self.key_password.replace('\n', "")));
+        }
+        if !self.routes.is_empty() {
+            s.push_str(&format!("routes = {}\n", self.routes.replace('\n', " ")));
+        }
         if let Some(f) = &self.config_file {
             s.push_str(&format!("config = {}\n", f.display()));
         }
@@ -109,6 +121,8 @@ impl VpnConnection {
                 "server" => c.server = v,
                 "username" => c.username = v,
                 "password" => c.password = v,
+                "key_password" => c.key_password = v,
+                "routes" => c.routes = v,
                 "mppe" => c.mppe = v == "true",
                 "default_route" => c.default_route = v == "true",
                 "config" if !v.is_empty() => c.config_file = Some(PathBuf::from(v)),
@@ -221,11 +235,22 @@ impl Mode600 for fs::OpenOptions {
 pub fn save(favor_root: &Path, mut c: VpnConnection, import: Option<&Path>) -> Result<VpnConnection, String> {
     let dir = vpn_dir(favor_root);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    route_args(&c.routes)?;
     if c.id.is_empty() {
         c.id = make_id(&dir, &c.name);
     }
     if let Some(src) = import {
-        let text = fs::read_to_string(src).map_err(|e| format!("{}: {e}", src.display()))?;
+        let mut text = fs::read_to_string(src).map_err(|e| format!("{}: {e}", src.display()))?;
+        if c.kind == VpnKind::OpenVpn {
+            let p = embed_ovpn(&text, src.parent().unwrap_or(Path::new("/")))?;
+            text = p.text;
+            if let (true, Some((user, pass))) = (c.username.is_empty(), p.login) {
+                (c.username, c.password) = (user, pass);
+            }
+            if let (true, Some(k)) = (c.key_password.is_empty(), p.key_password) {
+                c.key_password = k;
+            }
+        }
         let ext = if c.kind == VpnKind::WireGuard { "wg.conf" } else { "ovpn" };
         let dst = dir.join(format!("{}.{ext}", c.id));
         write_private(&dst, &text).map_err(|e| e.to_string())?;
@@ -251,6 +276,291 @@ pub fn remove(favor_root: &Path, c: &VpnConnection) {
     if let Some(f) = &c.config_file {
         let _ = fs::remove_file(f);
     }
+}
+
+// ───────────────────────────── OpenVPN profiles ─────────────────────────────
+
+/// Start of the error for files a profile names and the system cannot find; their names follow.
+pub const MISSING_FILES: &str = "missing files: ";
+
+/// Directives that name a file OpenVPN also takes inside the profile (`<ca>…</ca>`).
+const OVPN_FILES: &[&str] =
+    &["ca", "cert", "key", "dh", "extra-certs", "pkcs12", "tls-auth", "tls-crypt", "tls-crypt-v2", "secret", "crl-verify"];
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct OvpnProfile {
+    text: String,
+    login: Option<(String, String)>,
+    key_password: Option<String>,
+}
+
+/// Words of a profile line: quotes and backslashes as OpenVPN reads them, comments dropped.
+fn ovpn_words(line: &str) -> Vec<String> {
+    let (mut out, mut cur, mut open, mut quote) = (Vec::new(), String::new(), false, None);
+    let mut it = line.chars().peekable();
+    while let Some(ch) = it.next() {
+        match (quote, ch) {
+            (Some(q), c) if c == q => quote = None,
+            (Some('\''), c) => cur.push(c),
+            // Windows paths are often written with single backslashes: only real escapes count.
+            (_, '\\') if it.peek().is_some_and(|n| matches!(n, '\\' | '"' | ' ')) => {
+                cur.extend(it.next());
+                open = true;
+            }
+            (Some(_), c) => cur.push(c),
+            (None, '"' | '\'') => (quote, open) = (Some(ch), true),
+            (None, '#' | ';') if !open => break,
+            (None, c) if c.is_whitespace() => {
+                if open {
+                    out.push(std::mem::take(&mut cur));
+                    open = false;
+                }
+            }
+            (None, c) => {
+                cur.push(c);
+                open = true;
+            }
+        }
+    }
+    if open {
+        out.push(cur);
+    }
+    out
+}
+
+/// The file a profile in `dir` names. Profiles move between computers, so a path of another
+/// machine falls back to the same file name next to the profile, whatever its letter case.
+fn ovpn_file(dir: &Path, name: &str) -> Option<PathBuf> {
+    let direct = dir.join(name);
+    if direct.is_file() {
+        return Some(direct);
+    }
+    let base = name.rsplit(['/', '\\']).next().filter(|b| !b.is_empty())?;
+    let near = dir.join(base);
+    if near.is_file() {
+        return Some(near);
+    }
+    let low = base.to_lowercase();
+    fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .find(|e| e.file_name().to_string_lossy().to_lowercase() == low && e.path().is_file())
+        .map(|e| e.path())
+}
+
+fn read_small(p: &Path) -> Result<Vec<u8>, String> {
+    const MAX: u64 = 4 << 20;
+    let err = |e: std::io::Error| format!("{}: {e}", p.display());
+    if fs::metadata(p).map_err(err)?.len() > MAX {
+        return Err(format!("{}: too large", p.display()));
+    }
+    fs::read(p).map_err(err)
+}
+
+fn base64_lines(data: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut s = String::with_capacity(data.len() * 3 / 2);
+    for line in data.chunks(48) {
+        for c in line.chunks(3) {
+            let n = u32::from(c[0]) << 16 | u32::from(*c.get(1).unwrap_or(&0)) << 8 | u32::from(*c.get(2).unwrap_or(&0));
+            for i in 0..4 {
+                s.push(if i <= c.len() { ABC[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+            }
+        }
+        s.push('\n');
+    }
+    s
+}
+
+/// Lines of a profile outside its inline blocks, with their words.
+fn ovpn_directives(text: &str) -> impl Iterator<Item = (&str, Vec<String>)> {
+    let mut block: Option<String> = None;
+    text.lines().map(move |l| {
+        let t = l.trim();
+        if let Some(end) = &block {
+            if t == end {
+                block = None;
+            }
+            return (l, Vec::new());
+        }
+        if let Some(tag) = t.strip_prefix('<').and_then(|t| t.strip_suffix('>')) {
+            block = Some(format!("</{tag}>"));
+            return (l, Vec::new());
+        }
+        (l, ovpn_words(l))
+    })
+}
+
+/// A profile that works on its own: the certificates and keys it names go inside it, logins and
+/// key passwords kept in files come out. Files that are not there are listed in the error.
+fn embed_ovpn(text: &str, dir: &Path) -> Result<OvpnProfile, String> {
+    let text = text.trim_start_matches('\u{feff}');
+    let has_direction = ovpn_directives(text).any(|(_, w)| w.first().is_some_and(|w| w == "key-direction"));
+    let (mut out, mut blocks, mut missing) = (OvpnProfile::default(), String::new(), Vec::<String>::new());
+    for (line, w) in ovpn_directives(text) {
+        let name = w.first().map(|d| d.trim_start_matches("--")).unwrap_or_default();
+        let file = w.get(1).filter(|f| *f != "[inline]");
+        let wanted = OVPN_FILES.contains(&name) || name == "auth-user-pass" || name == "askpass";
+        let (true, Some(file)) = (wanted, file) else {
+            // A bare `askpass` asks on a terminal, and there is none.
+            if name != "askpass" {
+                out.text.push_str(line);
+                out.text.push('\n');
+            }
+            continue;
+        };
+        // `dh none` and a directory of revoked certificates are not files.
+        if (name == "dh" && file == "none") || (name == "crl-verify" && w.get(2).is_some_and(|a| a == "dir")) {
+            out.text.push_str(line);
+            out.text.push('\n');
+            continue;
+        }
+        let Some(path) = ovpn_file(dir, file) else {
+            // A login kept in a file can be typed in the form instead.
+            if name == "auth-user-pass" {
+                out.text.push_str("auth-user-pass\n");
+            } else if name != "askpass" && !missing.contains(file) {
+                missing.push(file.clone());
+            }
+            continue;
+        };
+        let data = read_small(&path)?;
+        if name == "auth-user-pass" || name == "askpass" {
+            let t = String::from_utf8_lossy(&data).into_owned();
+            let mut l = t.lines().map(str::to_string);
+            let first = l.next().unwrap_or_default();
+            if name == "askpass" {
+                out.key_password = Some(first);
+            } else {
+                out.login = Some((first, l.next().unwrap_or_default()));
+                out.text.push_str("auth-user-pass\n");
+            }
+            continue;
+        }
+        let body = if name == "pkcs12" {
+            base64_lines(&data)
+        } else {
+            String::from_utf8(data).map_err(|_| format!("{}: not a text (PEM) file", path.display()))?
+        };
+        if let (true, false, Some(d)) = (matches!(name, "tls-auth" | "secret"), has_direction, w.get(2)) {
+            out.text.push_str(&format!("key-direction {d}\n"));
+        }
+        blocks.push_str(&format!("<{name}>\n{}\n</{name}>\n", body.trim_end()));
+    }
+    if !missing.is_empty() {
+        return Err(format!("{MISSING_FILES}{}", missing.join(", ")));
+    }
+    out.text.push_str(&blocks);
+    Ok(out)
+}
+
+/// Options the running OpenVPN needs for a profile written for older versions: since 2.6 the
+/// `cipher` of a profile is not offered to the server unless it is listed here too.
+fn ovpn_cipher_args(text: &str) -> Vec<String> {
+    let mut cipher = None;
+    for (_, w) in ovpn_directives(text) {
+        match w.first().map(String::as_str) {
+            Some("data-ciphers" | "ncp-ciphers" | "data-ciphers-fallback") => return Vec::new(),
+            Some("cipher") => cipher = w.get(1).cloned(),
+            _ => {}
+        }
+    }
+    match cipher {
+        Some(c) if c.to_ascii_uppercase().starts_with("AES-") => {
+            vec!["--data-ciphers".into(), format!("DEFAULT:{c}"), "--data-ciphers-fallback".into(), c]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Start of the error for a network written wrong; the text follows.
+pub const WRONG_NETWORK: &str = "wrong network: ";
+
+/// `10.1.0.0/16, 192.168.5.7` as OpenVPN's `--route` options; an address alone is one computer.
+fn route_args(list: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for n in list.split([',', ';', ' ']).filter(|n| !n.is_empty()) {
+        let wrong = || format!("{WRONG_NETWORK}{n}");
+        let (addr, len) = n.split_once('/').map_or((n, None), |(a, l)| (a, Some(l)));
+        let bits = |max: u32| match len {
+            None => Ok(max),
+            Some(l) => l.parse::<u32>().ok().filter(|b| *b <= max).ok_or_else(wrong),
+        };
+        match addr.parse::<std::net::IpAddr>().map_err(|_| wrong())? {
+            std::net::IpAddr::V4(a) => {
+                let mask = u32::MAX.checked_shl(32 - bits(32)?).unwrap_or(0);
+                let (net, mask) = (std::net::Ipv4Addr::from(u32::from(a) & mask), std::net::Ipv4Addr::from(mask));
+                out.extend(["--route".into(), net.to_string(), mask.to_string()]);
+            }
+            std::net::IpAddr::V6(a) => out.extend(["--route-ipv6".into(), format!("{a}/{}", bits(128)?)]),
+        }
+    }
+    Ok(out)
+}
+
+/// Why OpenVPN gave up, from its log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OvpnFailure {
+    Login,
+    KeyPasswordNeeded,
+    KeyPasswordWrong,
+    NoAnswer,
+}
+
+/// Recognizes the usual reasons in an error of `connect` (or a log).
+pub fn ovpn_failure(log: &str) -> Option<OvpnFailure> {
+    let l = log.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| l.contains(w));
+    if has(&["auth_failed"]) {
+        Some(OvpnFailure::Login)
+    } else if has(&["can't ask for 'enter private key password", "can't ask for 'private key"]) {
+        Some(OvpnFailure::KeyPasswordNeeded)
+    } else if has(&["mac verify", "bad decrypt", "error reading pkcs#12", "private key password verification failed"]) {
+        Some(OvpnFailure::KeyPasswordWrong)
+    } else if has(&["connection refused", "connection timed out", "tls key negotiation failed", "no route to host", "cannot resolve host"]) {
+        Some(OvpnFailure::NoAnswer)
+    } else {
+        None
+    }
+}
+
+/// An error in the person's words; what is not recognized stays as the program wrote it.
+pub fn explain(lang: &str, e: &str) -> String {
+    use favor_config::i18n::pick_in;
+    if let Some(files) = e.strip_prefix(MISSING_FILES) {
+        let t = pick_in(
+            lang,
+            "Профилю не хватает файлов. Положите их рядом с ним и добавьте его заново",
+            "The profile needs more files. Put them next to it and add it again",
+            "Профілю бракує файлів. Покладіть їх поруч із ним і додайте його знову",
+        );
+        return format!("{t}: {files}");
+    }
+    if let Some(n) = e.strip_prefix(WRONG_NETWORK) {
+        return format!("{}: {n}", pick_in(lang, "Неверный адрес сети", "The network address is wrong", "Неправильна адреса мережі"));
+    }
+    match ovpn_failure(e) {
+        Some(OvpnFailure::Login) => pick_in(lang, "Неверное имя пользователя или пароль", "Wrong user name or password", "Неправильне ім'я користувача або пароль").into(),
+        Some(OvpnFailure::KeyPasswordNeeded) => pick_in(
+            lang,
+            "Файл ключа защищён паролем. Добавьте профиль заново и укажите пароль ключа",
+            "The key file is protected. Add the profile again with the key password",
+            "Файл ключа захищено паролем. Додайте профіль знову і вкажіть пароль ключа",
+        )
+        .into(),
+        Some(OvpnFailure::KeyPasswordWrong) => pick_in(lang, "Неверный пароль ключа", "Wrong key password", "Неправильний пароль ключа").into(),
+        Some(OvpnFailure::NoAnswer) => pick_in(lang, "Сервер VPN не отвечает", "The VPN server does not answer", "Сервер VPN не відповідає").into(),
+        None => e.to_string(),
+    }
+}
+
+/// The line of a log that tells the reason.
+fn ovpn_log_reason(log: &str) -> Option<String> {
+    let known = log.lines().rev().find(|l| ovpn_failure(l).is_some());
+    known
+        .or_else(|| log.lines().find(|l| l.contains("Options error")))
+        .or_else(|| log.lines().rev().find(|l| l.to_lowercase().contains("error")))
+        .map(|l| l.trim().to_string())
 }
 
 // ───────────────────────────── State ─────────────────────────────
@@ -450,6 +760,9 @@ exit 0
 
 fn connect_openvpn(c: &VpnConnection) -> Result<(), String> {
     let file = c.config_file.as_ref().ok_or("no OpenVPN config")?;
+    let profile = fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    // Profiles added by older versions came without the files they name.
+    embed_ovpn(&profile, file.parent().unwrap_or(Path::new("/")))?;
     let rd = run_dir();
     fs::create_dir_all(&rd).map_err(|e| e.to_string())?;
     let script = rd.join("ovpn-dns.sh");
@@ -485,15 +798,32 @@ fn connect_openvpn(c: &VpnConnection) -> Result<(), String> {
         args.push("--auth-user-pass".into());
         args.push(auth.to_string_lossy().into_owned());
     }
-    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    run("openvpn", &refs)?;
-    if !wait_iface(&c.iface(), Duration::from_secs(25)) {
-        let tail = fs::read_to_string(&log).unwrap_or_default();
-        let last = tail.lines().rev().find(|l| l.contains("AUTH_FAILED") || l.contains("ERROR") || l.contains("error")).unwrap_or("timeout");
-        let _ = disconnect(c);
-        return Err(last.to_string());
+    if !c.key_password.is_empty() {
+        let pass = rd.join(format!("{}.keypass", c.id));
+        write_private(&pass, &format!("{}\n", c.key_password)).map_err(|e| e.to_string())?;
+        args.push("--askpass".into());
+        args.push(pass.to_string_lossy().into_owned());
     }
-    Ok(())
+    args.extend(ovpn_cipher_args(&profile));
+    args.extend(route_args(&c.routes)?);
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    // With `--log` the reason is in the log, not on the error stream.
+    let reason = || ovpn_log_reason(&fs::read_to_string(&log).unwrap_or_default());
+    run("openvpn", &refs).map_err(|e| reason().unwrap_or(e))?;
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_secs(25) {
+        if wait_iface(&c.iface(), Duration::from_millis(400)) {
+            return Ok(());
+        }
+        // The daemon is gone: no need to wait for the rest.
+        let gone = fs::read_to_string(&log).is_ok_and(|l| l.contains("Exiting due to fatal error") || l.contains("process exiting"));
+        if gone {
+            break;
+        }
+    }
+    let why = reason().unwrap_or_else(|| "connection timed out".into());
+    let _ = disconnect(c);
+    Err(why)
 }
 
 // ───────────────────────────── PPTP ─────────────────────────────
@@ -626,6 +956,7 @@ pub fn disconnect(c: &VpnConnection) -> Result<(), String> {
         VpnKind::OpenVpn => {
             kill_pidfile(&run_dir().join(format!("{}.pid", c.id)));
             let _ = fs::remove_file(run_dir().join(format!("{}.auth", c.id)));
+            let _ = fs::remove_file(run_dir().join(format!("{}.keypass", c.id)));
         }
         VpnKind::Pptp => {
             kill_pidfile(Path::new(&format!("/run/ppp-favor-{}.pid", c.id)));
@@ -692,6 +1023,78 @@ mod tests {
         assert_eq!(c.server, "vpn.example.com");
         assert!(c.config_file.as_ref().unwrap().ends_with("home.wg.conf"));
         assert_eq!(list(d.path()).len(), 1, "imported file is not a connection");
+    }
+
+    #[test]
+    fn openvpn_import_takes_the_files_along() {
+        let d = tempfile::tempdir().unwrap();
+        let src = d.path().join("work");
+        fs::create_dir(&src).unwrap();
+        fs::write(src.join("me.P12"), [0u8, 1, 2, 3]).unwrap();
+        fs::write(src.join("my ca.crt"), "CA\n").unwrap();
+        fs::write(src.join("ta.key"), "TA\n").unwrap();
+        fs::write(src.join("login.txt"), "ivan\r\nsecret\r\n").unwrap();
+        let prof = src.join("client.ovpn");
+        fs::write(&prof, "client\r\nremote vpn.example.com 1194\r\nca \"my ca.crt\" # root\r\npkcs12 C:\\keys\\me.p12\r\ntls-auth ta.key 1\r\nauth-user-pass login.txt\r\n<cert>\r\nkey inside.pem\r\n</cert>\r\n;key old.key\r\n").unwrap();
+        let mut c = VpnConnection::new(VpnKind::OpenVpn, "Work");
+        c.key_password = "k=1".into();
+        let c = save(d.path(), c, Some(&prof)).unwrap();
+        assert_eq!((c.server.as_str(), c.username.as_str(), c.password.as_str()), ("vpn.example.com", "ivan", "secret"));
+        let t = fs::read_to_string(c.config_file.as_ref().unwrap()).unwrap();
+        for want in ["<ca>\nCA\n</ca>", "<pkcs12>\nAAECAw==\n</pkcs12>", "<tls-auth>\nTA\n</tls-auth>", "key-direction 1\n", "\nauth-user-pass\n", "key inside.pem"] {
+            assert!(t.contains(want), "{want}: {t}");
+        }
+        assert!(!t.contains("login.txt") && !t.contains("keys"), "{t}");
+        assert_eq!(list(d.path())[0].key_password, "k=1");
+        // What is inside already stays as it is.
+        assert_eq!(embed_ovpn(&t, d.path()).unwrap().text, t);
+
+        fs::write(&prof, "client\nca gone.crt\nkey gone.key\n").unwrap();
+        let e = save(d.path(), VpnConnection::new(VpnKind::OpenVpn, "Two"), Some(&prof)).unwrap_err();
+        assert_eq!(e, "missing files: gone.crt, gone.key");
+        assert_eq!(list(d.path()).len(), 1, "a profile without its files is not added");
+    }
+
+    /// Against a real server: `FAVOR_OVPN_TEST` names a folder with `client.ovpn` and its files.
+    /// Needs root and a network namespace of its own with an empty `/run`.
+    #[test]
+    #[ignore]
+    fn openvpn_connects_to_a_real_server() {
+        let src = PathBuf::from(std::env::var("FAVOR_OVPN_TEST").unwrap());
+        let d = tempfile::tempdir().unwrap();
+        let mut c = save(d.path(), VpnConnection::new(VpnKind::OpenVpn, "Real"), Some(&src.join("client.ovpn"))).unwrap();
+        let e = connect(&c).unwrap_err();
+        assert_eq!(ovpn_failure(&e), Some(OvpnFailure::KeyPasswordNeeded), "{e}");
+        c.key_password = "wrong".into();
+        let e = connect(&c).unwrap_err();
+        assert_eq!(ovpn_failure(&e), Some(OvpnFailure::KeyPasswordWrong), "{e}");
+        c.key_password = "right".into();
+        c.routes = "172.20.5.0/24".into();
+        connect(&c).unwrap();
+        std::thread::sleep(Duration::from_secs(2));
+        let routes = run("ip", &["-4", "route", "show", "dev", &c.iface()]).unwrap();
+        assert!(routes.contains("172.20.5.0/24"), "{routes}");
+        assert!(is_connected(&c));
+        disconnect(&c).unwrap();
+        assert!(!is_connected(&c) && !run_dir().join("real.keypass").exists());
+    }
+
+    #[test]
+    fn openvpn_old_ciphers_and_reasons() {
+        assert_eq!(ovpn_cipher_args("client\ncipher AES-256-CBC\n"), ["--data-ciphers", "DEFAULT:AES-256-CBC", "--data-ciphers-fallback", "AES-256-CBC"]);
+        assert!(ovpn_cipher_args("cipher AES-256-CBC\ndata-ciphers AES-256-GCM\n").is_empty());
+        assert!(ovpn_cipher_args("client\n").is_empty());
+        let routes = ["--route", "10.10.18.0", "255.255.255.0", "--route", "10.1.2.3", "255.255.255.255", "--route-ipv6", "fd00::/8"];
+        assert_eq!(route_args("10.10.18.5/24, 10.1.2.3 fd00::/8").unwrap(), routes);
+        assert_eq!(route_args("0.0.0.0/0").unwrap(), ["--route", "0.0.0.0", "0.0.0.0"]);
+        assert!(route_args("").unwrap().is_empty());
+        assert_eq!(route_args("10.0.0.0/8, x").unwrap_err(), "wrong network: x");
+        assert!(route_args("10.0.0.0/33").is_err());
+        assert_eq!(base64_lines(b"ab"), "YWI=\n");
+        assert_eq!(base64_lines(b"abc"), "YWJj\n");
+        assert_eq!(ovpn_failure("x AUTH: Received control message: AUTH_FAILED"), Some(OvpnFailure::Login));
+        assert_eq!(ovpn_failure("can't ask for 'Enter Private Key Password:'."), Some(OvpnFailure::KeyPasswordNeeded));
+        assert_eq!(ovpn_log_reason("a\nOptions error: no x\nUse --help error").as_deref(), Some("Options error: no x"));
     }
 
     #[test]

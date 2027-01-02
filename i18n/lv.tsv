@@ -96,7 +96,14 @@
 <not installed>	<nav instalēts>
 === PE analysis: {} ===	=== PE analīze: {} ===
 Bring the pen closer to the tablet.	Pietuviniet pildspalvu planšetdatoram.
+Changed: {}	Mainīti: {}
+Clock and voltage of each step	Katras pakāpes frekvence un spriegums
 Connect the pen	Savienot pildspalvu
+Factory	Rūpnīcas
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Emulatoriem, stratēģijām un aprēķiniem: grafika ņem tikai to, ko atstāj procesors
+For games: the processor takes only what the graphics leave	Spēlēm: procesors ņem tikai to, ko atstāj grafika
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Tā darbojas lēnāk, nekā iestatīts. Palieliniet spriegumu vai atjaunojiet rūpnīcas iestatījumus: Iestatījumi → Grafika.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Tā pati palēninās: iestatīts {}, patiesībā {}. Palieliniet spriegumu vai samaziniet frekvenci.
 Its button and its charge work only over Bluetooth	Pildspalvas poga un uzlādes līmenis darbojas tikai ar Bluetooth
 Looking for the pen…	Meklē pildspalvu…
 Pen found, connecting…	Pildspalva atrasta, notiek savienošana…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Turiet nospies
 Programs appear here once they have played something	Programmas parādās šeit, kad tās kaut ko ir atskaņojušas
 Programs in the player	Programmas atskaņotājā
 System memory	Operatīvā atmiņa
+The GPU lacks voltage	Videokartei trūkst sprieguma
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Procesoram un grafikai ir kopīga mikroshēma un tās siltums. Kam ir priekšroka, tas saglabā ātrumu, otrs saņem atlikumu.
 The program sees only what you choose here.	Programma redz tikai to, ko šeit izvēlaties.
+The system decides: in games the processor gives way a little	Izlemj sistēma: spēlēs procesors nedaudz piekāpjas
 Turn off those whose music and video the player should not show	Izslēdziet tās, kuru mūziku un video atskaņotājam nav jārāda
 [Preview] Checking {} selected disks and clearing old metadata...	[Priekšskatījums] Pārbauda {} atlasītos diskus un notīra vecos metadatus...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Priekšskatījums] Izvieto FavorOS 0.5 un profilu C:\\Users\\{} (parole: {}, automātiskā pierakstīšanās: {})
@@ -1514,6 +1524,7 @@ For most computers	Lielākajai daļai datoru
 For pen displays: touch four marks so that lines run right under the tip	Pildspalvas displejiem: pieskarieties četrām atzīmēm, lai līnijas virzītos tieši zem gala
 For programs started while the profile is on	Programmām, kas palaistas, kamēr profils ir ieslēgts
 For tablets and older computers	Planšetdatoriem un vecākiem datoriem
+For those who know what they do: too little voltage makes the GPU slower or stops it	Tiem, kas zina, ko dara: ar pārāk mazu spriegumu videokarte palēninās vai apstājas
 Force quit	Piespiedu aizvēršana
 Forget	Aizmirst
 Forget password immediately	Nekavējoties aizmirst paroli
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} lūdz skatīt jūsu ekrānu
 Unlock the screen to answer	Atbloķējiet ekrānu, lai atbildētu
+Speed mode	Ātruma režīms
+Now: {}	Tagad: {}
+Full speed all the time	Pastāvīgi pilns ātrums
+The frequencies stay up even at rest: hotter, and more power used	Frekvences nekrītas arī miera stāvoklī: vairāk siltuma un lielāks patēriņš
+Cores up to {}, fast cores up to {}, graphics up to {}	Kodoli līdz {}, ātrie kodoli līdz {}, grafika līdz {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Ražotāja sistēmas ierobežojumi spēlēm. Stabiņi ir kodoli, ātrie kodoli un grafika.
 This program is built for {0} processors and will not start on this device.	Šī programma ir veidota {0} procesoriem un šajā ierīcē nestartēsies.
 This package is built for another processor and will not start on this device.	Šī pakotne ir veidota citam procesoram un šajā ierīcē nestartēsies.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Šī programma ir paredzēta datoriem un tika instalēta, pirms FavorOS iemācījās tādas tulkot. Noņemiet to un instalējiet no jauna.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Šī programma ir paredzēta datoriem. Šādām programmām vienreiz tiek lejupielādēta atsevišķa vide, apmēram 1 GB…
 Downloading the libraries for 32-bit programs, once…	Vienreiz tiek lejupielādētas 32 bitu programmu bibliotēkas…
+Key password	Atslēgas parole
+If the key file is protected	Ja atslēgas fails ir aizsargāts
+Wrong user name or password	Nepareizs lietotājvārds vai parole
+The VPN server does not answer	VPN serveris neatbild
+Wrong key password	Nepareiza atslēgas parole
+The key file is protected. Add the profile again with the key password	Atslēgas fails ir aizsargāts. Pievienojiet profilu vēlreiz ar atslēgas paroli
+The profile needs more files. Put them next to it and add it again	Profilam trūkst failu. Novietojiet tos blakus un pievienojiet to vēlreiz
+Networks behind it	Tīkli aiz tā
+The network address is wrong	Nepareiza tīkla adrese

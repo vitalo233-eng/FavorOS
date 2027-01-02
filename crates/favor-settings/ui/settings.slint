@@ -42,9 +42,9 @@ import { WidgetsUi, WidgetsGroup } from "widgets.slint";
 import { SizesUi, SizesGroup } from "sizes.slint";
 export { SizesUi }
 import { AlwaysOnUi, AlwaysOnPage } from "alwayson.slint";
-import { CpuUi, CpuTile, CpuGroup, CpuFact, ProcessorPage } from "processor.slint";
+import { CpuUi, CpuTile, CpuGroup, CpuFact, CpuMaker, ProcessorPage } from "processor.slint";
 import { RamUi, RamStep, RamPage } from "ram.slint";
-export { CpuUi, RamUi, RamStep, CpuTile, CpuGroup, CpuFact }
+export { CpuUi, RamUi, RamStep, CpuTile, CpuGroup, CpuFact, CpuMaker }
 import { WakeUi, WakeGroup } from "wake.slint";
 import { VisionUi, VisionGroup } from "vision.slint";
 import { NotesLogUi, NotesLogPage, LogNote, LogApp } from "notes_log.slint";
@@ -723,6 +723,8 @@ component NetworkPage inherits VerticalLayout {
     in-out property <string> vpn-server;
     in-out property <string> vpn-user;
     in-out property <string> vpn-password;
+    in-out property <string> vpn-key-password;
+    in-out property <string> vpn-routes;
     in-out property <bool> vpn-mppe: true;
     in property <string> vpn-file;
     in property <[bool]> vpn-kinds-ok;
@@ -858,6 +860,8 @@ component NetworkPage inherits VerticalLayout {
             root.vpn-server = "";
             root.vpn-user = "";
             root.vpn-password = "";
+            root.vpn-key-password = "";
+            root.vpn-routes = "";
             root.vpn-mppe = true;
         }
 
@@ -907,6 +911,8 @@ component NetworkPage inherits VerticalLayout {
                 if root.vpn-kind == 2: VpnField { label: @tr("Server"); placeholder: "vpn.example.com"; text <=> root.vpn-server; }
                 if root.vpn-kind >= 1: VpnField { label: @tr("User name"); placeholder: root.vpn-kind == 1 ? @tr("If the server asks for it") : ""; text <=> root.vpn-user; }
                 if root.vpn-kind >= 1: VpnField { label: @tr("Password"); password: true; text <=> root.vpn-password; }
+                if root.vpn-kind == 1: VpnField { label: @tr("Key password"); placeholder: @tr("If the key file is protected"); password: true; text <=> root.vpn-key-password; }
+                if root.vpn-kind == 1: VpnField { label: @tr("Networks behind it"); placeholder: "10.0.0.0/8, 192.168.5.0/24"; text <=> root.vpn-routes; }
                 if root.vpn-kind == 2: HorizontalLayout {
                     spacing: 12px;
                     VerticalLayout {
@@ -7197,6 +7203,8 @@ export component SettingsWindow inherits Window {
     in-out property <string> vpn-server;
     in-out property <string> vpn-user;
     in-out property <string> vpn-password;
+    in-out property <string> vpn-key-password;
+    in-out property <string> vpn-routes;
     in-out property <bool> vpn-mppe: true;
     in-out property <string> vpn-file;
     in property <[bool]> vpn-kinds-ok: [true, true, true];
@@ -8307,6 +8315,8 @@ export component SettingsWindow inherits Window {
                         vpn-server <=> root.vpn-server;
                         vpn-user <=> root.vpn-user;
                         vpn-password <=> root.vpn-password;
+                        vpn-key-password <=> root.vpn-key-password;
+                        vpn-routes <=> root.vpn-routes;
                         vpn-mppe <=> root.vpn-mppe;
                         vpn-file: root.vpn-file;
                         vpn-kinds-ok: root.vpn-kinds-ok;

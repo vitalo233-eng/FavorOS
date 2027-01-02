@@ -1883,6 +1883,17 @@ pub mod shots {
             render_frame(&window, w, h, &dir.join(format!("05-power-weak-{}.png", if dark { "dark" } else { "light" })))?;
         }
         battery::demo_data(&ui);
+        // FAVOR_SHOTS_VPN=1: only the form of a new OpenVPN connection.
+        if std::env::var_os("FAVOR_SHOTS_VPN").is_some() {
+            ui.set_section(4);
+            ui.set_vpn_adding(true);
+            ui.set_vpn_kind(1);
+            ui.set_vpn_name("Office".into());
+            ui.set_vpn_file("/home/user/Downloads/office.ovpn".into());
+            let tall = height.unwrap_or(3000);
+            window.set_size(slint::PhysicalSize::new(w, tall));
+            return render_frame(&window, w, tall, &dir.join("01-network-vpn-form.png"));
+        }
         // FAVOR_SHOTS_FANS=1: only the page of the fans.
         if std::env::var_os("FAVOR_SHOTS_FANS").is_some() {
             return Ok(());
@@ -1928,11 +1939,13 @@ pub mod shots {
         }
         memory::demo_state(&ui, 0);
         // One graphics card; FAVOR_SHOTS_GPU=1: only that.
-        for state in ["radeon", "nvidia", "adreno", "trial", "held"] {
+        for state in ["radeon", "nvidia", "adreno", "starved", "trial", "held"] {
             ui.set_section(24);
             gputuning::demo(&ui, state);
-            for dark in [true, false] {
+            // The graphs are drawn for the shape they got at the first picture.
+            for dark in [true, true, false] {
                 ui.set_dark(dark);
+                gputuning::laid_out(&ui);
                 render_frame(&window, w, h, &dir.join(format!("24-card-{state}-{}.png", if dark { "dark" } else { "light" })))?;
             }
         }

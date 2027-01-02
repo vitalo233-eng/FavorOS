@@ -37,6 +37,10 @@ on init
 on property:bpf.progs_loaded=1
     stop cpustatsd
 
+# The tablet was turned: the system process reads the property anew (SYSPROPS_TRANSACTION).
+on property:sys.favor.rotation=* && property:sys.boot_completed=1
+    exec_background - system system -- /system/bin/service call display 1599295570
+
 on post-fs-data
     # Load dynamic properties written by `favor-droid` (locale, dark theme, ADB, native bridge).
     load_persist_props
@@ -75,7 +79,7 @@ on boot
     export WAYLAND_DISPLAY /run/favor-host/wayland-0
     export XDG_RUNTIME_DIR /run/favor-host
     start favor_hwcomposer
-    start favor_audio
+    start vendor.audio-hal-aidl
     start favor_camera
     # Host `favor-droid` mounts `/data` directly instead of `fstab`/`mount_all`, so trigger
     # `nonencrypted` (`class_start main` + `class_start late_start`: installd, artd, media, etc.).
@@ -94,14 +98,15 @@ service favor_hwcomposer /vendor/bin/hw/favor_hwcomposer_wayland
     restart_period 2
 
 # Real AIDL Audio HAL (IConfig/default + IModule/default) -> PipeWire bridge (`59.5`, `59.6`).
-service favor_audio /vendor/bin/hw/favor_audio_service
+# Android starts both of these anew with its sound server, which it finds by these names.
+service vendor.audio-hal-aidl /vendor/bin/hw/favor_audio_service
     class hal
     user audioserver
     group audio
     restart_period 2
 
 # Equalizer, volume boost, echo cancelling and the like: AOSP's own, computed by the processor.
-service favor_audio_effects /vendor/bin/hw/android.hardware.audio.effect.service-aidl.example
+service vendor.audio-effect-hal-aidl /vendor/bin/hw/android.hardware.audio.effect.service-aidl.example
     class hal
     user audioserver
     group audio

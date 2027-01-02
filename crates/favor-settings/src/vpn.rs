@@ -43,7 +43,7 @@ fn refresh(ui: &SettingsWindow, busy: &Busy) {
                 kind: c.kind.label().into(),
                 server: c.server.as_str().into(),
                 state,
-                message: err.unwrap_or_default().into(),
+                message: err.map(|e| vpn::explain(favor_config::i18n::lang(), &e)).unwrap_or_default().into(),
             }
         })
         .collect();
@@ -119,7 +119,7 @@ pub fn wire(ui: &SettingsWindow) {
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(ui) = weak.upgrade() {
                         if let Err(e) = r {
-                            ui.set_vpn_message(format!("{}: {e}", c.name).into());
+                            ui.set_vpn_message(format!("{}: {}", c.name, vpn::explain(favor_config::i18n::lang(), &e)).into());
                         }
                         refresh(&ui, &busy);
                     }
@@ -234,6 +234,10 @@ pub fn wire(ui: &SettingsWindow) {
             c.server = ui.get_vpn_server().trim().to_string();
             c.username = ui.get_vpn_user().trim().to_string();
             c.password = ui.get_vpn_password().to_string();
+            c.key_password = ui.get_vpn_key_password().to_string();
+            if kind == VpnKind::OpenVpn {
+                c.routes = ui.get_vpn_routes().trim().to_string();
+            }
             c.mppe = ui.get_vpn_mppe();
             let file = ui.get_vpn_file();
             let import = (kind != VpnKind::Pptp && !file.is_empty()).then(|| PathBuf::from(file.as_str()));
@@ -242,9 +246,10 @@ pub fn wire(ui: &SettingsWindow) {
                     ui.set_vpn_adding(false);
                     ui.set_vpn_file(SharedString::new());
                     ui.set_vpn_password(SharedString::new());
+                    ui.set_vpn_key_password(SharedString::new());
                     ui.set_vpn_message(SharedString::new());
                 }
-                Err(e) => ui.set_vpn_message(e.into()),
+                Err(e) => ui.set_vpn_message(vpn::explain(favor_config::i18n::lang(), &e).into()),
             }
             refresh(&ui, &busy);
         });

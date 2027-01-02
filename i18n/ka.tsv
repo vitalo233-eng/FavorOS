@@ -96,7 +96,14 @@
 <not installed>	<არ არის დაყენებული>
 === PE analysis: {} ===	=== PE ანალიზი: {} ===
 Bring the pen closer to the tablet.	მიუახლოვეთ კალამი პლანშეტს.
+Changed: {}	შეცვლილია: {}
+Clock and voltage of each step	თითოეული საფეხურის სიხშირე და ძაბვა
 Connect the pen	კალმის დაკავშირება
+Factory	ქარხნული
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	ემულატორების, სტრატეგიებისა და გამოთვლებისთვის: გრაფიკა იღებს მხოლოდ იმას, რასაც პროცესორი ტოვებს
+For games: the processor takes only what the graphics leave	თამაშებისთვის: პროცესორი იღებს მხოლოდ იმას, რასაც გრაფიკა ტოვებს
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	ის მითითებულზე ნელა მუშაობს. გაზარდეთ ძაბვა ან დააბრუნეთ ქარხნული პარამეტრები: პარამეტრები → გრაფიკა.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	ის თავად ნელდება: მითითებულია {}, სინამდვილეში {}. გაზარდეთ ძაბვა ან შეამცირეთ სიხშირე.
 Its button and its charge work only over Bluetooth	კალმის ღილაკი და დამუხტვის დონე მხოლოდ Bluetooth-ით მუშაობს
 Looking for the pen…	კალმის ძებნა…
 Pen found, connecting…	კალამი ნაპოვნია, მიმდინარეობს დაკავშირება…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	დაწყ�
 Programs appear here once they have played something	პროგრამები აქ გამოჩნდება, როცა რამეს დაუკრავენ
 Programs in the player	პროგრამები დამკვრელში
 System memory	ოპერატიული მეხსიერება
+The GPU lacks voltage	ვიდეობარათს ძაბვა არ ჰყოფნის
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	პროცესორსა და გრაფიკას საერთო ჩიპი და საერთო სითბო აქვთ. ვისაც უპირატესობა აქვს, სიჩქარეს ინარჩუნებს, მეორეს დანარჩენი რჩება.
 The program sees only what you choose here.	პროგრამა ხედავს მხოლოდ იმას, რასაც აქ აირჩევთ.
+The system decides: in games the processor gives way a little	სისტემა წყვეტს: თამაშებში პროცესორი ოდნავ უთმობს
 Turn off those whose music and video the player should not show	გამორთეთ ისინი, რომელთა მუსიკა და ვიდეო დამკვრელმა არ უნდა აჩვენოს
 [Preview] Checking {} selected disks and clearing old metadata...	[წინასწარი ნახვა] {} არჩეული დისკის შემოწმება და ძველი მეტამონაცემების გასუფთავება...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[წინასწარი ნახვა] FavorOS 0.5-ისა და პროფილის C:\\Users\\{} განლაგება (პაროლი: {}, ავტოშესვლა: {})
@@ -1514,6 +1524,7 @@ For most computers	უმეტესი კომპიუტერისთვ
 For pen displays: touch four marks so that lines run right under the tip	კალმიანი ეკრანებისთვის: შეეხეთ ოთხ ნიშანს, რომ ხაზები ზუსტად წვერის ქვეშ გავიდეს
 For programs started while the profile is on	პროგრამებისთვის, რომლებიც პროფილის ჩართვისას გაეშვა
 For tablets and older computers	ტაბლეტებისა და ძველი კომპიუტერებისთვის
+For those who know what they do: too little voltage makes the GPU slower or stops it	მათთვის, ვინც იცის, რას აკეთებს: არასაკმარისი ძაბვისას ვიდეობარათი ნელდება ან ჩერდება
 Force quit	იძულებითი დახურვა
 Forget	დავიწყება
 Forget password immediately	პაროლის დაუყოვნებლივ დავიწყება
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} ითხოვს თქვენი ეკრანის ნახვას
 Unlock the screen to answer	პასუხისთვის განბლოკეთ ეკრანი
+Speed mode	სიჩქარის რეჟიმი
+Now: {}	ახლა: {}
+Full speed all the time	მუდმივად სრული სიჩქარე
+The frequencies stay up even at rest: hotter, and more power used	სიხშირეები უქმად ყოფნისასაც არ მცირდება: მეტი სითბო და მეტი ხარჯი
+Cores up to {}, fast cores up to {}, graphics up to {}	ბირთვები {}-მდე, სწრაფი ბირთვები {}-მდე, გრაფიკა {}-მდე
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	მწარმოებლის სისტემის ზღვრები თამაშებისთვის. სვეტებია ბირთვები, სწრაფი ბირთვები და გრაფიკა.
 This program is built for {0} processors and will not start on this device.	ეს პროგრამა აგებულია {0} პროცესორებისთვის და ამ მოწყობილობაზე არ გაეშვება.
 This package is built for another processor and will not start on this device.	ეს პაკეტი აგებულია სხვა პროცესორისთვის და ამ მოწყობილობაზე არ გაეშვება.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	ეს პროგრამა კომპიუტერებისთვისაა და დაყენდა მანამ, სანამ FavorOS ასეთების თარგმნას ისწავლიდა. წაშალეთ და ხელახლა დააყენეთ.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	ეს პროგრამა კომპიუტერებისთვისაა. ასეთი პროგრამებისთვის ერთხელ იტვირთება ცალკე გარემო, დაახლოებით 1 გბ…
 Downloading the libraries for 32-bit programs, once…	ერთხელ იტვირთება ბიბლიოთეკები 32-ბიტიანი პროგრამებისთვის…
+Key password	გასაღების პაროლი
+If the key file is protected	თუ გასაღების ფაილი დაცულია
+Wrong user name or password	მომხმარებლის სახელი ან პაროლი არასწორია
+The VPN server does not answer	VPN სერვერი არ პასუხობს
+Wrong key password	გასაღების პაროლი არასწორია
+The key file is protected. Add the profile again with the key password	გასაღების ფაილი დაცულია. ხელახლა დაამატეთ პროფილი გასაღების პაროლით
+The profile needs more files. Put them next to it and add it again	პროფილს ფაილები აკლია. მოათავსეთ ისინი მის გვერდით და ხელახლა დაამატეთ
+Networks behind it	ქსელები მის უკან
+The network address is wrong	ქსელის მისამართი არასწორია

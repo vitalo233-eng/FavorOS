@@ -96,7 +96,14 @@
 <not installed>	<no instal·lat>
 === PE analysis: {} ===	=== Anàlisi PE: {} ===
 Bring the pen closer to the tablet.	Acosta el llapis a la tauleta.
+Changed: {}	Canviats: {}
+Clock and voltage of each step	Freqüència i voltatge de cada nivell
 Connect the pen	Connecta el llapis
+Factory	De fàbrica
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Per a emuladors, jocs d’estratègia i càlculs: els gràfics només agafen el que deixa el processador
+For games: the processor takes only what the graphics leave	Per a jocs: el processador només agafa el que deixen els gràfics
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Funciona més a poc a poc del que s’ha fixat. Apugeu el voltatge o torneu a la configuració de fàbrica: Configuració → Gràfics.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Es frena sola: s’han fixat {}, però funciona a {}. Apugeu el voltatge o abaixeu la freqüència.
 Its button and its charge work only over Bluetooth	El botó i la càrrega del llapis només funcionen per Bluetooth
 Looking for the pen…	S’està cercant el llapis…
 Pen found, connecting…	S’ha trobat el llapis, s’està connectant…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Mantén premut
 Programs appear here once they have played something	Els programes apareixen aquí quan han reproduït alguna cosa
 Programs in the player	Programes al reproductor
 System memory	Memòria RAM
+The GPU lacks voltage	A la targeta gràfica li falta voltatge
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	El processador i els gràfics comparteixen un xip i la seva calor. El que té prioritat manté la velocitat, l’altre agafa el que queda.
 The program sees only what you choose here.	El programa només veu el que trieu aquí.
+The system decides: in games the processor gives way a little	Decideix el sistema: en els jocs el processador cedeix una mica
 Turn off those whose music and video the player should not show	Desactiveu aquells dels quals el reproductor no ha de mostrar la música ni els vídeos
 [Preview] Checking {} selected disks and clearing old metadata...	[Previsualització] S'estan comprovant {} discos seleccionats i netejant metadades antigues...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Previsualització] S'està desplegant FavorOS 0.5 i el perfil C:\\Users\\{} (contrasenya: {}, inici automàtic: {})
@@ -1514,6 +1524,7 @@ For most computers	Per a la majoria d'ordinadors
 For pen displays: touch four marks so that lines run right under the tip	Per a pantalles amb llapis: toqueu quatre marques perquè les línies surtin just sota la punta
 For programs started while the profile is on	Per a programes iniciats mentre el perfil és activat
 For tablets and older computers	Per a tauletes i ordinadors més antics
+For those who know what they do: too little voltage makes the GPU slower or stops it	Per a qui sap què fa: amb massa poc voltatge la targeta gràfica s’alenteix o s’atura
 Force quit	Força la sortida
 Forget	Oblida
 Forget password immediately	Oblida la contrasenya immediatament
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} demana veure la pantalla
 Unlock the screen to answer	Desbloquegeu la pantalla per respondre
+Speed mode	Mode de velocitat
+Now: {}	Ara: {}
+Full speed all the time	Velocitat màxima constant
+The frequencies stay up even at rest: hotter, and more power used	Les freqüències no baixen ni en repòs: més calor i més consum
+Cores up to {}, fast cores up to {}, graphics up to {}	Nuclis fins a {}, nuclis ràpids fins a {}, gràfics fins a {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Els límits del sistema del fabricant per a jocs. Les barres són els nuclis, els nuclis ràpids i els gràfics.
 This program is built for {0} processors and will not start on this device.	Aquest programa està fet per a processadors {0} i no s'iniciarà en aquest dispositiu.
 This package is built for another processor and will not start on this device.	Aquest paquet està fet per a un altre processador i no s'iniciarà en aquest dispositiu.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Aquest programa està fet per a PC i es va instal·lar abans que FavorOS aprengués a traduir-los. Suprimiu-lo i torneu-lo a instal·lar.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Aquest programa està fet per a PC. Es baixa una sola vegada un entorn separat per a aquests programes, aproximadament 1 GB…
 Downloading the libraries for 32-bit programs, once…	Es baixen les biblioteques per a programes de 32 bits, una sola vegada…
+Key password	Contrasenya de la clau
+If the key file is protected	Si el fitxer de la clau està protegit
+Wrong user name or password	Nom d'usuari o contrasenya incorrectes
+The VPN server does not answer	El servidor VPN no respon
+Wrong key password	Contrasenya de la clau incorrecta
+The key file is protected. Add the profile again with the key password	El fitxer de la clau està protegit. Torneu a afegir el perfil amb la contrasenya de la clau
+The profile needs more files. Put them next to it and add it again	El perfil necessita més fitxers. Poseu-los al seu costat i torneu-lo a afegir
+Networks behind it	Xarxes al darrere
+The network address is wrong	L'adreça de xarxa és incorrecta

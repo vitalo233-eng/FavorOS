@@ -96,7 +96,14 @@
 <not installed>	<इंस्टॉल नहीं है>
 === PE analysis: {} ===	=== PE विश्लेषण: {} ===
 Bring the pen closer to the tablet.	पेन को टैबलेट के पास लाएँ।
+Changed: {}	बदले गए: {}
+Clock and voltage of each step	हर स्तर की क्लॉक और वोल्टेज
 Connect the pen	पेन कनेक्ट करें
+Factory	फ़ैक्टरी मान
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	एमुलेटर, रणनीति गेम और गणना के लिए: ग्राफ़िक्स केवल वही लेता है जो प्रोसेसर छोड़ता है
+For games: the processor takes only what the graphics leave	गेम के लिए: प्रोसेसर केवल वही लेता है जो ग्राफ़िक्स छोड़ता है
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	यह तय गति से धीमा चल रहा है। वोल्टेज बढ़ाएँ या फ़ैक्टरी सेटिंग पर लौटें: सेटिंग्स → ग्राफ़िक्स।
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	यह ख़ुद धीमा हो रहा है: तय {}, असल में {}। वोल्टेज बढ़ाएँ या क्लॉक घटाएँ।
 Its button and its charge work only over Bluetooth	पेन का बटन और उसका चार्ज केवल Bluetooth से काम करते हैं
 Looking for the pen…	पेन खोजा जा रहा है…
 Pen found, connecting…	पेन मिल गया, कनेक्ट हो रहा है…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	पेयर�
 Programs appear here once they have played something	कुछ चलाने के बाद प्रोग्राम यहाँ दिखते हैं
 Programs in the player	प्लेयर में प्रोग्राम
 System memory	रैम मेमोरी
+The GPU lacks voltage	ग्राफ़िक्स कार्ड को वोल्टेज कम मिल रहा है
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	प्रोसेसर और ग्राफ़िक्स एक ही चिप और उसकी गर्मी साझा करते हैं। जिसे प्राथमिकता मिलती है वह अपनी गति बनाए रखता है, दूसरे को बचा हुआ मिलता है।
 The program sees only what you choose here.	प्रोग्राम केवल वही देखता है जो आप यहाँ चुनते हैं।
+The system decides: in games the processor gives way a little	सिस्टम तय करता है: गेम में प्रोसेसर थोड़ा पीछे हटता है
 Turn off those whose music and video the player should not show	उन्हें बंद करें जिनका संगीत और वीडियो प्लेयर में नहीं दिखना चाहिए
 [Preview] Checking {} selected disks and clearing old metadata...	[पूर्वावलोकन] {} चयनित डिस्क की जाँच की जा रही है और पुराना मेटाडेटा साफ़ किया जा रहा है...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[पूर्वावलोकन] FavorOS 0.5 और प्रोफ़ाइल C:\\Users\\{} परिनियोजित किया जा रहा है (पासवर्ड: {}, ऑटो-लॉगिन: {})
@@ -1514,6 +1524,7 @@ For most computers	अधिकांश कंप्यूटरों के �
 For pen displays: touch four marks so that lines run right under the tip	पेन डिस्प्ले के लिए: चार चिह्नों को छुएँ ताकि रेखाएँ नोक के ठीक नीचे बनें
 For programs started while the profile is on	प्रोफ़ाइल चालू रहने पर शुरू किए गए प्रोग्राम के लिए
 For tablets and older computers	टैबलेट और पुराने कंप्यूटरों के लिए
+For those who know what they do: too little voltage makes the GPU slower or stops it	उनके लिए जो जानते हैं कि क्या कर रहे हैं: कम वोल्टेज से ग्राफ़िक्स कार्ड धीमा हो जाता है या रुक जाता है
 Force quit	ज़बरदस्ती बंद करें
 Forget	भूल जाएँ
 Forget password immediately	पासवर्ड तुरंत भूल जाएँ
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} आपकी स्क्रीन देखना चाहता है
 Unlock the screen to answer	जवाब देने के लिए स्क्रीन अनलॉक करें
+Speed mode	गति मोड
+Now: {}	अभी: {}
+Full speed all the time	हमेशा पूरी गति
+The frequencies stay up even at rest: hotter, and more power used	खाली रहने पर भी आवृत्तियाँ नहीं घटतीं: अधिक गर्मी और अधिक बिजली खपत
+Cores up to {}, fast cores up to {}, graphics up to {}	कोर {} तक, तेज़ कोर {} तक, ग्राफ़िक्स {} तक
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	गेम के लिए निर्माता के सिस्टम की सीमाएँ। पट्टियाँ कोर, तेज़ कोर और ग्राफ़िक्स हैं।
 This program is built for {0} processors and will not start on this device.	यह प्रोग्राम {0} प्रोसेसर के लिए बना है और इस डिवाइस पर शुरू नहीं होगा।
 This package is built for another processor and will not start on this device.	यह पैकेज किसी दूसरे प्रोसेसर के लिए बना है और इस डिवाइस पर शुरू नहीं होगा।
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	यह प्रोग्राम PC के लिए बना है और FavorOS के ऐसे प्रोग्राम अनुवाद करना सीखने से पहले इंस्टॉल हुआ था। इसे हटाकर फिर से इंस्टॉल करें।
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	यह प्रोग्राम PC के लिए बना है। ऐसे प्रोग्रामों के लिए एक अलग परिवेश एक बार डाउनलोड हो रहा है, लगभग 1 GB…
 Downloading the libraries for 32-bit programs, once…	32-बिट प्रोग्रामों की लाइब्रेरियाँ डाउनलोड हो रही हैं, केवल एक बार…
+Key password	कुंजी का पासवर्ड
+If the key file is protected	यदि कुंजी फ़ाइल सुरक्षित है
+Wrong user name or password	उपयोगकर्ता नाम या पासवर्ड गलत है
+The VPN server does not answer	VPN सर्वर जवाब नहीं दे रहा
+Wrong key password	कुंजी का पासवर्ड गलत है
+The key file is protected. Add the profile again with the key password	कुंजी फ़ाइल सुरक्षित है। कुंजी के पासवर्ड के साथ प्रोफ़ाइल फिर से जोड़ें
+The profile needs more files. Put them next to it and add it again	प्रोफ़ाइल को और फ़ाइलें चाहिए। उन्हें इसके पास रखें और इसे फिर से जोड़ें
+Networks behind it	इसके पीछे के नेटवर्क
+The network address is wrong	नेटवर्क पता गलत है

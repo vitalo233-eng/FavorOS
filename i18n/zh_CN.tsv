@@ -96,7 +96,14 @@
 <not installed>	<未安装>
 === PE analysis: {} ===	=== PE 分析：{} ===
 Bring the pen closer to the tablet.	请将触控笔靠近平板电脑。
+Changed: {}	已更改：{}
+Clock and voltage of each step	每一档的频率和电压
 Connect the pen	连接触控笔
+Factory	出厂值
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	适合模拟器、策略游戏和计算：显卡只使用处理器剩下的部分
+For games: the processor takes only what the graphics leave	适合游戏：处理器只使用显卡剩下的部分
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	显卡的运行速度低于设定值。请提高电压或恢复出厂设置：设置 → 显卡。
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	显卡正在自行降速：设定为 {}，实际为 {}。请提高电压或降低频率。
 Its button and its charge work only over Bluetooth	触控笔的按钮和电量显示仅在蓝牙连接时可用
 Looking for the pen…	正在查找触控笔…
 Pen found, connecting…	已找到触控笔，正在连接…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	按住触控�
 Programs appear here once they have played something	程序播放过内容后会显示在这里
 Programs in the player	播放器中的程序
 System memory	运行内存
+The GPU lacks voltage	显卡电压不足
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	处理器和显卡共用一颗芯片及其散热。优先的一方保持速度，另一方使用剩余部分。
 The program sees only what you choose here.	该程序只能看到您在此处选择的内容。
+The system decides: in games the processor gives way a little	由系统决定：游戏时处理器稍作让步
 Turn off those whose music and video the player should not show	关闭不希望播放器显示其音乐和视频的程序
 [Preview] Checking {} selected disks and clearing old metadata...	[预览] 正在检查选中的 {} 块磁盘并清除旧元数据...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[预览] 正在部署 FavorOS 0.5 及配置文件 C:\\Users\\{}（密码：{}，自动登录：{}）
@@ -1514,6 +1524,7 @@ For most computers	适合大多数电脑
 For pen displays: touch four marks so that lines run right under the tip	适用于数位屏：触摸四个标记，使线条落在笔尖正下方
 For programs started while the profile is on	用于配置方案开启期间启动的程序
 For tablets and older computers	适合平板和较旧的电脑
+For those who know what they do: too little voltage makes the GPU slower or stops it	仅供了解操作后果的用户：电压不足会使显卡变慢或停止工作
 Force quit	强制退出
 Forget	忘记
 Forget password immediately	立即忘记密码
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} 请求查看您的屏幕
 Unlock the screen to answer	解锁屏幕以回应
+Speed mode	速度模式
+Now: {}	当前：{}
+Full speed all the time	始终全速
+The frequencies stay up even at rest: hotter, and more power used	空闲时频率也不降低：更热、更耗电
+Cores up to {}, fast cores up to {}, graphics up to {}	核心最高 {}，高速核心最高 {}，图形最高 {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	厂商系统为游戏设定的限制。柱形依次为核心、高速核心和图形。
 This program is built for {0} processors and will not start on this device.	此程序是为 {0} 处理器构建的，无法在此设备上启动。
 This package is built for another processor and will not start on this device.	此软件包是为其他处理器构建的，无法在此设备上启动。
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	此程序是为电脑制作的，安装时 FavorOS 还不能转译这类程序。请将其移除后重新安装。
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	此程序是为电脑制作的。正在为这类程序下载独立环境（仅此一次），约 1 GB…
 Downloading the libraries for 32-bit programs, once…	正在下载 32 位程序所需的库（仅此一次）…
+Key password	密钥密码
+If the key file is protected	如果密钥文件受保护
+Wrong user name or password	用户名或密码错误
+The VPN server does not answer	VPN 服务器没有响应
+Wrong key password	密钥密码错误
+The key file is protected. Add the profile again with the key password	密钥文件受保护。请重新添加配置文件并填写密钥密码
+The profile needs more files. Put them next to it and add it again	配置文件缺少所需文件。请将它们放在旁边，然后重新添加
+Networks behind it	后面的网络
+The network address is wrong	网络地址错误

@@ -1203,7 +1203,9 @@ export component FilesWindow inherits Window {
 
                     // 0. Icons View
                     icons-v := IconsView {
-                        visible: !root.in-other-locations && root.view-mode == 0 && !root.is-empty;
+                        // Shown in an empty folder too: its background is what opens the menu, takes
+                        // dropped files and the focus. The gallery has nothing of its own to show then.
+                        visible: !root.in-other-locations && (root.view-mode == 0 || (root.view-mode == 3 && root.is-empty));
                         items: root.visible-items;
                         content-height: root.virtual-content-height;
                         icon-size: root.icon-size-px * 1px;
@@ -1237,7 +1239,7 @@ export component FilesWindow inherits Window {
 
                     // 1. List View
                     list-v := ListViewPane {
-                        visible: !root.in-other-locations && root.view-mode == 1 && !root.is-empty;
+                        visible: !root.in-other-locations && root.view-mode == 1;
                         items: root.visible-items;
                         content-height: root.virtual-content-height;
                         sort-column: root.sort-column;
@@ -1287,6 +1289,11 @@ export component FilesWindow inherits Window {
                         select-column-item(ci, ii) => { root.select-column-item(ci, ii); keys.focus(); }
                         activate-column-item(ci, ii) => { root.activate-column-item(ci, ii); }
                         middle-column-item(ci, ii) => { root.middle-column-item(ci, ii); }
+                        empty-clicked => { keys.focus(); }
+                        empty-context(x, y) => {
+                            root.clear-selection();
+                            root.open-context-menu(x, y, false);
+                        }
                         open-preview => { root.open-selected(); }
                         more-preview => { root.show-properties(); }
                     }
@@ -1299,6 +1306,15 @@ export component FilesWindow inherits Window {
                         select-film(idx) => { root.select(idx, false, false); keys.focus(); }
                         activate-film(idx) => { root.activate(idx); }
                         middle-film(idx) => { root.middle-click(idx); }
+                        context(idx, x, y) => {
+                            if root.selected-count <= 1 { root.select(idx, false, false); }
+                            root.open-context-menu(x, y, true);
+                        }
+                        empty-clicked => { keys.focus(); }
+                        empty-context(x, y) => {
+                            root.clear-selection();
+                            root.open-context-menu(x, y, false);
+                        }
                         open-preview => { root.open-selected(); }
                         more-preview => { root.show-properties(); }
                     }

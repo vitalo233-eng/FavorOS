@@ -36,6 +36,7 @@ pub mod torch;
 pub mod updater;
 pub mod usb;
 pub mod net_taps;
+pub mod maker_modes;
 pub mod maker_partition;
 pub mod phone_boot;
 pub mod printer_queues;

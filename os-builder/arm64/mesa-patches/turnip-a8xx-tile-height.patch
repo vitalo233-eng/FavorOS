@@ -1,0 +1,39 @@
+From: vitalo233-eng <vitalo233-eng@users.noreply.github.com>
+Subject: [PATCH] tu,ir3/a8xx: workgroup tiles as tall as a UBWC macrotile
+
+The dispatcher walked tiles of 17 workgroups when a group was one texel tall,
+which split every block of a packed image between two tiles. A vertical blur
+of a 1600x1072 image takes 0.43 ms instead of 0.72 ms on Adreno 840.
+---
+diff --git a/src/freedreno/vulkan/tu_shader.cc b/src/freedreno/vulkan/tu_shader.cc
+index 31a7cbb..56f213a 100644
+--- a/src/freedreno/vulkan/tu_shader.cc
++++ b/src/freedreno/vulkan/tu_shader.cc
+@@ -2360,6 +2360,11 @@ tu6_emit_cs_config(struct tu_cs *cs,
+                              : (v->local_size[1] % 4 == 0) ? 5
+                              : (v->local_size[1] % 2 == 0) ? 9
+                                                            : 17;
++      /* On a8xx a tile is a multiple of 16 invocations tall: it lines up with
++       * UBWC macrotiles then.
++       */
++      if (CHIP >= A8XX)
++         tile_height = 16 >> MIN2(ffs(v->local_size[1]) - 1, 4);
+       crb.add(SP_CS_WGE_CNTL(CHIP, .linearlocalidregid = regid(63, 0),
+                              .threadsize = thrsz_cs,
+                              .workgrouprastorderzfirsten = true,
+diff --git a/src/gallium/drivers/freedreno/a6xx/fd6_compute.cc b/src/gallium/drivers/freedreno/a6xx/fd6_compute.cc
+index 2045c91..aa37e26 100644
+--- a/src/gallium/drivers/freedreno/a6xx/fd6_compute.cc
++++ b/src/gallium/drivers/freedreno/a6xx/fd6_compute.cc
+@@ -43,6 +43,11 @@ cs_program_emit_local_size(struct fd_screen *screen, fd_crb &crb,
+                              : (local_size[1] % 4 == 0) ? 5
+                              : (local_size[1] % 2 == 0) ? 9
+                                                            : 17;
++      /* On a8xx a tile is a multiple of 16 invocations tall: it lines up with
++       * UBWC macrotiles then.
++       */
++      if (CHIP >= A8XX)
++         tile_height = 16 >> MIN2(ffs(local_size[1]) - 1, 4);
+ 
+       crb.add(SP_CS_WGE_CNTL(CHIP,
+          .linearlocalidregid = INVALID_REG,

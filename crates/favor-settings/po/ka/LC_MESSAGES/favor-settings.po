@@ -843,6 +843,15 @@ msgstr "ბარათს სძინავს"
 msgid "It wakes up when a program needs it."
 msgstr "გაიღვიძებს, როცა პროგრამას დასჭირდება."
 
+msgid "Clock and voltage of each step"
+msgstr "თითოეული საფეხურის სიხშირე და ძაბვა"
+
+msgid "For those who know what they do: too little voltage makes the GPU slower or stops it"
+msgstr "მათთვის, ვინც იცის, რას აკეთებს: არასაკმარისი ძაბვისას ვიდეობარათი ნელდება ან ჩერდება"
+
+msgid "Changed: {}"
+msgstr "შეცვლილია: {}"
+
 msgid "Your settings of the card are left out"
 msgstr "ბარათის თქვენი პარამეტრები არ გამოყენებულა"
 
@@ -863,6 +872,9 @@ msgstr "ხსნის AMD GPU-ების სიმძლავრის, ვ
 
 msgid "Unlock"
 msgstr "განბლოკვა"
+
+msgid "The GPU lacks voltage"
+msgstr "ვიდეობარათს ძაბვა არ ჰყოფნის"
 
 msgid "Profiles"
 msgstr "პროფილები"
@@ -1304,6 +1316,18 @@ msgstr "ზღვრების მოხსნა"
 
 msgid "The frequencies of this processor cannot be changed here."
 msgstr "ამ პროცესორის სიხშირეების შეცვლა აქ შეუძლებელია."
+
+msgid "Priority"
+msgstr "პრიორიტეტი"
+
+msgid "The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left."
+msgstr "პროცესორსა და გრაფიკას საერთო ჩიპი და საერთო სითბო აქვთ. ვისაც უპირატესობა აქვს, სიჩქარეს ინარჩუნებს, მეორეს დანარჩენი რჩება."
+
+msgid "Speed mode"
+msgstr "სიჩქარის რეჟიმი"
+
+msgid "The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics."
+msgstr "მწარმოებლის სისტემის ზღვრები თამაშებისთვის. სვეტებია ბირთვები, სწრაფი ბირთვები და გრაფიკა."
 
 msgid "Behavior"
 msgstr "ქცევა"
@@ -1769,6 +1793,15 @@ msgstr "სერვერი"
 
 msgid "If the server asks for it"
 msgstr "თუ სერვერი ითხოვს"
+
+msgid "Key password"
+msgstr "გასაღების პაროლი"
+
+msgid "If the key file is protected"
+msgstr "თუ გასაღების ფაილი დაცულია"
+
+msgid "Networks behind it"
+msgstr "ქსელები მის უკან"
 
 msgid "Require encryption (MPPE 128-bit)"
 msgstr "დაშიფვრის მოთხოვნა (MPPE 128-ბიტიანი)"

@@ -704,6 +704,7 @@ Change wallpaper	Змінити шпалери
 Change with the power mode	Змінювати разом із режимом живлення
 Changed after it was signed	Файл змінився після підпису
 Changed {}	Змінено {}
+Changed: {}	Змінено: {}
 Changes nothing yet	Поки нічого не змінює
 Changes saved.	Зміни збережено.
 Change…	Змінити…
@@ -824,6 +825,7 @@ Clipboard and emoji	Буфер обміну та емодзі
 Clipboard Editor	Редактор буфера обміну
 Clipboard history	Журнал буфера обміну
 Clips	Кліпи
+Clock and voltage of each step	Частота і напруга кожного щабля
 Clock, tray and quick settings at the top of the screen	Годинник, трей і швидкі налаштування вгорі екрана
 Close	Закрити
 close	закрити
@@ -1010,6 +1012,7 @@ Copying…	Копіювання…
 Core {}	Ядро {}
 Cores	Ядра
 Cores turned off	Вимкнені ядра
+Cores up to {}, fast cores up to {}, graphics up to {}	Ядра до {}, швидкі ядра до {}, графіка до {}
 Cores, frequencies, temperature and limits	Ядра, частоти, температура та межі
 Corner Radius	Заокруглення
 Correct it in Settings.	Виправте її в налаштуваннях.
@@ -1549,6 +1552,7 @@ Eyes	Очі
 Face	Обличчя
 Face not recognised	Обличчя не розпізнано
 Face {}	Обличчя {}
+Factory	Заводська
 Factory settings	Заводські налаштування
 Faded Film	Вицвіла плівка
 failed	не вдалося
@@ -1717,6 +1721,7 @@ Font size	Розмір шрифту
 Fonts of Windows	Шрифти Windows
 Fonts you added	Додані вами шрифти
 For apps started after the change	Для програм, запущених після зміни
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Для емуляторів, стратегій і розрахунків: відеокарта бере лише те, що залишає процесор
 For everybody on this device	Для всіх на цьому пристрої
 For example *.jpg, *.png	Наприклад *.jpg, *.png
 For example, Alex	Наприклад, Сашко
@@ -1730,6 +1735,7 @@ For example: {}	Наприклад: {}
 For fast computers, without translation	Для швидких комп'ютерів, без перекладу
 For further work	Для обробки
 For games	Для ігор
+For games: the processor takes only what the graphics leave	Для ігор: процесор бере лише те, що залишає відеокарта
 For LACT to control clocks and voltage, enable \"Advanced GPU tuning (overclocking)\" in Settings → About.	Щоб LACT міг керувати частотами й напругою, увімкніть «Розширене налаштування відеокарти (розгін)» в Налаштуваннях → Про систему.
 For left-handed use, choose the right button	Для лівш оберіть праву кнопку
 For most computers	Для більшості комп'ютерів
@@ -1738,6 +1744,7 @@ For programs started while the profile is on	Для програм, запуще
 For safety never slower than {}%	Для безпеки не повільніше {}%
 For tablets and older computers	Для планшетів і старих комп'ютерів
 For the web	Для сайтів
+For those who know what they do: too little voltage makes the GPU slower or stops it	Для тих, хто знає, що робить: якщо напруги не вистачає, відеокарта сповільнюється або зупиняється
 Force quit	Завершити
 Forest	Ліс
 Forget	Забути
@@ -1799,6 +1806,7 @@ Full power	Повна потужність
 Full screen and gestures	Весь екран і жести
 Full screenshot	Знімок усього екрана
 Full speed	Повна швидкість
+Full speed all the time	Постійний максимум
 Fully charged	Повністю заряджена
 Gain	Підсилення
 Gallery	Галерея
@@ -1993,6 +2001,7 @@ If FavorOS is installed already, it starts by itself. Nothing else is needed.	Я
 If it is on now, it is turned off first.	Якщо він зараз увімкнений, спершу його буде вимкнено.
 If it is the pump of a liquid cooler, choose “Pump”. Otherwise it may be slowed down, and the processor will overheat.	Якщо це помпа водяного охолодження, виберіть «Помпа». Інакше вона може сповільнитися, і процесор перегріється.
 If something broke after the last update.	Якщо після останнього оновлення щось зламалося.
+If the key file is protected	Якщо файл ключа захищено
 If the server asks for it	Якщо сервер вимагає
 If you go on, it will be replaced.	Якщо продовжити, це буде замінено.
 Ignore accidental touches while typing on the keyboard	Ігнорувати випадкові торкання під час друку
@@ -2160,7 +2169,9 @@ It joins the network “{}” by itself. On other devices choose this network an
 It may be a pump: never slower than {}% until you say what it is.	Це може бути помпа: не повільніше {}%, поки ви не вкажете, що це.
 It may do what is chosen below.	Йому можна те, що вибрано нижче.
 It may stand still while it is cool	Поки прохолодно, може стояти
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Вона працює повільніше, ніж задано. Підніміть напругу або поверніть заводські налаштування: Налаштування → Графіка.
 It should turn and does not	Не крутиться, хоча має
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Вона сама сповільнюється: задано {}, насправді {}. Підніміть напругу або знизьте частоту.
 It starts together with the desktop. This window connects to it by itself.	Вона запускається разом зі стільницею. Це вікно під'єднається до неї саме.
 It stays compressed: programs and Android will open more slowly	Вона залишилася стиснутою: програми й Android відкриватимуться повільніше
 It stays on this device: the last 90 days, at most 1000 records.	Зберігається лише на цьому пристрої: останні 90 днів, не більше 1000 записів.
@@ -2227,6 +2238,7 @@ Kernel	Ядро
 Kernel updated	Ядро оновлено
 Kernel, all components and hardware. Passwords, keys and serial numbers are removed.	Ядро, усі компоненти й обладнання. Паролі, ключі та серійні номери вилучаються.
 Key for one-time codes, if the site gives one	Ключ для одноразових кодів, якщо сайт його дає
+Key password	Пароль ключа
 Keyboard	Клавіатура
 Keyboard and mouse	Клавіатура й миша
 Keyboard backlight	Підсвічування клавіатури
@@ -2609,6 +2621,7 @@ Network profile	Профіль мережі
 Network settings applied.	Мережеві налаштування застосовано.
 Network type	Тип мережі
 Network, sound and battery	Мережа, звук і батарея
+Networks behind it	Мережі за ним
 Neural	Нейромережі
 Neural effects run on this card.	Нейроефекти працюють на цій відеокарті.
 Neural Module	Нейромодуль
@@ -2903,6 +2916,7 @@ Now	Зараз
 Now the edges of the finger	Тепер краї пальця
 Now the other tag	Тепер іншу мітку
 Now {}%	Зараз {}%
+Now: {}	Зараз: {}
 NPU	Нейромодуль
 NT Registry read error: {0}	Помилка читання Реєстру NT: {0}
 NT Registry write error: {0}	Помилка запису в Реєстр NT: {0}
@@ -4082,6 +4096,7 @@ Speed	Швидкість
 Speed and mirror	Швидкість і дзеркало
 Speed and protection	Швидкість і захист
 Speed Change	Зміна швидкості
+Speed mode	Режим швидкості
 Speed or saving	Швидкість чи заощадження
 Speed test	Тест швидкості
 Speed, scrolling, gestures, switching of layouts	Швидкість, прокручування, жести, зміна розкладки
@@ -4511,8 +4526,10 @@ The first layout is used by default. Switch between them with the shortcut below
 The focus is drawn off one shot and onto the next, as by a lens. The distances are found by a neural network.	Фокус іде з одного кадру й наводиться на наступний, як в об'єктива. Відстані знаходить нейромережа.
 The folder of the program is not known	Не видно, у якій теці живе програма
 The frequencies of this processor cannot be changed here.	Частоти цього процесора тут змінити не можна.
+The frequencies stay up even at rest: hotter, and more power used	Частоти не знижуються і без роботи: гріється і витрачає більше
 The game asks	ЗАПИТ ГРИ
 The gateway must be in the same network as the address.	Шлюз має бути в тій самій мережі, що й адреса.
+The GPU lacks voltage	Відеокарті не вистачає напруги
 The graphical session does not start. Log: /var/log/favor-comp.log, /var/log/favor-session.log	Графічна сесія не запускається. Журнал: /var/log/favor-comp.log, /var/log/favor-session.log
 The history is off	Історія не ведеться
 The history was not cleared: {}	Історію не очищено: {}
@@ -4529,11 +4546,13 @@ The IPv6 mask must be 0..128 (got /{})	Маска IPv6 має бути 0..128 (�
 The journal is empty	Журнал порожній
 The journal is saved: {0}	Журнал збережено: {0}
 The kernel, the system, settings, programs and all files	Ядро, система, налаштування, програми та всі файли
+The key file is protected. Add the profile again with the key password	Файл ключа захищено паролем. Додайте профіль знову і вкажіть пароль ключа
 The key for the codes is not recognised: letters A–Z and digits 2–7 are needed, or an otpauth:// address.	Ключ для кодів не розпізнано: потрібні літери A–Z і цифри 2–7 або адреса otpauth://.
 The key is written: {}	Ключ записано: {}
 The key must be on a single line	Ключ має бути в одному рядку
 The keyboard is detached	Клавіатуру від'єднано
 The language changes immediately in the shell and the apps.	Мова змінюється одразу в оболонці та застосунках.
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Межі заводської системи для ігор. Стовпчики — ядра, швидкі ядра та графіка.
 The link is copied	Посилання скопійовано
 The list is empty.	Список порожній.
 The list of devices could not be saved.	Список пристроїв не вдалося зберегти.
@@ -4555,6 +4574,7 @@ The more a program works, the sooner the battery is empty	Що більше пр
 The mouse does the same: press the left button and drag. Settings show the gestures again.	Мишею так само: натисніть ліву кнопку й ведіть. Повторити жести можна в Налаштуваннях.
 The move of “{}” was interrupted, and the folder has changed since. Nothing was deleted; the copies are here: {}. To finish it: Settings → Storage	Перенесення «{}» перервалося, а тека відтоді змінилася. Нічого не видалено, копії тут: {}. Завершити: Налаштування → Пам'ять
 The move was interrupted. Everything is where it was	Перенесення перервалося. Усе залишилося на місці
+The network address is wrong	Неправильна адреса мережі
 The network does not accept this SIM card	Мережа не приймає цю SIM-картку
 The network gave no address	Мережа не надала адреси
 The network is ready.	Мережа готова.
@@ -4628,8 +4648,10 @@ The privacy service is not running. Nothing is known about the devices and nothi
 The privacy settings keep every USB camera off.	Налаштування приватності тримають усі USB-камери вимкненими.
 The private key and its public half are written to the .ssh folder. There the key is no longer encrypted.	Закритий ключ і його відкрита половина запишуться в теку .ssh. Там ключ уже не зашифрований.
 The private key is empty.	Закритий ключ порожній.
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	У процесора й відеокарти спільний чип і спільне тепло. Хто важливіший, той тримає швидкість, іншому дістається решта.
 The processor did not accept that value. The one before stays.	Процесор не прийняв це значення. Залишилося попереднє.
 The processor service does not answer: for now you can only look.	Служба процесора не відповідає: зараз можна лише дивитися.
+The profile needs more files. Put them next to it and add it again	Профілю бракує файлів. Покладіть їх поруч із ним і додайте його знову
 The profile was not switched: {}	Профіль не перемкнуто: {}
 The profile was not turned on: {}	Профіль не ввімкнено: {}
 The program	Програма
@@ -4701,6 +4723,7 @@ The store, installers, browsers and game launchers follow this choice. What is i
 The stylus needs {} Hz	Стилусу потрібно {} Гц
 The support server cannot be reached. Check the internet connection.	Немає зв'язку із сервером підтримки. Перевірте інтернет.
 The system changes the speed of the RAM by the load.	Система сама змінює швидкість оперативної пам'яті за навантаженням.
+The system decides: in games the processor gives way a little	Вирішує система: в іграх процесор трохи поступається
 The system from before is back	Попередня система повернулася
 The system holds the speed lower now, up to {}: heat or the firmware can cause that.	Зараз система тримає швидкість нижче, до {}: так буває через нагрів або рішення прошивки.
 The system image was not found on the media.	Образ системи на носії не знайдено.
@@ -4734,6 +4757,7 @@ The versions on the devices differ too much. Update both.	На пристроя�
 The video editor of FavorOS, made from Kdenlive.	Відеоредактор FavorOS, створений з Kdenlive.
 The VNC port must be in the range 1024..65535 (usually 5900).	Порт VNC має бути в діапазоні 1024..65535 (зазвичай 5900).
 The volume buttons choose, the power button confirms	Кнопки гучності вибирають, кнопка живлення підтверджує
+The VPN server does not answer	Сервер VPN не відповідає
 The whole disk is erased and used for FavorOS.	Диск буде повністю стерто й віддано під FavorOS.
 The whole disk is erased. Have several disks? Choose «RAID array» to combine them.	Диск буде повністю стерто. Кілька дисків? Оберіть «RAID-масив», щоб об'єднати їх.
 The whole disk is used for FavorOS	Увесь диск відводиться під FavorOS
@@ -5435,11 +5459,13 @@ Writing the kernel	Записую ядро
 Writing to {}	Записую на {}
 Written	Записано
 Written in total	Записано за весь час
+Wrong key password	Неправильний пароль ключа
 Wrong login or password.	Неправильний логін або пароль.
 Wrong password, try again	Неправильний пароль, спробуйте ще раз
 Wrong password. Try again.	Неправильний пароль. Спробуйте ще раз.
 Wrong pattern. Try again.	Неправильний графічний ключ. Спробуйте ще раз.
 Wrong PIN. Try again.	Неправильний PIN-код. Спробуйте ще раз.
+Wrong user name or password	Неправильне ім'я користувача або пароль
 Xbox Live	Xbox Live
 Xbox Live is unavailable	Xbox Live недоступний
 Xbox service is not running	Служба Xbox не запущена

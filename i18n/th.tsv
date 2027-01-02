@@ -96,7 +96,14 @@
 <not installed>	<ไม่ได้ติดตั้ง>
 === PE analysis: {} ===	=== การวิเคราะห์ PE: {} ===
 Bring the pen closer to the tablet.	นำปากกาเข้าใกล้แท็บเล็ตมากขึ้น
+Changed: {}	เปลี่ยนแล้ว: {}
+Clock and voltage of each step	ความถี่และแรงดันของแต่ละขั้น
 Connect the pen	เชื่อมต่อปากกา
+Factory	ค่าโรงงาน
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	สำหรับโปรแกรมจำลอง เกมวางแผน และการคำนวณ: กราฟิกใช้เฉพาะส่วนที่โปรเซสเซอร์เหลือไว้
+For games: the processor takes only what the graphics leave	สำหรับเกม: โปรเซสเซอร์ใช้เฉพาะส่วนที่กราฟิกเหลือไว้
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	การ์ดจอทำงานช้ากว่าที่ตั้งไว้ เพิ่มแรงดันหรือกลับไปใช้ค่าโรงงาน: การตั้งค่า → กราฟิก
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	การ์ดจอลดความเร็วเอง: ตั้งไว้ {} แต่ทำงานจริงที่ {} เพิ่มแรงดันหรือลดความถี่
 Its button and its charge work only over Bluetooth	ปุ่มและระดับแบตเตอรี่ของปากกาทำงานผ่าน Bluetooth เท่านั้น
 Looking for the pen…	กำลังค้นหาปากกา…
 Pen found, connecting…	พบปากกาแล้ว กำลังเชื่อมต่อ…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	กดปุ�
 Programs appear here once they have played something	โปรแกรมจะปรากฏที่นี่เมื่อเล่นบางอย่างแล้ว
 Programs in the player	โปรแกรมในเครื่องเล่น
 System memory	หน่วยความจำ RAM
+The GPU lacks voltage	แรงดันของการ์ดจอไม่พอ
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	โปรเซสเซอร์และกราฟิกใช้ชิปและความร้อนร่วมกัน ฝ่ายที่มาก่อนจะรักษาความเร็วไว้ อีกฝ่ายใช้ส่วนที่เหลือ
 The program sees only what you choose here.	โปรแกรมจะเห็นเฉพาะสิ่งที่คุณเลือกที่นี่
+The system decides: in games the processor gives way a little	ระบบเป็นผู้ตัดสิน: ในเกม โปรเซสเซอร์จะยอมให้เล็กน้อย
 Turn off those whose music and video the player should not show	ปิดโปรแกรมที่ไม่ต้องการให้เครื่องเล่นแสดงเพลงและวิดีโอ
 [Preview] Checking {} selected disks and clearing old metadata...	[ตัวอย่าง] กำลังตรวจสอบดิสก์ที่เลือก {} ลูก และล้างข้อมูลเมตาเก่า...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[ตัวอย่าง] กำลังติดตั้ง FavorOS 0.5 และโปรไฟล์ C:\\Users\\{} (รหัสผ่าน: {}, เข้าสู่ระบบอัตโนมัติ: {})
@@ -1514,6 +1524,7 @@ For most computers	สำหรับคอมพิวเตอร์ส่ว�
 For pen displays: touch four marks so that lines run right under the tip	สำหรับจอปากกา: แตะสี่จุดเพื่อให้เส้นลากตรงใต้ปลายปากกา
 For programs started while the profile is on	สำหรับโปรแกรมที่เริ่มขณะที่เปิดโปรไฟล์
 For tablets and older computers	สำหรับแท็บเล็ตและคอมพิวเตอร์รุ่นเก่า
+For those who know what they do: too little voltage makes the GPU slower or stops it	สำหรับผู้ที่รู้ว่ากำลังทำอะไร: หากแรงดันไม่พอ การ์ดจอจะช้าลงหรือหยุดทำงาน
 Force quit	บังคับปิด
 Forget	ลืมเครือข่าย
 Forget password immediately	ลืมรหัสผ่านทันที
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} ขอดูหน้าจอของคุณ
 Unlock the screen to answer	ปลดล็อกหน้าจอเพื่อตอบ
+Speed mode	โหมดความเร็ว
+Now: {}	ขณะนี้: {}
+Full speed all the time	ความเร็วสูงสุดตลอดเวลา
+The frequencies stay up even at rest: hotter, and more power used	ความถี่ไม่ลดลงแม้ไม่ได้ใช้งาน: ร้อนกว่าและใช้พลังงานมากกว่า
+Cores up to {}, fast cores up to {}, graphics up to {}	คอร์สูงสุด {} คอร์เร็วสูงสุด {} กราฟิกสูงสุด {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	ขีดจำกัดของระบบจากผู้ผลิตสำหรับเกม แท่งคือคอร์ คอร์เร็ว และกราฟิก
 This program is built for {0} processors and will not start on this device.	โปรแกรมนี้สร้างมาสำหรับโปรเซสเซอร์ {0} และจะไม่เริ่มทำงานบนอุปกรณ์นี้
 This package is built for another processor and will not start on this device.	แพ็กเกจนี้สร้างมาสำหรับโปรเซสเซอร์อื่นและจะไม่เริ่มทำงานบนอุปกรณ์นี้
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	โปรแกรมนี้ทำมาสำหรับพีซีและติดตั้งไว้ก่อนที่ FavorOS จะแปลงโปรแกรมแบบนี้ได้ โปรดลบออกแล้วติดตั้งใหม่
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	โปรแกรมนี้ทำมาสำหรับพีซี กำลังดาวน์โหลดสภาพแวดล้อมแยกสำหรับโปรแกรมแบบนี้เพียงครั้งเดียว ประมาณ 1 GB…
 Downloading the libraries for 32-bit programs, once…	กำลังดาวน์โหลดไลบรารีสำหรับโปรแกรม 32 บิต เพียงครั้งเดียว…
+Key password	รหัสผ่านของคีย์
+If the key file is protected	หากไฟล์คีย์มีการป้องกัน
+Wrong user name or password	ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง
+The VPN server does not answer	เซิร์ฟเวอร์ VPN ไม่ตอบสนอง
+Wrong key password	รหัสผ่านของคีย์ไม่ถูกต้อง
+The key file is protected. Add the profile again with the key password	ไฟล์คีย์มีการป้องกัน เพิ่มโปรไฟล์อีกครั้งพร้อมรหัสผ่านของคีย์
+The profile needs more files. Put them next to it and add it again	โปรไฟล์ต้องใช้ไฟล์เพิ่มเติม วางไฟล์ไว้ข้างโปรไฟล์แล้วเพิ่มอีกครั้ง
+Networks behind it	เครือข่ายเบื้องหลัง
+The network address is wrong	ที่อยู่เครือข่ายไม่ถูกต้อง

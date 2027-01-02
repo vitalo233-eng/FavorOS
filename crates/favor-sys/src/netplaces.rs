@@ -77,6 +77,11 @@ pub struct NetAddress {
 }
 
 impl NetAddress {
+    /// The host is surely a computer, not a word: an IP address or a name of the home network.
+    pub fn names_a_computer(&self) -> bool {
+        self.host.parse::<std::net::IpAddr>().is_ok() || self.host.to_ascii_lowercase().ends_with(".local")
+    }
+
     /// Canonical URL string without password.
     pub fn canonical(&self) -> String {
         let mut out = String::new();
@@ -222,7 +227,8 @@ impl fmt::Display for MountError {
 impl std::error::Error for MountError {}
 
 /// Parses a server address in URL form (`sftp://`, `ftp://`, `ftps://`, `smb://`, `dav://`,
-/// `davs://`), SCP shorthand (`user@host:/path`), or Windows UNC shorthand (`\\host\share`).
+/// `davs://`), SCP shorthand (`user@host:/path`), Windows UNC shorthand (`\\host\share`), or
+/// only the computer (`host[:port][/path]`): its files over SSH.
 pub fn parse_address(s: &str) -> Result<NetAddress, ParseError> {
     let raw = s.trim();
     if raw.is_empty() {
@@ -362,9 +368,21 @@ pub fn parse_address(s: &str) -> Result<NetAddress, ParseError> {
         });
     }
 
-    Err(ParseError::InvalidFormat(
-        "expected scheme://host, user@host:/path, or \\\\host\\share".into(),
-    ))
+    if raw.starts_with(['/', '.', '~']) || raw.contains(char::is_whitespace) {
+        return Err(ParseError::InvalidFormat(
+            "expected scheme://host, user@host:/path, or \\\\host\\share".into(),
+        ));
+    }
+    let (hostport, path) = raw.split_at(raw.find('/').unwrap_or(raw.len()));
+    let (host, port) = parse_host_port(hostport)?;
+    Ok(NetAddress {
+        scheme: Scheme::Sftp,
+        host,
+        port,
+        user: String::new(),
+        path: percent_decode(path),
+        share: String::new(),
+    })
 }
 
 fn parse_host_port(hostport: &str) -> Result<(String, Option<u16>), ParseError> {
@@ -722,6 +740,33 @@ pub fn mount(
     mount_with_obscured(addr, creds, obscured.as_deref(), runtime_dir)
 }
 
+/// The address with a computer of the home network (`name.local`, or only `name`) replaced by its
+/// IP address: rclone asks nothing but DNS, which does not know them.
+fn reachable(addr: &NetAddress) -> NetAddress {
+    use std::net::ToSocketAddrs;
+    let mut out = addr.clone();
+    // WebDAV and FTPS keep the name: the server and its certificate go by it.
+    let by_name = matches!(addr.scheme, Scheme::Dav | Scheme::Davs | Scheme::Ftps);
+    let local = addr.host.to_ascii_lowercase().ends_with(".local");
+    if by_name || addr.host.contains(':') || (addr.host.contains('.') && !local) {
+        return out;
+    }
+    let mut names = vec![addr.host.clone()];
+    if !local {
+        names.push(format!("{}.local", addr.host));
+    }
+    for name in names {
+        let Ok(found) = (name.as_str(), 0).to_socket_addrs() else { continue };
+        let found: Vec<_> = found.map(|a| a.ip()).collect();
+        let ip = found.iter().find(|ip| ip.is_ipv4() && !ip.is_loopback());
+        if let Some(ip) = ip.or(found.iter().find(|ip| ip.is_ipv4())).or(found.first()) {
+            out.host = ip.to_string();
+            break;
+        }
+    }
+    out
+}
+
 /// Same as [`mount`], but accepts an already-obscured password (e.g. loaded from `net-passwords`).
 pub fn mount_with_obscured(
     addr: &NetAddress,
@@ -768,8 +813,9 @@ pub fn mount_with_obscured(
         .open(&log_path)
         .map_err(|e| MountError::Io(format!("Cannot create rclone log: {e}")))?;
 
-    let env_vars = build_rclone_env(addr, creds, obscured_pass);
-    let spec = rclone_mount_spec(addr);
+    let target = reachable(addr);
+    let env_vars = build_rclone_env(&target, creds, obscured_pass);
+    let spec = rclone_mount_spec(&target);
 
     let mut cmd = Command::new("rclone");
     cmd.arg("mount")
@@ -1189,6 +1235,47 @@ mod tests {
     }
 
     #[test]
+    fn a_computer_alone_is_its_files_over_ssh() {
+        for (text, canonical) in [
+            ("192.168.1.102", "sftp://192.168.1.102"),
+            ("FavorOS-PC.local/home", "sftp://FavorOS-PC.local/home"),
+            ("nas:2222", "sftp://nas:2222"),
+        ] {
+            assert_eq!(parse_address(text).unwrap().canonical(), canonical);
+        }
+        assert!(parse_address("192.168.1.102").unwrap().names_a_computer());
+        assert!(!parse_address("Documents").unwrap().names_a_computer());
+        for text in ["/home", "./a", "~/a", "my folder"] {
+            assert!(parse_address(text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn local_names_become_addresses_and_others_stay() {
+        assert_eq!(reachable(&parse_address("sftp://localhost/a").unwrap()).host, "127.0.0.1");
+        for text in ["sftp://server.example.com", "sftp://10.0.0.5", "sftp://[::1]", "dav://localhost"] {
+            let a = parse_address(text).unwrap();
+            assert_eq!(reachable(&a), a);
+        }
+    }
+
+    /// Mounts `FAVOR_TEST_NET` (signing in with `FAVOR_TEST_NET_PASSWORD`) and lists it.
+    #[test]
+    #[ignore = "needs a server"]
+    fn mounts_a_real_server() {
+        let addr = parse_address(&std::env::var("FAVOR_TEST_NET").unwrap()).unwrap();
+        let creds = Credentials { password: std::env::var("FAVOR_TEST_NET_PASSWORD").unwrap(), ..Default::default() };
+        let run = std::env::temp_dir().join(format!("netplaces-{}", std::process::id()));
+        fs::create_dir_all(&run).unwrap();
+        let m = mount(&addr, &creds, &run).unwrap();
+        let names: Vec<_> = fs::read_dir(&m.mount_point).unwrap().flatten().map(|e| e.file_name()).collect();
+        fs::write(m.mount_point.join("written"), "here").unwrap();
+        println!("{} {names:?}", m.title);
+        std::thread::sleep(Duration::from_secs(7));
+        unmount(&m.mount_point).unwrap();
+    }
+
+    #[test]
     fn parses_ipv6_and_percent_encoding_and_rejects_invalid() {
         let v6 = parse_address("sftp://[::1]:2200/my%20folder").unwrap();
         assert_eq!(v6.host, "::1");
@@ -1221,7 +1308,7 @@ mod tests {
             Err(ParseError::InvalidPort(_))
         ));
         assert!(matches!(
-            parse_address("just-a-word"),
+            parse_address("just some words"),
             Err(ParseError::InvalidFormat(_))
         ));
     }

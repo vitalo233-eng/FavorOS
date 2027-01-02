@@ -117,6 +117,24 @@ fn own_processor(compatible: &str) -> Vec<String> {
     ]
 }
 
+/// Devices of ours by what their firmware says, with what their makers call them: compatible, brand,
+/// maker, model, device. Programs choose their settings by these names.
+const DEVICES: [(&str, [&str; 4]); 4] = [
+    ("lenovo,baldur", ["Lenovo", "LENOVO", "TB323FU", "TB323FU"]),
+    ("lenovo,tb321fu", ["Lenovo", "LENOVO", "TB321FU", "TB321FU"]),
+    ("xiaomi,piano", ["Xiaomi", "Xiaomi", "25091RP04C", "piano"]),
+    ("xiaomi,cupid", ["Xiaomi", "Xiaomi", "2201123G", "cupid"]),
+];
+
+/// The names of this tablet or phone. The fingerprint stays that of FavorOS: it names the system.
+fn own_device(compatible: &str) -> Vec<String> {
+    let Some((_, names)) = DEVICES.iter().find(|d| compatible.split('\0').any(|c| c == d.0)) else {
+        return Vec::new();
+    };
+    let parts = ["", "product.", "odm.", "vendor.", "system.", "system_ext."];
+    parts.iter().flat_map(|p| ["brand", "manufacturer", "model", "device"].iter().zip(names).map(move |(k, v)| format!("ro.product.{p}{k}={v}"))).collect()
+}
+
 /// Generates container-specific `favor.prop`, copied to `/data/favor.prop` before Android starts,
 /// reflecting host language, dark theme and ADB state.
 pub fn generate_runtime_props(
@@ -142,7 +160,9 @@ pub fn generate_runtime_props(
     if cfg!(target_arch = "x86_64") {
         lines.extend(PHONE_PROCESSOR.map(String::from));
     } else {
-        lines.extend(own_processor(&fs::read_to_string("/proc/device-tree/compatible").unwrap_or_default()));
+        let compatible = fs::read_to_string("/proc/device-tree/compatible").unwrap_or_default();
+        lines.extend(own_processor(&compatible));
+        lines.extend(own_device(&compatible));
     }
 
     // Language & dark mode from FavorOS settings (`59.5`).
@@ -317,6 +337,9 @@ fn start_locked(paths: &UserPaths) -> Result<RuntimeState, String> {
     // Google Play lies over the system image. A layer covers the root of Android and has `system` inside.
     let mut lowers: Vec<String> = Vec::new();
     rt.google_play = crate::google_play::play_installed(paths);
+    if paths.device_overlay_dir.join("system").is_dir() {
+        lowers.push(paths.device_overlay_dir.to_string_lossy().into_owned());
+    }
     if paths.gapps_overlay_dir.join("system").is_dir() {
         lowers.push(paths.gapps_overlay_dir.to_string_lossy().into_owned());
     }
@@ -1538,7 +1561,9 @@ mod tests {
         let legion = own_processor("lenovo,baldur\0qcom,kaanapali\0");
         assert!(legion.contains(&"ro.soc.model=SM8850".to_string()));
         assert!(own_processor("xiaomi,cupid\0qcom,sm8450\0").contains(&"ro.board.platform=taro".to_string()));
-        assert!(own_processor("raspberrypi,5\0").is_empty());
+        assert!(own_processor("raspberrypi,5\0").is_empty() && own_device("raspberrypi,5\0").is_empty());
+        let names = own_device("lenovo,baldur\0qcom,kaanapali\0");
+        assert!(names.contains(&"ro.product.model=TB323FU".to_string()) && names.contains(&"ro.product.vendor.manufacturer=LENOVO".to_string()));
     }
 
     #[test]

@@ -1,9 +1,10 @@
 //! FavorOS Camera: `favor-camera`, `--video` to take a film at once, `--selfie` for
 //! the small picture over a screen recording. Without a window: `probe [--try]` lists the cameras in numbers,
-//! `check` tries all they can do; `focus [camera|all] [seconds]` tells how calm the lens is;
+//! `feed [number]` gives them to another program (`feed.rs`), `check` tries all they can do; `focus [camera|all] [seconds]` tells how calm the lens is;
 //! `bench` times the finder; `portrait <picture> <result>` makes a portrait of a picture; `--screenshots <dir>` draws the window off-screen.
 
 mod desk;
+mod feed;
 mod selfie;
 mod window;
 
@@ -14,6 +15,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some("check") => favor_camera::check::run(args.get(1).map(|a| a.as_str())),
         Some("focus") => favor_camera::check::focus(args.get(1).map(|a| a.as_str()).filter(|a| *a != "all"), args.get(2).and_then(|n| n.parse().ok()).unwrap_or(15)),
         Some("vision") => favor_camera::check::vision(args.get(1).map(|a| a.as_str())),
+        Some("feed") => match args.get(1).and_then(|n| n.parse().ok()) {
+            Some(n) => feed::run(n)?,
+            None => feed::list(),
+        },
         Some("bench") => favor_camera::check::bench()?,
         Some("compare") if args.len() > 1 => favor_camera::check::compare(std::path::Path::new(&args[1]))?,
         Some("portrait") if args.len() > 2 => {

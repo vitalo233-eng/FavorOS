@@ -1,0 +1,85 @@
+From: vitalo233-eng <vitalo233-eng@users.noreply.github.com>
+Subject: [PATCH] ir3/a8xx: 16-bit texel coordinates when they come from floats
+
+texelFetch coordinates that are clamped as floats were converted to 32-bit
+integers in one register pair each, one after another. 16-bit ones fit the
+alias form and need no copies. A horizontal blur of a 1600x1072 image takes
+0.50 ms instead of 0.74 ms on Adreno 840.
+---
+diff --git a/src/freedreno/ir3/ir3_nir.c b/src/freedreno/ir3/ir3_nir.c
+index 6fea778d2..bf7917014 100644
+--- a/src/freedreno/ir3/ir3_nir.c
++++ b/src/freedreno/ir3/ir3_nir.c
+@@ -1540,6 +1540,61 @@ ir3_nir_lower_draw_id(nir_shader *shader)
+                                      nir_metadata_control_flow, NULL);
+ }
+ 
++/* Texel coordinates are often clamped as floats and converted to integers last.
++ * Convert them to 16 bits there. Images are at most 16384 texels wide and
++ * the conversions saturate, so a coordinate out of bounds stays out of bounds:
++ * an unsigned one past INT16_MAX turns negative.
++ * nir_opt_16bit_tex_image then folds the conversion back into the fetch.
++ */
++static bool
++ir3_narrow_txf_coord(nir_builder *b, nir_tex_instr *tex, void *data)
++{
++   if (tex->op != nir_texop_txf || tex->sampler_dim == GLSL_SAMPLER_DIM_BUF)
++      return false;
++
++   int idx = nir_tex_instr_src_index(tex, nir_tex_src_coord);
++   if (idx < 0 || tex->src[idx].src.ssa->bit_size != 32)
++      return false;
++
++   nir_def *coord = tex->src[idx].src.ssa;
++   bool any = false;
++   for (unsigned i = 0; i < coord->num_components; i++) {
++      nir_scalar s = nir_scalar_resolved(coord, i);
++      if (nir_scalar_is_const(s)) {
++         if (nir_scalar_as_uint(s) > INT16_MAX)
++            return false;
++      } else if (nir_scalar_is_alu(s) &&
++                 (nir_scalar_alu_op(s) == nir_op_f2i32 ||
++                  nir_scalar_alu_op(s) == nir_op_f2u32) &&
++                 nir_scalar_chase_alu_src(s, 0).def->bit_size == 32) {
++         any = true;
++      } else {
++         return false;
++      }
++   }
++   if (!any)
++      return false;
++
++   b->cursor = nir_before_instr(&tex->instr);
++   nir_def *comps[NIR_MAX_VEC_COMPONENTS];
++   for (unsigned i = 0; i < coord->num_components; i++) {
++      nir_scalar s = nir_scalar_resolved(coord, i);
++      nir_def *v;
++      if (nir_scalar_is_const(s)) {
++         v = nir_imm_intN_t(b, nir_scalar_as_uint(s), 16);
++      } else {
++         nir_scalar f = nir_scalar_chase_alu_src(s, 0);
++         v = nir_channel(b, f.def, f.comp);
++         v = nir_scalar_alu_op(s) == nir_op_f2i32 ? nir_f2i16(b, v)
++                                                  : nir_f2u16(b, v);
++      }
++      comps[i] = nir_i2i32(b, v);
++   }
++   nir_src_rewrite(&tex->src[idx].src,
++                   nir_vec(b, comps, coord->num_components));
++   return true;
++}
++
+ void
+ ir3_nir_lower_variant(struct ir3_shader_variant *so,
+                       const struct ir3_shader_nir_options *options,
+@@ -1772,6 +1827,10 @@ ir3_nir_lower_variant(struct ir3_shader_variant *so,
+     */
+    OPT(s, ir3_nir_lower_imul);
+ 
++   if (so->compiler->gen >= 8)
++      OPT(s, nir_shader_tex_pass, ir3_narrow_txf_coord,
++          nir_metadata_control_flow, NULL);
++
+    /* Do late algebraic optimization to turn add(a, neg(b)) back into
+     * subs, then the mandatory cleanup after algebraic.  Note that it may
+     * produce fnegs, and if so then we need to keep running to squash

@@ -96,7 +96,14 @@
 <not installed>	<nicht installiert>
 === PE analysis: {} ===	=== PE-Analyse: {} ===
 Bring the pen closer to the tablet.	Halten Sie den Stift näher an das Tablet.
+Changed: {}	Geändert: {}
+Clock and voltage of each step	Takt und Spannung jeder Stufe
 Connect the pen	Stift verbinden
+Factory	Werkswert
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Für Emulatoren, Strategiespiele und Berechnungen: Die Grafik nimmt nur, was der Prozessor übrig lässt
+For games: the processor takes only what the graphics leave	Für Spiele: Der Prozessor nimmt nur, was die Grafik übrig lässt
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Sie läuft langsamer als eingestellt. Erhöhen Sie die Spannung oder kehren Sie zu den Werkseinstellungen zurück: Einstellungen → Grafik.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Sie bremst sich selbst: Eingestellt sind {}, tatsächlich läuft sie mit {}. Erhöhen Sie die Spannung oder senken Sie den Takt.
 Its button and its charge work only over Bluetooth	Taste und Akkustand des Stifts funktionieren nur über Bluetooth
 Looking for the pen…	Stift wird gesucht…
 Pen found, connecting…	Stift gefunden, wird verbunden…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Halten Sie die
 Programs appear here once they have played something	Programme erscheinen hier, sobald sie etwas abgespielt haben
 Programs in the player	Programme im Player
 System memory	Arbeitsspeicher
+The GPU lacks voltage	Der Grafikkarte fehlt Spannung
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Prozessor und Grafik teilen sich einen Chip und dessen Wärme. Wer Vorrang hat, behält sein Tempo, der andere bekommt den Rest.
 The program sees only what you choose here.	Das Programm sieht nur, was Sie hier auswählen.
+The system decides: in games the processor gives way a little	Das System entscheidet: In Spielen gibt der Prozessor etwas nach
 Turn off those whose music and video the player should not show	Schalten Sie die aus, deren Musik und Videos der Player nicht zeigen soll
 [Preview] Checking {} selected disks and clearing old metadata...	[Vorschau] {} ausgewählte Datenträger werden geprüft und alte Metadaten gelöscht...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Vorschau] FavorOS 0.5 und Profil C:\\Users\\{} werden bereitgestellt (Passwort: {}, automatische Anmeldung: {})
@@ -1515,6 +1525,7 @@ For most computers	Für die meisten Computer
 For pen displays: touch four marks so that lines run right under the tip	Für Stiftdisplays: Berühren Sie vier Markierungen, damit Linien genau unter der Spitze verlaufen
 For programs started while the profile is on	Für Programme, die gestartet werden, während das Profil aktiv ist
 For tablets and older computers	Für Tablets und ältere Computer
+For those who know what they do: too little voltage makes the GPU slower or stops it	Für alle, die wissen, was sie tun: Mit zu wenig Spannung wird die Grafikkarte langsamer oder bleibt stehen
 Force quit	Beenden erzwingen
 Forget	Vergessen
 Forget password immediately	Passwort sofort vergessen
@@ -5515,8 +5526,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} möchte Ihren Bildschirm sehen
 Unlock the screen to answer	Zum Antworten Bildschirm entsperren
+Speed mode	Geschwindigkeitsmodus
+Now: {}	Jetzt: {}
+Full speed all the time	Immer volle Geschwindigkeit
+The frequencies stay up even at rest: hotter, and more power used	Die Frequenzen bleiben auch im Leerlauf hoch: mehr Wärme und mehr Verbrauch
+Cores up to {}, fast cores up to {}, graphics up to {}	Kerne bis {}, schnelle Kerne bis {}, Grafik bis {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Die Grenzen des Herstellersystems für Spiele. Die Balken stehen für die Kerne, die schnellen Kerne und die Grafik.
 This program is built for {0} processors and will not start on this device.	Dieses Programm ist für {0}-Prozessoren gebaut und startet auf diesem Gerät nicht.
 This package is built for another processor and will not start on this device.	Dieses Paket ist für einen anderen Prozessor gebaut und startet auf diesem Gerät nicht.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Dieses Programm ist für PCs gemacht und wurde installiert, bevor FavorOS solche Programme übersetzen konnte. Entfernen Sie es und installieren Sie es erneut.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Dieses Programm ist für PCs gemacht. Einmalig wird eine eigene Umgebung für solche Programme heruntergeladen, etwa 1 GB…
 Downloading the libraries for 32-bit programs, once…	Die Bibliotheken für 32-Bit-Programme werden einmalig heruntergeladen…
+Key password	Schlüsselpasswort
+If the key file is protected	Falls die Schlüsseldatei geschützt ist
+Wrong user name or password	Falscher Benutzername oder falsches Passwort
+The VPN server does not answer	Der VPN-Server antwortet nicht
+Wrong key password	Falsches Schlüsselpasswort
+The key file is protected. Add the profile again with the key password	Die Schlüsseldatei ist geschützt. Fügen Sie das Profil mit dem Schlüsselpasswort erneut hinzu
+The profile needs more files. Put them next to it and add it again	Dem Profil fehlen Dateien. Legen Sie sie daneben und fügen Sie es erneut hinzu
+Networks behind it	Netze dahinter
+The network address is wrong	Die Netzwerkadresse ist falsch

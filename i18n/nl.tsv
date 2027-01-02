@@ -96,7 +96,14 @@
 <not installed>	<niet geïnstalleerd>
 === PE analysis: {} ===	=== PE-analyse: {} ===
 Bring the pen closer to the tablet.	Houd de pen dichter bij de tablet.
+Changed: {}	Gewijzigd: {}
+Clock and voltage of each step	Kloksnelheid en spanning van elke stap
 Connect the pen	Pen verbinden
+Factory	Fabriekswaarde
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Voor emulators, strategiespellen en berekeningen: de grafische kaart neemt alleen wat de processor overlaat
+For games: the processor takes only what the graphics leave	Voor games: de processor neemt alleen wat de grafische kaart overlaat
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Hij werkt langzamer dan ingesteld. Verhoog de spanning of herstel de fabrieksinstellingen: Instellingen → Grafische kaart.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Hij remt zichzelf af: ingesteld op {}, in werkelijkheid {}. Verhoog de spanning of verlaag de kloksnelheid.
 Its button and its charge work only over Bluetooth	De knop en de lading van de pen werken alleen via Bluetooth
 Looking for the pen…	Pen zoeken…
 Pen found, connecting…	Pen gevonden, verbinden…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Houd de knop o
 Programs appear here once they have played something	Programma's verschijnen hier zodra ze iets hebben afgespeeld
 Programs in the player	Programma's in de speler
 System memory	Werkgeheugen
+The GPU lacks voltage	De videokaart krijgt te weinig spanning
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	De processor en de grafische kaart delen één chip en de warmte ervan. Wat voorrang heeft, houdt zijn snelheid; de ander krijgt wat overblijft.
 The program sees only what you choose here.	Het programma ziet alleen wat u hier kiest.
+The system decides: in games the processor gives way a little	Het systeem beslist: in games geeft de processor een beetje toe
 Turn off those whose music and video the player should not show	Schakel de programma's uit waarvan de speler geen muziek en video moet tonen
 [Preview] Checking {} selected disks and clearing old metadata...	[Voorbeeld] {} geselecteerde schijven controleren en oude metagegevens wissen...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Voorbeeld] FavorOS 0.5 en profiel C:\\Users\\{} implementeren (wachtwoord: {}, automatisch aanmelden: {})
@@ -1514,6 +1524,7 @@ For most computers	Voor de meeste computers
 For pen displays: touch four marks so that lines run right under the tip	Voor pendisplays: raak vier markeringen aan zodat lijnen precies onder de punt lopen
 For programs started while the profile is on	Voor programma’s die starten terwijl het profiel aan staat
 For tablets and older computers	Voor tablets en oudere computers
+For those who know what they do: too little voltage makes the GPU slower or stops it	Voor wie weet wat hij doet: met te weinig spanning wordt de videokaart trager of valt hij stil
 Force quit	Geforceerd afsluiten
 Forget	Vergeten
 Forget password immediately	Wachtwoord direct vergeten
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} vraagt om uw scherm te zien
 Unlock the screen to answer	Ontgrendel het scherm om te antwoorden
+Speed mode	Snelheidsmodus
+Now: {}	Nu: {}
+Full speed all the time	Altijd volle snelheid
+The frequencies stay up even at rest: hotter, and more power used	De frequenties blijven ook in rust hoog: warmer en meer verbruik
+Cores up to {}, fast cores up to {}, graphics up to {}	Kernen tot {}, snelle kernen tot {}, graphics tot {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	De grenzen van het systeem van de fabrikant voor games. De balken zijn de kernen, de snelle kernen en de graphics.
 This program is built for {0} processors and will not start on this device.	Dit programma is gemaakt voor {0}-processors en start niet op dit apparaat.
 This package is built for another processor and will not start on this device.	Dit pakket is gemaakt voor een andere processor en start niet op dit apparaat.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Dit programma is gemaakt voor pc's en is geïnstalleerd voordat FavorOS ze kon vertalen. Verwijder het en installeer het opnieuw.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Dit programma is gemaakt voor pc's. Er wordt eenmalig een aparte omgeving voor zulke programma's gedownload, ongeveer 1 GB…
 Downloading the libraries for 32-bit programs, once…	De bibliotheken voor 32-bits programma's worden eenmalig gedownload…
+Key password	Wachtwoord van de sleutel
+If the key file is protected	Als het sleutelbestand beveiligd is
+Wrong user name or password	Onjuiste gebruikersnaam of onjuist wachtwoord
+The VPN server does not answer	De VPN-server antwoordt niet
+Wrong key password	Onjuist wachtwoord van de sleutel
+The key file is protected. Add the profile again with the key password	Het sleutelbestand is beveiligd. Voeg het profiel opnieuw toe met het wachtwoord van de sleutel
+The profile needs more files. Put them next to it and add it again	Het profiel mist bestanden. Zet ze ernaast en voeg het opnieuw toe
+Networks behind it	Netwerken erachter
+The network address is wrong	Het netwerkadres is onjuist

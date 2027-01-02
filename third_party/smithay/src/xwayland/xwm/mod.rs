@@ -510,6 +510,8 @@ struct XWmSelection {
     owner: X11Window,
     mime_types: Vec<String>,
     timestamp: u32,
+    /// An X client asked and was refused: it may remember the selection as empty.
+    refused: bool,
 
     incoming: Vec<IncomingTransfer>,
     outgoing: Vec<OutgoingTransfer>,
@@ -700,6 +702,7 @@ impl XWmSelection {
             owner: window,
             mime_types: Vec::new(),
             timestamp: x11rb::CURRENT_TIME,
+            refused: false,
             incoming: Vec::new(),
             outgoing: Vec::new(),
         })
@@ -1241,6 +1244,7 @@ impl X11Wm {
 
         if let Some(mime_types) = mime_types {
             selection.mime_types = mime_types;
+            selection.refused = false;
             self.conn
                 .set_selection_owner(selection.window, selection.atom, x11rb::CURRENT_TIME)?;
         } else if selection.owner == selection.window {
@@ -1249,6 +1253,24 @@ impl X11Wm {
                 .set_selection_owner(x11rb::NONE, selection.atom, selection.timestamp)?;
         }
 
+        // Otherwise it waits for the next thing said to the X server, however long that takes.
+        self.conn.flush()?;
+        Ok(())
+    }
+
+    /// Tells X clients of the selection of the Wayland side once more, if one of them was refused it.
+    ///
+    /// Call this when access is granted again ([`XwmHandler::allow_selection_access`]): toolkits
+    /// look at a new selection at once and do not ask again before the next change.
+    pub fn offer_selection_again(&mut self) -> Result<(), ReplyOrIdError> {
+        for selection in [&mut self.clipboard, &mut self.primary] {
+            let refused = std::mem::take(&mut selection.refused);
+            if refused && selection.owner == selection.window && !selection.mime_types.is_empty() {
+                self.conn
+                    .set_selection_owner(selection.window, selection.atom, x11rb::CURRENT_TIME)?;
+            }
+        }
+        self.conn.flush()?;
         Ok(())
     }
 
@@ -1279,29 +1301,15 @@ impl X11Wm {
             "text/plain;charset=utf-8" => self.atoms.UTF8_STRING,
             "text/plain" => self.atoms.TEXT,
             x => {
-                let prop = self
+                // The owner named it among its targets, so the atom exists.
+                let atom = self
                     .conn
-                    .get_property(true, selection.window, self.atoms.TARGETS, AtomEnum::ANY, 0, 4096)?
+                    .intern_atom(true, x.as_bytes())?
                     .reply_unchecked()?
-                    .ok_or(SelectionError::UnableToDetermineAtom)?;
-                if prop.type_ != AtomEnum::ATOM.into() {
+                    .map_or(x11rb::NONE, |reply| reply.atom);
+                if atom == x11rb::NONE {
                     return Err(SelectionError::UnableToDetermineAtom);
                 }
-                let values = prop.value32().ok_or(SelectionError::UnableToDetermineAtom)?;
-
-                let Some(atom) = values
-                    .filter_map(|atom| {
-                        let cookie = self.conn.get_atom_name(atom).ok()?;
-                        let reply = cookie.reply_unchecked().ok()?;
-                        std::str::from_utf8(&reply?.name)
-                            .ok()
-                            .map(|name| (atom, name.to_string()))
-                    })
-                    .find_map(|(atom, name)| if name == x { Some(atom) } else { None })
-                else {
-                    return Err(SelectionError::UnableToDetermineAtom);
-                };
-
                 atom
             }
         };
@@ -2097,8 +2105,23 @@ where
                     }
                     target => {
                         let mime_type = match target {
-                            x if x == xwm.atoms.TEXT => "text/plain".to_string(),
-                            x if x == xwm.atoms.UTF8_STRING => "text/plain;charset=utf-8".to_string(),
+                            x if x == xwm.atoms.TEXT || x == xwm.atoms.UTF8_STRING => {
+                                // Any text that is offered: many sources name only one of the two.
+                                let wanted = if x == xwm.atoms.TEXT {
+                                    ["text/plain", "text/plain;charset=utf-8"]
+                                } else {
+                                    ["text/plain;charset=utf-8", "text/plain"]
+                                };
+                                let Some(mime) = wanted
+                                    .into_iter()
+                                    .chain(["UTF8_STRING", "STRING", "TEXT"])
+                                    .find(|w| selection.mime_types.iter().any(|m| m == w))
+                                else {
+                                    send_selection_notify_resp(&conn, &n, false)?;
+                                    return Ok(());
+                                };
+                                mime.to_string()
+                            }
                             x => {
                                 let Some(mime) = conn
                                     .get_atom_name(x)?
@@ -2139,7 +2162,10 @@ where
                                     requestor = transfer.request.requestor,
                                     "Destroying stale transfer",
                                 );
-                                send_selection_notify_resp(&transfer.conn, &transfer.request, false)?;
+                                // An incremental one was answered when it began.
+                                if !transfer.incr {
+                                    send_selection_notify_resp(&transfer.conn, &transfer.request, false)?;
+                                }
                                 selection.outgoing.remove(i).destroy(loop_handle);
                             } else {
                                 i += 1;
@@ -2157,22 +2183,33 @@ where
                                     SelectionTarget::Primary => &mut xwm.primary,
                                 };
 
-                                if let Some(transfer) = selection
-                                    .outgoing
-                                    .iter_mut()
-                                    .find(|t| t.request.requestor == requestor)
+                                if let Some(pos) =
+                                    selection.outgoing.iter().position(|t| t.request.requestor == requestor)
                                 {
-                                    match read_selection_callback(&xwm.conn, &xwm.atoms, fd.as_fd(), transfer)
-                                    {
+                                    let transfer = &mut selection.outgoing[pos];
+                                    let over = match read_selection_callback(
+                                        &xwm.conn,
+                                        &xwm.atoms,
+                                        fd.as_fd(),
+                                        transfer,
+                                    ) {
                                         Ok(OutgoingAction::WaitForReadable) => {
                                             return Ok(PostAction::Continue);
                                         } // transfer ongoing
-                                        Ok(_) => {}
+                                        Ok(OutgoingAction::DoneReading) => false,
+                                        Ok(OutgoingAction::Done) => true,
                                         Err(err) => {
                                             warn!(?err, "Transfer aborted");
+                                            true
                                         }
                                     };
                                     let _ = transfer.token.take();
+                                    // Kept, it would look stale to the next request of this window,
+                                    // which would then be told that it failed (Qt asks for several
+                                    // targets in a row and took the clipboard for empty).
+                                    if over {
+                                        selection.outgoing.remove(pos);
+                                    }
                                 }
 
                                 Ok(PostAction::Remove)
@@ -2217,6 +2254,7 @@ where
                 }
             } else {
                 // selection was denied
+                selection.refused = true;
                 send_selection_notify_resp(&conn, &n, false)?;
             }
         }

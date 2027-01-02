@@ -2678,6 +2678,28 @@ fn window_menu_keeps_a_window_on_top_and_on_every_workspace() {
     assert!(!state.wm.window_by_id(first).unwrap().sticky);
 }
 
+/// The right button on a titlebar drawn by the system once asked the pointer for its place while
+/// the pointer was delivering that very click, and the whole desktop stopped.
+#[test]
+fn right_click_on_the_titlebar_opens_the_window_menu() {
+    const BTN_RIGHT: u32 = 0x111;
+    let (mut event_loop, mut state, _output) = setup_headless_compositor();
+    state.enable_headless_shell(OUTPUT_W as u32, 1.0).expect("enable headless built-in shell");
+    let mut client = TestClient::connect(&mut event_loop, &mut state);
+    client.create_toplevel_initial_commit(&mut event_loop, &mut state);
+    client.commit_buffer(500, 400, &mut event_loop, &mut state);
+    state.wm.windows[0].window.set_ssd(true);
+    let frame = state.wm.windows[0].frame_rect().to_f64();
+    let (x, y) = (frame.loc.x + 200.0, frame.loc.y + 15.0);
+
+    inject_pointer_motion(&mut state, x, y, 10);
+    inject_pointer_button(&mut state, BTN_RIGHT, true, 20);
+    inject_pointer_button(&mut state, BTN_RIGHT, false, 30);
+    let _ = event_loop.dispatch(Some(Duration::from_millis(5)), &mut state);
+    assert!(state.builtin_shell.is_context_menu_open());
+    assert_eq!(state.pointer.current_location(), (x, y).into());
+}
+
 #[test]
 fn a_finger_moves_a_maximized_window_like_the_mouse() {
     use smithay::input::touch::{DownEvent, MotionEvent, UpEvent};

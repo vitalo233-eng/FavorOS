@@ -1,0 +1,720 @@
+From: vitalo233-eng <vitalo233-eng@users.noreply.github.com>
+Subject: [PATCH] turnip/a8xx: two triangles in one leaf of a ray tracing BVH
+
+Adreno 840 can test a leaf with two triangles. Join triangles that share an
+edge in trees that are not built with PREFER_FAST_BUILD. The pass that finds
+the pairs is our own: it looks at 8 neighbors on each side in Morton order,
+the one of the common runtime looks at the whole subgroup one by one and takes
+several times as long. The format of the leaf is described in tu_pair_leaf.h.
+
+Ray query test at 826 MHz, 1048576 rays:
+  720000 connected triangles    trace 14.2 -> 10.6 ms, build 5.4 -> 6.8 ms
+  7200000 connected triangles   trace 18.0 -> 15.1 ms, build 40 -> 55 ms
+  720000 separate triangles     trace the same,       build 6.0 -> 7.7 ms
+---
+diff --git a/src/freedreno/vulkan/bvh/encode.comp b/src/freedreno/vulkan/bvh/encode.comp
+index 95ee2b3b1..c3ef351f3 100644
+--- a/src/freedreno/vulkan/bvh/encode.comp
++++ b/src/freedreno/vulkan/bvh/encode.comp
+@@ -28,6 +28,7 @@ layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+ #include "tu_bvh_defines.h"
+ #define VK_USED_BUILD_FLAGS (VK_BUILD_FLAG_HAS_QUADS)
+ #include "vk_bvh_helpers.h"
++#include "tu_pair_leaf.h"
+ 
+ layout(push_constant) uniform CONSTS {
+    encode_args args;
+@@ -87,6 +88,106 @@ void encode_finalize(tu_encoder encoder)
+    DEREF(encoder.node).data[encoder.word_offset] = encoder.cur_value;
+ }
+ 
++void
++encode_pair_field(inout uint32_t words[16], inout uint32_t offset, int32_t value, uint32_t width)
++{
++   uint32_t v = uint32_t(value) & ((1u << width) - 1);
++   uint32_t word = offset / 32, shift = offset % 32;
++   words[word] |= v << shift;
++   if (shift + width > 32)
++      words[word + 1] |= v >> (32 - shift);
++   offset += width;
++}
++
++void
++encode_pair_leaf(float coords[3][3], uint32_t id, vk_ir_triangle_node_quad quad,
++                 uint32_t geometry_id, uint32_t type_flags, uint64_t dst_node)
++{
++   uint32_t edge0 = (quad.triangle_id >> 28) & 3;
++   uint32_t edge1 = quad.triangle_id >> 30;
++   uint32_t id1 = quad.triangle_id & 0xfffffff;
++
++   vec3 tri[3];
++   for (uint32_t i = 0; i < 3; i++)
++      tri[i] = vec3(coords[i][0], coords[i][1], coords[i][2]);
++
++   vec3 a = tri[edge0], b = tri[(edge0 + 1) % 3], c = tri[(edge0 + 2) % 3];
++   vec3 d = vec3(quad.coords[0], quad.coords[1], quad.coords[2]);
++
++   /* The triangle with the lower ID goes first, what is added to the ID is
++    * never negative then.
++    */
++   if (id1 < id) {
++      uint32_t tmp = id;
++      id = id1;
++      id1 = tmp;
++      tmp = edge0;
++      edge0 = edge1;
++      edge1 = tmp;
++      vec3 v = a;
++      a = b;
++      b = v;
++      v = c;
++      c = d;
++      d = v;
++   }
++
++   bvec3 v2_rel_v1;
++   ivec3 deltas[5] = {
++      tu_pair_delta(b, a),
++      tu_pair_closest(c, a, b, v2_rel_v1),
++      ivec3(0),
++      ivec3(0),
++      tu_pair_delta(d, b),
++   };
++
++   uint32_t words[16];
++   for (uint32_t i = 0; i < 16; i++)
++      words[i] = 0;
++
++   words[0] = TU_PAIR_ID | (geometry_id << TU_PAIR_GEOMETRY_SHIFT) | id;
++   uvec3 v0 = tu_pair_ordered(a);
++   words[1] = v0.x;
++   words[2] = v0.y;
++   words[3] = v0.z;
++
++   uint32_t id_width = id1 - id == 1 ? 0 : id1 - id < 0x80 ? 1 : 2;
++   uint32_t offset = 128, header = TU_PAIR_FIELDS_END;
++   encode_pair_field(words, offset, int32_t(id1 - id), id_width * 8);
++   encode_pair_field(words, header, int32_t(id_width), 2);
++
++   for (uint32_t axis = 0; axis < 3; axis++) {
++      uint32_t widths[5], sum = 0;
++      for (uint32_t i = 0; i < 5; i++) {
++         widths[i] = tu_pair_width(deltas[i])[axis];
++         encode_pair_field(words, header, int32_t(widths[i]), 2);
++         widths[i] = tu_pair_bits(widths[i]);
++         sum += widths[i];
++      }
++
++      if (axis == 2)
++         offset = TU_PAIR_FIELDS_END - sum;
++
++      for (uint32_t i = 0; i < 5; i++)
++         encode_pair_field(words, offset, deltas[i][axis], widths[i]);
++   }
++
++   /* Vertex 3 is relative to 1, vertex 4 to 0, and vertex 5 to 3. */
++   for (uint32_t axis = 0; axis < 3; axis++)
++      encode_pair_field(words, header, v2_rel_v1[axis] ? 5 : 4, 4);
++
++   encode_pair_field(words, header, int32_t(edge0), 2);
++   encode_pair_field(words, header, int32_t(edge1), 2);
++   words[15] |= type_flags | TU_NODE_TYPE_PAIR;
++
++   REF(tu_compressed_node) dst = REF(tu_compressed_node)(dst_node);
++   DEREF(dst).id = words[0];
++   for (uint32_t i = 0; i < 3; i++)
++      DEREF(dst).bases[i] = words[1 + i];
++   for (uint32_t i = 0; i < 12; i++)
++      DEREF(dst).data[i] = words[4 + i];
++}
++
+ void
+ encode_leaf_node(uint32_t type, uint64_t src_node, uint64_t dst_node, uint64_t dst_instances, REF(tu_accel_struct_header) dst_header)
+ {
+@@ -109,6 +210,15 @@ encode_leaf_node(uint32_t type, uint64_t src_node, uint64_t dst_node, uint64_t d
+       }
+       geometry_id = geometry_id_and_flags & 0xffffff;
+       id = src.triangle_id;
++
++      if (VK_TEST_BUILD_FLAG_HAS_QUADS) {
++         vk_ir_triangle_node_quad quad =
++            vk_ir_triangle_node_get_quad(REF(vk_ir_triangle_node)(src_node));
++         if (quad.triangle_id != VK_QUAD_TRIANGLE_ID_UNUSED) {
++            encode_pair_leaf(coords, id, quad, geometry_id, type_flags, dst_node);
++            return;
++         }
++      }
+       break;
+    }
+    case vk_ir_node_aabb: {
+@@ -145,6 +255,11 @@ encode_leaf_node(uint32_t type, uint64_t src_node, uint64_t dst_node, uint64_t d
+       uint32_t bvh_offset = uint32_t(bvh_ptr - src.base_ptr);
+ 
+       uint32_t sbt_offset_and_flags = src.sbt_offset_and_flags;
++      /* The traversal gives the flags to ray_intersection when it enters the
++       * instance.
++       */
++      sbt_offset_and_flags |=
++         (DEREF(blas_header).instance_flags & TU_INSTANCE_PAIRS) << 24;
+       uint32_t custom_instance_and_mask = src.custom_instance_and_mask;
+       DEREF(dst_instance).bvh_ptr = bvh_ptr;
+       DEREF(dst_instance).custom_instance_index = custom_instance_and_mask & 0xffffffu;
+@@ -346,6 +461,7 @@ main()
+    if (is_root_node) {
+       DEREF(header).instance_flags =
+          (args.geometry_type == VK_GEOMETRY_TYPE_AABBS_KHR ? TU_INSTANCE_ALL_AABB : 0) |
++         (args.geometry_type == VK_GEOMETRY_TYPE_TRIANGLES_KHR ? TU_INSTANCE_PAIRS : 0) |
+          /* These will be removed when processing leaf nodes */
+          TU_INSTANCE_ALL_NONOPAQUE | TU_INSTANCE_ALL_OPAQUE;
+       DEREF(args.header).dst_node_offset = 1;
+diff --git a/src/freedreno/vulkan/bvh/meson.build b/src/freedreno/vulkan/bvh/meson.build
+index aad950de4..823a5e69a 100644
+--- a/src/freedreno/vulkan/bvh/meson.build
++++ b/src/freedreno/vulkan/bvh/meson.build
+@@ -35,12 +35,18 @@ bvh_shaders = [
+     'copy',
+     []
+   ],
++  [
++    'pair_triangles.comp',
++    'pair_triangles',
++    []
++  ],
+ ]
+ 
+ tu_bvh_include_dir = dir_source_root + '/src/freedreno/vulkan/bvh'
+ 
+ tu_bvh_includes = files(
+   'tu_bvh_defines.h',
++  'tu_pair_leaf.h',
+ )
+ 
+ bvh_spv = []
+diff --git a/src/freedreno/vulkan/bvh/pair_triangles.comp b/src/freedreno/vulkan/bvh/pair_triangles.comp
+new file mode 100644
+index 000000000..b87c9d696
+--- /dev/null
++++ b/src/freedreno/vulkan/bvh/pair_triangles.comp
+@@ -0,0 +1,202 @@
++/*
++ * SPDX-License-Identifier: MIT
++ */
++
++#version 460
++
++#include "tu_bvh_defines.h"
++#include "vk_bvh_defines.h"
++#define VK_USED_BUILD_FLAGS VK_PAIR_TRIANGLES_BUILD_FLAGS
++#include "vk_bvh_helpers.h"
++#include "tu_pair_leaf.h"
++
++/* Joins triangles that share an edge, so that one leaf has both.
++ *
++ * The triangles come in Morton order, the one on the other side of an edge is
++ * mostly near. Each triangle looks at its neighbors in the subgroup and takes
++ * the one that makes the smallest box, and two triangles that take each other
++ * are a pair. All see the candidates in the same order, so that every round
++ * has such a pair as long as there are candidates.
++ */
++
++layout(local_size_x = PAIR_TRIANGLES_WORKGROUP_SIZE, local_size_y = 1, local_size_z = 1) in;
++
++layout(push_constant) uniform CONSTS {
++   pair_triangles_args args;
++};
++
++#define REACH  8
++#define ROUNDS 4
++
++shared uint32_t aggregate_sum;
++
++/* Both triangles have the same winding, the edge runs the other way in one. */
++bool
++shared_edge(vec3 a[3], vec3 b[3], out uint32_t edge_a, out uint32_t edge_b)
++{
++   for (uint32_t i = 0; i < 3; i++) {
++      for (uint32_t j = 0; j < 3; j++) {
++         if (a[i] == b[(j + 1) % 3] && a[(i + 1) % 3] == b[j]) {
++            edge_a = i;
++            edge_b = j;
++            return true;
++         }
++      }
++   }
++   return false;
++}
++
++void
++main(void)
++{
++   if (gl_LocalInvocationID.x == 0)
++      aggregate_sum = 0;
++
++   uint32_t global_id = gl_GlobalInvocationID.x;
++
++   if (global_id == 0)
++      DEREF(args.header).tmp_active_leaf_count = DEREF(args.header).active_leaf_count;
++
++   REF(key32_id_pair) key32_id = INDEX(key32_id_pair, args.src_ids, global_id);
++   REF(key64_id_pair) key64_id = INDEX(key64_id_pair, args.src_ids, global_id);
++
++   bool in_range = global_id < DEREF(args.header).active_leaf_count;
++   uint32_t id = VK_BVH_INVALID_NODE;
++   if (in_range)
++      id = VK_TEST_BUILD_FLAG_64BIT_KEYS ? DEREF(key64_id).id : DEREF(key32_id).id;
++
++   bool free = id != VK_BVH_INVALID_NODE;
++   REF(vk_ir_triangle_node) node = REF(vk_ir_triangle_node)OFFSET(args.bvh, ir_id_to_offset(free ? id : 0));
++
++   vec3 v[3] = {vec3(0), vec3(0), vec3(0)};
++   uint32_t triangle_id = 0, geometry = 0;
++   if (free) {
++      vk_ir_triangle_node triangle = DEREF(node);
++      for (uint32_t i = 0; i < 3; i++)
++         v[i] = vec3(triangle.coords[i][0], triangle.coords[i][1], triangle.coords[i][2]);
++      triangle_id = triangle.triangle_id;
++      geometry = triangle.geometry_id_and_flags;
++   }
++
++   const float none = uintBitsToFloat(0x7f800000);
++   int32_t self = int32_t(gl_SubgroupInvocationID), size = int32_t(gl_SubgroupSize);
++
++   /* What a pair with each neighbor costs, and its edges. */
++   float cost[2 * REACH];
++   uint32_t edges[2 * REACH];
++
++   for (int32_t i = 0; i < 2 * REACH; i++) {
++      int32_t other = self + (i < REACH ? i - REACH : i - REACH + 1);
++      bool inside = other >= 0 && other < size;
++      uint32_t from = inside ? other : self;
++
++      bool other_free = subgroupShuffle(free, from);
++      uint32_t other_id = subgroupShuffle(triangle_id, from);
++      uint32_t other_geometry = subgroupShuffle(geometry, from);
++      vec3 u[3];
++      u[0] = subgroupShuffle(v[0], from);
++      u[1] = subgroupShuffle(v[1], from);
++      u[2] = subgroupShuffle(v[2], from);
++
++      cost[i] = none;
++      edges[i] = 0;
++
++      uint32_t edge, other_edge;
++      if (inside && free && other_free && geometry == other_geometry &&
++          (geometry & 0xffffff) <= TU_PAIR_MAX_GEOMETRY &&
++          max(triangle_id, other_id) <= TU_PAIR_MAX_ID &&
++          max(triangle_id, other_id) - min(triangle_id, other_id) <= TU_PAIR_MAX_ID_DELTA &&
++          shared_edge(v, u, edge, other_edge)) {
++         vec3 a = v[edge], b = v[(edge + 1) % 3], c = v[(edge + 2) % 3];
++         vec3 d = u[(other_edge + 2) % 3];
++
++         /* Which of the two triangles comes first is decided by the IDs. */
++         if (tu_pair_fits(a, b, c, d) && tu_pair_fits(b, a, d, c)) {
++            vk_aabb bounds;
++            bounds.min = min(min(a, b), min(c, d));
++            bounds.max = max(max(a, b), max(c, d));
++            cost[i] = aabb_half_surface_area(bounds);
++            edges[i] = (other_edge << 2) | edge;
++         }
++      }
++   }
++
++   int32_t partner = -1;
++   uint32_t partner_edges = 0;
++
++   for (uint32_t round = 0; round < ROUNDS; round++) {
++      float best = none;
++      int32_t best_i = -1, best_other = self;
++
++      for (int32_t i = 0; i < 2 * REACH; i++) {
++         int32_t other = self + (i < REACH ? i - REACH : i - REACH + 1);
++         bool inside = other >= 0 && other < size;
++         bool other_free = subgroupShuffle(free, inside ? other : self);
++         if (!other_free || !(cost[i] < none))
++            continue;
++
++         /* Equal costs are common in a grid. The lower pair wins for both of
++          * its triangles then.
++          */
++         int32_t lo = min(self, other), best_lo = min(self, best_other);
++         if (cost[i] < best ||
++             (cost[i] == best && (lo < best_lo || (lo == best_lo && other < best_other)))) {
++            best = cost[i];
++            best_i = i;
++            best_other = other;
++         }
++      }
++
++      if (!free)
++         best_other = self;
++
++      bool mutual = subgroupShuffle(best_other, best_other) == self && best_other != self;
++      if (mutual) {
++         partner = best_other;
++         partner_edges = edges[best_i];
++         free = false;
++      }
++   }
++
++   uint32_t from = partner >= 0 ? partner : self;
++   vec3 u[3];
++   u[0] = subgroupShuffle(v[0], from);
++   u[1] = subgroupShuffle(v[1], from);
++   u[2] = subgroupShuffle(v[2], from);
++   uint32_t other_id = subgroupShuffle(triangle_id, from);
++
++   if (partner > self) {
++      vec3 d = u[((partner_edges >> 2) + 2) % 3];
++      REF(vk_ir_triangle_node_quad) quad = vk_ir_triangle_node_get_quad_ref(node);
++      DEREF(quad).coords[0] = d.x;
++      DEREF(quad).coords[1] = d.y;
++      DEREF(quad).coords[2] = d.z;
++      DEREF(quad).triangle_id = other_id | (partner_edges << 28);
++
++      vk_aabb bounds = DEREF(node).base.aabb;
++      bounds.min = min(bounds.min, d);
++      bounds.max = max(bounds.max, d);
++      DEREF(node).base.aabb = bounds;
++   } else if (partner >= 0) {
++      id = VK_BVH_INVALID_NODE;
++      if (VK_TEST_BUILD_FLAG_64BIT_KEYS)
++         DEREF(key64_id).id = id;
++      else
++         DEREF(key32_id).id = id;
++   }
++
++   uint32_t count = subgroupAdd(id != VK_BVH_INVALID_NODE ? 1 : 0);
++
++   barrier();
++   if (subgroupElect())
++      atomicAdd(aggregate_sum, count);
++   barrier();
++
++   if (gl_LocalInvocationID.x == 0) {
++      uint32_t partition_index = gl_WorkGroupID.x;
++      vk_prefix_scan_partition part;
++      part.aggregate = aggregate_sum;
++      part.inclusive_sum = partition_index == 0 ? aggregate_sum : 0xffffffff;
++      DEREF(INDEX(vk_prefix_scan_partition, args.prefix_scan_partitions, partition_index)) = part;
++   }
++}
+diff --git a/src/freedreno/vulkan/bvh/tu_bvh_defines.h b/src/freedreno/vulkan/bvh/tu_bvh_defines.h
+index a3b42d909..5613d0dd1 100644
+--- a/src/freedreno/vulkan/bvh/tu_bvh_defines.h
++++ b/src/freedreno/vulkan/bvh/tu_bvh_defines.h
+@@ -82,6 +82,17 @@ struct tu_accel_struct_header {
+ #define TU_NODE_TYPE_NONOPAQUE (1u << 26)
+ #define TU_NODE_TYPE_AABB      (1u << 27)
+ 
++/* See tu_pair_leaf.h */
++#define TU_NODE_TYPE_PAIR      (1u << 28)
++
++/* A leaf with two triangles has no room for the geometry ID. It is put into
++ * the ID that the HW returns, and the top bit tells of it.
++ */
++#define TU_PAIR_ID             (1u << 31)
++#define TU_PAIR_GEOMETRY_SHIFT 24
++#define TU_PAIR_MAX_GEOMETRY   0x7f
++#define TU_PAIR_MAX_ID         0xffffff
++
+ #define TU_INTERSECTION_TYPE_TLAS      (1u << 8)
+ #define TU_INTERSECTION_TYPE_LEAF      (1u << 9)
+ #define TU_INTERSECTION_TYPE_NONOPAQUE (1u << 10)
+@@ -91,6 +102,8 @@ struct tu_accel_struct_header {
+ #define TU_INSTANCE_ALL_OPAQUE    (1u << 2)
+ #define TU_INSTANCE_ALL_NONOPAQUE (1u << 3)
+ #define TU_INSTANCE_ALL_AABB      (1u << 6)
++/* The leaves may have more than one triangle (TU_NODE_TYPE_PAIR). */
++#define TU_INSTANCE_PAIRS         (1u << 7)
+ 
+ struct tu_leaf_node {
+    uint32_t id;
+diff --git a/src/freedreno/vulkan/bvh/tu_pair_leaf.h b/src/freedreno/vulkan/bvh/tu_pair_leaf.h
+new file mode 100644
+index 000000000..68389bffd
+--- /dev/null
++++ b/src/freedreno/vulkan/bvh/tu_pair_leaf.h
+@@ -0,0 +1,85 @@
++/*
++ * SPDX-License-Identifier: MIT
++ */
++
++#ifndef TU_PAIR_LEAF_H
++#define TU_PAIR_LEAF_H
++
++/* A leaf with two triangles. The coordinates are turned into integers that
++ * have the order of the floats. The first vertex is stored in full, and the
++ * other five as differences, each coordinate with a width of its own:
++ *
++ *   word 0       ID of the first triangle
++ *   words 1-3    vertex 0
++ *   bit 128      what is added to the ID for the second triangle (ID_WIDTH * 8
++ *                bits, 1 when there are none)
++ *   then         x of vertices 1-5, y of vertices 1-5
++ *   up to 456    z of vertices 1-5
++ *   456          ID_WIDTH (2)
++ *   458          widths (2 each) of 5 x, 5 y, 5 z: no bits at all for a
++ *                difference of zero, or 16, 20 or 24 bits
++ *   488          for x, y, z: 4 bits that choose what vertices 2-5 are
++ *                relative to: 0 or 1, 1 or 0, 2 or 0, 3 or 1
++ *   500          which vertex of the first triangle is vertex 0 (2)
++ *   502          which vertex of the second triangle is vertex 3 (2)
++ *   504          type flags
++ *
++ * The two triangles here always share an edge, which makes vertex 3 the same
++ * as vertex 1 and vertex 4 the same as vertex 0.
++ */
++#define TU_PAIR_FIELDS_END 456
++#define TU_PAIR_MAX_ID_DELTA 0x7fff
++
++/* The code of the smallest width that holds the signed value, more than 3 when
++ * there is none.
++ */
++uvec3
++tu_pair_width(ivec3 delta)
++{
++   ivec3 msb = findMSB(delta) + 2;
++   return mix(uvec3(max(msb - 12 + 3, ivec3(4))) >> 2, uvec3(0),
++              equal(delta, ivec3(0)));
++}
++
++uint32_t
++tu_pair_bits(uint32_t width)
++{
++   return width == 0 ? 0 : 12 + 4 * width;
++}
++
++uvec3
++tu_pair_ordered(vec3 v)
++{
++   ivec3 bits = floatBitsToInt(v);
++   return uvec3(bits ^ ((bits >> 31) | ivec3(0x80000000)));
++}
++
++ivec3
++tu_pair_delta(vec3 v, vec3 ref)
++{
++   return ivec3(tu_pair_ordered(v) - tu_pair_ordered(ref));
++}
++
++/* Take the closer of two references. */
++ivec3
++tu_pair_closest(vec3 v, vec3 ref0, vec3 ref1, out bvec3 second)
++{
++   ivec3 d0 = tu_pair_delta(v, ref0), d1 = tu_pair_delta(v, ref1);
++   second = lessThan(tu_pair_width(d1), tu_pair_width(d0));
++   return mix(d0, d1, second);
++}
++
++/* Whether the quad (v0, v1, v2) + (v1, v0, v5) has small enough differences.
++ * The IDs are always short, so that all fields at their largest width fit.
++ */
++bool
++tu_pair_fits(vec3 v0, vec3 v1, vec3 v2, vec3 v5)
++{
++   bvec3 unused;
++   uvec3 w = max(tu_pair_width(tu_pair_delta(v1, v0)),
++                 max(tu_pair_width(tu_pair_closest(v2, v0, v1, unused)),
++                     tu_pair_width(tu_pair_delta(v5, v1))));
++   return all(lessThanEqual(w, uvec3(3)));
++}
++
++#endif
+diff --git a/src/freedreno/vulkan/tu_acceleration_structure.cc b/src/freedreno/vulkan/tu_acceleration_structure.cc
+index 7a7101e7c..4b0299b8d 100644
+--- a/src/freedreno/vulkan/tu_acceleration_structure.cc
++++ b/src/freedreno/vulkan/tu_acceleration_structure.cc
+@@ -40,6 +40,10 @@ static const uint32_t header_spv[] = {
+ #include "bvh/header.spv.h"
+ };
+ 
++static const uint32_t pair_triangles_spv[] = {
++#include "bvh/pair_triangles.spv.h"
++};
++
+ static const uint32_t copy_spv[] = {
+ #include "bvh/copy.spv.h"
+ };
+@@ -54,7 +58,7 @@ static_assert(sizeof(struct tu_leaf_node) == AS_NODE_SIZE);
+ static VkResult
+ get_pipeline_spv(struct tu_device *device,
+                  const char *name, const uint32_t *spv, uint32_t spv_size,
+-                 unsigned push_constant_size,
++                 unsigned push_constant_size, uint32_t build_flags,
+                  VkPipeline *pipeline, VkPipelineLayout *layout)
+ {
+    size_t key_size = strlen(name);
+@@ -87,13 +91,26 @@ get_pipeline_spv(struct tu_device *device,
+       .pCode = spv,
+    };
+ 
++   VkSpecializationMapEntry spec_entry = {
++      .constantID = BUILD_FLAGS_ID,
++      .offset = 0,
++      .size = sizeof(build_flags),
++   };
++
++   VkSpecializationInfo spec_info = {
++      .mapEntryCount = 1,
++      .pMapEntries = &spec_entry,
++      .dataSize = sizeof(build_flags),
++      .pData = &build_flags,
++   };
++
+    VkPipelineShaderStageCreateInfo shader_stage = {
+       .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+       .pNext = &module_info,
+       .flags = 0,
+       .stage = VK_SHADER_STAGE_COMPUTE_BIT,
+       .pName = "main",
+-      .pSpecializationInfo = NULL,
++      .pSpecializationInfo = &spec_info,
+    };
+ 
+    VkComputePipelineCreateInfo pipeline_info = {
+@@ -155,6 +172,16 @@ static void
+ tu_get_build_config(VkDevice device,
+                     struct vk_acceleration_structure_build_state *state)
+ {
++   VK_FROM_HANDLE(tu_device, dev, device);
++
++   /* Two triangles in a leaf are worth the time for trees that stay. Only
++    * tried on GPUs that have ray_stack.
++    */
++   state->config.late_pair_compression =
++      dev->physical_device->info->props.has_ray_stack &&
++      vk_get_as_geometry_type(state->build_info) == VK_GEOMETRY_TYPE_TRIANGLES_KHR &&
++      !(state->build_info->flags &
++        VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD_BIT_KHR);
+ }
+ 
+ static void
+@@ -199,18 +226,27 @@ tu_encode(VkCommandBuffer commandBuffer,
+    /* Insert barrier so that build data gets reflected properly for encode pass */
+    vk_bvh_build_barrier_compute_to_compute(commandBuffer, true);
+ 
+-   result = get_pipeline_spv(device, "encode", encode_spv, sizeof(encode_spv), sizeof(encode_args), &pipeline, &layout);
+-   if (result != VK_SUCCESS) {
+-      vk_command_buffer_set_error(&cmdbuf->vk, result);
+-      return;
+-   }
+-
+-   tu_CmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+-
+    bool has_compaction = false;
++   VkPipeline bound_pipeline = VK_NULL_HANDLE;
+    for (uint32_t i = 0; i < build_count; i++) {
+       const struct vk_acceleration_structure_build_state *state = &states[i];
+ 
++      /* The nodes only have room for a second triangle in builds with pairs. */
++      uint32_t build_flags =
++         state->config.build_flags & VK_BUILD_FLAG_HAS_QUADS;
++      result = get_pipeline_spv(device, build_flags ? "encode_pairs" : "encode",
++                                encode_spv, sizeof(encode_spv), sizeof(encode_args),
++                                build_flags, &pipeline, &layout);
++      if (result != VK_SUCCESS) {
++         vk_command_buffer_set_error(&cmdbuf->vk, result);
++         return;
++      }
++
++      if (pipeline != bound_pipeline) {
++         tu_CmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
++         bound_pipeline = pipeline;
++      }
++
+       if (state->build_info->flags & VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR)
+          has_compaction = true;
+ 
+@@ -239,7 +275,7 @@ tu_encode(VkCommandBuffer commandBuffer,
+ 
+    if (has_compaction) {
+       result =
+-         get_pipeline_spv(device, "header", header_spv, sizeof(header_spv), sizeof(header_args), &pipeline, &layout);
++         get_pipeline_spv(device, "header", header_spv, sizeof(header_spv), sizeof(header_args), 0, &pipeline, &layout);
+       if (result != VK_SUCCESS) {
+          vk_command_buffer_set_error(&cmdbuf->vk, result);
+          return;
+@@ -322,6 +358,8 @@ const struct vk_acceleration_structure_build_ops tu_as_build_ops = {
+    .get_as_size = get_bvh_size,
+    .init_scratch = tu_init_scratch,
+    .encode = tu_encode,
++   .pair_triangles_spirv_override = pair_triangles_spv,
++   .pair_triangles_spirv_override_size = sizeof(pair_triangles_spv),
+ };
+ 
+ struct tu_saved_compute_state {
+@@ -392,7 +430,7 @@ tu_CmdCopyAccelerationStructureKHR(VkCommandBuffer commandBuffer, const VkCopyAc
+    VkPipelineLayout layout;
+    VkResult result =
+       get_pipeline_spv(cmd->device, "copy", copy_spv, sizeof(copy_spv),
+-                    sizeof(copy_args), &pipeline, &layout);
++                    sizeof(copy_args), 0, &pipeline, &layout);
+    if (result != VK_SUCCESS) {
+       vk_command_buffer_set_error(&cmd->vk, result);
+       return;
+@@ -431,7 +469,7 @@ tu_CmdCopyMemoryToAccelerationStructureKHR(VkCommandBuffer commandBuffer,
+    VkPipelineLayout layout;
+    VkResult result =
+       get_pipeline_spv(cmd->device, "copy", copy_spv, sizeof(copy_spv),
+-                    sizeof(copy_args), &pipeline, &layout);
++                    sizeof(copy_args), 0, &pipeline, &layout);
+    if (result != VK_SUCCESS) {
+       vk_command_buffer_set_error(&cmd->vk, result);
+       return;
+@@ -468,7 +506,7 @@ tu_CmdCopyAccelerationStructureToMemoryKHR(VkCommandBuffer commandBuffer,
+    VkPipelineLayout layout;
+    VkResult result =
+       get_pipeline_spv(cmd->device, "copy", copy_spv, sizeof(copy_spv),
+-                    sizeof(copy_args), &pipeline, &layout);
++                    sizeof(copy_args), 0, &pipeline, &layout);
+    if (result != VK_SUCCESS) {
+       vk_command_buffer_set_error(&cmd->vk, result);
+       return;
+diff --git a/src/freedreno/vulkan/tu_nir_lower_ray_query.cc b/src/freedreno/vulkan/tu_nir_lower_ray_query.cc
+index e2a0d1c9e..e7e9fc60f 100644
+--- a/src/freedreno/vulkan/tu_nir_lower_ray_query.cc
++++ b/src/freedreno/vulkan/tu_nir_lower_ray_query.cc
+@@ -467,6 +467,13 @@ load_geometry_id(nir_builder *b, nir_deref_instr *rq,
+                  nir_deref_instr *intersection, nir_def *tlas,
+                  nir_def *uav_index, gl_access_qualifier access)
+ {
++   /* Of two triangles in one leaf it is a part of the ID. */
++   nir_def *id = rqi_load(b, intersection, primitive_id);
++   nir_push_if(b, nir_ilt_imm(b, id, 0));
++   nir_def *pair_geometry =
++      nir_ubitfield_extract_imm(b, id, TU_PAIR_GEOMETRY_SHIFT, 7);
++   nir_push_else(b, NULL);
++
+    nir_def *blas_bvh =
+       load_instance(b, tlas, uav_index, access,
+                     rqi_load(b, intersection, instance), bvh_ptr, 2);
+@@ -483,12 +490,15 @@ load_geometry_id(nir_builder *b, nir_deref_instr *rq,
+                                  TU_INTERSECTION_TYPE_NO_INTERSECTION);
+    ptr = nir_bcsel(b, miss, nir_pack_64_2x32(b, tlas), ptr);
+ 
+-   return nir_load_global(
++   nir_def *geometry = nir_load_global(
+       b, 1, 32,
+       nir_iadd_imm(b, ptr, offsetof(struct tu_leaf_node, geometry_id)),
+       .access = ACCESS_NON_WRITEABLE,
+       .align_mul = sizeof(struct tu_leaf_node),
+       .align_offset = offsetof(struct tu_leaf_node, geometry_id));
++   nir_pop_if(b, NULL);
++
++   return nir_if_phi(b, pair_geometry, geometry);
+ }
+ 
+ static nir_def *
+@@ -550,7 +560,11 @@ lower_rq_load(nir_builder *b, struct hash_table *ht, nir_intrinsic_instr *intr)
+                       nir_channel(b, rows[2], column));
+    }
+    case nir_ray_query_value_intersection_primitive_index:
+-      return rqi_load(b, intersection, primitive_id);
++   {
++      nir_def *id = rqi_load(b, intersection, primitive_id);
++      return nir_bcsel(b, nir_ilt_imm(b, id, 0),
++                       nir_iand_imm(b, id, TU_PAIR_MAX_ID), id);
++   }
+    case nir_ray_query_value_intersection_t:
+       return rqi_load(b, intersection, t);
+    case nir_ray_query_value_intersection_type: {

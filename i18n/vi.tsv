@@ -96,7 +96,14 @@
 <not installed>	<chưa cài đặt>
 === PE analysis: {} ===	=== Phân tích PE: {} ===
 Bring the pen closer to the tablet.	Đưa bút lại gần máy tính bảng hơn.
+Changed: {}	Đã đổi: {}
+Clock and voltage of each step	Xung nhịp và điện áp của từng mức
 Connect the pen	Kết nối bút
+Factory	Mặc định
+For emulators, strategy games and calculations: the graphics take only what the processor leaves	Cho trình giả lập, trò chơi chiến thuật và tính toán: đồ họa chỉ lấy phần bộ xử lý để lại
+For games: the processor takes only what the graphics leave	Cho trò chơi: bộ xử lý chỉ lấy phần đồ họa để lại
+It runs slower than it is set to. Raise the voltage or go back to the factory settings: Settings → Graphics.	Nó chạy chậm hơn mức đã đặt. Hãy tăng điện áp hoặc trở về cài đặt gốc: Cài đặt → Đồ họa.
+It slows itself down: {} are set, really it runs at {}. Raise the voltage or lower the clock.	Nó tự chạy chậm lại: đã đặt {}, thực tế {}. Hãy tăng điện áp hoặc giảm xung nhịp.
 Its button and its charge work only over Bluetooth	Nút và mức pin của bút chỉ hoạt động qua Bluetooth
 Looking for the pen…	Đang tìm bút…
 Pen found, connecting…	Đã tìm thấy bút, đang kết nối…
@@ -105,7 +112,10 @@ Press and hold the button on the pen to put it into pairing mode.	Nhấn giữ n
 Programs appear here once they have played something	Chương trình xuất hiện ở đây sau khi đã phát nội dung nào đó
 Programs in the player	Chương trình trong trình phát
 System memory	Bộ nhớ RAM
+The GPU lacks voltage	Card đồ họa thiếu điện áp
+The processor and the graphics share one chip and its heat. The one that comes first keeps its speed, the other takes what is left.	Bộ xử lý và đồ họa dùng chung một chip và nhiệt của nó. Bên được ưu tiên giữ tốc độ, bên kia nhận phần còn lại.
 The program sees only what you choose here.	Chương trình chỉ thấy những gì bạn chọn ở đây.
+The system decides: in games the processor gives way a little	Hệ thống quyết định: trong trò chơi, bộ xử lý nhường một chút
 Turn off those whose music and video the player should not show	Tắt những chương trình mà trình phát không nên hiển thị nhạc và video
 [Preview] Checking {} selected disks and clearing old metadata...	[Xem trước] Đang kiểm tra {} ổ đĩa đã chọn và xóa siêu dữ liệu cũ...
 [Preview] Deploying FavorOS 0.5 and profile C:\\Users\\{} (password: {}, auto-login: {})	[Xem trước] Đang triển khai FavorOS 0.5 và hồ sơ C:\\Users\\{} (mật khẩu: {}, tự động đăng nhập: {})
@@ -1514,6 +1524,7 @@ For most computers	Cho hầu hết máy tính
 For pen displays: touch four marks so that lines run right under the tip	Cho màn hình bút: chạm bốn dấu để nét vẽ chạy đúng dưới đầu bút
 For programs started while the profile is on	Cho các chương trình khởi động khi hồ sơ đang bật
 For tablets and older computers	Cho máy tính bảng và máy tính cũ
+For those who know what they do: too little voltage makes the GPU slower or stops it	Dành cho người hiểu rõ việc mình làm: thiếu điện áp, card đồ họa sẽ chậm lại hoặc dừng
 Force quit	Buộc thoát
 Forget	Quên
 Forget password immediately	Quên mật khẩu ngay
@@ -5514,8 +5525,23 @@ Higher is faster but uses more battery even at rest. Lower saves battery, but pr
 {} MHz	{} MHz
 {} asks to see your screen	{} yêu cầu xem màn hình của bạn
 Unlock the screen to answer	Mở khóa màn hình để trả lời
+Speed mode	Chế độ tốc độ
+Now: {}	Hiện tại: {}
+Full speed all the time	Luôn ở tốc độ tối đa
+The frequencies stay up even at rest: hotter, and more power used	Tần số không giảm ngay cả khi nghỉ: nóng hơn và tốn điện hơn
+Cores up to {}, fast cores up to {}, graphics up to {}	Nhân tới {}, nhân nhanh tới {}, đồ họa tới {}
+The limits of the maker's own system for games. The bars are the cores, the fast cores and the graphics.	Giới hạn của hệ thống nhà sản xuất dành cho trò chơi. Các cột là nhân, nhân nhanh và đồ họa.
 This program is built for {0} processors and will not start on this device.	Chương trình này được tạo cho bộ xử lý {0} và sẽ không chạy trên thiết bị này.
 This package is built for another processor and will not start on this device.	Gói này được tạo cho bộ xử lý khác và sẽ không chạy trên thiết bị này.
 This program is made for PCs and was installed before FavorOS learned to translate them. Remove it and install it again.	Chương trình này dành cho PC và được cài trước khi FavorOS biết dịch chúng. Hãy gỡ rồi cài lại.
 This program is made for PCs. Downloading a separate environment for such programs once, about 1 GB…	Chương trình này dành cho PC. Đang tải một lần môi trường riêng cho các chương trình như vậy, khoảng 1 GB…
 Downloading the libraries for 32-bit programs, once…	Đang tải thư viện cho các chương trình 32 bit, chỉ một lần…
+Key password	Mật khẩu của khóa
+If the key file is protected	Nếu tệp khóa được bảo vệ
+Wrong user name or password	Sai tên người dùng hoặc mật khẩu
+The VPN server does not answer	Máy chủ VPN không trả lời
+Wrong key password	Sai mật khẩu của khóa
+The key file is protected. Add the profile again with the key password	Tệp khóa được bảo vệ. Hãy thêm lại hồ sơ cùng mật khẩu của khóa
+The profile needs more files. Put them next to it and add it again	Hồ sơ còn thiếu tệp. Hãy đặt chúng bên cạnh rồi thêm lại hồ sơ
+Networks behind it	Các mạng phía sau
+The network address is wrong	Địa chỉ mạng không đúng
